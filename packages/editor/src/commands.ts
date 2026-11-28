@@ -197,7 +197,50 @@ export const coreSelectTool: ToolDefinition = {
   cancel: () => undefined,
 };
 
-/** Creates the built-in `core` plugin registering `core.select` and all built-in view commands. [draft] */
+/** [draft] Uses the TASK-20 fallback copy until the session supplies target descriptions. */
+function createHistoryCommand(action: "undo" | "redo"): CommandDefinition {
+  const target = (session: CommandContext["session"]) => {
+    const history = session.history;
+    if (!session.capabilities.includes("history") || history === undefined) {
+      return { ok: false, reason: "This board does not keep history" } as const;
+    }
+    const txnId = action === "undo" ? history.undoTarget() : history.redoTarget();
+    return txnId === null
+      ? ({ ok: false, reason: `Nothing to ${action}` } as const)
+      : ({ ok: true, txnId } as const);
+  };
+
+  return {
+    id: `core.history.${action}`,
+    describe: () => (action === "undo" ? "Undo" : "Redo"),
+    availability({ session }) {
+      const current = target(session);
+      return current.ok ? { available: true } : { available: false, reason: current.reason };
+    },
+    run({ session }) {
+      const current = target(session);
+      if (!current.ok) {
+        return {
+          ok: false,
+          problem: {
+            code: "RULE_VIOLATION",
+            message: current.reason,
+            requestId: "editor",
+            retryable: false,
+          },
+        };
+      }
+      const submitted = session.submit([{ op: `history.${action}`, txnId: current.txnId }], {
+        description: "Undo",
+      });
+      return submitted.ok
+        ? { ok: true, value: { affected: submitted.value.affected, receipt: submitted.value } }
+        : submitted;
+    },
+  };
+}
+
+/** Creates the built-in `core` plugin registering `core.select` and the built-in commands. [draft] */
 export function createCorePlugin(host: CoreCommandHost): Plugin {
   const commands: CommandDefinition[] = [
     {
@@ -438,7 +481,11 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
     },
   ];
 
-  commands.push(...createObjectCommands());
+  commands.push(
+    ...createObjectCommands(),
+    createHistoryCommand("undo"),
+    createHistoryCommand("redo"),
+  );
   return {
     manifest: {
       id: "core",

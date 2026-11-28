@@ -72,9 +72,24 @@ export const createEditor: CreateEditor = (
 
   const viewListeners = new Set<(view: ViewState) => void>();
   const previewListeners = new Set<(preview: Preview | null) => void>();
+  const availabilityListeners = new Set<() => void>();
   const registry = createEditorRegistry();
+  let availabilityPending = false;
+
+  const notifyAvailability = (): void => {
+    if (disposed || availabilityPending) return;
+    availabilityPending = true;
+    queueMicrotask(() => {
+      availabilityPending = false;
+      if (disposed) return;
+      for (const listener of [...availabilityListeners]) {
+        listener();
+      }
+    });
+  };
 
   const notifyView = (): void => {
+    notifyAvailability();
     for (const listener of [...viewListeners]) {
       listener(viewState);
     }
@@ -179,8 +194,8 @@ export const createEditor: CreateEditor = (
     }
   };
 
-  registry.activateBuiltIn(corePlugin, session, handleToolRemoved);
-  registry.activateAll(options.plugins, session, handleToolRemoved);
+  registry.activateBuiltIn(corePlugin, session, handleToolRemoved, notifyAvailability);
+  registry.activateAll(options.plugins, session, handleToolRemoved, notifyAvailability);
 
   const unsubscribeSession = session.subscribe((change) => {
     if (disposed) return;
@@ -196,7 +211,15 @@ export const createEditor: CreateEditor = (
       nextGroupPath.length !== viewState.groupPath.length
     ) {
       setView({ selection: nextSelection, groupPath: nextGroupPath });
+    } else {
+      notifyAvailability();
     }
+  });
+  const unsubscribeStatus = session.subscribeStatus(() => {
+    notifyAvailability();
+  });
+  const unsubscribeHistory = session.history?.subscribe(() => {
+    notifyAvailability();
   });
 
   const checkAvailability = (commandId: string, input: JsonValue): Availability => {
@@ -260,6 +283,16 @@ export const createEditor: CreateEditor = (
       }
     },
     availability: checkAvailability,
+    subscribeAvailability(listener): Cleanup {
+      if (disposed) return () => undefined;
+      availabilityListeners.add(listener);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        availabilityListeners.delete(listener);
+      };
+    },
     estimate(commandId, input) {
       return registry.commands.get(commandId)?.estimate?.(commandContext(), input) ?? null;
     },
@@ -301,7 +334,10 @@ export const createEditor: CreateEditor = (
         () => {
           viewListeners.clear();
           previewListeners.clear();
+          availabilityListeners.clear();
         },
+        unsubscribeHistory ?? (() => undefined),
+        unsubscribeStatus,
         unsubscribeSession,
         () => {
           registry.dispose();

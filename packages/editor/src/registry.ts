@@ -42,11 +42,17 @@ export interface EditorRegistry {
   readonly commands: ReadonlyMap<string, CommandDefinition>;
   readonly rules: ReadonlyMap<string, DomainRules>;
   readonly statuses: readonly PluginStatus[];
-  activateBuiltIn(plugin: Plugin, session: Session, onToolRemoved: (toolId: string) => void): void;
+  activateBuiltIn(
+    plugin: Plugin,
+    session: Session,
+    onToolRemoved: (toolId: string) => void,
+    onChange?: () => void,
+  ): void;
   activateAll(
     plugins: readonly Plugin[],
     session: Session,
     onToolRemoved: (toolId: string) => void,
+    onChange?: () => void,
   ): void;
   dispose(): void;
 }
@@ -193,6 +199,7 @@ export function createEditorRegistry(): EditorRegistry {
     session: Session,
     onToolRemoved: (toolId: string) => void,
     reportStatus: boolean,
+    onChange?: () => void,
   ): void => {
     const { manifest } = plugin;
     const status = (state: PluginStatus["state"], failure?: Problem): void => {
@@ -251,8 +258,10 @@ export function createEditorRegistry(): EditorRegistry {
       if (disposed) return;
       disposed = true;
       runCleanups([scoped.rollback, cleanup]);
+      onChange?.();
     });
     status("active");
+    onChange?.();
   };
   return {
     shapes,
@@ -260,11 +269,11 @@ export function createEditorRegistry(): EditorRegistry {
     commands,
     rules,
     statuses,
-    activateBuiltIn: (plugin, session, onToolRemoved) => {
-      activate(plugin, session, onToolRemoved, false);
+    activateBuiltIn: (plugin, session, onToolRemoved, onChange) => {
+      activate(plugin, session, onToolRemoved, false, onChange);
     },
-    activateAll: (plugins, session, onToolRemoved) => {
-      for (const plugin of plugins) activate(plugin, session, onToolRemoved, true);
+    activateAll: (plugins, session, onToolRemoved, onChange) => {
+      for (const plugin of plugins) activate(plugin, session, onToolRemoved, true, onChange);
     },
     dispose: () => {
       runCleanups(activeCleanups.splice(0));

@@ -49,3 +49,12 @@ One brief for seven plugins. Each assignment names one plugin; do only that one.
 - Concurrency: where the spec names a race (two users, one slot or one point), apply both orders
   through `runTransaction` and check the one outcome the spec requires.
 - hard rule 11: unknown props survive the command.
+
+## Rule for every plugin (added after the U-04 re-verification)
+
+- `validateFinal` rejects any node or edge whose type is in the plugin's namespace but is not one
+  the plugin defines. (R-24 makes an edge type known when its namespace has rules, so without this
+  an invented `blanco.architecture.whatever` edge would pass unchecked.)
+- Changing an object's type with `edge.put` (or remove and re-add) is checked like a creation of
+  the new type and a removal of the old: the invariants of both must hold.
+- Test both against your plugin.

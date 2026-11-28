@@ -23,3 +23,10 @@ Read: `packages/session/src/contracts.ts` (`HistoryPort`, `Session.history`); `p
 Tests with a fake session that has a `HistoryPort`: availability in each case; one submit per
 execute with the right target; a viewer cannot undo; no history port means unavailable with the
 reason.
+
+## Review ruling (after verification)
+
+From `reports/TASK-20-verify-opencode.md`. `Editor.subscribeAvailability` is now declared.
+Implement it: notify listeners (at most once per synchronous burst `[draft]`) on view changes,
+session changes and status changes, `session.history.subscribe` events, and plugin load or
+unload. The cleanup is safe twice and dispose drops all listeners. Tests for each source.

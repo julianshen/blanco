@@ -185,6 +185,11 @@ export interface Editor {
   /** Routes pointer input to the active tool. The host converts screen to world first. [draft] */
   pointer(phase: "down" | "move" | "up" | "cancel", pointer: ToolPointer): void;
   availability(commandId: string, input: JsonValue): Availability;
+  /**
+   * Called when anything that can change command availability changes: the view, the scene,
+   * the session status, the history targets or the plugins. Hosts re-read `availability`. [draft]
+   */
+  subscribeAvailability(listener: () => void): Cleanup;
   /** Size of a command before it runs, or null when the command defines no estimate. [draft, arch p24] */
   estimate(
     commandId: string,
