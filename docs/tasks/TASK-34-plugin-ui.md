@@ -22,3 +22,10 @@ Read: `docs/specs/domains.md` for the plugin (desktop and phone flows); its mock
 
 Tests: jsdom for panels and the non-drag alternatives; Playwright on the test page for the spec's
 main flow, each one transaction; screenshot to `.claude/evidence/TASK-34-<name>/`.
+
+## Painting (added after TASK-35)
+
+Draw every shape through a `ShapePainter` registered with `registry.registerPainter` (PaintPort,
+TASK-35), never through a React surface laid over the canvas. Bind every text input and every
+confirmation to the object id captured when it opened (the org and workshop UIs both failed on
+this), and clear previews on lost pointer capture.
