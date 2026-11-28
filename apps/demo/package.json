@@ -8,7 +8,10 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "vite --host 127.0.0.1",
+    "e2e": "playwright test",
+    "build": "vite build"
   },
   "dependencies": {
     "@blanco/model": "*",
@@ -19,6 +22,11 @@
     "@blanco/shared-client": "*",
     "@blanco/export": "*",
     "@blanco/plugin-kanban": "*",
-    "@blanco/theme": "*"
+    "@blanco/theme": "*",
+    "@blanco/konva": "*"
+  },
+  "devDependencies": {
+    "vite": "*",
+    "@playwright/test": "*"
   }
 }

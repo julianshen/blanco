@@ -1,0 +1,176 @@
+import type { Point, SceneNode, SceneEdge } from "@blanco/model";
+import { color, size, type as typography } from "@blanco/theme";
+import type { ColorToken } from "@blanco/theme";
+import type { DetailLevel } from "./render-plan";
+
+/** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
+export interface Paint {
+  readonly kind: "Rect" | "Ellipse" | "Line" | "Text" | "Arrow";
+  readonly attrs: Readonly<Record<string, string | number | boolean | readonly number[]>>;
+}
+function token(value: unknown, fallback: ColorToken): string {
+  return typeof value === "string" && Object.hasOwn(color, value)
+    ? color[value as ColorToken]
+    : color[fallback];
+}
+function text(value: string, w: number, h: number): Paint {
+  return {
+    kind: "Text",
+    attrs: {
+      text: value,
+      width: w,
+      height: h,
+      padding: size.space["3"],
+      fontSize: typography.body.size,
+      fontFamily: "system-ui, sans-serif",
+      fill: color["text.primary"],
+      verticalAlign: "middle",
+      wrap: "word",
+    },
+  };
+}
+/** Core object painters; asset and unregistered views use an explicit placeholder. [arch p7; draft] */
+export function nodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
+  const { w, h } = node.pose;
+  const base = {
+    width: w,
+    height: h,
+    stroke: token(node.props["stroke"], "border.strong"),
+    strokeWidth: size.space["1"] / 2,
+    fill: token(node.props["fill"], "surface.panel"),
+    fillEnabled: node.props["fill"] !== null,
+    strokeEnabled: node.props["stroke"] !== null,
+  };
+  const label = node.texts["label"] ?? node.texts["body"] ?? node.texts["title"] ?? "";
+  const labelled = (shape: Paint): readonly Paint[] =>
+    detail === "full" && label.length ? [shape, text(label, w, h)] : [shape];
+  if (detail !== "placeholder")
+    switch (node.type) {
+      case "core.sticky": {
+        const sticky = node.props["color"];
+        const fill =
+          sticky === "purple"
+            ? color["sticky.purple"]
+            : sticky === "green"
+              ? color["sticky.green"]
+              : color["sticky.yellow"];
+        return labelled({
+          kind: "Rect",
+          attrs: {
+            ...base,
+            fill,
+            fillEnabled: true,
+            stroke: color["border.subtle"],
+            cornerRadius: size.radius.sm,
+          },
+        });
+      }
+      case "core.rect":
+        return labelled({ kind: "Rect", attrs: base });
+      case "core.ellipse":
+        return labelled({
+          kind: "Ellipse",
+          attrs: { ...base, x: w / 2, y: h / 2, radiusX: w / 2, radiusY: h / 2 },
+        });
+      case "core.diamond":
+        return labelled({
+          kind: "Line",
+          attrs: { ...base, points: [w / 2, 0, w, h / 2, w / 2, h, 0, h / 2], closed: true },
+        });
+      case "core.text":
+        return detail === "full"
+          ? [text(node.texts["body"] ?? "", w, h)]
+          : [
+              {
+                kind: "Rect",
+                attrs: {
+                  ...base,
+                  fill: color["surface.sunken"],
+                  fillEnabled: true,
+                  strokeEnabled: false,
+                },
+              },
+            ];
+      case "core.freehand": {
+        const points = node.props["points"];
+        return [
+          {
+            kind: "Line",
+            attrs: {
+              points: Array.isArray(points)
+                ? points.filter((p): p is number => typeof p === "number" && Number.isFinite(p))
+                : [],
+              stroke: color["text.primary"],
+              strokeWidth:
+                typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2,
+              lineCap: "round",
+              lineJoin: "round",
+            },
+          },
+        ];
+      }
+      case "core.section":
+        return [
+          { kind: "Rect", attrs: { ...base, fillEnabled: false, stroke: color["border.default"] } },
+          ...(detail === "full"
+            ? [{ ...text(node.texts["title"] ?? "", w, size["header.height"]) }]
+            : []),
+        ];
+      case "core.group":
+        return [];
+    }
+  return [
+    {
+      kind: "Rect",
+      attrs: {
+        ...base,
+        fill: color["surface.sunken"],
+        fillEnabled: true,
+        stroke: color["border.strong"],
+        dash: [size.space["1"], size.space["1"]],
+      },
+    },
+    text(node.type, w, h),
+  ];
+}
+/** Edges are painted in world coordinates after nodes, with canonical core arrow props. [E-04; draft] */
+export function edgePaint(
+  edge: SceneEdge,
+  a: Point,
+  b: Point,
+  detail: DetailLevel,
+): readonly Paint[] {
+  const arrowStart = edge.props["startArrow"] === "arrow",
+    arrowEnd = edge.props["endArrow"] === "arrow";
+  const points =
+    edge.props["route"] === "elbow"
+      ? [a.x, a.y, (a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y]
+      : [a.x, a.y, b.x, b.y];
+  const paints: Paint[] = [
+    {
+      kind: arrowStart || arrowEnd ? "Arrow" : "Line",
+      attrs: {
+        points,
+        stroke: color["border.strong"],
+        fill: color["border.strong"],
+        strokeWidth: size.space["1"] / 2,
+        pointerAtBeginning: arrowStart,
+        pointerAtEnding: arrowEnd,
+        pointerLength: size.space["2"],
+        pointerWidth: size.space["2"],
+      },
+    },
+  ];
+  const label = edge.texts["label"];
+  if (detail === "full" && label)
+    paints.push({
+      kind: "Text",
+      attrs: {
+        ...text(label, 240, 48).attrs,
+        x: (a.x + b.x) / 2 - 120,
+        y: (a.y + b.y) / 2 - 24,
+        align: "center",
+      },
+    });
+  return paints;
+}

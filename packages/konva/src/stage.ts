@@ -1,0 +1,334 @@
+import Konva from "konva";
+import type { Editor, ToolPointer } from "@blanco/editor";
+import { clientToWorld } from "@blanco/geometry";
+import type { Scene } from "@blanco/model";
+import { color, size } from "@blanco/theme";
+import { createSceneIndex } from "./scene-index";
+import { renderPlan } from "./render-plan";
+import { hitTest } from "./hit-test";
+import { nodePaint, edgePaint } from "./painters";
+import type { Paint } from "./painters";
+import { createFrameLoop } from "./frame-loop";
+
+/** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
+export interface StageOptions {
+  readonly onFrame?: () => void;
+}
+export interface StageBinding {
+  dispose(): void;
+}
+function paint(parent: Konva.Group | Konva.Layer, descriptions: readonly Paint[]): void {
+  for (const { kind, attrs } of descriptions) {
+    switch (kind) {
+      case "Rect":
+        parent.add(new Konva.Rect({ ...attrs, listening: false }));
+        break;
+      case "Ellipse":
+        parent.add(new Konva.Ellipse({ ...attrs, listening: false }));
+        break;
+      case "Line":
+        parent.add(new Konva.Line({ ...attrs, listening: false }));
+        break;
+      case "Arrow":
+        parent.add(new Konva.Arrow({ ...attrs, listening: false }));
+        break;
+      case "Text":
+        parent.add(new Konva.Text({ ...attrs, listening: false }));
+        break;
+    }
+  }
+}
+/** Viewport canvas, DOM input routing, and separate transient overlay. [arch p4,p7; draft] */
+export function createStage(
+  container: HTMLElement,
+  editor: Editor,
+  options: StageOptions = {},
+): StageBinding {
+  let disposed = false,
+    activePointer: number | undefined,
+    pendingMove: ToolPointer | null = null,
+    lastPointer: ToolPointer | null = null;
+  let viewport = {
+    width: Math.max(1, container.clientWidth),
+    height: Math.max(1, container.clientHeight),
+  };
+  const oldTouchAction = container.style.touchAction;
+  container.style.touchAction = "none";
+  const mount = container.ownerDocument.createElement("div");
+  container.append(mount);
+  const stage = new Konva.Stage({
+    container: mount,
+    width: viewport.width,
+    height: viewport.height,
+    listening: false,
+  });
+  let requestDraw: () => void = () => undefined;
+  // Route Konva's automatic invalidations through this mount's scheduler, without changing
+  // Konva.autoDrawEnabled (a global shared by other stages).
+  class ScheduledLayer extends Konva.Layer {
+    override batchDraw(): this {
+      requestDraw();
+      return this;
+    }
+  }
+  const shapes = new ScheduledLayer({ listening: false }),
+    overlay = new ScheduledLayer({ listening: false });
+  stage.add(shapes, overlay);
+  const index = createSceneIndex((type) => editor.shape(type));
+  const effectiveScene = (): Scene => {
+    const scene = editor.session.snapshot().scene,
+      preview = editor.preview();
+    if (!preview) return scene;
+    const nodes = new Map(scene.nodes.map((n) => [n.id, n])),
+      edges = new Map(scene.edges.map((e) => [e.id, e]));
+    for (const n of preview.nodes) nodes.set(n.id, n);
+    for (const e of preview.edges) edges.set(e.id, e);
+    return { ...scene, nodes: [...nodes.values()], edges: [...edges.values()] };
+  };
+  const draw = (): void => {
+    if (disposed) return;
+    if (pendingMove) {
+      const pointer = pendingMove;
+      pendingMove = null;
+      editor.pointer("move", pointer);
+    }
+    const scene = effectiveScene(),
+      view = editor.view(),
+      preview = editor.preview();
+    index.update(scene);
+    const captured = new Set(activePointer === undefined ? [] : view.selection);
+    const editing = new Set(
+      view.focus ? ("nodeId" in view.focus ? [view.focus.nodeId] : [view.focus.edgeId]) : [],
+    );
+    const plan = renderPlan({
+      scene,
+      preview,
+      camera: view.camera,
+      viewport,
+      index,
+      captured,
+      editing,
+      lookup: (type) => editor.shape(type),
+    });
+    shapes.destroyChildren();
+    overlay.destroyChildren();
+    const camera = {
+      x: view.camera.offsetX,
+      y: view.camera.offsetY,
+      scaleX: view.camera.zoom,
+      scaleY: view.camera.zoom,
+    };
+    shapes.setAttrs(camera);
+    overlay.setAttrs(camera);
+    const previewIds = new Set(
+      [...(preview?.nodes ?? []), ...(preview?.edges ?? [])].map((n) => n.id),
+    );
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const node of scene.nodes) {
+        if (node.parentId !== null && previewIds.has(node.parentId) && !previewIds.has(node.id)) {
+          previewIds.add(node.id);
+          grew = true;
+        }
+      }
+    }
+    for (const item of plan) {
+      const record = index.get(item.id);
+      if (!record) continue;
+      const layer = previewIds.has(item.id) ? overlay : shapes;
+      if (record.kind === "node") {
+        const [a, b, , , x, y] = item.world;
+        const group = new Konva.Group({
+          x,
+          y,
+          rotation: (Math.atan2(b, a) * 180) / Math.PI,
+          listening: false,
+        });
+        paint(group, nodePaint(record.node, item.detail));
+        layer.add(group);
+      } else paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
+    }
+    for (const id of view.selection) {
+      const rec = index.get(id);
+      if (!rec) continue;
+      const b = rec.worldBounds;
+      overlay.add(
+        new Konva.Rect({
+          x: b.minX,
+          y: b.minY,
+          width: b.maxX - b.minX,
+          height: b.maxY - b.minY,
+          stroke: color["focus.ring"],
+          strokeWidth: size.space["1"] / 2,
+          strokeScaleEnabled: false,
+          listening: false,
+        }),
+      );
+    }
+    if (preview?.marquee)
+      overlay.add(
+        new Konva.Rect({
+          ...preview.marquee,
+          width: preview.marquee.w,
+          height: preview.marquee.h,
+          fill: color["surface.primarySubtle"],
+          opacity: 0.5,
+          stroke: color["focus.ring"],
+          strokeWidth: size.space["1"] / 2,
+          strokeScaleEnabled: false,
+          listening: false,
+        }),
+      );
+    shapes.draw();
+    overlay.draw();
+    options.onFrame?.();
+  };
+  const frames = createFrameLoop(draw);
+  requestDraw = () => {
+    frames.request();
+  };
+  const updateIndex = (): void => {
+    index.update(effectiveScene());
+  };
+  const pointer = (event: PointerEvent): ToolPointer | null => {
+    const rect = container.getBoundingClientRect(),
+      camera = editor.view().camera;
+    const result = clientToWorld(
+      camera,
+      { x: event.clientX, y: event.clientY },
+      { x: rect.left, y: rect.top },
+    );
+    if (!result.ok) return null;
+    updateIndex();
+    return {
+      world: result.value,
+      pointerType:
+        event.pointerType === "touch" ? "touch" : event.pointerType === "pen" ? "pen" : "mouse",
+      buttons: event.buttons,
+      modifiers: { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey },
+      targets: hitTest({
+        scene: effectiveScene(),
+        index,
+        lookup: (type) => editor.shape(type),
+        world: result.value,
+        toleranceCss:
+          event.pointerType === "mouse" ? size["hitTolerance.mouse"] : size["hitTolerance.touch"],
+        zoom: camera.zoom,
+      }),
+    };
+  };
+  const down = (event: PointerEvent): void => {
+    if (activePointer !== undefined || event.button !== 0) return;
+    const p = pointer(event);
+    if (!p) return;
+    event.preventDefault();
+    activePointer = event.pointerId;
+    lastPointer = p;
+    container.setPointerCapture(event.pointerId);
+    editor.pointer("down", p);
+    frames.request();
+  };
+  const move = (event: PointerEvent): void => {
+    if (activePointer !== undefined && event.pointerId !== activePointer) return;
+    const p = pointer(event);
+    if (!p) return;
+    lastPointer = p;
+    pendingMove = p;
+    frames.request();
+  };
+  const release = (): void => {
+    const id = activePointer;
+    activePointer = undefined;
+    if (id !== undefined && container.hasPointerCapture(id)) container.releasePointerCapture(id);
+  };
+  const up = (event: PointerEvent): void => {
+    if (event.pointerId !== activePointer) return;
+    const p = pointer(event);
+    pendingMove = null;
+    if (p) {
+      lastPointer = p;
+      editor.pointer("up", p);
+    }
+    release();
+    frames.request();
+  };
+  const cancel = (event?: PointerEvent): void => {
+    if (activePointer === undefined || (event && event.pointerId !== activePointer)) return;
+    pendingMove = null;
+    if (lastPointer) editor.pointer("cancel", lastPointer);
+    release();
+    frames.request();
+  };
+  const wheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    const rect = container.getBoundingClientRect();
+    const multiplier =
+      event.deltaMode === 1 ? size.space["4"] : event.deltaMode === 2 ? viewport.height : 1;
+    if (event.ctrlKey || event.metaKey)
+      editor.execute(
+        "core.view.zoom",
+        {
+          factor: Math.exp(-Math.max(-1000, Math.min(1000, event.deltaY * multiplier)) * 0.002),
+          at: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        },
+        "host",
+      );
+    else
+      editor.execute(
+        "core.view.pan",
+        { dx: -event.deltaX * multiplier, dy: -event.deltaY * multiplier },
+        "host",
+      );
+  };
+  const observer = new ResizeObserver(() => {
+    if (disposed) return;
+    viewport = {
+      width: Math.max(1, container.clientWidth),
+      height: Math.max(1, container.clientHeight),
+    };
+    stage.size(viewport);
+    editor.setViewport(viewport);
+    frames.request();
+  });
+  observer.observe(container);
+  editor.setViewport(viewport);
+  container.addEventListener("pointerdown", down);
+  container.addEventListener("pointermove", move);
+  container.addEventListener("pointerup", up);
+  container.addEventListener("pointercancel", cancel);
+  container.addEventListener("lostpointercapture", cancel);
+  container.addEventListener("wheel", wheel, { passive: false });
+  const cleanups = [
+    editor.session.subscribe(() => {
+      frames.request();
+    }),
+    editor.subscribeView(() => {
+      frames.request();
+    }),
+    editor.subscribePreview(() => {
+      frames.request();
+    }),
+  ];
+  frames.request();
+  return {
+    dispose() {
+      if (disposed) return;
+      cancel();
+      disposed = true;
+      frames.dispose();
+      observer.disconnect();
+      for (const cleanup of cleanups) cleanup();
+      container.removeEventListener("pointerdown", down);
+      container.removeEventListener("pointermove", move);
+      container.removeEventListener("pointerup", up);
+      container.removeEventListener("pointercancel", cancel);
+      container.removeEventListener("lostpointercapture", cancel);
+      container.removeEventListener("wheel", wheel);
+      index.dispose();
+      stage.destroy();
+      mount.remove();
+      container.style.touchAction = oldTouchAction;
+    },
+  };
+}
