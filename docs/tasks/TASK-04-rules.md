@@ -122,3 +122,16 @@ From `reports/TASK-04-codex.md`. R-24 has two new bullets, "Known types" and "Ca
 3. Accepted as you chose them: `maxOps` counts normalized operations; ports are checked at each
    put and at the end; `null` private writes are deletions kept in order; migration keeps id
    and type; request ids `rules` and `migration`.
+
+## Review ruling 2 (after verification)
+
+From `reports/TASK-04-verify-opencode.md`, RV4-01 and RV4-02 (hard rule 10 bypass).
+
+1. A submitted, unexpanded `node.add` may carry a `command-only` or `read-only` prop only with the
+   value `shape.defaults().props` has at that path (deep equality), or leave it absent. Check
+   every leaf path of `props` with `fieldAccess`. Plan ops may set command-only values as before.
+2. Within one transaction, a `node.add` or `edge.put` creating an id that an earlier op of the
+   same transaction removed fails with `DELETED`, as a tombstone would (arch p15). This closes
+   resetting a command-only field by removing and re-adding the node.
+3. Tests: raw `node.add` with a non-default `limit` is rejected; with the default it passes; a plan
+   may create one with any `limit`; remove then re-add in one transaction is `DELETED`.

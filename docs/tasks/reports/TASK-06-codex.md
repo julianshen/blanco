@@ -93,3 +93,36 @@ No protected declaration was changed to conceal these gaps.
 - No cancellation of an already-running backend operation; an aborted open is checked between awaited steps and releases its acquired lease when those steps finish. The backend interface has no cancellation parameter.
 - No adversarial mutation of readonly snapshots or plugin callback inputs, and no throwing subscriber callbacks. Inputs are JSON-copied on submission and memory storage reads/writes are isolated; returned scene structures are not recursively frozen.
 - These tests use the current accepted session contract and current rules pipeline. No model/rules/session/editor files or root-wide checks were changed or run.
+
+## Fixes
+
+Adapted to the coordinator's TASK-06 review ruling and committed store declarations. This supersedes the original private-state/journal extensions and history capability discussion above.
+
+- **Files changed:** `packages/local/src/backend.ts`, `adapter.ts`, `memory-backend.ts`, `local.test.ts`, and this report. `store.ts` was not edited.
+- **Private state:** LoadedBoard now uses the declared `PrivateStateRecord[]`. TransactionWrite carries the pipeline's ordered `privateWrites`; the memory backend applies them to private-state records in the same atomic commit as scene, board and journal. Null deletes the record. The adapter reconstructs its optimistic lookup from these records. The custom persistent private-state snapshot format is removed.
+- **Journal:** removed LocalJournal entirely. LoadedBoard and TransactionWrite use JournalRecord directly. Writes store original operations in `submitted`, their canonical SHA-256 in `digest`, and normalized operations in `ops`. The custom submittedOps/affected/removed fields are gone. Reopened receipt affected IDs and deletion tombstones are derived from normalized journal operations, with live IDs excluded from tombstones.
+- **Capabilities:** now exactly `["export"]`. History operations still reject with VALIDATION, and assets remain unavailable. Receipt behavior is unchanged, as accepted.
+- **Regression evidence:** before implementation, the revised capability and private-record tests failed on the previous behavior. Added coverage checks the approved journal fields, absence of custom fields, atomic private deletion including QUOTA rollback and reopen, and reconstruction of affected IDs/tombstones from the standard journal. Existing same-ID/different-digest and domain-command reopen tests continue to pass.
+
+Scoped done-check:
+
+```text
+npx vitest run packages/local
+Test Files  1 passed (1)
+Tests       25 passed (25)
+(exit 0)
+
+npm run typecheck -w @blanco/local
+> tsc --noEmit -p tsconfig.json
+(exit 0)
+
+npx eslint packages/local --max-warnings 0
+(no output; exit 0)
+
+npx prettier --check packages/local
+Checking formatting...
+All matched files use Prettier code style!
+(exit 0)
+```
+
+Contract problems 1–3 above are resolved by the declarations and ruling. Persistent IndexedDB behavior remains TASK-07; these checks cover the local core and memory backend only. No other package or root-wide check was changed or run.

@@ -92,3 +92,15 @@ durable: true }` only while nothing is pending (hard rule 8).
 - Idempotency across reopen.
 - Anchors: two bindings on one field; a replace through one shifts the other's anchors.
 - D-05: two sessions on two boards share nothing (no module-level state).
+
+## Review ruling (coordinator)
+
+From `reports/TASK-06-codex.md`, contract problems 1 to 4.
+
+1. `store.ts` now declares a `privateState` store (`PrivateStateRecord`, key `boardId, key`) in
+   the `applyTransaction` write group and in `REOPEN_ORDER`. Persist plan private writes there;
+   a `null` write deletes the record. Drop your own extension.
+2. `JournalRecord` now has `submitted` and `digest`. Use them for hard rule 9 and drop
+   `LocalJournal`'s extra fields.
+3. Do not declare `history` until undo and redo exist. Capabilities are `["export"]` for now.
+4. Receipts as immutable observations: accepted.

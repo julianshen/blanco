@@ -1,0 +1,209 @@
+import { checkInitialProps } from "./initial-props";
+import { applyOps, LIMITS } from "@blanco/model";
+import type { Applied, ApplyEnv, Id, JsonValue, Op, Result, Scene, SceneEdge } from "@blanco/model";
+import type { DomainRules, FieldIssue, RuleContext, RulePlan } from "./contracts";
+import type { RuleSet } from "./rule-set";
+import { failure, reject, RuleFailure } from "./failure";
+
+export interface PipelineInput {
+  readonly context: RuleContext;
+  readonly ops: readonly Op[];
+  readonly env: ApplyEnv;
+}
+export interface PipelineOutput {
+  readonly applied: Applied;
+  readonly normalized: readonly Op[];
+  readonly privateWrites: RulePlan["privateWrites"];
+  readonly warnings: readonly FieldIssue[];
+}
+
+/** Shared ordered, atomic transaction pipeline. [arch p9–10, R-24]
+ * [draft] Both submitted and normalized counts obey maxOps. Private null writes delete keys;
+ * writes remain ordered in the output. Edge types require owning rules (R-24).
+ * Plugin callback exceptions propagate; returned failures remain problems.
+ * Ports are checked for every put in its staged scene and again for surviving puts in the final
+ * scene. Callbacks must be pure.
+ * asset.attach retains applyOps' no-inverse exception; lock/text inverses use R-24 equivalence.
+ */
+export function runTransaction(rules: RuleSet, input: PipelineInput): Result<PipelineOutput> {
+  const { context, env } = input;
+  const requestId = env.requestId;
+  try {
+    if (input.ops.length && (context.role === "viewer" || context.role === "commenter"))
+      reject("PERMISSION_DENIED", "Role cannot change the document", requestId);
+    const max = env.maxOps ?? LIMITS.opsPerTransaction;
+    if (!Number.isInteger(max) || max < 0)
+      reject("VALIDATION", "Invalid operation limit", requestId);
+    if (input.ops.length > max) reject("TOO_LARGE", "Too many submitted operations", requestId);
+    let scene = context.scene;
+    let inverse: Op[] = [];
+    const normalized: Op[] = [],
+      warnings: FieldIssue[] = [];
+    const privateWrites: { key: string; value: JsonValue | null }[] = [];
+    const overlay = new Map<string, JsonValue | null>();
+    const affected = new Set<Id>(),
+      removed = new Set<Id>(),
+      putEdges = new Set<Id>();
+    const portChecks: { edge: SceneEdge; scene: Scene }[] = [];
+    const owners = new Map<string, DomainRules>();
+    const readPrivate = (key: string): JsonValue | undefined =>
+      overlay.has(key) ? (overlay.get(key) ?? undefined) : context.readPrivate(key);
+    const remember = (type: string): void => {
+      const owner = rules.rulesFor(type);
+      if (owner) owners.set(owner.pluginId, owner);
+    };
+    const known = (type: string, id: Id): void => {
+      if (!rules.shape(type)) reject("RULE_VIOLATION", `Missing shape ${type}`, requestId, id);
+      remember(type);
+    };
+    const knownEdge = (type: string, id: Id): void => {
+      const owner = rules.rulesFor(type);
+      if (!owner) reject("RULE_VIOLATION", `Missing edge rules for ${type}`, requestId, id);
+      owners.set(owner.pluginId, owner);
+    };
+    const perform = (op: Op, planned: boolean): void => {
+      if (op.op === "domain.run" || op.op === "history.undo" || op.op === "history.redo")
+        reject("VALIDATION", "Nested commands and history must be expanded elsewhere", requestId);
+      const id =
+        op.op === "node.add"
+          ? op.node.id
+          : "id" in op
+            ? op.id
+            : "at" in op
+              ? "nodeId" in op.at
+                ? op.at.nodeId
+                : op.at.edgeId
+              : undefined;
+      const oldNode = scene.nodes.find((n) => n.id === id);
+      const oldEdge = scene.edges.find((e) => e.id === id);
+      if (
+        (op.op === "node.add" || (op.op === "edge.put" && !oldEdge)) &&
+        id !== undefined &&
+        removed.has(id)
+      )
+        reject("DELETED", "Transaction already removed this id", requestId, id);
+      if (oldNode) known(oldNode.type, oldNode.id);
+      if (oldEdge) knownEdge(oldEdge.type, oldEdge.id);
+      if (op.op === "node.add") {
+        known(op.node.type, op.node.id);
+        const shape = rules.shape(op.node.type);
+        if (shape) checkInitialProps(shape, op.node, planned, requestId);
+      }
+      if (op.op === "edge.put") knownEdge(op.type, op.id);
+      if ((op.op === "field.set" || op.op === "field.unset") && op.target === "node" && oldNode) {
+        const access = rules.shape(oldNode.type)?.fieldAccess(op.path);
+        if (access !== "writable" && !(planned && access === "command-only"))
+          reject("RULE_VIOLATION", "Field cannot be written by this operation", requestId, id);
+      }
+      if (op.op === "node.remove" && oldNode) {
+        for (const edge of scene.edges) {
+          if (![edge.a, edge.b].some((end) => end.kind === "bound" && end.target === op.id))
+            continue;
+          const disposition =
+            rules.rulesFor(edge.type)?.onTargetRemoved(edge, op.id) ?? "free-endpoint";
+          if (disposition === "remove-edge") perform({ op: "edge.remove", id: edge.id }, true);
+          else {
+            const free = (end: SceneEdge["a"]): SceneEdge["a"] =>
+              end.kind === "bound" && end.target === op.id
+                ? { kind: "point", ...end.fallback }
+                : end;
+            perform({ op: "edge.put", ...edge, a: free(edge.a), b: free(edge.b) }, true);
+          }
+        }
+      }
+      if (normalized.length >= max)
+        reject("TOO_LARGE", "Too many expanded operations", requestId, id);
+      const result = applyOps(scene, [op], env);
+      if (!result.ok) throw new RuleFailure(result.problem);
+      scene = result.value.scene;
+      normalized.push(op);
+      inverse = [...result.value.inverse, ...inverse];
+      for (const id of result.value.affected) affected.add(id);
+      for (const id of result.value.removed) removed.add(id);
+      if (op.op === "edge.put") {
+        putEdges.add(op.id);
+        const edge = scene.edges.find((edge) => edge.id === op.id);
+        if (edge) portChecks.push({ edge, scene });
+      }
+    };
+    for (const op of input.ops) {
+      if (op.op !== "domain.run") {
+        perform(op, false);
+        continue;
+      }
+      const owner = rules.rulesFor(op.command);
+      if (!owner) reject("RULE_VIOLATION", `No owner for ${op.command}`, requestId);
+      owners.set(owner.pluginId, owner);
+      const result = owner.authorizeAndExpand(
+        { ...context, scene, readPrivate },
+        op.command,
+        op.input,
+      );
+      if (!result.ok) throw new RuleFailure(result.problem);
+      const plan = result.value;
+      if (
+        plan.ops.some(
+          (op) => op.op === "domain.run" || op.op === "history.undo" || op.op === "history.redo",
+        )
+      )
+        reject("VALIDATION", "Plans cannot contain commands or history", requestId);
+      for (const expanded of plan.ops) perform(expanded, true);
+      for (const write of plan.privateWrites) {
+        overlay.set(write.key, write.value);
+        privateWrites.push(write);
+      }
+      warnings.push(...plan.warnings);
+    }
+    for (const edge of scene.edges) {
+      if (putEdges.has(edge.id)) portChecks.push({ edge, scene });
+    }
+    for (const { edge, scene: portScene } of portChecks) {
+      for (const name of ["a", "b"] as const) {
+        const end = edge[name];
+        if (end.kind !== "bound") continue;
+        const target = portScene.nodes.find((n) => n.id === end.target);
+        const port =
+          target &&
+          rules
+            .shape(target.type)
+            ?.geometry.ports(target)
+            .find((p) => p.id === end.portId);
+        if (
+          !port ||
+          (port.accepts !== undefined &&
+            port.accepts !== "both" &&
+            port.accepts !== (name === "a" ? "out" : "in"))
+        )
+          reject("VALIDATION", "Invalid port or endpoint direction", requestId, edge.id);
+      }
+    }
+    for (const node of scene.nodes) {
+      if (!affected.has(node.id)) continue;
+      const issues = rules.shape(node.type)?.validate(node) ?? [];
+      if (issues.length)
+        reject("VALIDATION", issues.map((i) => i.message).join("; "), requestId, node.id);
+    }
+    for (const owner of owners.values()) {
+      const issues = owner.validateFinal({ ...context, readPrivate }, scene, [...affected]);
+      if (issues.length)
+        reject("RULE_VIOLATION", issues.map((i) => i.message).join("; "), requestId);
+    }
+    const live = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
+    return {
+      ok: true,
+      value: {
+        applied: {
+          scene,
+          affected: [...affected],
+          inverse,
+          removed: [...removed].filter((id) => !live.has(id)),
+        },
+        normalized,
+        privateWrites,
+        warnings,
+      },
+    };
+  } catch (error) {
+    return failure(error, requestId);
+  }
+}

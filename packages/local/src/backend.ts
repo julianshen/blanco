@@ -1,0 +1,36 @@
+import type { Cleanup, Id, Result, Scene } from "@blanco/model";
+import type { RulePlan } from "@blanco/rules";
+import type { BoardRecord, JournalRecord, LeaseRecord, PrivateStateRecord } from "./store";
+
+/** [draft] Confirmed local snapshot plus journal and room-private state, loaded atomically. */
+export interface LoadedBoard {
+  readonly board: BoardRecord;
+  readonly scene: Scene;
+  readonly journal: readonly JournalRecord[];
+  readonly privateState: readonly PrivateStateRecord[];
+}
+/** [draft] One atomic WRITE_GROUPS.applyTransaction, including staged private state. */
+export interface TransactionWrite {
+  readonly board: BoardRecord;
+  readonly scene: Scene;
+  readonly journal: JournalRecord;
+  readonly privateWrites: RulePlan["privateWrites"];
+}
+/** [draft] Writer identity checked inside the backend's atomic write. */
+export type LeaseClaim = Pick<LeaseRecord, "boardId" | "tabId" | "token">;
+/** [draft] An unexpired competing claim opens read-only; renew never takes over. */
+export type LeaseOutcome =
+  | { readonly kind: "acquired"; readonly claim: LeaseClaim }
+  | { readonly kind: "held"; readonly lease: LeaseRecord };
+
+export interface LocalBackend {
+  load(boardId: Id): Promise<Result<LoadedBoard | null>>;
+  applyTransaction(write: TransactionWrite, lease: LeaseClaim): Promise<Result<void>>;
+  takeLease(boardId: Id, tabId: string, now: number): Promise<Result<LeaseOutcome>>;
+  renewLease(claim: LeaseClaim, now: number): Promise<Result<LeaseOutcome>>;
+  releaseLease(claim: LeaseClaim): Promise<void>;
+}
+export interface LocalClock {
+  now(): number;
+  every(ms: number, run: () => void): Cleanup;
+}

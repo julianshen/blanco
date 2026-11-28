@@ -115,3 +115,36 @@ All matched files use Prettier code style!
 ```
 
 The earlier edge-definition contract problem is resolved by the ownership ruling; edge invariants are enforced by owning rules, not node validators. Tests exercise exception propagation for two callbacks; the other listed plugin callbacks use the same catch boundary and were inspected, not individually forced to throw. No editor, session, model or root-wide checks were run.
+
+## Fixes 2
+
+Implemented all three items in Review ruling 2, addressing RV4-01 and RV4-02.
+
+- **Files changed:** `packages/rules/src/initial-props.ts`, `pipeline.ts`, `pipeline.test.ts`, `test-plugin.ts`, and this report. No file under `src/core/` was edited or formatted.
+- **Initial field access:** node.add now checks every supplied props leaf against ShapeDefinition.fieldAccess. Raw command-only/read-only values must deeply equal the corresponding default; omitted props remain absent. Plans may supply arbitrary command-only values, while read-only initial values still require their defaults. Deep equality ignores object key order and preserves array order. Arrays are atomic property values, consistent with object-only field paths; empty objects are terminal values. The helper is internal and is not re-exported by the package entrypoint.
+- **Transaction-local deletion:** node.add and edge.put creating an ID removed earlier in the same transaction fail DELETED. This applies to raw operations, expanded plan operations and cross-kind reuse of the shared node/edge ID namespace. Structural apply itself is unchanged.
+- **Tests:** added raw non-default limit/read-only rejection, default and absent-prop acceptance, planned command-only creation, planned read-only rejection, nested leaves, deeply equal array defaults, empty containers, and raw/planned node/edge remove-and-recreate rejection. The earlier pipeline remove/re-add success regression was replaced to reflect the new ruling. The test column now declares limit 2 in its defaults.
+- **Test-first evidence:** the three new regression cases failed against the previous implementation before the fix. They now pass. Existing seeded inverse tests continue to use structural apply for immediate rollback and remain green.
+
+Scoped done-check:
+
+```text
+npx vitest run packages/rules
+Test Files  3 passed (3)
+Tests       30 passed (30)
+(exit 0)
+
+npm run typecheck -w @blanco/rules
+> tsc --noEmit -p tsconfig.json
+(exit 0)
+
+npx eslint packages/rules --max-warnings 0
+(no output; exit 0)
+
+npx prettier --check packages/rules
+Checking formatting...
+All matched files use Prettier code style!
+(exit 0)
+```
+
+These package-wide checks included the concurrently supplied core tests without changing core files. The public createRuleSet signature and all protected declarations remain unchanged. Initial validation is scoped to props as specified by the ruling; this does not introduce a text-field access schema or history resurrection policy.
