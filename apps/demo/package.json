@@ -1,0 +1,23 @@
+{
+  "name": "@blanco/demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Static single-user demo site, D-01..D-05 (product p22, arch p12)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/editor": "*",
+    "@blanco/react": "*",
+    "@blanco/session": "*",
+    "@blanco/local": "*",
+    "@blanco/shared-client": "*",
+    "@blanco/export": "*",
+    "@blanco/plugin-kanban": "*"
+  }
+}

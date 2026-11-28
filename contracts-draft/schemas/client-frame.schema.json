@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/client-frame.schema.json",
+  "title": "Client to server frame (draft)",
+  "description": "[arch p18] UTF-8 JSON discriminated by t.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "hello"
+        },
+        "ticket": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "const": 1
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "since": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["t", "epoch", "protocol", "since", "ticket"],
+      "additionalProperties": false,
+      "description": "[arch p13, p18] epoch=0 and since=0 request a baseline.",
+      "if": {
+        "properties": {
+          "epoch": {
+            "const": 0
+          }
+        },
+        "required": ["epoch"]
+      },
+      "then": {
+        "properties": {
+          "since": {
+            "const": 0
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "ping"
+        },
+        "nonce": {
+          "type": "string"
+        }
+      },
+      "required": ["t", "nonce"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "submit"
+        },
+        "txn": {
+          "$ref": "model.schema.json#/$defs/txn"
+        }
+      },
+      "required": ["t", "txn"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "presence.set"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/presenceValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["t", "value"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    }
+  ]
+}

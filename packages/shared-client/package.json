@@ -1,0 +1,19 @@
+{
+  "name": "@blanco/shared-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared adapter: connection, pending queue, text bindings, presence (arch p4, p13-p15)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/rules": "*",
+    "@blanco/session": "*"
+  }
+}

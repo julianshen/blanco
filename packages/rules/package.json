@@ -1,0 +1,17 @@
+{
+  "name": "@blanco/rules",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Command expansion, domain operations, validation framework (arch p4, p10)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*"
+  }
+}

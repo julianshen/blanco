@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/http.schema.json",
+  "title": "HTTP bodies the shared adapter depends on (draft)",
+  "description": "[arch p17, product p24] Bodies of the other operations are not drafted.",
+  "$defs": {
+    "health": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": ["ok", "degraded"]
+        }
+      },
+      "required": ["status"],
+      "additionalProperties": false,
+      "description": "[arch p17 \"Health returns service status only\"; field name is draft]"
+    },
+    "demoSessionRequest": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["identity"],
+      "additionalProperties": false,
+      "description": "Chooses one configured demo identity. [product p23 B-01; draft]"
+    },
+    "demoSession": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "actor": {
+          "$ref": "model.schema.json#/$defs/actor"
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["token", "actor", "expiresAt"],
+      "additionalProperties": false,
+      "description": "[draft]"
+    },
+    "createBoardRequest": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["title"],
+      "additionalProperties": false,
+      "description": "[arch p17 \"Create an empty board\"; draft]"
+    },
+    "exportPolicy": {
+      "type": "object",
+      "properties": {
+        "native": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/role"
+            },
+            {
+              "const": "none"
+            }
+          ]
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/role"
+            },
+            {
+              "const": "none"
+            }
+          ]
+        },
+        "clipboard": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/role"
+            },
+            {
+              "const": "none"
+            }
+          ]
+        }
+      },
+      "required": ["native", "image", "clipboard"],
+      "additionalProperties": false,
+      "description": "[draft, R-09]"
+    },
+    "board": {
+      "type": "object",
+      "properties": {
+        "boardId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "$ref": "model.schema.json#/$defs/role"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/capability"
+          }
+        },
+        "exportPolicy": {
+          "$ref": "#/$defs/exportPolicy"
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/asset"
+          }
+        }
+      },
+      "required": [
+        "boardId",
+        "title",
+        "epoch",
+        "head",
+        "role",
+        "capabilities",
+        "exportPolicy",
+        "assets"
+      ],
+      "additionalProperties": false,
+      "description": "[product p24 \"name, current version, permissions, capabilities and asset inventory\"; field names are draft]"
+    },
+    "renameBoardRequest": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "expectedEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectedSeq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["title", "expectedEpoch", "expectedSeq"],
+      "additionalProperties": false,
+      "description": "[arch p17 \"rename against expectedEpoch and expectedSeq\"]"
+    },
+    "sessionTicket": {
+      "type": "object",
+      "properties": {
+        "ticket": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "channels": {
+          "type": "object",
+          "properties": {
+            "ws": {
+              "type": "string",
+              "pattern": "^/(?![/\\\\])[^\\\\]*$"
+            }
+          },
+          "required": ["ws"],
+          "additionalProperties": false,
+          "description": "Origin-relative path of the WebSocket."
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "$ref": "model.schema.json#/$defs/role"
+        }
+      },
+      "required": ["ticket", "expiresAt", "channels", "epoch", "head", "role"],
+      "additionalProperties": false,
+      "description": "[product p24 \"a short-lived session, available channels, current baseline and role\"; arch p17 \"one-use WS ticket\"; field names are draft]"
+    },
+    "reserveAssetRequest": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "sha256": {
+          "$ref": "model.schema.json#/$defs/sha256"
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["assetId", "sha256", "mediaType", "bytes"],
+      "additionalProperties": false,
+      "description": "[arch p17 \"Reservation returns 201\"; arch p6 type, size and digest; draft]"
+    },
+    "assetReservation": {
+      "type": "object",
+      "properties": {
+        "assetId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "status": {
+          "enum": ["pending", "ready"]
+        },
+        "contentPath": {
+          "type": "string",
+          "pattern": "^/(?![/\\\\])[^\\\\]*$"
+        }
+      },
+      "required": ["assetId", "status", "contentPath"],
+      "additionalProperties": false,
+      "description": "`ready` when the same digest is already stored in this room, so a retry uploads nothing. [arch p17 \"Retrying the same asset is safe\"; draft]"
+    },
+    "restoreRequest": {
+      "type": "object",
+      "properties": {
+        "expectedEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectedSeq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["expectedEpoch", "expectedSeq"],
+      "additionalProperties": false,
+      "description": "[arch p17 \"a matching preview baseline\"]"
+    }
+  }
+}

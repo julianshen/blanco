@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/checkpoint.schema.json",
+  "title": "Collaboration checkpoint (draft)",
+  "description": "[arch p5, p19]",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": "blanco-checkpoint"
+    },
+    "version": {
+      "const": 1
+    },
+    "boardId": {
+      "$ref": "model.schema.json#/$defs/id"
+    },
+    "epoch": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "engine": {
+      "$ref": "model.schema.json#/$defs/engine"
+    },
+    "rulesVersion": {
+      "type": "string"
+    },
+    "digest": {
+      "$ref": "model.schema.json#/$defs/sha256"
+    },
+    "scene": {
+      "$ref": "model.schema.json#/$defs/scene"
+    },
+    "tombstones": {
+      "type": "array",
+      "items": {
+        "$ref": "model.schema.json#/$defs/id"
+      },
+      "uniqueItems": true
+    },
+    "engineState": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "$ref": "model.schema.json#/$defs/textAddress"
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "required": ["at", "data"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "boardId",
+    "digest",
+    "engine",
+    "engineState",
+    "epoch",
+    "format",
+    "rulesVersion",
+    "scene",
+    "seq",
+    "tombstones",
+    "version"
+  ],
+  "additionalProperties": false
+}

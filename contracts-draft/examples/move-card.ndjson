@@ -1,0 +1,6 @@
+{"dir": "c2s", "frame": {"t": "hello", "ticket": "ticket-example-single-use", "protocol": 1, "epoch": 3, "since": 41}}
+{"dir": "s2c", "frame": {"t": "welcome", "epoch": 3, "head": 41, "role": "editor", "capabilities": ["presence", "history", "comments", "assets", "offlineQueue", "richTextMerge"], "engine": "yjs-v1", "rulesVersion": "blanco.kanban@1.0.0", "actor": {"id": "ian", "name": "Ian"}, "sessionId": "sess-ian-desktop"}}
+{"dir": "s2c", "frame": {"t": "ready", "epoch": 3, "seq": 41}}
+{"dir": "c2s", "frame": {"t": "submit", "txn": {"boardId": "board-city", "epoch": 3, "baseSeq": 41, "id": "txn-ian-17", "ops": [{"op": "node.place", "id": "TR-46", "parentId": "review", "order": "h"}]}}}
+{"dir": "s2c", "frame": {"t": "commit", "epoch": 3, "seq": 42, "txnId": "txn-ian-17", "actor": {"id": "ian", "name": "Ian"}, "ops": [{"op": "node.place", "id": "TR-46", "parentId": "review", "order": "h"}], "at": 1795867200000}}
+{"dir": "s2c", "frame": {"t": "ack", "txnId": "txn-ian-17", "epoch": 3, "seq": 42, "outcome": "applied"}}

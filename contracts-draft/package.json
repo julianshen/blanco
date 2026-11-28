@@ -1,0 +1,24 @@
+{
+  "name": "@blanco/contracts-draft",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Draft v1 schemas, fixtures, SQL and OpenAPI written from the specification prose. Not the original engineering package.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/session": "*",
+    "@blanco/rules": "*",
+    "@blanco/editor": "*",
+    "@blanco/react": "*",
+    "@blanco/local": "*"
+  }
+}

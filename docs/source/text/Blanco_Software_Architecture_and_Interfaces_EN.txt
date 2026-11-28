@@ -1,0 +1,1100 @@
+===== PAGE 1 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 1
+BLANCO    /    ENGINEERING DESIGN
+Blanco Software 
+Architecture and Interface 
+Specification
+A React whiteboard SDK, cross-device synchronization and a 
+replaceable backend
+This specification defines how desktop and phone clients edit the same board, how plugins 
+enforce domain rules, and how a host chooses storage and synchronization services. It 
+covers public contracts, a reference deployment and acceptance criteria.
+Architecture review case   Ian moves TR-46 on desktop while Yuki composes Chinese acceptance 
+criteria on a phone. Preserve both changes and let Ian undo only his move.
+Reading guide
+Pages Scope Readers
+02–07 Topology, packages, file format, rendering and input Architecture, frontend and integration
+08–12 SDK, built-in tools, plugins, adapters and the offline demo Host and plugin authors
+13–19 Synchronization, conflicts, TR-46, HTTP, WebSocket and storage Frontend, collaboration and service teams
+20–23 Eight domain plugins, access, deployment and recovery Domain owners, security and operations
+24–26 Performance, acceptance and contract index Technical leads and QA
+Version 1.0   ·   Source specification: November 22, 2026   ·   English edition
+
+===== PAGE 2 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 2
+ARCHITECTURE OVERVIEW   /   BLANCO
+System boundaries and deployment 
+topology
+A browser can create and save boards independently. It connects to the host's chosen 
+service when the user opens or creates a shared board.
+Figure 1. The frontend depends on Session. The local and shared adapters manage their respective data lifecycles.
+•  A single-user deployment needs a static site, frontend assets and a local database. Declare offline 
+readiness only after the first load and required resources are complete. New boards, all eight 
+examples, editing, reopening and file export work without a backend.
+•  The shared reference deployment uses a same-origin static frontend, a modular 
+Node.js/TypeScript service, PostgreSQL and S3-compatible object storage. HTTP, WebSocket 
+and background delivery can run in one process and be split as traffic grows.
+•  A host can use the default SDK board or compose React components and supply authentication 
+and branding. An Excalidraw converter belongs in a plugin. Blanco owns its file format and data 
+model.
+
+===== PAGE 3 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 3
+ARCHITECTURE DECISIONS   /   BLANCO
+Constraints and design choices
+Evaluate replaceability with the same plugins, the same documents and the same 
+consistency tests.
+Decision Reference choice Reason and cost
+ADR-01 Authority 
+and projection
+The durable commit sequence is 
+authoritative for a shared room. Overlay 
+pending transactions locally. The local 
+database is authoritative for a local 
+board.
+Users can act immediately. The 
+projection must be reproducible after 
+rejection, reconnection or restore.
+ADR-02 Rendering React and Konva, DOM input overlays and independent SVG/PNG export. Reuse hit testing and painting. Handle accessibility, export and fonts across DOM, images and custom plugin views.
+ADR-03 
+Collaboration
+Use ordered semantic transactions for 
+structure and Yjs for concurrent text. OT 
+and other engines can supply adapters.
+Room rules remain enforceable even 
+when clients send binary updates. The 
+service needs authoritative validation 
+and private engine checkpoints.
+ADR-04 Persistence
+Store commit, author, deduplication 
+receipt and notification outbox in a single 
+DB transaction. Stage binary assets in 
+object storage first.
+Enables replay, personal undo and 
+recovery. Requires orphan-asset 
+cleanup and history compaction.
+ADR-05 Plugin 
+execution
+Allowlisted frontend plugins supply views. 
+Trusted server-side versions implement 
+permissions and rules affecting shared 
+data.
+Plugins own their operations. Engine 
+upgrades, host compatibility and missing 
+plugins require explicit fallback behavior.
+Specification baseline   The Blanco Product and UX Specification v1.0 defines the product 
+requirements. This document fixes v1 public contracts and reference choices. Capacity and latency 
+figures are acceptance targets. Alternative engines enable features according to declared capabilities 
+and test results.
+
+===== PAGE 4 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 4
+MODULE DESIGN   /   BLANCO
+Packages, dependencies and ownership
+Modules communicate through immutable data, interfaces and disposal functions. A host 
+can mount two views on one page.
+Module Owned state or public responsibility Permitted dependencies
+model, geometry
+Document types, transforms, bounds, 
+ports, version validation and pure 
+functions.
+Data contracts and numerical utilities. 
+Reusable on the server.
+editor, rules
+Per-view camera, selection, focus and 
+tool state machine. Command expansion, 
+domain operations and validation.
+model, geometry and the Session 
+interface. No browser-global singleton.
+react, konva, export
+Provider, selector hooks, Canvas and 
+replaceable panels. Spatial index, hit 
+testing, layers and export.
+Editor and plugin view interfaces. Isolate 
+DOM and Konva instances.
+local, shared-client
+Session, cache, acknowledgment, 
+connection, pending queue, text bindings, 
+assets and presence.
+Model, storage and transport ports. No 
+dependency on React.
+plugins, demo Eight reference plugins, seed files, static site and optional two-person demo entry. Public registry, commands and panel API only.
+server, worker
+Identity, rooms, authorization, 
+transactions, versions, assets and audit. 
+Outbox delivery, snapshots and garbage 
+collection.
+Trusted rules, database and object store. 
+Never execute plugin code supplied by 
+clients.
+Instance lifecycle
+•  Each mount creates an Editor and ViewState. Several editors can share one Session. On unmount 
+the provider disposes of its own subscriptions, tools and camera. The session owner closes the 
+Session. Repeated close calls must be safe.
+•  Each document has one authoritative projection and persistence channel. Each view owns its 
+selection, camera and panels. Bind shortcuts to the focused root. Text editing and IME take 
+precedence. Every subscription returns an unsubscribe function.
+•  Role, locale, font and theme changes invalidate their own scope. Subscribe to an individual object 
+ID to avoid repainting the board. The React adapter uses stable snapshots and 
+useSyncExternalStore [1].
+
+===== PAGE 5 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 5
+DATA DESIGN   /   BLANCO
+Document model, indexing and geometry
+A portable Scene holds editable content. A session checkpoint also holds the 
+synchronization engine's causal state.
+Record Fields and invariants
+Scene / SceneNode
+Scene contains format=blanco, version=1, id, title, nodes, edges and assets. A 
+node has stable id, type, plugin version v, parentId, order, pose, props, texts and 
+assetIds.
+Geometry
+pose.x and pose.y locate the unrotated top-left corner in parent coordinates. w 
+and h are positive. r is clockwise rotation in radians around the local center. 
+Compose child-to-parent-to-world affine transforms. On reparenting, invert the 
+new parent transform to preserve world placement.
+Camera and hits
+screenCss = world × zoom + cameraOffset. Subtract the container's top-left 
+position from input first. DPR applies to the backing canvas only. Divide CSS-
+pixel hit tolerance by zoom before transforming to local space.
+Order and relationships
+Sort order keys as ASCII strings and break ties by id. Rebalance in one 
+authoritative transaction. Edge endpoints a and b are world points or 
+bound(target,portId,fallback). On deletion, domain rules free the endpoint or 
+remove the relationship.
+Text and parts
+Store ordinary text in named texts fields. Editable parts have stable partId 
+values. The plugin defines portable content and field addressing. Array indices 
+cannot serve as permanent port identity.
+Indexes and validation
+Maintain byId, parent-to-children, target-to-edges, asset-to-references and a 
+spatial index. After schema validation check duplicate IDs, unknown references, 
+cycles, nonfinite coordinates and invalid ports.
+Portability and versioning
+•  Track file format, plugin data, SDK major, sync protocol and room epoch independently. Show a 
+bounds placeholder for unknown plugin data and retain all original fields, relationships and assets. 
+For an unknown major version, offer the original file and a read-only summary.
+•  A portable file contains visible text. A sync baseline includes engine checkpoints. Reimport creates 
+a new room, identity and causal baseline. A portable file cannot serve as the reconnect snapshot 
+of an existing shared room.
+
+===== PAGE 6 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 6
+DATA DESIGN   /   BLANCO
+Native files and the asset pipeline
+A .blanco file is a ZIP archive. Its scene.json and assets directory can be independently 
+validated and exchanged between hosts.
+Item Contract
+Required content
+UTF-8 scene.json at the root conforms to scene.schema.json. File references 
+use asset IDs. Store bytes under assets/{sha256} and allow identical content to 
+share storage. Omit the directory when there are no assets.
+Import
+Limit decompressed size, entry count, paths and duplicate names. Check each 
+SHA-256 digest, size and media type. Stage first. Publish one new local board 
+after full validation. An error preserves the original board.
+Publish shared copy
+Create an empty private room. Reserve, upload and confirm assets as ready, 
+then publish the scene with POST /import in the board's scope. The service 
+checks references and commits once. Enable invitations after success. On 
+failure retry or clean up the empty room.
+Export
+Native export retains all portable data. PNG and SVG support board, section or 
+selection. Exclude cursors, handles and text overlays by default. Generate text 
+from the document or plugin exporter.
+Fallback
+List affected objects when assets are unavailable or an SVG exporter is missing. 
+Allow waiting, bitmap substitution, placeholders or cancellation. Offer download if 
+clipboard permission is unavailable. Preserve unknown plugin data on native 
+round trips.
+Images and attachments
+•  Reference limits are 25 MiB per PNG, JPEG or WebP, an initial 250 MiB per room, 300 MiB 
+decompressed per archive and 10,000 entries. Hosts can impose tighter limits and show them 
+before import.
+•  Persist local blobs and references first. After an interrupted shared upload retain objectId and retry 
+state. Mark ready after server validation. Keep document transactions referencing an unready 
+asset in the pending queue.
+•  Generate low-resolution previews, sample for the viewport and load originals on demand for 
+export. Compute garbage-collection reachability from current documents, snapshots and historical 
+versions. Recheck before deletion to protect newly reused assets.
+
+===== PAGE 7 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 7
+INTERACTION ENGINE   /   BLANCO
+Desktop and phone rendering and input
+Both devices use the same world coordinates and commands. Each selects its own 
+overlays, hit radii and tool entry points.
+Subsystem Specification
+Canvas
+Size the Stage to the viewport. Separate the primary shape layer and interaction 
+overlay. Disable listening for decorative elements. Query visible bounds via an 
+R-tree and retain edited nodes and captured pointers. Tune layer count and DPR 
+from measurements [2].
+Repaint
+Update the shared camera transform first. Coalesce pointer events into one 
+preview per frame. Release commits one atomic transaction. Render summaries 
+when zoomed out and full detail when editing. Reclaim expensive images and 
+DOM outside the viewport.
+Input states
+idle → pointing → dragging, connecting or selecting → commit or cancel. 
+pointercancel, tool switches and view disposal cancel cleanly. Two fingers 
+control the camera. Keep intermediate drag frames out of history.
+Chinese text input
+Use DOM input, textarea or an editor. On compositionstart create a draft and 
+relative anchors. Produce a text operation on compositionend. A remote card 
+move preserves the input component. Hiding the keyboard retains saved drafts.
+Touch and keyboard
+Tap source then target to connect. Nudge or enter coordinates for placement. 
+Provide Move to for Kanban. Fit bottom sheets around keyboards and safe 
+areas. The object list exposes equivalent readable, focusable structure.
+Personal view
+Following a camera requires explicit entry. Manual camera input exits. Handle 
+document moves independently of following. Keep world layout stable across 
+phone widths.
+Measurement   Measure input to next visible feedback, frame interval and change visibility on another 
+device separately. Server response time alone cannot establish when a collaborator saw a change.
+
+===== PAGE 8 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 8
+SDK CONTRACT   /   BLANCO
+React components, commands and 
+Session
+Full declarations are in contracts/sdk.d.ts, react.d.ts and model.d.ts. The host injects the 
+session. Drawing tools call commands.
+<BoardProvider session={session} plugins={plugins}>
+  <Board.Canvas /><Board.Toolbar /><Board.Inspector />
+</BoardProvider>
+Call Success, error and ownership
+Adapter.open Resolve board identity, role and initial state. Return Session on success or Problem on error. AbortSignal cancels opening and releases resources.
+Editor.execute
+Run a named command with JSON input. A view-only command can return no 
+receipt. Writes return Receipt. Explain unavailable commands in the panel. The 
+server revalidates.
+Session.submit
+A synchronous Result<Receipt> admits the request into local processing. 
+receipt.local distinguishes local persistence from volatile state. settled resolves to 
+authoritative seq and outcome or rejection. Offline it can remain pending.
+snapshot / subscribe
+Read confirmed state plus the pending overlay. seq is the last contiguous 
+authoritative sequence applied. pendingIds identifies speculative work. subscribe 
+reports affected IDs and returns an unsubscribe function.
+text / assets / presence
+Text bindings expose relative anchors and replace. The asset port stages, 
+confirms and reads assets. Presence is optional and never establishes 
+document authority.
+resources.call / 
+subscribe
+Use http.d.ts operation IDs for comments, versions, invitations and other 
+resources. Custom backends can choose their transport. Notifications carry type 
+and ID. Refetch the resource after notification.
+close / dispose
+Editor.dispose releases the view. Session.close protects pending local state and 
+closes the connection. Outstanding receipts resolve to UNAVAILABLE. 
+Reopening resumes tracking using the original transaction IDs.
+•  The reference UI offers Whiteboard and composable Board components. useShape(id) preserves 
+references for unchanged objects. useSelection() subscribes only to view state. Two editors on 
+one page do not intercept each other's shortcuts.
+
+===== PAGE 9 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 9
+EDITOR DESIGN   /   BLANCO
+Built-in tools and command boundaries
+The standard toolbar, host shortcuts and phone panels invoke the same editing intents. Each 
+intent produces an undo entry a user can understand.
+Task Desktop and phone entry points Data operation and failure behavior
+Select and navigate
+Click, marquee or object list. Long press 
+on a phone for multiple selection. Pan 
+and zoom with two fingers.
+Change ViewState only. Read-only 
+users can find and focus objects. Esc 
+leaves the inner editor, tool and selection 
+in order.
+Text, stickies, ink 
+and shapes
+Choose a type and place it. On a phone, 
+open the content panel immediately after 
+creation.
+node.add carries a namespace, default 
+dimensions and stable ID. Simplify 
+strokes in world space and commit on 
+release. Unconfirmed Chinese 
+composition edits the draft only.
+Group, align and 
+order
+Choose an operation after multiselect on 
+desktop. Open Arrange from the mobile 
+multiselect list.
+Create a container, reparent children or 
+update pose/order in one transaction. 
+Reject the group on a lock, missing 
+parent or cycle.
+Copy, delete and 
+connect
+Shortcuts, object menus and action 
+panels share an entry point. Touch users 
+can tap both ports.
+Remap references when copying a 
+subgraph. Deletion follows plugin 
+endpoint rules. edge.put checks source, 
+direction, target and port validity.
+Assets, text style 
+and fields
+Paste or upload an image. Change 
+writable properties in the inspector, 
+including across selected objects.
+asset.attach registers a ready asset. 
+node.assets records references. field.set 
+and field.unset modify plugin-permitted 
+props fields only.
+Sections, search, 
+present and export
+Jump to a section or play through the list. 
+Tap Next on a phone. Search names, 
+text and domain fields.
+Sections are portable nodes. Search 
+index, playback cursor and personal 
+filters are projections. Pin the scene 
+watermark and necessary assets before 
+export.
+•  Default command IDs use core.*. View commands such as copying can omit a receipt. All writes 
+use the Session receipt, ACL and error model. The authority enforces persistent shape locks.
+•  For an oversized action, preview the batch count and undo scope. Reject an oversized all-or-
+nothing domain action or offer one controlled server command.
+
+===== PAGE 10 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 10
+EXTENSION CONTRACT   /   BLANCO
+Plugin lifecycle and rule ownership
+Plugins define internal fields, ports, interactions and export. The host registers approved 
+packages.
+Surface Responsibilities and behavior
+manifest
+id, version, sdkMajor, shapeTypes, commands, requires and optional. 
+Namespace types and commands. Check schema and registration collisions 
+before activate.
+Rules and geometry
+ShapeDefinition exposes defaults, validate, migrateOne, geometry, 
+accessibleName and optional exportSvg. Bounds enclose visible content. Ports 
+report stable IDs and local coordinates. Paint paths, text and images via 
+PaintPort or register a dedicated view.
+Behavior and UI
+Registry registers shapes, tools and commands. PresentationRegistry registers 
+React views, desktop panels and phone sheets. Tools support cancellation and 
+repeated disposal. Each registration returns a cleanup function.
+Shared validation
+Run a trusted, pinned DomainRules version. authorizeAndExpand converts 
+domain.run into replayable operations. validateFinal checks the resulting state. 
+RulePlan may contain room-private writes saved atomically with the commit. 
+Broadcast public ops only.
+Permissions and failure
+Classify fields as generally writable, command-only or read-only. Raw field.set 
+cannot bypass vote, WIP or rack rules. Missing UI yields a raw-data placeholder. 
+Missing rules block creation and mutation of that type.
+Migrations
+Trial each one-version migration per object. Validate the entire staged document 
+before switching. Shared upgrades use a controlled new epoch and snapshot. A 
+room runs one rules version at a time.
+Required fixture   Add two fields to an ER table, attach edges, rename and reorder fields. Edges still 
+target the same fields. Connect ports with two taps on a phone. Remove the plugin, edit another object, 
+save and reinstall. Restore the original data and ports.
+
+===== PAGE 11 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 11
+EXTENSION CONTRACT   /   BLANCO
+Replacing sync and storage services
+Adapter.open is the frontend integration point. A compatible wire protocol can use the 
+reference client directly. A custom service can implement Session.
+Capability or rule Reference behavior and alternatives
+Required guarantees
+Provide stable IDs, immutable scene, a contiguous confirmation watermark, 
+cancellable subscriptions, permissions and errors. Shared adapters define 
+rejection, retry, personal undo and reconnect watermarks. Disable unsupported 
+features through capability declarations.
+Yjs text
+In v1 richTextMerge means concurrent text merge in one field. UTF-8 plain text 
+is portable. The engine keeps private state and relative positions. Address fields 
+by nodeId, partId and field.
+OT text
+Map relative anchors to indices and versions. Transform local operations against 
+subsequently accepted operations before submission. Reject untransformable 
+deletes or stale history. Deduplicate by actor and transaction. Test final text and 
+cursors on both devices [9].
+Conditional 
+replacement
+Without richTextMerge, a service can implement text.replaceIf. Compare 
+expectedHash with SHA-256 of the entire current UTF-8 text. Replace on match. 
+Otherwise return CONFLICT and preserve the draft. Disable CRDT deltas for 
+that field in this mode.
+Other capabilities
+presence, history, comments, assets, offlineQueue, sharedVoting and export 
+may vary by host and role. Panels explain unavailable actions. Shared voting 
+and role administration require a connection.
+Replacing engines
+Move the portable scene and rebuild the engine baseline. Seal the old epoch, 
+resolve pending work and drafts, save a checkpoint and compare the canonical 
+digest. Accept new-engine transactions only in the new epoch.
+•  Pin engine and rules versions within each room epoch. Reference wire v1 supports yjs-v1 and ot-
+v1. A backend with its own encoding can implement the transport while meeting SDK behavior and 
+capability tests.
+•  Authorization resolves authors and roles. An SDK display identity cannot elevate permissions. A 
+client-generated success receipt cannot supply server confirmation.
+
+===== PAGE 12 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 12
+DEPLOYMENT MODES   /   BLANCO
+Single-user frontend and offline storage
+A fresh browser can run D-01–D-05 with the reference collaboration service completely off.
+Database partition Purpose and transaction boundary
+boards / nodes / edges
+Local checkpoints, projections, document and type versions. Commit each 
+confirmed operation with head. An IndexedDB abort returns QUOTA or 
+UNAVAILABLE.
+journal / outbox
+Store commands and dependencies by boardId, epoch and transaction ID. Write 
+atomically before marking saved. Reuse the record for crash recovery and 
+shared-upload deduplication.
+assets / drafts Attachment blobs and digests, unfinished text and failed uploads. Isolate drafts by board, user, object and field. Apply a retention period or explicit user cleanup.
+leases / settings
+One writer tab per board. Use monotonically increasing fencing tokens and 
+atomic verification. A second tab opens read-only or creates a copy. After 
+expired-lease takeover, fence out the old writer.
+First load and recovery
+1. Load compatible frontend and local data versions. Apply controlled migrations. Enable editing 
+when the workspace opens. Load sync engines and inactive plugins on demand.
+2. Version the static cache manifest. Show “Ready offline” when the full manifest, required plugins 
+and preloaded fonts are ready. Keep caches still used by older tabs until those tabs close.
+3. Reopen from the latest snapshot and replay local records and drafts in order. If browser storage is 
+unavailable, show “This tab only” and offer native export. Reserve Saved for durable writes.
+4. Publishing a local board creates a new boardId and preserves internal references. Keep the 
+original until success. Clean failed staging and retry with the original request identifier.
+Demo acceptance   D-01 blank board and eight cases. D-02 edit, insert images and export. D-03 
+reopen offline. D-04 reopen a clean example copy after editing. D-05 two independent views on one 
+page.
+
+===== PAGE 13 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 13
+SYNC PROTOCOL   /   BLANCO
+Session states and reconnection
+HTTP provides the control plane. WebSocket carries document messages and disposable 
+member presence.
+Figure 2. Local and shared session states. Revoking read permission closes the session and removes the client from the 
+room.
+•  On first shared open, obtain a short-lived, single-use WS ticket over HTTP. Connect with WSS 
+from an approved Origin. The first hello includes the ticket, protocol version, last epoch and 
+contiguous since. The server resolves actor and role.
+•  welcome returns room epoch, head, role and capabilities. When incremental replay is possible, 
+send commits after since, then ready. Subscribe to the live tail at the same sequence boundary to 
+avoid a snapshot–subscription gap.
+•  Without a replayable baseline, send reset with a stateUrl frozen at epoch/seq. Buffer subsequent 
+commit and ready frames while retrieving and validating the Checkpoint. Apply in order through 
+ready before going online. Restart the handshake on buffer overflow or timeout.
+•  Obtain a fresh ticket on every reconnect. Preserve board, actor and transaction IDs. Keep another 
+account's pending work isolated. Use exponential backoff with jitter. If identity changes before 
+recovery, recheck local draft ownership.
+
+===== PAGE 14 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 14
+SYNC PROTOCOL   /   BLANCO
+Submission, deduplication and 
+broadcast
+A shared room has one logical committer. Send ACK after durable persistence. ACK and 
+broadcast may arrive in either order.
+Figure 3. The outbox retries a failed broadcast without re-executing a committed transaction.
+•  Authorize first, then look up the receipt by (boardId, txnId). Verify original actor and normalized 
+payload digest. Return the original result for the same request and ID_REUSE for changed content 
+under the same key. A retryable failure must not become a permanent rejection.
+•  Under room serialization or lock, read epoch, ACL, head and current state. Validate dependencies, 
+rules and final state on a copy. On success assign head+1. Persist commit, receipt, audit and 
+outbox before replacing the in-memory projection.
+•  On its own commit, the client removes that speculative layer, applies normalized ops and replays 
+later pending transactions. If ACK arrives first, record the receipt and wait for the commit or a 
+checkpoint covering its seq.
+•  Buffer sequence gaps, resynchronize and ignore duplicate seq values. On rejection, remove 
+affected transactions, invalidate successors via dependsOn, preserve copyable drafts and 
+recompute the UI. After room restore, do not automatically resend the old epoch.
+
+===== PAGE 15 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 15
+SYNC PROTOCOL   /   BLANCO
+Conflicts, text and personal undo
+Every implementation must define what concurrent edits retain and whose changes a user's 
+Undo can reverse.
+Situation Resolution and acceptance
+Different fields or the 
+same placement
+Merge by field. Treat pose as one indivisible placement. The reference backend 
+resolves same-field writes in room acceptance order. A structural violation 
+rejects the whole transaction. Move a card's parentId and order together.
+Concurrent text
+The SDK supplies relative anchors. Frontend replace produces adapter-specific 
+TextDelta. Yjs uses an isolated shared document/named text per named field. 
+base holds the encoded state vector. v1 texts are plain text. Merge cross-device 
+inserts using engine rules [3][4].
+Engine boundary
+data contains a base64-encoded engine payload. For OT, base carries the field 
+revision and data carries the selected OT type's operation. Integrate in an 
+isolated copy. Commit only after checking field confinement and resolving 
+dependencies.
+Rejection or deletion
+Deletion prevails over subsequent updates to a missing object. Tombstones and 
+epochs prevent resurrection. For text rejected by ACL or quota, rebuild the 
+binding from baseline and isolate later dependent text. Direct inverse deletion is 
+unsafe.
+Personal undo
+Record actor, prior values, last writer and inverse description at commit. Only an 
+author's own transaction is eligible. Restore a field only while the target 
+transaction remains its last writer. Preserve another person's newer position. 
+Return partial or noop as appropriate.
+Text undo and redo
+Group by editing intent using engine-tracked local origins and replayable 
+inverses. The server checks target and eligible scope. Redo rechecks 
+preconditions. Explain new-epoch or expired-history outcomes [5].
+•  On concurrent reparenting, validate parent existence and acyclicity. Domain rules expand parent 
+deletion into atomic deletion or reassignment. Clone remaps the entire ID set and internal 
+references. External references become free endpoints under native rules.
+
+===== PAGE 16 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 16
+SYNC PROTOCOL   /   BLANCO
+An end-to-end desktop and phone 
+example
+The TR-46 case specifies field identity, author, commit sequence and the result that both 
+users see.
+Time Ian on desktop Yuki on phone and the authoritative result
+T0 Open board-city, epoch=3, seq=41. TR-46 has parentId=doing.
+Join the same room with an independent 
+camera. Focus acceptance criteria. Key 
+the input component by object ID and 
+field.
+T1
+Send txn-ian-17 with node.place(TR-46, 
+review, h). Move the local card 
+immediately and show Pending sync.
+Begin Chinese IME composition. 
+Unconfirmed candidates remain in the 
+personal input layer. Presence can 
+identify the active field.
+T2
+The service accepts seq=42 and durably 
+saves the transaction, receipt and 
+notification together. The desktop 
+removes its speculative layer.
+Receive commit 42 and update status to 
+In Review. Keep the field and keyboard 
+active. Show “Ian just updated this card.”
+T3 See Yuki's confirmed insertion “步行時間 ” (“walking time”).
+compositionend creates text.edit from 
+the original anchor. The service accepts 
+seq=43. Both see “卡片顯示步行時間” 
+(“The card shows walking time”).
+T4
+Undo the move. If txn-ian-17 still owns 
+placement, restore only the previous 
+column and order.
+Yuki's acceptance text survives. If a third 
+person has since moved the card, skip 
+placement undo and explain why.
+Failure paths to rerun
+1. ACK 42 is lost after commit 42 arrives. Reconnect and resend with the original key. Return the 
+original receipt. There is one card, one move and one activity event.
+2. The phone edits offline and returns to the foreground. Recover pending work and drafts locally. 
+Use hello to catch up, then replay authorized edits from the same epoch.
+3. The object is deleted while the phone is editing. Show Deleted, allow copying the draft and cancel 
+invalid transactions. The client cannot automatically recreate the object on the shared board.
+Matching fixtures   examples/scene.json contains the initial state. examples/move-card.ndjson 
+contains six frames from hello to ACK. The fixture validates the move. Validate text convergence with 
+the real engine and IME behavior on a physical device.
+
+===== PAGE 17 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 17
+HTTP AND REAL-TIME APIS   /   BLANCO
+HTTP resources and authorization
+contracts/openapi.json defines the reference service in OpenAPI 3.1. Paths are relative to 
+/api/v1.
+Resource or method Semantics and additional conditions
+health and 
+demo/sessions
+Health returns service status only. Demo identities require an explicit 
+environment flag. Production hosts supply trusted identities and access tokens.
+POST /boards and GET 
+or PATCH /boards/{id}
+Create an empty board, read room capabilities or rename against 
+expectedEpoch and expectedSeq. Supply Idempotency-Key for creation and 
+retryable writes where required.
+sessions, state and 
+import
+Issue a one-use WS ticket. Retrieve a checkpoint frozen at epoch and seq. Only 
+the owner can publish to an empty board via import, once its assets are ready.
+assets and content Reservation returns 201. PUT bytes validates room scope, permission and digest. Retrying the same asset is safe. GET rechecks effective role.
+invites and members
+Owners create or revoke role invitations and manage members. redeem requires 
+authenticated identity. Lists return descriptions. Only the creation response 
+contains the secret. Revoking an invitation blocks future redemption. Use 
+removeMember for an existing member.
+threads and comments
+Users with commenting rights can create threads and reply. Commenters can 
+resolve or reopen threads they started. Editors and owners can manage all 
+threads. Only an author can edit or delete their own comment.
+versions and activity
+List or create named versions, preview and restore. Restore requires ownership 
+and a matching preview baseline. Page activity using after. Pass an empty string 
+on the first request.
+•  Problem contains code, requestId, retryable and a display message. Use 400/422 for bad input or 
+domain violations, 401/403 for authentication or authorization, 404 when no resource can be 
+disclosed, 409 for conflict, key misuse or stale baseline, and 413/429/503 for size, throttling and 
+temporary unavailability. Retry the original request with backoff only when retryable.
+•  Minimum role is the first check. Also verify ownership, room membership, comment authorship, 
+export policy and asset-to-room relationship. Directly constructed URLs undergo the same 
+authorization.
+
+===== PAGE 18 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 18
+HTTP AND REAL-TIME APIS   /   BLANCO
+WebSocket frames and boundaries
+Frames are UTF-8 JSON with discriminator t. See client-frame.schema.json and server-
+frame.schema.json.
+Direction and frame Protocol obligation
+C→S hello, ping hello is the first handshake frame. On first open, epoch=0 and since=0 request a baseline. Echo ping.nonce in pong. Obtain another HTTP ticket after expiry.
+S→C welcome, reset, 
+ready
+welcome declares the baseline and capabilities. reset points to an authorized 
+same-origin snapshot. ready marks the end of the ordered prefix. If the epoch 
+changed, correct the view and isolate pending work.
+C→S submit
+txn includes boardId, epoch, baseSeq, id, ops and optional dependsOn. 
+baseSeq cannot lead head. Merge or reject stale operations according to their 
+semantics. No whole-board overwrite. Limit each transaction to 100 operations.
+S→C commit, ack, 
+reject
+commit carries epoch, seq, txnId, actor and normalized ops. ack signals 
+persistence and may include skipped fields and reasons on conditional undo. 
+reject carries Problem. Use partial/noop for conditional undo. An ordinary 
+multistep transaction is atomic.
+Bidirectional presence
+presence.set includes device, selection and optional coordinates and text 
+anchors. The service adds actor and sessionId before broadcast. On disconnect 
+or expiry send value=null. Presence advances neither seq nor version.
+S→C role.changed, 
+resource.changed, 
+error
+Reflect access changes immediately. Notifications for comments, versions and 
+other side resources include kind and id. Refetch the resource. Requery 
+resources of interest after reconnect. Notifications alone do not establish state.
+•  Reference defaults limit decoded frames to 512 KiB and presence to 4 KiB and 15 updates/s. 
+Remove offline presence after about 30 s. Use HTTP snapshots for larger documents. Split 
+oversized writes before submission into transactions with clear user meaning.
+•  Reconnect on heartbeat timeout. Drop obsolete presence first for slow clients. If the reliable 
+commit queue exceeds its limit, disconnect and resume from the last durable watermark. Validate 
+schema, size, role and room rules on every input.
+
+===== PAGE 19 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 19
+STORAGE DESIGN   /   BLANCO
+Database tables and failure atomicity
+storage.sql contains the reference PostgreSQL DDL. Retrieve original object bytes through 
+the authorized asset service.
+Table or index Records and consistency requirements
+boards, members, 
+invites
+Each board records tenant_id, epoch, head, acl_rev and rules_version. Create 
+the board and owner atomically. Keep at least one owner. Lock the room and 
+increment acl_rev on authorization changes.
+commits, receipts
+Commit primary key is (board_id, epoch, seq). txn_id is unique per board. A 
+receipt stores actor, payload digest and acceptance or rejection. Return the 
+original result only for matching actor and payload. tombstones retain deleted 
+IDs through compaction.
+checkpoints, versions
+A snapshot contains a portable scene plus engine state. A named version pins 
+an immutable checkpoint and asset set. Finish the readable checkpoint before 
+publishing its reference.
+assets, threads, 
+comments
+Assets are pending or ready. Thread anchors keep the last world position. 
+Identify a deleted target while preserving the discussion. Restoring the canvas 
+does not rewind comments.
+plugin_private_state
+Isolate private records such as per-person votes and eligibility by room, epoch, 
+plugin and key. Exclude them from Scene, public snapshots and broadcasts. 
+Restore closes an old vote. Start a new round for new votes.
+outbox, audit_events
+Write atomically with the document commit. The worker delivers at least once. 
+Tolerate duplicates using seq or a resource refetch. Activity uses opaque, 
+authorized query cursors.
+http_idempotency
+Key by tenant, actor, resource route and request key. Persist receipts with 
+creation of rooms, versions and invitations. Recheck current authorization before 
+honoring a retry.
+Snapshots, compaction and restoration
+•  Back up private rule state separately. Restoring a public version does not copy an old round's 
+private votes. Snapshot every 500 commits or 5 MiB. Verify equal canonical digests after 
+snapshot-plus-tail replay before compacting. Retain permanent deduplication data, required 
+tombstones and traceability.
+•  For named restore, lock head and check the preview's expectedEpoch and expectedSeq. Create a 
+private checkpoint at seq=0 in a new epoch. Retain the pre-restore version and send reset to 
+connected clients. Old-baseline offline operations require preview, separate save or explicit 
+reapplication.
+•  Use a DB lock or fenced owner for a single logical writer per room. Never acknowledge a pre-
+persistence failure. The outbox resumes delivery after a crash between commit and broadcast.
+
+===== PAGE 20 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 20
+DOMAIN DESIGN   /   BLANCO
+Organization, workshop, Kanban and 
+architecture
+The eight plugins share an SDK while preserving their domain rules. Native round trips retain 
+portable shapes, relationships and results.
+Plugin and records Command, validation and concurrency Cross-device acceptance
+U-01 Organization. 
+Positions, people, 
+departments and 
+primary reporting 
+tree.
+org.reparent sets a new manager. 
+Validate one parent and no cycles. 
+Specify a successor on manager 
+deletion. Preserve child position IDs 
+when moving a subtree.
+Drag on desktop or search for a 
+manager on a phone. Crossed 
+concurrent changes must yield a valid 
+tree. Collapse is per-user view state.
+U-02 Brainstorming. 
+Ideas, groups, 
+rounds and 
+personal budgets.
+workshop.vote identifies (round, actor, 
+idea). Validate room time, budget and 
+transaction ID. Publish aggregate totals. 
+Keep the per-person ledger private on 
+the server.
+Tap an idea on a phone. With one point 
+remaining, two devices on one account 
+can cast at most one vote. Draft ideas 
+offline. Vote online or in an explicitly 
+local practice round.
+U-03 Kanban. 
+Columns, order, 
+cards, text fields 
+and WIP rules.
+blanco.kanban.move can expand to 
+node.place. Enforce hard WIP even on 
+directly submitted node.place. Filters 
+preserve other cards' order.
+Drag on desktop or choose Move to on a 
+phone. Use TR-46 for concurrent 
+movement and Chinese input. 
+Concurrent moves leave one card.
+U-04 Software 
+architecture. 
+Services, 
+boundaries, 
+providers, 
+consumers and 
+protocols.
+architecture.connect identifies compatible 
+endpoints. Renaming or changing an icon 
+preserves IDs. Before deleting a service 
+list dependencies and record endpoint 
+disposition.
+Drag a port on desktop or tap source 
+and target on a phone. Moving a 
+boundary preserves event direction. 
+Reopen and SVG export preserve 
+names.
+Validation   UI checks give immediate feedback. Share pure rules across clients. Anonymous rounds 
+use a system actor and random txnId in public commits and activity. Presence must not reveal vote 
+targets. Authorize the private ledger separately. The shared authority runs validateFinal. Local writes 
+also validate before confirmation.
+
+===== PAGE 21 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 21
+DOMAIN DESIGN   /   BLANCO
+Flowcharts, sequence diagrams, racks 
+and fabs
+A connector can represent a flow edge, message or equipment relationship. Each plugin 
+defines direction, attachment and deletion semantics.
+Plugin and records Command, validation and concurrency Cross-device acceptance
+U-05 Swimlane 
+flow. Activities, 
+decisions, lanes 
+and conditional 
+edges.
+flow.insertStep splits one edge into two 
+atomically. Keep the original condition at 
+the source. Allow intentional revision 
+loops. Flag missing destinations or 
+conditions.
+Draw an edge on desktop or tap 
+endpoints on a phone. Rejection returns 
+to editing. Approval leads to scheduling. 
+Moving a lane preserves connections 
+and owners.
+U-06 Sequence. 
+Participants, 
+messages, event 
+ordering and 
+alt/opt/loop 
+fragments.
+sequence.reorder moves events or 
+fragment members. A linked return 
+cannot precede its call. Horizontal 
+participant ordering preserves call 
+direction.
+Reorder through the phone event list. 
+Test 201 for a new favorite and 200 for 
+an existing one. Both clients and export 
+agree on order and fragments.
+U-07 Data center. 
+Room, rack, 
+equipment, starting 
+U, mounting face 
+and depth group.
+rack.mount checks starting and ending U, 
+contiguous free space and front/rear 
+conflicts. The room authority validates all 
+affected slots together.
+Plan and elevation resolve the same 
+equipment. Two claims on the last 2U 
+yield one accepted placement. Return 
+the other to Unassigned. The phone can 
+take photos and retry attachments.
+U-08 Fab. Areas, 
+scale, equipment 
+footprints, 
+clearance, routes 
+and alternatives.
+fab.placeEquipment evaluates hard 
+conflicts and reviewable warnings using 
+model units and a versioned rule set. 
+Copying a plan remaps internal 
+references. Compare alternatives through 
+source-object identity.
+Drag on desktop or enter coordinates 
+and rotation on a phone. Rotation in Plan 
+B changes only B. Export includes units 
+and legend. The host supplies site rules 
+and professional sign-off.
+•  Export engineering diagrams from model geometry and text layout. Snapshot thumbnails are 
+previews. Each plugin has a round-trip fixture that opens without the plugin, edits a different object, 
+saves and reinstalls the plugin.
+•  Core phone workflows use touch panels. Text, coordinates, connections and reordering have 
+hover-free entry points. Specialist tools can define a bottom sheet and internal focus order.
+
+===== PAGE 22 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 22
+SECURITY AND OPERATIONS   /   BLANCO
+Permissions, trust boundaries and data 
+protection
+Derive access to a shared board on every request from verified identity, tenant and live ACL. 
+Local browser content is under the device user's control.
+Surface Required controls and acceptance
+Authentication and 
+WebSocket
+Use HTTPS/WSS, an Origin allowlist, short-lived single-use tickets and role and 
+expiry checks. Keep credentials out of documents, errors and URL-query logs. 
+Check session and limits on every room frame [6].
+Object access and 
+disclosure
+Authorize board, asset, version, comment and presence access. Disable 
+restricted operations on downgrade. Disconnect removed members and deny 
+new downloads and retries. Previously authorized downloads cannot be remotely 
+erased.
+Untrusted content
+The host installs plugins. Preserve unknown records as inert data. Process text, 
+SVG, links and paste through allowed formats. Reject executable imports and 
+recheck external references on export.
+Data isolation
+Scope resource queries by tenant and board. The service assigns object-store 
+keys and issues short-lived download authorization. Before temporary asset 
+cleanup check current documents and retained versions.
+Limits and audit
+Rate-limit connections and operations by room, user and device. Check asset 
+type, size and digest. Only authorized users see activity. Monitoring excludes 
+content, images, tickets and precise cursors by default.
+Offline revocation
+Bind pending work to actor, room and epoch. Reauthorize after login. Isolate 
+rejected content as personal drafts when policy allows. Withhold downloads of 
+restricted content when export is denied.
+•  Expose demo identity only for configured origins and scope. Production uses the host's identity 
+service, credential rotation and retention policy. Users can inspect and clear local documents. 
+Identify unsynchronized content before clearing.
+
+===== PAGE 23 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 23
+SECURITY AND OPERATIONS   /   BLANCO
+Deployment, monitoring and recovery 
+drills
+The static frontend and reference service start and stop independently. Changing backends 
+requires swapping the adapter, endpoint and authorization source.
+Operational area Design and observable outcome
+Configuration and 
+deployment
+Reference settings are PUBLIC_API_BASE, ALLOWED_ORIGINS, 
+DATABASE_URL, OBJECT_STORE_BUCKET and 
+DEMO_IDENTITY_ENABLED. Expose only public addresses to the frontend. Pin 
+container images and version DDL and rule packages.
+Horizontal scaling
+Replicate stateless HTTP. Protect each board sequence with a lock or lease. WS 
+gateways subscribe to outbox notifications and catch up by seq. Cross-node 
+presence may use lossy pub/sub. The database holds the durable watermark.
+Observability
+Measure command-to-local feedback, durable ACK, commit-to-remote visibility, 
+retries, rejection, gaps, per-room backlog, WS membership, snapshot time, 
+attachment and local-storage failures. Use bounded metric labels.
+Failure
+A DB write failure cannot return success. An outbox delay defers notifications, 
+which catch up in order. If object storage is down, mark asset transactions 
+pending. Independent text and document work can continue.
+Backup and drills
+Cross-system disaster targets are RPO ≤15 minutes and RTO ≤4 hours. A 
+routine service restart preserves all confirmed data. Restore DB and blobs from 
+backups and reconcile pinned versions and hashes.
+Upgrade and rollback
+Read old and new formats before switching writers. An older service unable to 
+read a format can offer read-only access or an old-data copy. Protect pending 
+old-epoch drafts across rule upgrades and room restores.
+Two-device demo   Create a private board and role invitation on desktop. Join on a phone through 
+reachable HTTPS or QR. Complete TR-46, restart the service and verify room, assets, text and 
+versions. Rebuild presence.
+Health and alerts
+•  /health checks reachability. Add internal readiness checks for DB writability and outbox lag. 
+Persistence failure, permission mismatch or missing confirmed data warrants high-priority alerts.
+•  Reference triggers are an oldest undelivered outbox item over 30 s for two minutes, a room replay 
+backlog growing for five minutes, or an error rate over 1% for five minutes. Record requestId, 
+epoch and anonymous correlation identifiers for reproduction.
+
+===== PAGE 24 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 24
+QUALITY CONTRACT   /   BLANCO
+Capacity, performance and compatibility
+Acceptance checks presentation, data semantics and recoverability together. The thresholds 
+below are design targets awaiting implementation measurements.
+Dimension Fixed conditions Target and sampling
+Canvas
+10,000 mixed objects, 300 visible. 
+Desktop with 4 cores and 8 GB RAM. 
+iPhone 13, Pixel 7a or comparable 
+phones. Continuous pan for 30 s.
+Five runs per device. p95 frame interval 
+≤20 ms on desktop and ≤33 ms on 
+phone. Record memory, DPR and visible 
+primitive count.
+Open and input
+Warm cache, 200 objects, 2 MB, 20 
+Mbps and 80 ms RTT. Report first login 
+and cold cache separately.
+p95 time to editable ≤3 s. Local input to 
+visible response p95 ≤100 ms. Measure 
+when users can interact.
+Collaboration
+20 users in one room, one transaction 
+group per user per second for five 
+minutes, 80 ms RTT. Measure sender to 
+remote display.
+Remote visibility p95 ≤500 ms. Within 
+five seconds after writes stop, both 
+endpoints have matching canonical 
+digests. No missing or duplicate cards.
+Durability and 
+compatibility
+Twenty 1 MB images. Ten minutes of 
+offline editing and a service restart. 
+Current and previous major versions of 
+four desktop browsers, iOS Safari and 
+Android Chrome.
+Zero confirmed shared transactions or 
+assets lost. Unconfirmed work is 
+identifiable and retryable or recoverable. 
+Test Chinese IME, phone keyboards and 
+tab switching on real devices.
+•  Exclude camera, presence, caches and engine internals from the canonical digest. Sort nodes, 
+edges and assets by ASCII ID. Recursively sort object keys by UTF-16 code unit, serialize 
+numbers using ECMAScript JSON.stringify and take SHA-256 of UTF-8. Preserve semantic plugin 
+array order. Use the same rules for snapshots and business consistency. Private engine bytes 
+may differ.
+•  Measure interaction, commit and presence loads separately. Rate-limit reconnect storms and 
+require fresh handshakes. Preview bulk paste and show cancellable progress. Split more than 100 
+operations into bounded transactions with explicit UI grouping.
+
+===== PAGE 25 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 25
+QUALITY CONTRACT   /   BLANCO
+Test matrix and acceptance ownership
+Integration teams can validate the public contracts first, then verify observable behavior in 
+browsers against a real backend.
+Test group Required cases and passing results
+T-01 Model and native 
+file
+Positive and negative schema fixtures, orphan assets, parent cycles, duplicate 
+IDs, unknown plugins and incremental migrations. Round-trip a native file with 
+images and recover objects saved without their plugin.
+T-02 SDK and frontend
+Two views select independently. Unloading leaves no tools. Cancelling before 
+commit writes nothing. Test DOM focus, single-pointer connections, keyboard 
+navigation and large text on physical devices.
+T-03 Sync protocol
+Initial snapshot cutover, reordering, gaps, either commit/ack order, same-key 
+retry and payload mismatch, concurrent fields and text, rejection of dependent 
+work, reconnect after restore or revocation.
+T-04 Durability and 
+security
+Interrupt before DB commit, after commit before ACK and after ACK before 
+broadcast. Restart and reconcile visible state, receipts, activity and assets. Deny 
+unauthorized cross-room reads and writes.
+T-05 Domain rules
+For each of eight cases, run a valid path and a violation on both desktop and 
+phone. Include hard WIP, double spending a vote, cyclic manager changes and 
+rack-slot contention.
+T-06 Alternative 
+engines
+Replay identical commands on local, reference Yjs and an OT test double. Run 
+each advertised capability suite. Without richTextMerge, use version-checked 
+exclusive field editing or read-only fallback.
+T-07 Operations
+Replay, compaction, backup restore, upgrade and rollback, stale-lease double 
+writers, throttling and offline queue overflow. SDK, service and QA teams jointly 
+sign off.
+Deliverables and verification depth
+•  The engineering package contains the design, contracts, fixtures and executable contract checks. 
+verify.py checks JSON Schema, examples, HTTP consistency, scene semantics and packaging. 
+Rendering, live Yjs/OT, DB durability and network behavior need runtime tests.
+•  An implementation release includes the static solo demo, independently runnable reference 
+backend, seed data, DB and blob initialization and a two-device walkthrough. Retain T-01–T-07 
+evidence per environment. Data loss, unauthorized access and irrecoverable document corruption 
+block acceptance.
+
+===== PAGE 26 =====
+BLANCO   /   Architecture and Interfaces    ·    v1.0    ·    EN 26
+ENGINEERING HANDOFF   /   BLANCO
+Machine-readable interfaces and 
+references
+The companion engineering package contains the portable model, transport protocol and 
+integration types used in design review.
+File or directory Purpose and audience
+sdk.d.ts, react.d.ts, 
+model.d.ts
+SDK, React host and third-party plugin declarations. Core types are independent 
+of Konva and Yjs. React types are supplied by the host as a peer dependency.
+openapi.json, http.d.ts, 
+storage.sql
+HTTP contracts and reference PostgreSQL DDL. OpenAPI includes minimum 
+roles and error models. Apply the finer authorization rules in this specification.
+model.schema.json and 
+five entry schemas
+Scene, plugin Manifest, client and server frames, and collaboration Checkpoint. 
+Relative references resolve shared definitions offline [7][8].
+domains.schema.json Typed inputs for eight domain commands, including rack slots, units, order anchors and endpoints. Plugin authors can follow the same pattern.
+examples and verify.py A directly extractable .blanco fixture, Kanban manifest and TR-46 frame exchange. See the engineering package README for usage and dependencies.
+Official references
+[1] React — external store subscriptions and stable snapshots
+[2] Konva — viewport, layers and rendering cost
+[3] Yjs — document updates and state vectors
+[4] Yjs — relative text positions
+[5] Yjs — transaction origins and selective undo
+[6] OWASP — WebSocket security
+[7] OpenAPI Initiative — OpenAPI 3.1.0
+[8] JSON Schema — Draft 2020-12
+[9] ShareDB — Doc submission and acknowledgment

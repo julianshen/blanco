@@ -1,0 +1,829 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/model.schema.json",
+  "title": "Blanco shared definitions (draft)",
+  "description": "Draft written from the specification prose. Tags in descriptions: [arch pN]/[product pN] sourced, [draft] not named in the source.",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Stable identifier. [arch p5]"
+    },
+    "orderKey": {
+      "type": "string",
+      "pattern": "^[0-9a-z]*[1-9a-z]$",
+      "maxLength": 64,
+      "description": "ASCII order key. [arch p5] Alphabet is provisional, see revisions R-11."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "[arch p6]"
+    },
+    "json": {
+      "description": "Any JSON value. [arch p5 props]"
+    },
+    "point": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": ["x", "y"],
+      "additionalProperties": false
+    },
+    "pose": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "r": {
+          "type": "number"
+        }
+      },
+      "required": ["h", "r", "w", "x", "y"],
+      "additionalProperties": false,
+      "description": "[arch p5] w and h are positive. r is clockwise radians about the local centre."
+    },
+    "textAddress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "nodeId": {
+              "$ref": "#/$defs/id"
+            },
+            "partId": {
+              "$ref": "#/$defs/textSegment"
+            },
+            "field": {
+              "$ref": "#/$defs/textSegment"
+            }
+          },
+          "required": ["nodeId", "field"],
+          "additionalProperties": false,
+          "description": "[arch p11]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "edgeId": {
+              "$ref": "#/$defs/id"
+            },
+            "field": {
+              "$ref": "#/$defs/textSegment"
+            }
+          },
+          "required": ["edgeId", "field"],
+          "additionalProperties": false,
+          "description": "Label text of an edge. [draft]"
+        }
+      ],
+      "description": "[arch p11; the edge form is draft]"
+    },
+    "texts": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[^/]+(/[^/]+)?$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Plain UTF-8 text by field or partId/field. [arch p5; key encoding is draft]"
+    },
+    "props": {
+      "type": "object",
+      "description": "Domain properties owned by the plugin. [arch p5]"
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(\\.[A-Za-z0-9-]+)+$",
+          "description": "Namespaced type. [arch p10]"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "order": {
+          "$ref": "#/$defs/orderKey"
+        },
+        "pose": {
+          "$ref": "#/$defs/pose"
+        },
+        "props": {
+          "$ref": "#/$defs/props"
+        },
+        "texts": {
+          "$ref": "#/$defs/texts"
+        },
+        "assetIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "[arch p9 rule; name is draft]"
+        }
+      },
+      "required": ["id", "type", "v", "parentId", "order", "pose", "props", "texts", "assetIds"],
+      "additionalProperties": false,
+      "description": "[arch p5]"
+    },
+    "endpoint": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "point"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["kind", "x", "y"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bound"
+            },
+            "target": {
+              "$ref": "#/$defs/id"
+            },
+            "portId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fallback": {
+              "$ref": "#/$defs/point"
+            }
+          },
+          "required": ["fallback", "kind", "portId", "target"],
+          "additionalProperties": false
+        }
+      ],
+      "description": "World point or bound(target, portId, fallback). [arch p5]"
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "type": "string"
+        },
+        "v": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "a": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "b": {
+          "$ref": "#/$defs/endpoint"
+        },
+        "order": {
+          "$ref": "#/$defs/orderKey"
+        },
+        "props": {
+          "$ref": "#/$defs/props"
+        },
+        "texts": {
+          "$ref": "#/$defs/texts"
+        }
+      },
+      "required": ["a", "b", "id", "order", "props", "texts", "type", "v"],
+      "additionalProperties": false,
+      "description": "[arch p5, product p6]"
+    },
+    "asset": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "name": {
+          "type": "string"
+        },
+        "mediaType": {
+          "enum": ["image/png", "image/jpeg", "image/webp"]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 26214400
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["height", "id", "mediaType", "name", "sha256", "size", "width"],
+      "additionalProperties": false,
+      "description": "[arch p6, product p6] 25 MiB reference limit."
+    },
+    "pluginRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "description": "[product p6 plugin identities; shape is draft]"
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "blanco"
+        },
+        "version": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/asset"
+          }
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pluginRef"
+          }
+        }
+      },
+      "required": ["format", "version", "id", "title", "nodes", "edges", "assets"],
+      "additionalProperties": false,
+      "description": "[arch p5]"
+    },
+    "role": {
+      "enum": ["owner", "editor", "commenter", "viewer"],
+      "description": "[product p10]"
+    },
+    "capability": {
+      "enum": [
+        "presence",
+        "history",
+        "comments",
+        "assets",
+        "offlineQueue",
+        "sharedVoting",
+        "export",
+        "richTextMerge"
+      ],
+      "description": "[arch p11]"
+    },
+    "engine": {
+      "enum": ["yjs-v1", "ot-v1"],
+      "description": "[arch p11]"
+    },
+    "problem": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "QUOTA",
+            "UNAVAILABLE",
+            "ID_REUSE",
+            "CONFLICT",
+            "UNAUTHENTICATED",
+            "PERMISSION_DENIED",
+            "NOT_FOUND",
+            "INCOMPATIBLE_VERSION",
+            "VALIDATION",
+            "RULE_VIOLATION",
+            "STALE_EPOCH",
+            "DELETED",
+            "TOO_LARGE",
+            "RATE_LIMITED"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string"
+        },
+        "affected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      },
+      "required": ["code", "requestId", "retryable", "message"],
+      "additionalProperties": false,
+      "description": "[arch p17]"
+    },
+    "actor": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "description": "[draft]"
+    },
+    "presenceValue": {
+      "type": "object",
+      "properties": {
+        "device": {
+          "enum": ["desktop", "phone", "tablet"]
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "cursor": {
+          "$ref": "#/$defs/point"
+        },
+        "text": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "$ref": "#/$defs/textAddress"
+            },
+            "anchor": {
+              "type": "string"
+            },
+            "head": {
+              "type": "string"
+            }
+          },
+          "required": ["at", "anchor"],
+          "additionalProperties": false
+        },
+        "following": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": ["device", "selection"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    "op": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "node.add"
+            },
+            "node": {
+              "$ref": "#/$defs/node"
+            }
+          },
+          "required": ["op", "node"],
+          "additionalProperties": false,
+          "description": "[arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "node.place"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "parentId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "order": {
+              "$ref": "#/$defs/orderKey"
+            },
+            "pose": {
+              "$ref": "#/$defs/pose"
+            },
+            "between": {
+              "type": "object",
+              "properties": {
+                "after": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "before": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/id"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["after", "before"],
+              "additionalProperties": false,
+              "description": "[draft] Intended neighbours. Used by the authority when the key collides."
+            }
+          },
+          "required": ["op", "id", "parentId", "order"],
+          "additionalProperties": false,
+          "description": "[arch p15, p16]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "node.remove"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": ["op", "id"],
+          "additionalProperties": false,
+          "description": "[draft]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "node.lock"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "locked": {
+              "type": "boolean"
+            }
+          },
+          "required": ["op", "id", "locked"],
+          "additionalProperties": false,
+          "description": "[draft; rule arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "node.assets"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "assetIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": ["op", "assetIds", "id"],
+          "additionalProperties": false,
+          "description": "[arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "edge.put"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "type": {
+              "type": "string"
+            },
+            "v": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "a": {
+              "$ref": "#/$defs/endpoint"
+            },
+            "b": {
+              "$ref": "#/$defs/endpoint"
+            },
+            "order": {
+              "$ref": "#/$defs/orderKey"
+            },
+            "props": {
+              "$ref": "#/$defs/props"
+            },
+            "texts": {
+              "$ref": "#/$defs/texts"
+            }
+          },
+          "required": ["op", "a", "b", "id", "order", "props", "type", "v"],
+          "additionalProperties": false,
+          "description": "[arch p9] texts is initial label text, applied only when the edge is new. [draft]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "edge.remove"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": ["op", "id"],
+          "additionalProperties": false,
+          "description": "[draft]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "asset.attach"
+            },
+            "assetId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": ["op", "assetId"],
+          "additionalProperties": false,
+          "description": "[arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "field.set"
+            },
+            "target": {
+              "enum": ["node", "edge"]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "path": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "value": {
+              "$ref": "#/$defs/json"
+            }
+          },
+          "required": ["op", "id", "path", "target", "value"],
+          "additionalProperties": false,
+          "description": "[arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "field.unset"
+            },
+            "target": {
+              "enum": ["node", "edge"]
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "path": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          },
+          "required": ["op", "id", "path", "target"],
+          "additionalProperties": false,
+          "description": "[arch p9]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "text.edit"
+            },
+            "at": {
+              "$ref": "#/$defs/textAddress"
+            },
+            "engine": {
+              "$ref": "#/$defs/engine"
+            },
+            "base": {
+              "type": "string"
+            },
+            "data": {
+              "type": "string"
+            }
+          },
+          "required": ["op", "at", "base", "data", "engine"],
+          "additionalProperties": false,
+          "description": "[arch p15, p16]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "text.replaceIf"
+            },
+            "at": {
+              "$ref": "#/$defs/textAddress"
+            },
+            "expectedHash": {
+              "$ref": "#/$defs/sha256"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": ["op", "at", "expectedHash", "text"],
+          "additionalProperties": false,
+          "description": "[arch p11]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "domain.run"
+            },
+            "command": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(\\.[A-Za-z0-9]+)+$"
+            },
+            "input": {
+              "$ref": "#/$defs/json"
+            }
+          },
+          "required": ["op", "command", "input"],
+          "additionalProperties": false,
+          "description": "[arch p10]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "history.undo"
+            },
+            "txnId": {
+              "type": "string"
+            }
+          },
+          "required": ["op", "txnId"],
+          "additionalProperties": false,
+          "description": "[draft; behaviour arch p15]"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "history.redo"
+            },
+            "txnId": {
+              "type": "string"
+            }
+          },
+          "required": ["op", "txnId"],
+          "additionalProperties": false,
+          "description": "[draft; behaviour arch p15]"
+        }
+      ]
+    },
+    "txn": {
+      "type": "object",
+      "properties": {
+        "boardId": {
+          "$ref": "#/$defs/id"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": ["boardId", "epoch", "baseSeq", "id", "ops"],
+      "additionalProperties": false,
+      "description": "[arch p18] At most 100 operations."
+    },
+    "textSegment": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^/]+$",
+      "description": "One segment of a text key. No slash, so partId/field decodes uniquely. [draft]"
+    }
+  }
+}

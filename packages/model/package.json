@@ -1,0 +1,13 @@
+{
+  "name": "@blanco/model",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Scene document types, version validation, pure functions (arch p4-p5)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

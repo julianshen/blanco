@@ -1,0 +1,1096 @@
+===== PAGE 1 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 1
+BLANCO    /    PRODUCT DESIGN
+Blanco Product and UX 
+Specification
+An embeddable infinite canvas, cross-device collaboration and domain 
+plugins
+Design reference. Research, design and discussion share one project board.
+Review guide
+Pages Scope Readers
+02–06 Product, documents and core canvas Product, design and host teams
+07–13 Workspaces, collaboration, access and APIs Design, SDK and service teams
+14–21 Eight domains and their acceptance cases Product, domain and plugin owners
+22–28 Single-user demo, reference backend and quality Integration, design research and QA
+Version 1.0   ·   Source specification: November 22, 2026   ·   English edition
+
+===== PAGE 2 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 2
+PRODUCT DEFINITION   /   BLANCO
+Product commitments and users
+A user can begin with a blank board. A product team can extend the same canvas with its 
+own objects, interactions and backend.
+Three commitments to verify
+Commitment What the user can do Acceptance path
+Work independently
+Open the website, create and edit a 
+board, close it, reopen it and export 
+without signing in or starting a 
+collaboration service.
+Single-user demo, D-01–D-04.
+Collaborate across 
+devices
+Change a task's status on desktop while 
+a teammate edits its acceptance criteria 
+on a phone. Both changes survive and 
+typing continues.
+Two-device tests, A-02–A-05.
+Extend the editor
+Define fields, ports, editing panels, 
+commands and exports through public 
+interfaces. A plugin can provide a 
+complete domain editor.
+Plugin contract, P-01–P-05.
+Users and their work
+User Task Observable result
+Individual creators 
+and field staff
+Draw in a browser, annotate a photo and 
+continue on the same shared board from 
+a phone.
+Reopening restores the work. Users can 
+share an image or an editable file.
+Team members and 
+facilitators
+Group ideas, assign work, run votes and 
+discuss an object in context.
+Members can see who is editing where 
+and trace or respond to changes.
+Engineering and 
+facilities specialists
+Edit relationships, event sequences, 
+equipment and floor plans under domain 
+rules.
+Moving or reordering preserves 
+meaning. A rejected action explains the 
+violation and how to address it.
+Host teams and 
+plugin authors
+Embed the board, reuse accounts and 
+services, and register domain objects.
+The same plugin works in local and 
+shared modes.
+Scope   Blanco follows Excalidraw's separation of the embeddable editor and host collaboration 
+service [1]. Blanco defines its native document model and plugin contract. A future converter can 
+handle Excalidraw files.
+
+===== PAGE 3 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 3
+PRODUCT DEFINITION   /   BLANCO
+Product components and responsibilities
+Hosts can embed the complete editor or compose the canvas, toolbar and inspector 
+individually.
+Component What it provides Responsibility
+React SDK
+Embeddable editor, standalone UI 
+components, commands and plugin 
+registration.
+Selection, camera, input, document 
+projection, desktop and phone 
+interfaces, and accessible operation.
+Standalone demo 
+frontend
+Blank board, examples, recent local 
+documents, native file and image export.
+Deploys as a static site. All single-user 
+workflows work without backend 
+configuration.
+Reference backend 
+and collaboration 
+adapter
+Rooms, roles, real-time editing, assets, 
+persistence, versions and reconnection.
+Independently runnable reference 
+service and public contracts. The 
+reference implementation uses Yjs.
+Host integration Identity, room, permissions, file service, branding and enabled plugins. The host controls accounts, commercial policies, deployment scope and data retention.
+Domain and feature 
+plugins
+Eight use cases, shapes, tools, 
+commands, panels, templates and 
+export.
+Plugins use the public SDK. The host 
+chooses which to install and enable.
+Entering local and shared modes
+•  A local board shows “Local document.” Share offers export. When a service is connected and the 
+user can create rooms, it also offers “Create shared copy.”
+•  Creating a shared copy copies objects, relationships and attachments. Issue a link after server 
+confirmation. On failure, retain the original and allow retry. The original and the new room have 
+separate document IDs.
+•  Opening a shared link checks the room and role before loading editable content. Viewers, 
+commenters and editors see the actions their role permits. Invalid links, deleted rooms and 
+revoked access offer a route back to documents.
+•  A custom host can open a specific board or object. Host buttons, keyboard shortcuts and touch 
+panels can invoke public commands when the standard toolbar is removed.
+Reference frontend   React and Konva demonstrate canvas objects with DOM overlays for text and 
+form editing. The portable format and synchronization contract are independent of Konva nodes and 
+Yjs internals.
+
+===== PAGE 4 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 4
+NAVIGATION   /   BLANCO
+Entry points and user journeys
+Navigation proceeds from document to section, object and object part. Users can recover 
+their position on a large canvas.
+Entry point Primary action After completion or exit
+Start screen
+Create a blank board, choose one of 
+eight examples, open a recent file or 
+import a native file.
+An example creates a private copy. 
+Recent entries identify local or shared 
+origin.
+Board header Rename, inspect save status and members, share, or open versions. Document tools remain accessible during selection and leave text focus intact.
+Canvas and 
+sections
+Search text, names, sections or object 
+IDs. Fit the board or selection.
+A result focuses the object and identifies 
+its section. Back restores the previous 
+view.
+Object editor Select an object to change position or style, then enter a field, port or card body. Esc or Back exits the inner editor, clears selection, then closes the panel.
+Collaboration 
+controls
+Find a member by avatar, follow their 
+camera, or open an object link or thread.
+Users can leave follow mode. Moving 
+the camera manually restores 
+independent navigation.
+Three complete journeys
+1. Create a board, add sticky notes, connect them into a flow, organize a section, export the selection 
+as PNG, then reopen and continue editing.
+2. Open a shared link on a phone, find a device, take and annotate a photo, receive a desktop reply, 
+then resolve the thread on site.
+3. Install a table plugin, create fields and edges, connect source and target fields with two taps on a 
+phone, reorder the fields and reopen. Each edge still points to the original field.
+Empty, loading and error states
+•  An empty board offers “Add object” and “Choose example.” Show placeholders while components 
+load. A failed attachment leaves the rest of the board editable.
+•  If a linked object has been deleted, open its board and explain what happened. Offer import for a 
+missing local file. Preserve entered data and offer retry after a failed request.
+
+===== PAGE 5 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 5
+EDITING   /   BLANCO
+Canvas, shapes and text
+Built-in tools and plugins share command execution, selection and undo behavior.
+Feature Interaction and defaults Exceptions and acceptance
+E-01 Navigation
+Pan and zoom with mouse, trackpad or 
+two fingers. Anchor zoom at the cursor or 
+gesture midpoint. Fit board, fit selection 
+or return to the previous view.
+Camera, selection and panels belong to 
+each user. Opening the board on a 
+phone preserves object positions.
+E-02 Selection and 
+arrangement
+Single, marquee and multiple selection, 
+group and ungroup, lock, align, distribute 
+and change stacking order. Preview 
+during drag and commit once on release.
+Locked objects can be inspected and 
+unlocked. Cancelling restores the initial 
+preview. Enter nested groups one level 
+at a time.
+E-03 Built-in 
+objects
+Text, sticky notes, rectangles, ellipses, 
+diamonds, freehand strokes, images, 
+sections and connectors. Support 
+consecutive sticky notes and batch color 
+changes.
+Plain text paste creates a text object. 
+“One sticky per line” previews the count 
+and can be undone as one action.
+E-04 Connectors 
+and ports
+Bind endpoints to objects, plugin 
+subfields or fixed world coordinates. 
+Support straight and elbow lines, 
+arrowheads and labels.
+Stable IDs preserve connections after 
+movement or reordering. Deleting a 
+generic shape leaves its endpoint in 
+place. Domain rules may remove the 
+relationship.
+E-05 Text input and 
+clipboard
+Double-click or choose Text to edit. 
+Support system text selection, copy, 
+paste, line breaks, wrapping and shape 
+resizing.
+During Chinese IME composition, the 
+input method handles Enter and Esc. 
+Sync confirmed text operations. 
+Preserve local candidate selection 
+through remote updates.
+E-06 Sections and 
+reuse
+Name, navigate, search and lock 
+sections. Save selections to an object 
+library. Insert a template into an existing 
+or new board.
+Moving a section translates each object 
+once. Duplication remaps internal IDs 
+and relationships. Endpoints outside the 
+copied range become free endpoints.
+Desktop shortcuts   V selects, H pans, T creates text, N creates a sticky, Esc exits one level, and 
+Ctrl/Cmd+Z undoes personal work. System text shortcuts take precedence inside an editor. Panels 
+expose equivalent buttons.
+
+===== PAGE 6 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 6
+DOCUMENTS AND ASSETS   /   BLANCO
+Data, persistence and export
+Documents can move from a device to a host, migrate across plugin versions and remain 
+usable when a plugin is missing.
+Data Required content and identity Lifecycle
+Documents and 
+objects
+Document ID, format version, sections 
+and stacking order. Object ID, plugin type 
+and version, parent, position, bounds and 
+domain properties.
+Validate versions, ID uniqueness and 
+parent cycles on input. Import creates a 
+copy by default and retains the original 
+file.
+Relationships and 
+parts
+Relationship ID and type, both object and 
+port IDs. Fields, their order, cards and 
+sequence messages have stable 
+identifiers.
+Rename and reorder preserve 
+relationships. Before deleting a part, 
+show the affected edges and their 
+disposition.
+Attachments
+Asset ID, filename, media type, 
+dimensions and availability. Support 
+PNG, JPEG and WebP.
+Save local data and attachments 
+together. Show a retry placeholder if 
+shared upload fails. Cached assets 
+remain readable when reopened offline.
+Transient state
+Camera, active tool, drag preview, 
+selection, cursor and personal IME 
+composition.
+Preferences can stay on the device. 
+Expire remote activity. Exclude live 
+cursors and collaboration credentials 
+from native documents.
+Export and native round trips
+•  “Save editable file” creates a versioned .blanco archive with document data, portable attachments 
+and plugin identities. Reimport restores relationships, order and original data belonging to 
+unknown plugins.
+•  Export a selection, section or board as PNG or SVG. Exclude selection bounds, handles, cursors 
+and comment pins by default. Offer a transparent background. Show affected objects before 
+substituting explicit placeholders or embedded bitmaps for missing vector exporters.
+•  For oversized output, offer a lower scale or section export. Offer download when clipboard write is 
+unavailable. List unavailable assets and allow retry or explicit export with placeholders.
+•  For a newer unsupported format, offer a read-only preview and a copy of the original file. A 
+validation failure returns to the original board. Native files normally contain canvas content. 
+Permissions and history stay in the room. Including discussions requires an explicit backup option 
+and an authorization check.
+
+===== PAGE 7 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 7
+DESKTOP EXPERIENCE   /   BLANCO
+Desktop collaboration workspace
+Ian moves TR-46 to In Review while Yuki enters acceptance criteria on her phone.
+Figure 1. The card's column, Yuki's green caret and the activity panel identify what changed and who is editing.
+Area Interaction requirements
+Header and tools Identify local or shared mode, save state and members. Show tool names on hover and keyboard focus. Exit editing tools when write access is lost.
+Canvas and inspector
+Select a card to open the sidebar while keeping the workspace visible. Focusing 
+a field highlights its object and briefly names the remote editor. Pair colors with 
+labels, icons or shapes.
+Activity and discussion
+Show the latest author next to status. Activity entries link to objects. Persistent 
+threads support replies, resolution and reopening. Live cursors disappear after 
+disconnect.
+
+===== PAGE 8 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 8
+MOBILE EXPERIENCE   /   BLANCO
+Browsing, editing and typing on a phone
+Portrait iPhone Safari and Android Chrome are supported editing environments.
+Figure 2. Yuki continues editing the 
+acceptance criteria.
+Gestures and state
+•  In Select mode, drag empty space to pan, tap to select, then 
+drag the selection to move it. Two fingers control the camera. 
+Show the active tool mode.
+•  Tap an object to open its bottom sheet. Swipe down to collapse 
+it. Back exits one level. Provide “Select multiple,” tap source 
+then target to connect, and “Move to column” for tasks.
+•  With the keyboard open, keep the object name, current field, 
+caret and Done visible. Hiding the keyboard exposes the 
+canvas. Returning to the field restores the draft.
+•  A desktop move updates status and attribution while the phone 
+keeps editing the same object ID. If the object is deleted, allow 
+the user to copy entered text before leaving.
+Equivalent results across input methods
+Task Phone interaction Acceptance
+Add and annotate 
+an image
+Choose a photo, file or available camera, 
+then position and annotate it.
+If camera access is denied, offer file 
+selection. Retry individual attachments.
+Position precisely
+Tap a port, search for an object, enter 
+coordinates or nudge with directional 
+buttons.
+Enlarge thin-line hit areas in screen 
+pixels. Zoom preserves usable touch 
+targets.
+Switch apps After saving locally, switch apps, rotate or reopen the page. Restore saved data and recover unfinished text from a local draft.
+
+===== PAGE 9 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 9
+COLLABORATION   /   BLANCO
+Live editing and conflict resolution
+The shared document, personal view and transient member activity have separate lifecycles. 
+Every synchronization engine must meet the same user-visible contract.
+Event Required result
+C-01 Different fields Ian changes TR-46's column while Yuki edits its acceptance criteria. Keep both changes. Both devices converge on the same card.
+C-02 Same property
+Two concurrent moves to different columns resolve to one complete placement 
+under the adapter's published deterministic rule. A card has one column. Show 
+the latest authoritative result.
+C-03 Same text
+Merge inserts and deletes as text operations. Keep insertions at different 
+locations and apply overlapping deletes once. Unconfirmed IME composition 
+stays local.
+C-04 Personal undo One drag, alignment or template insertion is one action. Undo only the author's effect. Skip fields superseded by another author and explain the skip.
+C-05 Delete and edit Deletion prevails over concurrent movement or update. Offline drafts cannot resurrect the object. Let users copy text or create an object where authorized.
+C-06 Offline and replay
+Persist pending transactions locally and display their count. On reconnection, 
+deduplicate, fill gaps and merge out-of-order or repeated deliveries. Report 
+Synced after confirmation.
+C-07 Presence and 
+following
+Show member, device, selection, active field and caret. Throttle cursors and 
+remove expired presence. Leaving follow mode restores independent navigation.
+C-08 Structural 
+conflicts
+Resolve group or reporting cycles, dangling ports and duplicate rack slots 
+deterministically. Retain recoverable content and identify outstanding items 
+consistently on all clients.
+Undo example   A moves a card and B edits its title. A's undo preserves B's title. If B subsequently 
+moves the same card, A's undo also preserves B's new placement. The Yjs reference backend must 
+meet this contract [2][3].
+
+===== PAGE 10 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 10
+GOVERNANCE AND RECOVERY   /   BLANCO
+Roles, sharing and recovery
+The host or reference service authorizes shared operations. The frontend reflects the 
+effective role.
+Action Owner Editor Commenter Viewer
+Browse, follow and search Yes Yes Yes Yes
+Comment and reply Yes Yes Yes Read only
+Resolve or reopen a thread All All Own threads —
+Edit objects or create named 
+versions Yes Yes — —
+Restore versions or manage 
+members and links Yes — — —
+Download, copy or export By policy By policy By policy By policy
+Sharing, revocation and history
+•  New rooms are invite-only. Owners can create role-bound links with expiry, revoke links or remove 
+members. Links may target a section, object or comment. Reauthorize on every open.
+•  Anchor a thread to world coordinates, an object or a plugin part. Pins follow the object. Preserve 
+the thread when its target is deleted and identify the missing target. Commenters can edit or delete 
+their own comments.
+•  Record author, time, affected objects and outcome for each shared transaction. Support named 
+versions. Preview changes and assets before restore. Create a new current version and retain the 
+previous snapshot and restoring actor.
+•  After a role downgrade, stop sending edits and notify the user. Reject revoked offline work and 
+keep it out of the shared document. Offer recovery within current export policy. Revoked users 
+cannot fetch new assets.
+Save-state language
+State User feedback and action
+Local write confirmed 
+or storage full
+“Saved locally” or “Local storage full.” On failure retain the in-memory content 
+and offer immediate export.
+Shared changes 
+pending or confirmed
+“Pending sync · n changes” or “Syncing.” Show “Synced” after durable server 
+confirmation.
+Version restored or 
+access denied
+Show “A version was restored” or “Your access changed.” Protect drafts before 
+reloading or returning.
+
+===== PAGE 11 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 11
+PLATFORM CONTRACTS   /   BLANCO
+What a plugin can extend
+Built-in features use the same public registration interfaces available to plugin authors.
+Contract Plugin author controls Platform guarantees
+P-01 Objects and 
+data
+Namespace and type, schema version, 
+defaults, validation, one-version 
+migrations and stable part IDs.
+Load, copy, export and sync preserve 
+the data. The original remains 
+recoverable after a failed migration.
+P-02 Geometry and 
+painting
+View, bounds, precision hit testing, zoom 
+detail, ports, thumbnail and export. 
+Authors can use Konva or DOM editing 
+overlays.
+Selection, marquee tests and coordinate 
+conversion agree. Export uses plugin 
+output or an explicit fallback.
+P-03 Tools and 
+commands
+Gesture state machine, commands, 
+availability, keyboard and single-pointer 
+alternatives, and human-readable history 
+descriptions.
+Permission checking, personal undo, 
+cancellation and retry apply to the same 
+transaction. Tools can be completely 
+unloaded.
+P-04 Cross-device 
+UI
+Toolbar, menus, desktop sidebar, phone 
+sheet, internal focus order and accessible 
+names.
+Hosts can replace UI. Forms remain 
+usable with an on-screen keyboard. Two 
+independent views can share a board.
+P-05 Versions and 
+failure
+Compatible SDK range, required and 
+optional capabilities, read-only or local 
+fallbacks.
+A missing plugin displays a named 
+placeholder and preserves raw data. 
+Identify the failing object and keep others 
+editable.
+Plugins, reusable objects and templates
+•  An object-library item is a reusable selection that users save and insert without code. A template is 
+a working scene with layout and content. A new type, port or domain rule belongs in a plugin.
+•  The host approves trusted plugins and identifies their source and network or asset capabilities. 
+Documents store types and data. Opening a shared file never installs or executes code supplied 
+by its author.
+•  The reference table-relationship plugin gives rows stable IDs and binds edges to fields. Reorder or 
+rename fields, duplicate two tables, and connect fields on a phone with two taps using public 
+contracts.
+Extension acceptance   In a separate host project, the SDK, plugin and local adapter can create a 
+table. After switching to a shared adapter, the same diagram remains editable and passes concurrent-
+editing tests.
+
+===== PAGE 12 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 12
+PLATFORM CONTRACTS   /   BLANCO
+Replaceable backends and event 
+semantics
+The editor expresses user intent. The adapter turns it into collaborative operations that can 
+survive persistence and reconnection.
+Responsibility Minimum input and output Host guarantee
+Open and close Board ID, identity, role and capabilities. Return a session or named error. No gap between initial snapshot and subsequent changes. Close releases subscriptions and presence.
+Read and subscribe
+Immutable view, object ID or selector. 
+Changes identify their source and 
+affected objects.
+Redraw only the affected objects. 
+Remote edits and authoritative 
+corrections are observable.
+Submit 
+transactions
+Transaction ID, author session, 
+command and field or text operations. A 
+receipt reports local and remote status.
+Local feedback is immediate. Server 
+acceptance or rejection arrives 
+separately. Retrying the same ID has 
+one effect.
+History and 
+versions
+Undo, redo, snapshot creation and 
+restore requests with scope, permissions 
+and confirmation.
+Personal undo and whole-board restore 
+are distinct. Check old-base transactions 
+explicitly after restore.
+Assets and 
+presence
+Asset access, retries and capabilities. 
+Presence carries focus, cursors, device 
+and transient previews.
+Authorize attachments and presence. 
+Exclude cursors from content history.
+Capabilities and portability
+•  The local adapter supports local saves, history and attachments. Shared adapters additionally 
+declare presence, offline queues, text merge, versions or comments. The UI exposes supported 
+capabilities.
+•  Yjs is the reference implementation. OT, other CRDTs and snapshot-only services can implement 
+compatible subsets. Public SDK data, commands and plugins remain independent of Y.Doc, OT 
+version numbers and wire encoding.
+•  Named errors cover permission denied, missing room, incompatible version, field validation, asset 
+quota and temporary disconnect. Explain which edits are saved and how to recover.
+•  Run native round trips, transaction atomicity, plugin preservation and undo against local and 
+shared adapters. For multiplayer capabilities, also test offline resend, rejection reconciliation, 
+convergence and permission downgrades.
+
+===== PAGE 13 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 13
+PLATFORM CONTRACTS   /   BLANCO
+Frontend embedding and public 
+interfaces
+Hosts can start with the default board and progressively supply their own navigation and 
+forms.
+Minimum host composition
+<BoardProvider session={session} plugins={plugins}>
+  <Board.Canvas />
+  <Board.Toolbar />
+  <Board.Inspector />
+</BoardProvider>
+Entry point Public behavior
+Whiteboard / 
+BoardProvider
+Use the complete default UI or compose it. The host supplies locale, theme, role, 
+session and plugins. Permission changes take effect immediately.
+useSelection / 
+useShape
+Read the active view's selection or subscribe to an object projection by ID. Two 
+views may share a document while keeping separate cameras and selections.
+editor.execute Submit a command ID, input and source. Report availability, affected objects and transaction identity. Toolbar, keyboard and touch use the same command.
+registerShape / 
+registerTool
+Register a namespaced object definition or tool state machine. Existing IDs 
+report conflicts. Unloading removes subscriptions and preserves document data.
+registerCommand / 
+registerPanel
+Register commands, availability and desktop or phone entry points. Forms 
+expose validation failures and collaborative editing state.
+session.submit / 
+subscribe
+Submit for a receipt. Observe local and remote edits, confirmation, rejection and 
+correction. session.close releases resources and retains pending work for safe 
+recovery.
+Host overrides
+•  Hosts can replace tools, strings, brand colors, menus, sources, role resolution and asset entry 
+points. Preserve accessible names, focus order, transactional meaning and capability checks.
+•  Plugins declare name, version, required host API and capabilities. Loading reports success or a 
+named error. Conflicting shortcuts can be remapped. Menus show the active shortcuts.
+
+===== PAGE 14 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 14
+DOMAIN CASE   /   U-01
+Organization chart
+HR and department leads change reporting relationships and review the teams affected.
+Select the engineering director to change the manager in the inspector or expand direct reports.
+Domain objects
+People, positions, departments and reporting relationships have distinct IDs. A 
+position can be vacant. One person can hold several positions. Positions are the 
+nodes of the primary reporting tree.
+Desktop and phone
+Drag to change the manager on desktop and preview the affected subtree. On a 
+phone, search for the new manager in the position panel. Show both managers 
+and request confirmation before a cross-department move.
+Domain rules
+Each position has at most one direct manager. Reject self-reporting and cycles. 
+Collapse is personal view state. Before deleting a manager, choose who takes 
+the reports or move them to the root.
+Acceptance
+Move the engineering director under a new manager. Both subordinate teams 
+remain under the director. Editing the title on a phone preserves the desktop 
+move. Concurrent manager changes yield one valid relationship.
+
+===== PAGE 15 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 15
+DOMAIN CASE   /   U-02
+Brainstorming and dot voting
+A facilitator groups ideas into themes and runs a timed vote to choose the next experiment.
+Research materials and sticky notes share the board. The facilitator closes the round from the voting panel.
+Domain objects
+Themes, stickies, voting rounds, candidates, personal budgets, deadlines and 
+aggregate results. A winning idea can become a Kanban task with a link to its 
+source.
+Desktop and phone
+The facilitator selects eligible objects and points per member. Members tap ideas 
+to vote or retract votes. The phone shows points remaining and offers 
+submission from its bottom sheet.
+Domain rules
+The authorized participant's budget is shared across devices. The server clock 
+sets the deadline. Freeze results per round. Ideas can be drafted offline. 
+Confirming votes requires a connection.
+Acceptance
+With one point left on an account, simultaneous votes from two devices yield at 
+most one vote. Resending adds none. Late joiners see the same remaining time. 
+No votes are added after closing. The solo demo offers a local practice round.
+
+===== PAGE 16 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 16
+DOMAIN CASE   /   U-03
+Kanban task board
+A product team uses cards to track status, ownership and acceptance criteria.
+An insertion line previews the card's position. Column headers show work in progress.
+Domain objects Board, status columns, within-column order, task ID, assignee, deadline, tags, checklist and acceptance text. Board and list views read the same record.
+Desktop and phone
+Drag cards between or within columns on desktop. On a phone, choose “Move 
+to” and a column, then place first or last. Filtering preserves the relative order of 
+hidden cards.
+Domain rules
+A card belongs to exactly one column. Exceeding WIP produces a warning by 
+default. A host can enforce a hard limit. The server decides and returns the 
+reason. Choose a destination for cards before deleting a column.
+Acceptance
+Ian moves TR-46 to In Review while Yuki uses Chinese IME to type “卡片顯示步
+行時間” (“The card shows walking time”). Both see one card, the new status 
+and the complete text. The phone keyboard stays usable. Card counts and list 
+view update together.
+
+===== PAGE 17 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 17
+DOMAIN CASE   /   U-04
+Software architecture diagram
+Engineers inspect service boundaries and dependencies through an asynchronous image-
+processing workflow.
+Selecting Image Worker opens its properties. Edge labels explain the direction and meaning of data flow.
+Domain objects Services, databases, queues, workers and logical boundaries. Directed edges carry protocol, event name and description.
+Desktop and phone Draw boundaries and connect service ports on desktop. On a phone, search for services, inspect inputs and outputs, then tap endpoints to create a dependency.
+Domain rules
+Changing an icon preserves service identity. Members can move with a 
+boundary. Before deleting a service, list affected dependencies and offer deletion 
+or an unbound endpoint.
+Acceptance
+Move Image Worker to another boundary. Its queue and storage links survive. 
+Renaming an event updates the diagram and inspector. Export preserves legible 
+labels and direction.
+
+===== PAGE 18 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 18
+DOMAIN CASE   /   U-05
+Swimlane flowchart
+The content team identifies publishing responsibilities and the revision path so reviewers can 
+follow every branch.
+Both approval and revision branch from the “Approved?” decision.
+Domain objects Swimlanes, activities, decisions, end nodes, directed edges and condition labels. An activity belongs to at most one lane.
+Desktop and phone Drag steps and connect branches on desktop. On a phone, select a source, condition and destination. Moving across lanes updates the responsible role.
+Domain rules
+Flag decisions with missing labels or unconnected branches. Allow intentional 
+loops. Inserting a step splits an edge in two and keeps the original condition on 
+the source side.
+Acceptance
+No returns from “Approved?” to revision and a new review. Yes leads to 
+scheduling and publication. Moving a lane preserves directions, labels and 
+destination nodes.
+
+===== PAGE 19 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 19
+DOMAIN CASE   /   U-06
+UML sequence diagram
+Engineers use call order and return messages to distinguish a new favorite from one already 
+saved.
+Lifelines run left to right. Events read top to bottom. An alt fragment identifies conditional branches.
+Domain objects Participants, lifelines, activations, synchronous calls, asynchronous messages, returns, event ordering and alt, opt or loop fragments.
+Desktop and phone Select a message on desktop to edit source, target and name. On a phone, add an event, move it up or down, or choose a fragment from the event list.
+Domain rules
+Reordering participants horizontally changes layout only. Moving messages 
+vertically changes event order. A linked return cannot precede its call. Show the 
+impact before moving an event out of a branch.
+Acceptance
+Drag DB to the left. POST /favorites still runs from App to API. The new and 
+existing favorite branches return 201 and 200 respectively. Export preserves 
+ordering and arrows after rearrangement.
+
+===== PAGE 20 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 20
+DOMAIN CASE   /   U-07
+Data center and rack layout
+Facilities staff locate a rack on the floor plan and check the contiguous rack units available to 
+mount equipment.
+R02 has the same identity in the floor plan, front elevation and equipment list.
+Domain objects
+Room, rack, capacity in U, front or rear face, equipment asset ID, starting U, 
+occupied height, photos and annotations. Plan and elevation show the same 
+placement.
+Desktop and phone Drag equipment into a slot on desktop to preview occupancy. On a phone, find a rack, tap available slots, add equipment, take a photo and report the result.
+Domain rules
+Detect overlaps on a conflicting mounting face and depth group, out-of-bounds 
+placements and insufficient contiguous space. Mark dual-face occupancy 
+explicitly. Utilization uses unique occupied U and rack capacity.
+Acceptance
+A 42U rack with 19U used shows approximately 45%. If two users claim the 
+same conflicting slot, accept one placement and return the other to Unassigned. 
+Moving a rack on the plan does not change equipment slots.
+
+===== PAGE 21 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 21
+DOMAIN CASE   /   U-08
+Semiconductor fab layout
+Manufacturing and facilities teams compare equipment layouts, maintenance clearance and 
+material routes.
+Selecting equipment exposes orientation, clearance and layers for comparing two alternatives.
+Domain objects Site, process area, scale and units, equipment footprint, maintenance envelope, obstacles, material path and plan version. Geometry uses model dimensions.
+Desktop and phone
+Drag, rotate, snap to grid or switch layers on desktop. On a phone, find 
+equipment, edit coordinates or orientation, attach a site photo and leave a 
+location-based comment.
+Domain rules
+Distinguish hard overlaps from reviewable clearance warnings. The host supplies 
+the rule set, units and version. Each alternative has an independent editable 
+copy.
+Acceptance
+Rotate EQ-L07 in Plan B. Identify affected maintenance envelopes and routes. 
+Dimensions remain consistent at a fixed zoom. Plan A retains its original 
+placement. Export includes legend, units and plan name.
+Case data   The diagram values demonstrate space planning. The host supplies real equipment data, 
+site-specific rules and the applicable professional review process.
+
+===== PAGE 22 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 22
+DEMO PRODUCTS   /   BLANCO
+Single-user editing demo
+A browser alone supports first open, editing, close, recovery and export.
+Checkpoint Demo journey Pass condition
+D-01 First use
+Open the static URL in a fresh browser. 
+Offer a blank board, eight cases, recent 
+local documents and import.
+No account or reference service 
+required. The static site supplies 
+example data, fonts and assets without a 
+collaboration connection.
+D-02 Edit and take 
+away
+Add a flowchart step, text, stickies, an 
+image and edges. Group, duplicate, undo 
+and export the selection.
+PNG is readable. SVG follows available 
+capabilities. The native file restores 
+editable objects and assets in another 
+browser.
+D-03 Offline 
+recovery
+After a full first load and offline resource 
+preparation, disconnect, create content, 
+close and reopen.
+Once “Ready offline” appears, the board 
+and assets reopen offline. A first visit 
+with an empty cache needs a connection 
+to obtain frontend assets.
+D-04 Examples and 
+reset
+Edit an example, return to the gallery and 
+create a fresh copy. Before clearing a 
+local copy, show its name, impact and 
+export action.
+Other local files and the source example 
+stay independent. Display real local state 
+without simulated collaborators or sync 
+status.
+D-05 Embedding
+Mount two boards on one page, one with 
+the default toolbar and one with a host 
+toolbar. Dispose of one instance.
+Selection and shortcuts affect the 
+focused instance. Disposal leaves no 
+tool or subscription behind.
+Local operating states
+•  Opening the same local file in another tab defaults to read-only and offers “Create copy.” A second 
+tab can take over after the first releases its write lease. Detect stale leases following crashes.
+•  When the browser refuses persistent storage, show “This tab only” and offer immediate editable 
+export. Keep example loading and deletion of private data separate.
+•  Test the object library, styles, sections, model plugins and all eight examples with local data. 
+Enable invitations, live membership and cross-device collaboration when a capable backend is 
+available.
+
+===== PAGE 23 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 23
+DEMO PRODUCTS   /   BLANCO
+Reference backend experience
+Host teams can reproduce collaboration on two physical devices and substitute their own 
+service.
+Capability Required result
+B-01 Create and join
+Provide independent startup instructions, endpoint configuration and health 
+status. A user chooses a demo identity, creates a room and a role link. A phone 
+joins by reachable URL or QR code.
+B-02 Authorization and 
+isolation
+Authorize each room, document, comment, version and attachment on the 
+server. Demo identities require an explicitly enabled demo environment. The 
+host can supply verified identities.
+B-03 Live editing and 
+persistence
+Use the Yjs reference adapter. Separate document edits and presence. Report 
+confirmation or rejection. Display Synced once document changes and required 
+assets are durably stored.
+B-04 Restart and 
+reconnect
+Durable storage preserves rooms, objects, attachments and versions across 
+service restarts. Rebuild presence as members rejoin.
+B-05 Diagnostics and 
+replacement
+Expose connection state, unconfirmed count and error codes. Supply reset 
+instructions, sample data and contract tests. Point the same frontend at another 
+compatible service.
+Two-device walkthrough
+1. As Ian, create the shared City Guide Launch board on desktop and copy an editor link. Open it as 
+Yuki on a phone. Each device shows the other member's name and device.
+2. Edit TR-46's acceptance criteria on the phone. While Chinese IME candidates are still open, move 
+the card to In Review on desktop. Both statuses update. The phone keeps its candidate selection 
+and caret.
+3. Disconnect the phone, edit another field and take a photo. Change a card tag on desktop. 
+Reconnect. Retain all three changes and show separate upload progress and retry for the photo.
+4. Close the desktop room, restart the service and reopen on both devices. Confirm synchronized 
+content, images, discussions and versions remain readable. A viewer's edit attempt is rejected.
+Handoff   Version the static demo, independently runnable reference service, configuration example, 
+seed data, two-device walkthrough and adapter conformance report. Give each a recognizable entry 
+point.
+
+===== PAGE 24 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 24
+DEMO PRODUCTS   /   BLANCO
+Frontend and backend integration 
+contract
+These reference service behaviors can be implemented using different routes, transports or 
+stores that honor the host's declared capabilities.
+Reference entry point Request and result
+Create or open a room
+POST /boards creates a room. GET /boards/{id} returns name, current version, 
+permissions, capabilities and asset inventory at the product level. Creation can 
+include a retry key.
+Start a session
+POST /boards/{id}/sessions returns a short-lived session, available channels, 
+current baseline and role. Reauthenticate on expiry. Present a recoverable 
+action on rejection.
+Document and 
+presence channels
+Exchange a snapshot or deltas and subscribe to subsequent changes. 
+Document writes return a transaction ID and durable acknowledgment. Presence 
+may coalesce, be discarded or expire independently.
+Assets
+POST /boards/{id}/assets creates an asset. The product-level GET 
+/boards/{id}/assets/{assetId} reads it subject to room permissions. Retrying an 
+upload key produces no duplicate.
+Sharing and roles Create, list and revoke invitations, read the effective role and notify connected clients of changes. See Roles, Sharing and Recovery for permissions.
+Versions and restore
+List and create named versions and obtain a change summary. Restoring a 
+selected baseline creates a new version. A stale baseline returns a conflict and 
+requires a new preview.
+Write lifecycle
+•  Submissions identify boardId, clientTxnId, sessionId and affected objects. The service derives 
+authorship from verified identity. An adapter can translate the intent into an engine delta or OT 
+operation.
+•  Apply locally, save locally and queue, await server confirmation, then mark Synced. Retain drafts 
+after retryable failure. A final rejection publishes the authoritative correction and identifies the 
+rejected portion.
+•  Deduplication keys include at least room and clientTxnId. Retry with the original key after a lost 
+acknowledgment and return the original result. Snapshot, delta and attachment recovery must 
+tolerate retries.
+•  Restore creates a new baseline. Isolate offline transactions from the old one and offer preview or 
+draft export. Reapplication to the restored version requires confirmation.
+Adapter substitution   Replace the Yjs provider with an OT adapter or test double. Load the same 
+document, submit the same semantic operations and compare visible results. Advertise each capability 
+after its tests pass. A full OT service is an optional reference integration.
+
+===== PAGE 25 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 25
+QUALITY AND ACCEPTANCE   /   BLANCO
+Interface consistency and accessibility
+Support mouse, touch, keyboard and assistive technology. Pair colors and gestures with 
+another way to understand or perform the action.
+Requirement Design and acceptance
+Q-01 Visual language
+Use a neutral dotted workspace and purple primary actions. Give collaborators 
+names and colors. Selection, focus, read-only, lock and warning states each 
+have a distinct shape or label.
+Q-02 Target size Aim for at least 44 × 44 CSS px for primary phone targets. Small visible ports can use larger transparent hit areas. Offer a port list where targets overlap.
+Q-03 Assistive 
+technology
+Give tools accessible names and states. Provide a keyboard-navigable object list 
+by section. Announce object name, type, position summary and available 
+actions. Text, cards and equipment have readable content views.
+Q-04 Visible focus
+Tab proceeds through header, tools, content and panel. Opening a panel moves 
+focus inside it. Closing returns focus to its trigger. Announce messages 
+sparingly, without narrating every cursor frame.
+Q-05 Legibility
+Target at least 4.5:1 contrast for normal text. Distinguish icons and selection by 
+shape. Browser zoom and larger system fonts allow scrolling while keeping Done 
+reachable.
+Q-06 Input alternatives Provide buttons, nudges or position fields for dragging except freehand drawing. Follow mode and transitions respect reduced motion. See [4].
+Device and failure-state checks
+•  Record stable and previous major versions at acceptance on desktop Chrome, Edge, Safari and 
+Firefox, iPhone Safari and Android Chrome. Cover portrait and landscape, tablets, keyboard and 
+mouse, trackpad and stylus.
+•  Check widths of at least 360, 390, 768 and 1440 CSS px. Use real devices for the on-screen 
+keyboard, safe areas, Back, paste permissions and recovery after background disconnects.
+•  Review default, empty, selected, multi-selected, loading, saving, error, read-only, missing-plugin, 
+offline and permission-change states. Every blocking message offers a feasible next action.
+
+===== PAGE 26 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 26
+QUALITY AND ACCEPTANCE   /   BLANCO
+Performance and product outcomes
+These proposed acceptance thresholds require reproducible datasets and measurements on 
+physical devices.
+Metric Test conditions Target
+Interaction 
+performance
+4-core desktop with 8 GB RAM, iPhone 
+13 and Pixel 7a or comparable phones. 
+Pan for 30 s across 10,000 mixed objects 
+with 300 visible.
+p95 frame interval ≤20 ms on desktop 
+and ≤33 ms on phone. Run five times 
+per device. Render visible and actively 
+edited objects.
+Open and input
+Warm cache and authorized user. 2 MB 
+file, 200 objects, 20 Mbps and 80 ms 
+RTT.
+p95 time to editable ≤3 s. Local click to 
+next visible response p95 ≤100 ms.
+Collaboration 
+latency
+20 members in one room at one 
+transaction group per person per second 
+for five minutes. RTT 80 ms.
+Remote visibility p95 ≤500 ms. Content 
+converges within five seconds after 
+writes stop. Measure cursor sampling 
+separately.
+Durability and 
+assets
+Restart immediately after server 
+acknowledgment. Include twenty 1 MB 
+images. Edit offline on a phone for ten 
+minutes, then reconnect.
+Zero acknowledged transactions or 
+assets lost. Retries produce no 
+duplicates. Failed uploads are 
+individually identifiable and retryable.
+Product validation
+Question Measure and proposed success criterion
+Can a new user deliver 
+work unaided?
+At least eight target users per device class. At least 7/8 on desktop and 7/8 on 
+phone create three nodes, connect two edges, paste an image and export 
+without prompts. Record mistaps and abandonment.
+Can a pair collaborate? At least seven of eight desktop–phone pairs finish TR-46. No data loss, duplicate cards or remote update that interrupts IME composition.
+Can another team 
+extend Blanco?
+Two independent hosts implement a custom table, mobile connection and 
+adapter swap. Both pass the contract using public interfaces.
+•  If enabled by the host, measure first object, first edge, export completion, shared-board join, 
+reconnect outcome and error type. Use anonymous IDs and latency. Exclude document content, 
+comments, images and cursor trails.
+
+===== PAGE 27 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 27
+QUALITY AND ACCEPTANCE   /   BLANCO
+Product acceptance matrix
+For each test, record devices, plugin and service versions, dataset, evidence and outcome. 
+Product, design and QA use this matrix for sign-off.
+ID Scenario Pass condition
+A-01
+Disable the backend on the static 
+frontend, complete D-01–D-05, then 
+export and reimport a local board with an 
+image.
+Editable content, attachments, 
+relationships and stacking order return 
+without login or a collaboration service.
+A-02
+Ian moves the card on desktop while Yuki 
+composes and selects Chinese text on 
+her phone.
+One TR-46 retains its status and criteria. 
+Focus and candidate selection persist.
+A-03
+Lose a transaction acknowledgment, 
+resend, then simulate offline edits and 
+restart.
+The transaction takes effect once. Both 
+endpoints converge and correctly return 
+to Synced.
+A-04
+Race writes to one field, delete remotely, 
+undo personally and restore a version 
+with pending transactions.
+Apply C-02–C-06. Identify skipped or 
+isolated content. Preserve other people's 
+newer changes.
+A-05
+Revoke an editor, expire a link, attempt 
+unauthorized asset access and edit a 
+shape as a commenter.
+The server denies access. Both UIs 
+reflect current permissions and disclose 
+no restricted data.
+A-06
+Open a board without its custom plugin, 
+change other objects, save and reinstall 
+the plugin.
+Fields, versions and ports survive. Failed 
+migrations leave original data 
+recoverable.
+A-07 Run each of the eight domain acceptance cases on desktop and phone. Domain data and geometry rules hold on both devices and after reopen.
+A-08
+Operate tools, objects and fields by 
+keyboard and screen reader. Test IME, 
+touch and larger text on real devices.
+Meet Q-01–Q-06. Focus remains 
+escapable. Every hover-only or color-
+only cue has an alternative.
+A-09
+Measure cold and warm open, pan, 20-
+person collaboration and asset recovery 
+against baseline datasets.
+Record p95, failures and environment 
+against quality targets. Report cold-start 
+observations separately.
+A-10 Load native data through another adapter and mount two editors on one page. Public commands and plugins work. Capability fallback is correct. Focus and listeners are independent.
+Sign-off   Product owns scope and case outcomes. Design owns device flows, copy and accessibility. 
+SDK and service teams own contracts and recovery. QA independently reruns tests and keeps 
+evidence. Data loss, authorization failures, irrecoverable document damage or an unfinishable core 
+task block acceptance.
+
+===== PAGE 28 =====
+BLANCO   /   Product and UX    ·    v1.0    ·    EN 28
+DESIGN RATIONALE   /   BLANCO
+Product decisions and references
+External references inform delivery and collaboration semantics. Blanco's requirements and 
+acceptance thresholds are defined in this specification.
+Decision Scope
+Desktop and phone 
+parity
+Phone users can create, edit and export. Desktop sidebars and phone sheets 
+invoke the same commands. The mobile baseline is a browser. Hosts can 
+extend to tablets or native apps.
+Extensibility Deliver eight working example plugins or compositions. Hosts enable the ones they need. Domain-specific rules for racks, fabs and other fields live in plugins.
+Reference technology
+React supplies host components, Konva the reference canvas and Yjs reference 
+collaboration. The public contract allows other CRDTs or OT. Hosts supply the 
+services for advertised capabilities.
+Interchange
+Editable native files, image export and format migration are finished-product 
+requirements. A future plugin may offer Excalidraw compatibility outside v1 
+acceptance.
+Demo and operations
+The backend demonstrates roles, saving, recovery and cross-device 
+interoperability. The commercial host sets tenancy, account, support, retention 
+and audit policies.
+Official references
+[1] Excalidraw SDK FAQ — host-provided collaboration
+[2] Yjs — undo and redo by transaction origin
+[3] Yjs — transient awareness, members and cursors
+[4] W3C WAI — single-pointer alternatives to dragging
+•  The design figures illustrate these product scenarios. Case data, people and equipment positions 
+are acceptance fixtures. The written requirements govern interactions, data lifecycles and error 
+handling.

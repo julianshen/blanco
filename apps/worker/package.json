@@ -1,0 +1,18 @@
+{
+  "name": "@blanco/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Outbox delivery, snapshots, asset garbage collection (arch p4, p19)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/rules": "*"
+  }
+}

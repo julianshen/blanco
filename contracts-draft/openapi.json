@@ -1,0 +1,1476 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Blanco reference service (draft)",
+    "version": "1.0.0-draft",
+    "description": "Draft written from the architecture specification p17. Not the original openapi.json."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "x-min-role": "public",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/health"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/demo/sessions": {
+      "post": {
+        "operationId": "createDemoSession",
+        "description": "Only when DEMO_IDENTITY_ENABLED is set and the Origin is allowed.",
+        "x-min-role": "public",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/demoSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/demoSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards": {
+      "post": {
+        "operationId": "createBoard",
+        "x-min-role": "authenticated",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/createBoardRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/board"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}": {
+      "get": {
+        "operationId": "getBoard",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/board"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "renameBoard",
+        "description": "Body carries expectedEpoch and expectedSeq.",
+        "x-min-role": "editor",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/renameBoardRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/board"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/sessions": {
+      "post": {
+        "operationId": "createSession",
+        "description": "Returns a single-use, short-lived WS ticket.",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/sessionTicket"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/state": {
+      "get": {
+        "operationId": "getState",
+        "description": "Query epoch and seq select a frozen checkpoint.",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/checkpoint.schema.json"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/import": {
+      "post": {
+        "operationId": "importScene",
+        "description": "Board must be empty and every referenced asset ready.",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/scene.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/assets": {
+      "post": {
+        "operationId": "reserveAsset",
+        "x-min-role": "editor",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/reserveAssetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/assetReservation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/assets/{assetId}/content": {
+      "put": {
+        "operationId": "putAssetContent",
+        "description": "Validates room scope, digest, size and media type.",
+        "x-min-role": "editor",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/assets/{assetId}": {
+      "get": {
+        "operationId": "getAsset",
+        "description": "Rechecks the effective role and export policy on every read.",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "assetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/invites": {
+      "get": {
+        "operationId": "listInvites",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInvite",
+        "description": "Only this response contains the secret.",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/invites/{inviteId}": {
+      "delete": {
+        "operationId": "revokeInvite",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invites/redeem": {
+      "post": {
+        "operationId": "redeemInvite",
+        "x-min-role": "authenticated",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/members": {
+      "get": {
+        "operationId": "listMembers",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/members/{memberId}": {
+      "patch": {
+        "operationId": "setMemberRole",
+        "description": "At least one owner must remain.",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeMember",
+        "description": "At least one owner must remain.",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/threads": {
+      "get": {
+        "operationId": "listThreads",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createThread",
+        "x-min-role": "commenter",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/threads/{threadId}": {
+      "patch": {
+        "operationId": "setThreadState",
+        "description": "A commenter may resolve or reopen only threads they started.",
+        "x-min-role": "commenter",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/threads/{threadId}/comments": {
+      "post": {
+        "operationId": "createComment",
+        "x-min-role": "commenter",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/threads/{threadId}/comments/{commentId}": {
+      "patch": {
+        "operationId": "editComment",
+        "description": "Author only.",
+        "x-min-role": "commenter",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteComment",
+        "description": "Author only.",
+        "x-min-role": "commenter",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/versions": {
+      "get": {
+        "operationId": "listVersions",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createVersion",
+        "x-min-role": "editor",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/versions/{versionId}/preview": {
+      "get": {
+        "operationId": "previewRestore",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/versions/{versionId}/restore": {
+      "post": {
+        "operationId": "restoreVersion",
+        "description": "Body carries the preview's expectedEpoch and expectedSeq. A stale baseline returns 409.",
+        "x-min-role": "owner",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/restoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/boards/{boardId}/activity": {
+      "get": {
+        "operationId": "listActivity",
+        "description": "Query `after` is an opaque cursor. Empty string on the first request.",
+        "x-min-role": "viewer",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success. Body not drafted."
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "hostToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Access token issued by the host's identity service. [arch p17]"
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["code", "requestId", "retryable", "message"],
+        "properties": {
+          "code": {
+            "enum": [
+              "QUOTA",
+              "UNAVAILABLE",
+              "ID_REUSE",
+              "CONFLICT",
+              "UNAUTHENTICATED",
+              "PERMISSION_DENIED",
+              "NOT_FOUND",
+              "INCOMPATIBLE_VERSION",
+              "VALIDATION",
+              "RULE_VIOLATION",
+              "STALE_EPOCH",
+              "DELETED",
+              "TOO_LARGE",
+              "RATE_LIMITED"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "affected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-problem-status": {
+    "VALIDATION": 400,
+    "RULE_VIOLATION": 422,
+    "UNAUTHENTICATED": 401,
+    "PERMISSION_DENIED": 403,
+    "NOT_FOUND": 404,
+    "DELETED": 404,
+    "CONFLICT": 409,
+    "ID_REUSE": 409,
+    "STALE_EPOCH": 409,
+    "INCOMPATIBLE_VERSION": 409,
+    "TOO_LARGE": 413,
+    "QUOTA": 413,
+    "RATE_LIMITED": 429,
+    "UNAVAILABLE": 503
+  }
+}

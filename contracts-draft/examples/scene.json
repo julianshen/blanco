@@ -1,0 +1,225 @@
+{
+  "format": "blanco",
+  "version": 1,
+  "id": "board-city",
+  "title": "City Guide Launch",
+  "plugins": [
+    {
+      "id": "blanco.kanban",
+      "version": "1.0.0"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "launch-board",
+      "type": "blanco.kanban.board",
+      "v": 1,
+      "parentId": null,
+      "order": "h",
+      "pose": {
+        "x": 80,
+        "y": 80,
+        "w": 760,
+        "h": 320,
+        "r": 0
+      },
+      "props": {
+        "wipPolicy": "warn"
+      },
+      "texts": {
+        "title": "Launch board"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "backlog",
+      "type": "blanco.kanban.column",
+      "v": 1,
+      "parentId": "launch-board",
+      "order": "d",
+      "pose": {
+        "x": 0,
+        "y": 40,
+        "w": 240,
+        "h": 280,
+        "r": 0
+      },
+      "props": {
+        "wipLimit": null
+      },
+      "texts": {
+        "title": "Backlog"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "doing",
+      "type": "blanco.kanban.column",
+      "v": 1,
+      "parentId": "launch-board",
+      "order": "h",
+      "pose": {
+        "x": 260,
+        "y": 40,
+        "w": 240,
+        "h": 280,
+        "r": 0
+      },
+      "props": {
+        "wipLimit": 3
+      },
+      "texts": {
+        "title": "In Progress"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "review",
+      "type": "blanco.kanban.column",
+      "v": 1,
+      "parentId": "launch-board",
+      "order": "p",
+      "pose": {
+        "x": 520,
+        "y": 40,
+        "w": 240,
+        "h": 280,
+        "r": 0
+      },
+      "props": {
+        "wipLimit": 3
+      },
+      "texts": {
+        "title": "In Review"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "TR-41",
+      "type": "blanco.kanban.card",
+      "v": 1,
+      "parentId": "backlog",
+      "order": "h",
+      "pose": {
+        "x": 12,
+        "y": 44,
+        "w": 216,
+        "h": 64,
+        "r": 0
+      },
+      "props": {
+        "taskId": "TR-41",
+        "assignee": "ian",
+        "tags": [],
+        "checklist": []
+      },
+      "texts": {
+        "title": "Offline route map",
+        "acceptance": ""
+      },
+      "assetIds": []
+    },
+    {
+      "id": "TR-45",
+      "type": "blanco.kanban.card",
+      "v": 1,
+      "parentId": "backlog",
+      "order": "p",
+      "pose": {
+        "x": 12,
+        "y": 120,
+        "w": 216,
+        "h": 64,
+        "r": 0
+      },
+      "props": {
+        "taskId": "TR-45",
+        "assignee": "ian",
+        "tags": [],
+        "checklist": []
+      },
+      "texts": {
+        "title": "Saved places",
+        "acceptance": ""
+      },
+      "assetIds": []
+    },
+    {
+      "id": "TR-43",
+      "type": "blanco.kanban.card",
+      "v": 1,
+      "parentId": "doing",
+      "order": "h",
+      "pose": {
+        "x": 12,
+        "y": 44,
+        "w": 216,
+        "h": 64,
+        "r": 0
+      },
+      "props": {
+        "taskId": "TR-43",
+        "assignee": "ian",
+        "tags": [],
+        "checklist": []
+      },
+      "texts": {
+        "title": "Route preview",
+        "acceptance": ""
+      },
+      "assetIds": []
+    },
+    {
+      "id": "TR-46",
+      "type": "blanco.kanban.card",
+      "v": 1,
+      "parentId": "doing",
+      "order": "p",
+      "pose": {
+        "x": 12,
+        "y": 120,
+        "w": 216,
+        "h": 64,
+        "r": 0
+      },
+      "props": {
+        "taskId": "TR-46",
+        "assignee": "yuki",
+        "tags": [],
+        "checklist": []
+      },
+      "texts": {
+        "title": "Walking time",
+        "acceptance": "卡片顯示"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "TR-38",
+      "type": "blanco.kanban.card",
+      "v": 1,
+      "parentId": "review",
+      "order": "p",
+      "pose": {
+        "x": 12,
+        "y": 44,
+        "w": 216,
+        "h": 64,
+        "r": 0
+      },
+      "props": {
+        "taskId": "TR-38",
+        "assignee": "yuki",
+        "tags": [],
+        "checklist": []
+      },
+      "texts": {
+        "title": "Map legend",
+        "acceptance": ""
+      },
+      "assetIds": []
+    }
+  ],
+  "edges": [],
+  "assets": []
+}

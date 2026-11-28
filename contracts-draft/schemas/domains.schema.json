@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/domains.schema.json",
+  "title": "Inputs of the eight domain commands (draft)",
+  "description": "[arch p20, p21, p26] Command ids follow revisions R-10. Field names are draft.",
+  "$defs": {
+    "orderAnchor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "const": "first"
+            }
+          },
+          "required": ["at"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "const": "last"
+            }
+          },
+          "required": ["at"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "const": "before"
+            },
+            "id": {
+              "$ref": "model.schema.json#/$defs/id"
+            }
+          },
+          "required": ["at", "id"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "const": "after"
+            },
+            "id": {
+              "$ref": "model.schema.json#/$defs/id"
+            }
+          },
+          "required": ["at", "id"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "at": {
+              "const": "key"
+            },
+            "order": {
+              "$ref": "model.schema.json#/$defs/orderKey"
+            }
+          },
+          "required": ["at", "order"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "endpointRef": {
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "portId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["nodeId", "portId"],
+      "additionalProperties": false
+    },
+    "inputs": {
+      "blanco.org.reparent": {
+        "type": "object",
+        "properties": {
+          "positionId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "managerId": {
+            "anyOf": [
+              {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successorId": {
+            "$ref": "model.schema.json#/$defs/id"
+          }
+        },
+        "required": ["positionId", "managerId"],
+        "additionalProperties": false
+      },
+      "blanco.workshop.vote": {
+        "type": "object",
+        "properties": {
+          "roundId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "ideaId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "delta": {
+            "enum": [1, -1]
+          }
+        },
+        "required": ["delta", "ideaId", "roundId"],
+        "additionalProperties": false
+      },
+      "blanco.kanban.move": {
+        "type": "object",
+        "properties": {
+          "cardId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "columnId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "position": {
+            "$ref": "#/$defs/orderAnchor"
+          }
+        },
+        "required": ["cardId", "columnId", "position"],
+        "additionalProperties": false
+      },
+      "blanco.architecture.connect": {
+        "type": "object",
+        "properties": {
+          "edgeId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "from": {
+            "$ref": "#/$defs/endpointRef"
+          },
+          "to": {
+            "$ref": "#/$defs/endpointRef"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": ["edgeId", "from", "to"],
+        "additionalProperties": false
+      },
+      "blanco.flow.insertStep": {
+        "type": "object",
+        "properties": {
+          "edgeId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "stepId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "newEdgeId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "laneId": {
+            "anyOf": [
+              {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": ["activity", "decision", "end"]
+          }
+        },
+        "required": ["edgeId", "kind", "laneId", "newEdgeId", "stepId"],
+        "additionalProperties": false
+      },
+      "blanco.sequence.reorder": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "position": {
+            "$ref": "#/$defs/orderAnchor"
+          },
+          "fragmentId": {
+            "anyOf": [
+              {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["eventId", "fragmentId", "position"],
+        "additionalProperties": false
+      },
+      "blanco.rack.mount": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "equipmentId": {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              "rackId": {
+                "type": "null"
+              }
+            },
+            "required": ["equipmentId", "rackId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "equipmentId": {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              "rackId": {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              "startU": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "heightU": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "face": {
+                "enum": ["front", "rear", "both"]
+              },
+              "depthGroup": {
+                "type": "string"
+              }
+            },
+            "required": ["equipmentId", "rackId", "startU", "heightU", "face"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "blanco.fab.placeEquipment": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "equipmentId": {
+            "$ref": "model.schema.json#/$defs/id"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "rotation": {
+            "type": "number"
+          },
+          "unit": {
+            "enum": ["mm", "m", "in", "ft"]
+          }
+        },
+        "required": ["equipmentId", "planId", "rotation", "unit", "x", "y"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

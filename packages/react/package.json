@@ -1,0 +1,27 @@
+{
+  "name": "@blanco/react",
+  "version": "0.0.0",
+  "private": true,
+  "description": "BoardProvider, selector hooks, Board.* components, panels (arch p4, p8)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/editor": "*",
+    "@blanco/session": "*",
+    "@blanco/konva": "*",
+    "@blanco/rules": "*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3"
+  }
+}

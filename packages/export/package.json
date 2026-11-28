@@ -1,0 +1,18 @@
+{
+  "name": "@blanco/export",
+  "version": "0.0.0",
+  "private": true,
+  "description": "SVG and PNG export independent of the live canvas (arch p4, p6)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/editor": "*"
+  }
+}

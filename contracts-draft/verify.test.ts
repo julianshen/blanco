@@ -1,0 +1,621 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import { describe, expect, it } from "vitest";
+import {
+  ASSET_MEDIA_TYPES,
+  CAPABILITIES,
+  CLIENT_FRAME_TYPES,
+  ENGINES,
+  HTTP_BODY_NAMES,
+  LIMITS,
+  OPERATIONS,
+  OP_TYPES,
+  PROBLEM_CODES,
+  ROLES,
+  SERVER_FRAME_TYPES,
+  type ClientFrame,
+  type HttpBodies,
+  type Op,
+  type Operation,
+  type Problem,
+  type SceneNode,
+  type ServerFrame,
+} from "@blanco/model";
+import { LOCAL_STORES, REOPEN_ORDER, WRITE_GROUPS } from "@blanco/local";
+import { DOMAIN_COMMANDS } from "./src/domains";
+import { buildOpenApi } from "./src/openapi";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const BASE = "https://blanco.invalid/contracts-draft/v1/";
+
+function readJson(relative: string): unknown {
+  return JSON.parse(fs.readFileSync(path.join(here, relative), "utf8"));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function at(value: unknown, ...keys: string[]): unknown {
+  let current = value;
+  for (const key of keys) {
+    current = isRecord(current) ? current[key] : undefined;
+  }
+  return current;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+const SCHEMA_FILES = [
+  "http.schema.json",
+  "model.schema.json",
+  "scene.schema.json",
+  "manifest.schema.json",
+  "client-frame.schema.json",
+  "server-frame.schema.json",
+  "checkpoint.schema.json",
+  "domains.schema.json",
+];
+
+const schemas = new Map(SCHEMA_FILES.map((file) => [file, readJson(`schemas/${file}`)]));
+const ajv = new Ajv2020({ allErrors: true, strict: true });
+for (const schema of schemas.values()) {
+  ajv.addSchema(schema as object);
+}
+
+function validator(ref: string): ValidateFunction {
+  const found = ajv.getSchema(BASE + ref);
+  if (!found) throw new Error(`No schema at ${ref}`);
+  return found;
+}
+
+function problems(ref: string, data: unknown): string[] {
+  const validate = validator(ref);
+  return validate(data)
+    ? []
+    : (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message ?? ""}`);
+}
+
+const scene = readJson("examples/scene.json");
+const frames = fs
+  .readFileSync(path.join(here, "examples/move-card.ndjson"), "utf8")
+  .split("\n")
+  .filter((line) => line.length > 0)
+  .map((line) => JSON.parse(line) as unknown);
+
+function discriminators(schema: unknown, key: string): unknown[] {
+  return list(at(schema, "oneOf")).map((branch) => at(branch, "properties", key, "const"));
+}
+
+describe("local store layout (R-20)", () => {
+  const names = Object.keys(LOCAL_STORES);
+
+  it("arch p12: every write group and the reopen order name declared stores", () => {
+    for (const stores of Object.values(WRITE_GROUPS)) {
+      for (const store of stores) expect(names).toContain(store);
+    }
+    for (const store of REOPEN_ORDER) expect(names).toContain(store);
+  });
+
+  it("arch p12: reopening reads the lease first and the snapshot before the journal", () => {
+    expect(REOPEN_ORDER[0]).toBe("leases");
+    expect(REOPEN_ORDER.indexOf("edges")).toBeLessThan(REOPEN_ORDER.indexOf("journal"));
+    expect(REOPEN_ORDER.indexOf("journal")).toBeLessThan(REOPEN_ORDER.indexOf("drafts"));
+  });
+
+  it("arch p12: journal and outbox share a key so one record serves recovery and resend", () => {
+    expect(LOCAL_STORES.outbox.keyPath).toEqual(LOCAL_STORES.journal.keyPath);
+  });
+});
+
+describe("schemas", () => {
+  it.each(SCHEMA_FILES)("%s compiles under JSON Schema 2020-12", (file) => {
+    expect(at(schemas.get(file), "$id")).toBe(BASE + file);
+    expect(() => validator(file)).not.toThrow();
+  });
+});
+
+describe("TR-46 fixtures (arch p16)", () => {
+  it("scene.json conforms to the scene schema", () => {
+    expect(problems("scene.schema.json", scene)).toEqual([]);
+  });
+
+  it("scene.json passes the semantic checks of arch p5", () => {
+    const nodes = list(at(scene, "nodes"));
+    const ids = nodes.map((node) => at(node, "id"));
+    expect(new Set(ids).size).toBe(ids.length);
+    const parentOf = new Map(nodes.map((node) => [at(node, "id"), at(node, "parentId")]));
+    for (const [id, parent] of parentOf) {
+      expect(parent === null || parentOf.has(parent), `parent of ${String(id)}`).toBe(true);
+      const seen = new Set([id]);
+      for (let up = parent; up !== null && up !== undefined; up = parentOf.get(up)) {
+        expect(seen.has(up), `cycle through ${String(id)}`).toBe(false);
+        seen.add(up);
+      }
+    }
+  });
+
+  it("starts with TR-46 in the doing column", () => {
+    const card = list(at(scene, "nodes")).find((node) => at(node, "id") === "TR-46");
+    expect(at(card, "parentId")).toBe("doing");
+  });
+
+  it("has six frames from hello to ack, each valid for its direction", () => {
+    expect(frames.map((entry) => at(entry, "frame", "t"))).toEqual([
+      "hello",
+      "welcome",
+      "ready",
+      "submit",
+      "commit",
+      "ack",
+    ]);
+    for (const entry of frames) {
+      const ref =
+        at(entry, "dir") === "c2s" ? "client-frame.schema.json" : "server-frame.schema.json";
+      expect(problems(ref, at(entry, "frame")), JSON.stringify(entry)).toEqual([]);
+    }
+  });
+
+  it("moves TR-46 to review as seq 42 of epoch 3 under txn-ian-17", () => {
+    const [hello, welcome, , submit, commit, ack] = frames.map((entry) => at(entry, "frame"));
+    expect([at(hello, "epoch"), at(hello, "since")]).toEqual([3, 41]);
+    expect([at(welcome, "epoch"), at(welcome, "head")]).toEqual([3, 41]);
+    expect(at(submit, "txn", "id")).toBe("txn-ian-17");
+    expect(at(submit, "txn", "baseSeq")).toBe(41);
+    expect(list(at(submit, "txn", "ops"))[0]).toEqual({
+      op: "node.place",
+      id: "TR-46",
+      parentId: "review",
+      order: "h",
+    });
+    expect([at(commit, "seq"), at(commit, "txnId")]).toEqual([42, "txn-ian-17"]);
+    expect(at(commit, "ops")).toEqual(at(submit, "txn", "ops"));
+    expect([at(ack, "seq"), at(ack, "txnId"), at(ack, "outcome")]).toEqual([
+      42,
+      "txn-ian-17",
+      "applied",
+    ]);
+  });
+
+  it("the Kanban manifest conforms and declares the types the scene uses", () => {
+    const manifest = readJson("examples/kanban.manifest.json");
+    expect(problems("manifest.schema.json", manifest)).toEqual([]);
+    const used = new Set(list(at(scene, "nodes")).map((node) => at(node, "type")));
+    expect(list(at(manifest, "shapeTypes")).sort()).toEqual([...used].sort());
+  });
+
+  it("a checkpoint built from the scene conforms", () => {
+    const checkpoint = {
+      format: "blanco-checkpoint",
+      version: 1,
+      boardId: "board-city",
+      epoch: 3,
+      seq: 41,
+      engine: "yjs-v1",
+      rulesVersion: "blanco.kanban@1.0.0",
+      digest: "0".repeat(64),
+      scene,
+      tombstones: [],
+      engineState: [{ at: { nodeId: "TR-46", field: "acceptance" }, data: "AA==" }],
+    };
+    expect(problems("checkpoint.schema.json", checkpoint)).toEqual([]);
+  });
+});
+
+describe("negative fixtures (T-01, T-03)", () => {
+  const node = list(at(scene, "nodes"))[0];
+  const withNode = (patch: Record<string, unknown>): unknown => ({
+    ...(scene as object),
+    nodes: [{ ...(node as object), ...patch }],
+  });
+  const submit = (ops: unknown[]): unknown => ({
+    t: "submit",
+    txn: { boardId: "board-city", epoch: 3, baseSeq: 41, id: "txn-x", ops },
+  });
+  const place = { op: "node.place", id: "TR-46", parentId: "review", order: "h" };
+
+  it.each([
+    ["zero width", withNode({ pose: { x: 0, y: 0, w: 0, h: 10, r: 0 } })],
+    ["missing order", withNode({ order: undefined })],
+    ["order key ending in 0", withNode({ order: "a0" })],
+    ["uppercase order key", withNode({ order: "H" })],
+    ["unnamespaced type", withNode({ type: "card" })],
+    ["unknown node property", withNode({ zIndex: 3 })],
+    ["wrong format", { ...(scene as object), format: "excalidraw" }],
+    ["newer major version", { ...(scene as object), version: 2 }],
+  ])("scene schema rejects %s", (_name, data) => {
+    expect(problems("scene.schema.json", data)).not.toEqual([]);
+  });
+
+  it.each([
+    ["an unknown operation", submit([{ op: "board.overwrite", scene }])],
+    ["an empty transaction", submit([])],
+    [
+      `more than ${String(LIMITS.opsPerTransaction)} operations`,
+      submit(Array.from({ length: 101 }, () => place)),
+    ],
+    [
+      "epoch 0 in a transaction",
+      { t: "submit", txn: { boardId: "b", epoch: 0, baseSeq: 0, id: "t", ops: [place] } },
+    ],
+    ["a server frame sent by a client", { t: "commit", epoch: 3, seq: 42 }],
+    ["hello without a ticket", { t: "hello", protocol: 1, epoch: 0, since: 0 }],
+    [
+      "hello with no baseline and a watermark",
+      { t: "hello", ticket: "x", protocol: 1, epoch: 0, since: 41 },
+    ],
+  ])("client frame schema rejects %s", (_name, data) => {
+    expect(problems("client-frame.schema.json", data)).not.toEqual([]);
+  });
+
+  it.each([
+    ["a protocol-relative URL", "//outside.example/checkpoint"],
+    ["a backslash authority", "/\\outside.example/checkpoint"],
+    ["an absolute URL", "https://outside.example/checkpoint"],
+  ])("server frame schema rejects reset to %s (arch p18 same-origin)", (_name, stateUrl) => {
+    const reset = { t: "reset", epoch: 3, seq: 41, stateUrl };
+    expect(problems("server-frame.schema.json", reset)).not.toEqual([]);
+  });
+
+  it("server frame schema accepts reset to an origin-relative path", () => {
+    const reset = { t: "reset", epoch: 3, seq: 41, stateUrl: "/api/v1/boards/board-city/state" };
+    expect(problems("server-frame.schema.json", reset)).toEqual([]);
+  });
+
+  it("every accepted part text address maps to an accepted text key", () => {
+    const pointer = "model.schema.json#/$defs/textAddress";
+    expect(problems(pointer, { nodeId: "n", partId: "p/q", field: "label" })).not.toEqual([]);
+    expect(problems(pointer, { nodeId: "n", partId: "p", field: "label" })).toEqual([]);
+    expect(problems("model.schema.json#/$defs/texts", { "p/label": "x" })).toEqual([]);
+  });
+
+  it("a labelled edge can be created and its label addressed", () => {
+    const put = {
+      op: "edge.put",
+      id: "e1",
+      type: "blanco.core.edge",
+      v: 1,
+      a: { kind: "point", x: 0, y: 0 },
+      b: { kind: "point", x: 10, y: 0 },
+      order: "h",
+      props: {},
+      texts: { label: "yes" },
+    };
+    expect(problems("model.schema.json#/$defs/op", put)).toEqual([]);
+    const address = { edgeId: "e1", field: "label" };
+    expect(problems("model.schema.json#/$defs/textAddress", address)).toEqual([]);
+  });
+
+  it("accepts the baseline request hello with epoch 0 and since 0 (arch p18)", () => {
+    const hello = { t: "hello", ticket: "x", protocol: 1, epoch: 0, since: 0 };
+    expect(problems("client-frame.schema.json", hello)).toEqual([]);
+  });
+});
+
+describe("TypeScript declarations and schemas agree", () => {
+  const model = schemas.get("model.schema.json");
+
+  it.each([
+    [
+      "client frame types",
+      discriminators(schemas.get("client-frame.schema.json"), "t"),
+      CLIENT_FRAME_TYPES,
+    ],
+    [
+      "server frame types",
+      discriminators(schemas.get("server-frame.schema.json"), "t"),
+      SERVER_FRAME_TYPES,
+    ],
+    ["operation types", discriminators(at(model, "$defs", "op"), "op"), OP_TYPES],
+    ["roles", list(at(model, "$defs", "role", "enum")), ROLES],
+    ["capabilities", list(at(model, "$defs", "capability", "enum")), CAPABILITIES],
+    ["engines", list(at(model, "$defs", "engine", "enum")), ENGINES],
+    [
+      "problem codes",
+      list(at(model, "$defs", "problem", "properties", "code", "enum")),
+      PROBLEM_CODES,
+    ],
+    [
+      "asset media types",
+      list(at(model, "$defs", "asset", "properties", "mediaType", "enum")),
+      ASSET_MEDIA_TYPES,
+    ],
+    [
+      "domain commands",
+      Object.keys(at(schemas.get("domains.schema.json"), "$defs", "inputs") ?? {}),
+      DOMAIN_COMMANDS,
+    ],
+  ])("%s", (_name, fromSchema, fromTypes) => {
+    expect(fromSchema).toEqual([...fromTypes]);
+  });
+
+  it("schema limits match LIMITS", () => {
+    expect(at(model, "$defs", "txn", "properties", "ops", "maxItems")).toBe(
+      LIMITS.opsPerTransaction,
+    );
+    expect(at(model, "$defs", "asset", "properties", "size", "maximum")).toBe(LIMITS.assetBytes);
+  });
+});
+
+describe("domain command inputs (arch p20, p21)", () => {
+  const samples: Record<(typeof DOMAIN_COMMANDS)[number], unknown> = {
+    "blanco.org.reparent": { positionId: "eng-director", managerId: "gm" },
+    "blanco.workshop.vote": { roundId: "round-1", ideaId: "idea-walking-time", delta: 1 },
+    "blanco.kanban.move": { cardId: "TR-46", columnId: "review", position: { at: "first" } },
+    "blanco.architecture.connect": {
+      edgeId: "e1",
+      from: { nodeId: "job-queue", portId: "out" },
+      to: { nodeId: "image-worker", portId: "in" },
+      event: "image.ready",
+    },
+    "blanco.flow.insertStep": {
+      edgeId: "e1",
+      stepId: "s9",
+      newEdgeId: "e2",
+      laneId: "reviewer",
+      kind: "activity",
+    },
+    "blanco.sequence.reorder": {
+      eventId: "m3",
+      position: { at: "after", id: "m2" },
+      fragmentId: null,
+    },
+    "blanco.rack.mount": {
+      equipmentId: "eq-1",
+      rackId: "R02",
+      startU: 7,
+      heightU: 2,
+      face: "front",
+    },
+    "blanco.fab.placeEquipment": {
+      planId: "plan-b",
+      equipmentId: "EQ-L07",
+      x: 8200,
+      y: 5100,
+      rotation: 90,
+      unit: "mm",
+    },
+  };
+
+  it("U-07: unmounting needs no slot, and U-05: a step may be outside every lane", () => {
+    const inputs = "domains.schema.json#/$defs/inputs";
+    const unmount = { equipmentId: "eq-1", rackId: null };
+    expect(problems(`${inputs}/blanco.rack.mount`, unmount)).toEqual([]);
+    const step = { edgeId: "e1", stepId: "s9", newEdgeId: "e2", laneId: null, kind: "activity" };
+    expect(problems(`${inputs}/blanco.flow.insertStep`, step)).toEqual([]);
+  });
+
+  it.each(DOMAIN_COMMANDS)("%s accepts its sample and rejects an empty input", (command) => {
+    const pointer = `domains.schema.json#/$defs/inputs/${command}`;
+    expect(problems(pointer, samples[command])).toEqual([]);
+    expect(problems(pointer, {})).not.toEqual([]);
+  });
+});
+
+describe("HTTP operations (arch p17)", () => {
+  it("operation ids are unique", () => {
+    const ids = OPERATIONS.map((operation) => operation.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("no two operations share a method and path", () => {
+    const keys = OPERATIONS.map((operation) => `${operation.method} ${operation.path}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("every body an operation names is a compiled schema", () => {
+    for (const operation of OPERATIONS as readonly Operation[]) {
+      for (const ref of [operation.request, operation.response]) {
+        if (ref !== undefined) expect(() => validator(ref), operation.id).not.toThrow();
+      }
+    }
+  });
+
+  it("a typed sample of every drafted body validates (arch p17, product p24)", () => {
+    const policy = { native: "viewer", image: "viewer", clipboard: "none" } as const;
+    const board: HttpBodies["board"] = {
+      boardId: "board-city",
+      title: "City Guide Launch",
+      epoch: 3,
+      head: 41,
+      role: "editor",
+      capabilities: ["presence", "history"],
+      exportPolicy: policy,
+      assets: [],
+    };
+    const samples: HttpBodies = {
+      health: { status: "ok" },
+      demoSessionRequest: { identity: "ian" },
+      demoSession: { token: "t", actor: { id: "ian", name: "Ian" }, expiresAt: 1 },
+      createBoardRequest: { title: "City Guide Launch" },
+      exportPolicy: policy,
+      board,
+      renameBoardRequest: { title: "City Guide", expectedEpoch: 3, expectedSeq: 41 },
+      sessionTicket: {
+        ticket: "one-use",
+        expiresAt: 1,
+        channels: { ws: "/api/v1/boards/board-city/ws" },
+        epoch: 3,
+        head: 41,
+        role: "editor",
+      },
+      reserveAssetRequest: {
+        assetId: "asset-1",
+        sha256: "a".repeat(64),
+        mediaType: "image/png",
+        bytes: 1024,
+      },
+      assetReservation: {
+        assetId: "asset-1",
+        status: "pending",
+        contentPath: "/api/v1/boards/board-city/assets/asset-1/content",
+      },
+      restoreRequest: { expectedEpoch: 3, expectedSeq: 41 },
+    };
+    expect(Object.keys(samples).sort()).toEqual([...HTTP_BODY_NAMES].sort());
+    for (const name of HTTP_BODY_NAMES) {
+      const pointer = `http.schema.json#/$defs/${name}`;
+      expect(problems(pointer, samples[name]), name).toEqual([]);
+      expect(problems(pointer, {}), name).not.toEqual([]);
+    }
+  });
+
+  it("openapi.json is the document built from the operation table", () => {
+    const file = path.join(here, "openapi.json");
+    const built = buildOpenApi();
+    if (process.env["WRITE_OPENAPI"] === "1") {
+      fs.writeFileSync(file, `${JSON.stringify(built, null, 2)}\n`);
+    }
+    expect(readJson("openapi.json")).toEqual(JSON.parse(JSON.stringify(built)));
+  });
+});
+
+describe("one typed sample of every operation and frame validates", () => {
+  const card: SceneNode = {
+    id: "TR-99",
+    type: "blanco.kanban.card",
+    v: 1,
+    parentId: "doing",
+    order: "t",
+    pose: { x: 12, y: 196, w: 216, h: 64, r: 0 },
+    props: { taskId: "TR-99" },
+    texts: { title: "New card", "c1/label": "Checklist item" },
+    assetIds: [],
+  };
+  const acceptance = { nodeId: "TR-46", field: "acceptance" };
+  const actor = { id: "yuki", name: "Yuki" };
+  const problem: Problem = {
+    code: "RULE_VIOLATION",
+    requestId: "req-1",
+    retryable: false,
+    message: "In Review is at its limit of 3 cards.",
+    affected: ["TR-46"],
+  };
+
+  const ops: Op[] = [
+    { op: "node.add", node: card },
+    {
+      op: "node.place",
+      id: "TR-46",
+      parentId: "review",
+      order: "h",
+      pose: { x: 12, y: 44, w: 216, h: 64, r: 0 },
+      between: { after: null, before: "TR-38" },
+    },
+    { op: "node.remove", id: "TR-45" },
+    { op: "node.lock", id: "TR-41", locked: true },
+    { op: "node.assets", id: "TR-46", assetIds: ["asset-1"] },
+    {
+      op: "edge.put",
+      id: "e1",
+      type: "core.connector",
+      v: 1,
+      a: { kind: "bound", target: "TR-41", portId: "right", fallback: { x: 10, y: 10 } },
+      b: { kind: "point", x: 300, y: 120 },
+      order: "h",
+      props: { routing: "elbow" },
+    },
+    { op: "edge.remove", id: "e1" },
+    { op: "asset.attach", assetId: "asset-1" },
+    { op: "field.set", target: "node", id: "TR-46", path: ["tags"], value: ["maps"] },
+    { op: "field.unset", target: "node", id: "TR-46", path: ["deadline"] },
+    { op: "text.edit", at: acceptance, engine: "yjs-v1", base: "AA==", data: "AQID" },
+    {
+      op: "text.replaceIf",
+      at: acceptance,
+      expectedHash: "a".repeat(64),
+      text: "卡片顯示步行時間",
+    },
+    {
+      op: "domain.run",
+      command: "blanco.kanban.move",
+      input: { cardId: "TR-46", columnId: "review", position: { at: "first" } },
+    },
+    { op: "history.undo", txnId: "txn-ian-17" },
+    { op: "history.redo", txnId: "txn-ian-17" },
+  ];
+
+  const clientFrames: ClientFrame[] = [
+    { t: "hello", ticket: "ticket", protocol: 1, epoch: 0, since: 0 },
+    { t: "ping", nonce: "n1" },
+    {
+      t: "submit",
+      txn: {
+        boardId: "board-city",
+        epoch: 3,
+        baseSeq: 42,
+        id: "txn-all",
+        ops,
+        dependsOn: ["txn-ian-17"],
+      },
+    },
+    {
+      t: "presence.set",
+      value: { device: "phone", selection: ["TR-46"], text: { at: acceptance, anchor: "AQ==" } },
+    },
+    { t: "presence.set", value: null },
+  ];
+
+  const serverFrames: ServerFrame[] = [
+    {
+      t: "welcome",
+      epoch: 3,
+      head: 42,
+      role: "editor",
+      capabilities: ["presence", "richTextMerge"],
+      engine: "yjs-v1",
+      rulesVersion: "blanco.kanban@1.0.0",
+      actor,
+      sessionId: "sess-yuki-phone",
+    },
+    { t: "reset", epoch: 4, seq: 0, stateUrl: "/api/v1/boards/board-city/state?epoch=4&seq=0" },
+    { t: "ready", epoch: 4, seq: 0 },
+    { t: "commit", epoch: 3, seq: 43, txnId: "txn-yuki-9", actor, ops, at: 1795867260000 },
+    {
+      t: "ack",
+      txnId: "txn-ian-18",
+      epoch: 3,
+      seq: 44,
+      outcome: "partial",
+      skipped: [{ id: "TR-46", field: "placement", reason: "Moved since by Mei." }],
+    },
+    { t: "reject", txnId: "txn-ian-19", problem },
+    { t: "pong", nonce: "n1" },
+    {
+      t: "presence.set",
+      actor,
+      sessionId: "sess-yuki-phone",
+      value: { device: "phone", selection: [] },
+    },
+    { t: "presence.set", actor, sessionId: "sess-yuki-phone", value: null },
+    { t: "role.changed", role: "viewer" },
+    { t: "role.changed", role: null },
+    { t: "resource.changed", kind: "thread", id: "thread-7" },
+    { t: "error", problem: { ...problem, code: "RATE_LIMITED", retryable: true } },
+  ];
+
+  it("covers every operation type", () => {
+    expect([...new Set(ops.map((op) => op.op))]).toEqual([...OP_TYPES]);
+  });
+
+  it.each(ops)("operation $op", (op) => {
+    expect(problems("model.schema.json#/$defs/op", op)).toEqual([]);
+  });
+
+  it("covers every frame type", () => {
+    expect([...new Set(clientFrames.map((frame) => frame.t))]).toEqual([...CLIENT_FRAME_TYPES]);
+    expect([...new Set(serverFrames.map((frame) => frame.t))]).toEqual([...SERVER_FRAME_TYPES]);
+  });
+
+  it.each(clientFrames)("client frame $t", (frame) => {
+    expect(problems("client-frame.schema.json", frame)).toEqual([]);
+  });
+
+  it.each(serverFrames)("server frame $t", (frame) => {
+    expect(problems("server-frame.schema.json", frame)).toEqual([]);
+  });
+});

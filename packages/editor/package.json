@@ -1,0 +1,19 @@
+{
+  "name": "@blanco/editor",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Per-view camera, selection, focus, tool state machine, command registry (arch p4, p8-p9)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/rules": "*",
+    "@blanco/session": "*"
+  }
+}

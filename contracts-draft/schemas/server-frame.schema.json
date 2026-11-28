@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/server-frame.schema.json",
+  "title": "Server to client frame (draft)",
+  "description": "[arch p18]",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "welcome"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "$ref": "model.schema.json#/$defs/role"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/capability"
+          },
+          "uniqueItems": true
+        },
+        "engine": {
+          "$ref": "model.schema.json#/$defs/engine"
+        },
+        "rulesVersion": {
+          "type": "string"
+        },
+        "actor": {
+          "$ref": "model.schema.json#/$defs/actor"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "t",
+        "actor",
+        "capabilities",
+        "engine",
+        "epoch",
+        "head",
+        "role",
+        "rulesVersion",
+        "sessionId"
+      ],
+      "additionalProperties": false,
+      "description": "[arch p13]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "reset"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stateUrl": {
+          "type": "string",
+          "pattern": "^/(?![/\\\\])[^\\\\]*$"
+        }
+      },
+      "required": ["t", "epoch", "seq", "stateUrl"],
+      "additionalProperties": false,
+      "description": "[arch p13, p18] Origin-relative path. The pattern rejects //host and backslash forms; the client must still compare origins after URL parsing and on every redirect."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "ready"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["t", "epoch", "seq"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "commit"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "txnId": {
+          "type": "string"
+        },
+        "actor": {
+          "$ref": "model.schema.json#/$defs/actor"
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/op"
+          }
+        },
+        "at": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["t", "actor", "at", "epoch", "ops", "seq", "txnId"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "ack"
+        },
+        "txnId": {
+          "type": "string"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "outcome": {
+          "enum": ["applied", "partial", "noop"]
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "model.schema.json#/$defs/id"
+              },
+              "field": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["field", "id", "reason"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["t", "txnId", "epoch", "seq", "outcome"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "reject"
+        },
+        "txnId": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "model.schema.json#/$defs/problem"
+        }
+      },
+      "required": ["t", "problem", "txnId"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "pong"
+        },
+        "nonce": {
+          "type": "string"
+        }
+      },
+      "required": ["t", "nonce"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "presence.set"
+        },
+        "actor": {
+          "$ref": "model.schema.json#/$defs/actor"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/presenceValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["t", "actor", "sessionId", "value"],
+      "additionalProperties": false,
+      "description": "[arch p18] presence.set as broadcast: the service adds actor and sessionId."
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "role.changed"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/role"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["t", "role"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "resource.changed"
+        },
+        "kind": {
+          "enum": ["thread", "comment", "version", "invite", "member", "asset"]
+        },
+        "id": {
+          "$ref": "model.schema.json#/$defs/id"
+        }
+      },
+      "required": ["t", "id", "kind"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "error"
+        },
+        "problem": {
+          "$ref": "model.schema.json#/$defs/problem"
+        }
+      },
+      "required": ["t", "problem"],
+      "additionalProperties": false,
+      "description": "[arch p18]"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/manifest.schema.json",
+  "title": "Plugin manifest (draft)",
+  "description": "[arch p10]",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+"
+    },
+    "sdkMajor": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "shapeTypes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "$ref": "model.schema.json#/$defs/capability"
+      },
+      "uniqueItems": true
+    },
+    "optional": {
+      "type": "array",
+      "items": {
+        "$ref": "model.schema.json#/$defs/capability"
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": ["commands", "id", "optional", "requires", "sdkMajor", "shapeTypes", "version"],
+  "additionalProperties": false
+}

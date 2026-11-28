@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blanco.invalid/contracts-draft/v1/scene.schema.json",
+  "title": "scene.json inside a .blanco archive (draft)",
+  "description": "[arch p6]",
+  "$ref": "model.schema.json#/$defs/scene"
+}

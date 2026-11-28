@@ -1,0 +1,16 @@
+{
+  "name": "@blanco/geometry",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Transforms, bounds, ports, hit-test math (arch p4-p5)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*"
+  }
+}

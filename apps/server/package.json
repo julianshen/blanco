@@ -1,0 +1,19 @@
+{
+  "name": "@blanco/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reference service: identity, rooms, transactions, versions, assets (arch p4, p14, p17-p19)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/rules": "*",
+    "@blanco/plugin-kanban": "*"
+  }
+}

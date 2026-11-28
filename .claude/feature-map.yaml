@@ -1,0 +1,163 @@
+# Feature map: the app as users see it. Ids are stable names shared by people and Claude.
+# Schema follows ~/.claude/skills/runtime-verify/templates/feature-map.yaml.
+#
+# apps/demo has no dev server yet, so `start` and `base_url` are the intended values and no
+# feature has `steps`. Add steps to a feature in the same change that ships it.
+
+app:
+  type: web
+  base_url: http://localhost:5173
+  start: npm run dev --workspace @blanco/demo
+  viewport: { width: 1440, height: 900 }
+  allow_console: []
+
+features:
+  - id: start
+    name: Start screen
+    aliases: ["home", "gallery", "example gallery", "recent files"]
+    route: /
+    expect: Blank board, eight examples, recent local documents and import. No sign-in. (D-01)
+
+  - id: board.header
+    name: Board header
+    aliases: ["title bar", "save status", "the Saved locally label", "members"]
+    route: /
+    expect: Shows local or shared mode, save state and members. Rename, share, versions. (product p4, p7)
+
+  - id: board.canvas
+    name: Canvas
+    aliases: ["the board", "infinite canvas", "workspace"]
+    route: /
+    expect: Pan and zoom anchored at the cursor. Select, marquee, drag with preview. (E-01, E-02)
+
+  - id: board.toolbar
+    name: Toolbar
+    aliases: ["tools", "tool palette", "select tool", "sticky tool"]
+    route: /
+    expect: Select, pan, text, sticky, shapes, ink, image, section, connector. Names on hover and focus. (E-03)
+
+  - id: board.inspector
+    name: Inspector
+    aliases: ["sidebar", "properties panel", "bottom sheet on phone"]
+    route: /
+    expect: Opens for the selected object. Sidebar on desktop, bottom sheet on phone. (product p7, p8)
+
+  - id: board.text
+    name: Text editing
+    aliases: ["inline editor", "typing", "IME input"]
+    route: /
+    expect: DOM overlay editor. IME composition owns Enter and Esc. (E-05)
+
+  - id: board.connect
+    name: Connectors
+    aliases: ["arrows", "edges", "lines", "tap to connect"]
+    route: /
+    expect: Endpoints bind to objects, ports or world points and survive moves. (E-04)
+
+  - id: board.sections
+    name: Sections and object list
+    aliases: ["frames", "outline", "object list", "section list"]
+    route: /
+    expect: Name, jump to, search and lock sections. Keyboard-navigable object list. (E-06, Q-03)
+
+  - id: board.search
+    name: Search
+    aliases: ["find", "find object"]
+    route: /
+    expect: Finds text, names, sections and object IDs. Back restores the previous view. (product p4)
+
+  - id: board.export
+    name: Export
+    aliases: ["download", "save as PNG", "save as SVG", "save editable file"]
+    route: /
+    expect: PNG or SVG of selection, section or board, and a .blanco native file. (product p6)
+
+  - id: board.import
+    name: Import native file
+    aliases: ["open file", "load .blanco"]
+    route: /
+    expect: Creates a new local board after full validation. The original is untouched. (arch p6)
+
+  - id: board.share
+    name: Share
+    aliases: ["invite", "create shared copy", "share link"]
+    route: /
+    expect: Local boards offer export. With a service, also Create shared copy and role links. (product p3, p10)
+
+  - id: collab.presence
+    name: Presence and follow
+    aliases: ["avatars", "cursors", "follow mode", "who is editing"]
+    route: /
+    expect: Member, device, selection, active field and caret. Follow is explicit. (C-07)
+
+  - id: collab.sync-status
+    name: Sync status
+    aliases: ["pending sync", "Synced label", "offline indicator"]
+    route: /
+    expect: Pending count while unconfirmed. Synced only after durable confirmation. (C-06)
+
+  - id: collab.comments
+    name: Comment threads
+    aliases: ["discussion", "pins", "threads"]
+    route: /
+    expect: Threads anchored to a point, object or part. Reply, resolve, reopen. (product p10)
+
+  - id: collab.versions
+    name: Versions
+    aliases: ["history", "named versions", "restore"]
+    route: /
+    expect: Create named versions. Preview, then restore as a new version. Owner only. (product p10)
+
+  - id: collab.activity
+    name: Activity panel
+    aliases: ["activity feed", "change log"]
+    route: /
+    expect: Entries name the author and link to the object. (product p7)
+
+  - id: plugin.org
+    name: Organization chart
+    aliases: ["org chart", "reporting tree"]
+    route: /
+    expect: U-01. One manager per position, no cycles.
+
+  - id: plugin.workshop
+    name: Brainstorming and dot voting
+    aliases: ["voting", "dot vote", "workshop"]
+    route: /
+    expect: U-02. Budget shared across devices, server-timed rounds.
+
+  - id: plugin.kanban
+    name: Kanban board
+    aliases: ["task board", "cards", "columns", "TR-46"]
+    route: /
+    expect: U-03. One column per card, WIP warning or hard limit, Move to on phone.
+
+  - id: plugin.architecture
+    name: Software architecture diagram
+    aliases: ["service diagram", "boundaries"]
+    route: /
+    expect: U-04. Links survive boundary moves and renames.
+
+  - id: plugin.flow
+    name: Swimlane flowchart
+    aliases: ["flowchart", "swimlanes", "lanes"]
+    route: /
+    expect: U-05. Inserting a step splits an edge and keeps the condition.
+
+  - id: plugin.sequence
+    name: UML sequence diagram
+    aliases: ["sequence diagram", "lifelines"]
+    route: /
+    expect: U-06. Vertical order is event order. A return never precedes its call.
+
+  - id: plugin.rack
+    name: Data center and rack layout
+    aliases: ["racks", "rack elevation", "floor plan"]
+    route: /
+    expect: U-07. Slot conflicts rejected. Plan and elevation agree.
+
+  - id: plugin.fab
+    name: Semiconductor fab layout
+    aliases: ["fab", "equipment layout", "plan A and plan B"]
+    route: /
+    expect: U-08. Hard overlaps versus clearance warnings. Independent alternatives.
