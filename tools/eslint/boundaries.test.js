@@ -26,6 +26,7 @@ async function messageIds(file, code) {
 }
 
 const rejected = [
+  ["demo source imports a devDependency", "apps/demo/src/a.ts", 'import "vite";', "undeclared"],
   ["model imports react", "packages/model/src/a.ts", 'import "react";', "forbidden"],
   [
     "model imports yjs types",
@@ -181,6 +182,7 @@ const accepted = [
   ["demo imports a plugin", "apps/demo/src/a.tsx", 'import "@blanco/plugin-kanban";'],
   ["demo imports the konva package", "apps/demo/src/a.ts", 'import "@blanco/konva";'],
   ["demo imports plugin rules", "apps/demo/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
+  ["demo vite config imports a devDependency", "apps/demo/vite.config.mjs", 'import "vite";'],
   ["server imports plugin rules", "apps/server/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
   ["server imports a Node builtin", "apps/server/src/a.ts", 'import "node:crypto";'],
   ["test file imports vitest", "packages/model/src/a.test.ts", 'import "vitest";'],

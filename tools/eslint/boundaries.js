@@ -41,6 +41,12 @@ function isTestFile(filename) {
   return /\.test\.[cm]?[jt]sx?$/.test(filename);
 }
 
+// Build and test tooling configuration (vite.config.mjs, playwright.config.mjs) imports the dev
+// tools it configures, which are devDependencies of the package.
+function isToolingConfig(filename) {
+  return /(^|[\\/])[\w-]+\.config\.[cm]?[jt]s$/.test(filename);
+}
+
 export const boundaries = {
   meta: {
     type: "problem",
@@ -74,6 +80,7 @@ export const boundaries = {
     const declared = new Set([
       ...Object.keys(manifest.json.dependencies ?? {}),
       ...Object.keys(manifest.json.peerDependencies ?? {}),
+      ...(isToolingConfig(filename) ? Object.keys(manifest.json.devDependencies ?? {}) : []),
     ]);
 
     function check(node) {
