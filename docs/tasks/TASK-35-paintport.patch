@@ -1,0 +1,92 @@
+diff --git a/packages/editor/src/contracts.ts b/packages/editor/src/contracts.ts
+index d0bc34f..49a2ff7 100644
+--- a/packages/editor/src/contracts.ts
++++ b/packages/editor/src/contracts.ts
+@@ -175,6 +175,8 @@ export interface Editor {
+   subscribeView(listener: (view: ViewState) => void): Cleanup;
+   /** The shape registered for a type in this editor. Renderers use it for bounds and hit tests. [draft] */
+   shape(type: string): ShapeDefinition | undefined;
++  /** The painter registered for a type, if any. Renderers fall back to their own or a placeholder. [draft] */
++  painter(type: string): ShapePainter | undefined;
+   /** One entry per plugin passed to `createEditor`, in that order. [draft] */
+   pluginStatus(): readonly PluginStatus[];
+   /** The host reports the canvas size in CSS pixels. [draft] */
+@@ -218,6 +220,69 @@ export interface Manifest {
+   readonly optional: readonly Capability[];
+ }
+ 
++/**
++ * One drawing instruction, in the node's local coordinates. Colours are theme colour token names
++ * and text sizes theme type token names, so no renderer type appears here (hard rule 2).
++ * [arch p10 "Paint paths, text and images via PaintPort"; shape is draft]
++ */
++export type PaintItem =
++  | {
++      readonly kind: "rect";
++      readonly x: number;
++      readonly y: number;
++      readonly w: number;
++      readonly h: number;
++      readonly fill?: string;
++      readonly stroke?: string;
++      readonly strokeWidth?: number;
++      readonly radius?: number;
++      readonly dash?: readonly number[];
++    }
++  | {
++      readonly kind: "ellipse";
++      readonly cx: number;
++      readonly cy: number;
++      readonly rx: number;
++      readonly ry: number;
++      readonly fill?: string;
++      readonly stroke?: string;
++      readonly strokeWidth?: number;
++    }
++  | {
++      readonly kind: "path";
++      /** Flat x, y pairs. */
++      readonly points: readonly number[];
++      readonly closed?: boolean;
++      readonly fill?: string;
++      readonly stroke?: string;
++      readonly strokeWidth?: number;
++      readonly dash?: readonly number[];
++      readonly arrow?: "start" | "end" | "both";
++    }
++  | {
++      readonly kind: "text";
++      readonly x: number;
++      readonly y: number;
++      readonly w: number;
++      readonly h: number;
++      readonly text: string;
++      readonly size?: string;
++      readonly color?: string;
++      readonly align?: "left" | "center" | "right";
++      readonly weight?: "normal" | "bold";
++    }
++  | {
++      readonly kind: "image";
++      readonly assetId: Id;
++      readonly x: number;
++      readonly y: number;
++      readonly w: number;
++      readonly h: number;
++    };
++
++/** Pure: same node and detail, same items. "summary" is drawn when zoomed out (arch p7). [draft] */
++export type ShapePainter = (node: SceneNode, detail: "full" | "summary") => readonly PaintItem[];
++
+ /** [arch p10 "Registry registers shapes, tools and commands"] */
+ export interface Registry {
+   /** Each call reports a conflict if the id exists. [product p13] */
+@@ -225,6 +290,8 @@ export interface Registry {
+   registerTool(definition: ToolDefinition): Result<Cleanup>;
+   registerCommand(definition: CommandDefinition): Result<Cleanup>;
+   registerRules(rules: DomainRules): Result<Cleanup>;
++  /** Paints a shape type the plugin registered. [arch p10 PaintPort; draft] */
++  registerPainter(type: string, painter: ShapePainter): Result<Cleanup>;
+ }
+ 
+ /** What the host passes in `plugins`. [arch p10] */
