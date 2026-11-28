@@ -159,6 +159,96 @@ describe("core object commands", () => {
     expect(availability.available).toBe(false);
     if (!availability.available) expect(availability.reason).toContain("locked");
   });
+  it("E-02: move skips a grandchild of a locked section and names it", () => {
+    const section = node("locked-section", { type: "core.section", locked: true });
+    const group = node("inner", { type: "core.group", parentId: section.id, props: {} });
+    const blocked = node("protected-child", { parentId: group.id });
+    const s = setup(makeScene([section, group, blocked, node("free")]));
+    const delta = { x: 14, y: 3 };
+    expect(s.editor.availability("core.node.move", { ids: [blocked.id], delta })).toEqual({
+      available: false,
+      reason: "All objects are locked: protected-child",
+    });
+    const out = s.execute("node.move", { ids: [blocked.id, "free"], delta });
+    expect(out.skipped).toEqual([
+      { id: blocked.id, reason: "Object is locked or has a locked ancestor" },
+    ]);
+    expect(s.submitted).toHaveLength(1);
+    expect(s.submitted[0]?.ops).toEqual([
+      {
+        op: "node.place",
+        id: "free",
+        parentId: null,
+        order: "h",
+        pose: { ...blocked.pose, ...delta },
+      },
+    ]);
+    expect(s.scene().nodes.find((n) => n.id === blocked.id)).toEqual(blocked);
+  });
+
+  it("E-02, hard rule 12: setPose sends one local-space placement preserving parent and order", () => {
+    const parent = node("section", {
+      type: "core.section",
+      pose: { x: 150, y: 250, w: 500, h: 450, r: Math.PI / 2 },
+    });
+    const child = node("card", { parentId: parent.id, order: "z" });
+    const s = setup(makeScene([parent, child]));
+    const target = { x: 12.25, y: -4, w: 177, h: 95, r: 0.45 };
+    const out = s.execute("node.setPose", { id: child.id, pose: target });
+    expect(out.receipt).toBeDefined();
+    expect(s.submitted).toHaveLength(1);
+    expect(s.submitted[0]?.ops).toEqual([
+      { op: "node.place", id: child.id, parentId: parent.id, order: "z", pose: target },
+    ]);
+    expect(s.scene().nodes.find((n) => n.id === child.id)?.pose).toEqual(target);
+  });
+
+  it("E-02: setPose validates all coordinates and rejects inherited locks, own locks and viewers", () => {
+    const parent = node("parent", { type: "core.section", locked: true });
+    const child = node("child", { parentId: parent.id });
+    const own = node("self", { locked: true });
+    const free = node("free");
+    const s = setup(makeScene([parent, child, own, free]));
+    for (const id of [child.id, own.id]) {
+      const input = { id, pose: { ...free.pose } };
+      expect(s.editor.availability("core.node.setPose", input)).toEqual({
+        available: false,
+        reason: `Locked objects: ${id}`,
+      });
+      expect(s.editor.execute("core.node.setPose", input, "host")).toMatchObject({
+        ok: false,
+        problem: { code: "RULE_VIOLATION" },
+      });
+    }
+    for (const target of [
+      { ...free.pose, w: 0 },
+      { ...free.pose, h: -1 },
+      { ...free.pose, x: Infinity },
+      { ...free.pose, r: NaN },
+      { x: 1 },
+    ]) {
+      expect(
+        s.editor.execute("core.node.setPose", { id: free.id, pose: target }, "host"),
+      ).toMatchObject({
+        ok: false,
+        problem: { code: "VALIDATION" },
+      });
+    }
+    expect(s.submitted).toHaveLength(0);
+    const viewer = createEditor(s.session, { plugins: [], newId: s.newId, role: "viewer" });
+    const input = { id: free.id, pose: { ...free.pose, x: 4 } };
+    expect(viewer.availability("core.node.setPose", input)).toEqual({
+      available: false,
+      reason: "Session is read-only",
+    });
+    expect(viewer.execute("core.node.setPose", input, "host")).toMatchObject({
+      ok: false,
+      problem: { code: "RULE_VIOLATION" },
+    });
+    expect(s.submitted).toHaveLength(0);
+    viewer.dispose();
+  });
+
   it("E-06: duplicate remaps internal edges and frees outside endpoints", () => {
     const bound = (id: string) => ({
       kind: "bound" as const,
@@ -640,4 +730,57 @@ it("arch p24: Editor.estimate delegates to registered plugin commands with curre
   expect(s.submitted).toHaveLength(0);
   expect(editor.estimate("core.select.clear", {})).toBeNull();
   expect(editor.estimate("missing.command", {})).toBeNull();
+});
+
+it.each(["node.duplicate", "template.insert"])(
+  "R-24, E-06: %s copies a locked tree and seals its inherited locks in one transaction",
+  (command) => {
+    const group = node("source", { type: "core.group", props: {}, locked: true });
+    const child = node("child", { parentId: group.id });
+    const fragment = makeScene([group, child]);
+    const s = setup(command === "node.duplicate" ? fragment : makeScene([]));
+    const out = s.execute(
+      command,
+      command === "node.duplicate"
+        ? { ids: [group.id] }
+        : (JSON.parse(JSON.stringify({ fragment, position: { x: 20, y: 30 } })) as JsonValue),
+    );
+    expect(s.submitted).toHaveLength(1);
+    expect(out.affected).toHaveLength(2);
+    const clonedGroup = s.scene().nodes.find((n) => n.id !== group.id && n.type === "core.group");
+    const clonedChild = s.scene().nodes.find((n) => n.id !== child.id && n.type === "core.rect");
+    expect(clonedGroup?.locked).toBe(true);
+    expect(clonedChild?.parentId).toBe(clonedGroup?.id);
+    expect(s.submitted[0]?.ops.map((op) => op.op)).toEqual(["node.add", "node.add", "node.lock"]);
+  },
+);
+
+it("R-24, arch p24: an oversized locked copy is rejected before any partial unlocked copy is submitted", () => {
+  const group = node("source", { type: "core.group", props: {}, locked: true });
+  const children = Array.from({ length: 100 }, (_, i) =>
+    node(`child-${String(i)}`, { parentId: group.id }),
+  );
+  const s = setup(makeScene([group, ...children]));
+  expect(s.editor.execute("core.node.duplicate", { ids: [group.id] }, "host")).toMatchObject({
+    ok: false,
+    problem: {
+      code: "RULE_VIOLATION",
+      message: "An indivisible change exceeds the expanded operation limit",
+    },
+  });
+  expect(s.submitted).toHaveLength(0);
+});
+
+it("R-24, arch p24: a locked copy can end at the batch limit before an independent object", () => {
+  const group = node("source", { type: "core.group", props: {}, locked: true });
+  const children = Array.from({ length: 98 }, (_, i) =>
+    node(`child-${String(i)}`, { parentId: group.id }),
+  );
+  const separate = node("separate", { order: "z" });
+  const s = setup(makeScene([group, ...children, separate]));
+  const result = s.execute("node.duplicate", { ids: [group.id, separate.id] });
+  expect(result.batch).toHaveLength(2);
+  expect(s.submitted.map(({ ops }) => ops.length)).toEqual([100, 1]);
+  expect(s.submitted[0]?.ops.at(-1)).toMatchObject({ op: "node.lock", locked: true });
+  expect(s.submitted[1]?.ops[0]).toMatchObject({ op: "node.add", node: { parentId: null } });
 });

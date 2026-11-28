@@ -147,7 +147,7 @@ it("R-24: placement validates parents and cycles while ignoring between", () => 
   });
 });
 
-it("R-24: locks block every node mutation except lock and permit child/edge creation", () => {
+it("R-24: locks block node mutation and child creation, while allowing unlock and edge references", () => {
   const input = scene({ nodes: [node("n", { locked: true })], assets: [asset("img")] });
   const mutations: Op[] = [
     { op: "node.place", id: "n", parentId: null, order: "a" },
@@ -167,9 +167,9 @@ it("R-24: locks block every node mutation except lock and permit child/edge crea
   expect(
     run(input, [{ op: "node.lock", id: "n", locked: false }]).scene.nodes[0]?.locked,
   ).toBeUndefined();
+  rejects(input, [{ op: "node.add", node: node("c", { parentId: "n" }) }], "RULE_VIOLATION", "c");
   expect(
     run(input, [
-      { op: "node.add", node: node("c", { parentId: "n" }) },
       {
         op: "edge.put",
         ...edge("e", {
@@ -177,7 +177,96 @@ it("R-24: locks block every node mutation except lock and permit child/edge crea
         }),
       },
     ]).affected,
-  ).toEqual(["c", "e"]);
+  ).toEqual(["e"]);
+});
+
+it("R-24: a locked section protects descendants and rejects new or incoming children", () => {
+  const input = scene({
+    nodes: [
+      node("section", { type: "core.section", locked: true }),
+      node("group", { parentId: "section" }),
+      node("child", { parentId: "group" }),
+      node("outside"),
+    ],
+    assets: [asset("img")],
+  });
+  const writes: Op[] = [
+    { op: "node.place", id: "child", parentId: "group", order: "z" },
+    { op: "node.place", id: "child", parentId: null, order: "a" },
+    { op: "node.remove", id: "child" },
+    { op: "node.assets", id: "child", assetIds: ["img"] },
+    { op: "field.set", target: "node", id: "child", path: ["rank"], value: 1 },
+    { op: "field.unset", target: "node", id: "child", path: ["rank"] },
+    {
+      op: "text.replaceIf",
+      at: { nodeId: "child", partId: "part", field: "title" },
+      expectedHash: sha256Utf8(""),
+      text: "new",
+    },
+    {
+      op: "text.edit",
+      at: { nodeId: "child", field: "title" },
+      engine: "yjs-v1",
+      base: "",
+      data: "",
+    },
+  ];
+  for (const write of writes) rejects(input, [write], "RULE_VIOLATION", "child");
+  rejects(
+    input,
+    [{ op: "node.add", node: node("new", { parentId: "child" }) }],
+    "RULE_VIOLATION",
+    "new",
+  );
+  rejects(
+    input,
+    [{ op: "node.place", id: "outside", parentId: "group", order: "a" }],
+    "RULE_VIOLATION",
+    "outside",
+  );
+  rejects(
+    input,
+    [{ op: "node.place", id: "outside", parentId: "section", order: "a" }],
+    "RULE_VIOLATION",
+    "outside",
+  );
+
+  const lockedChild = run(input, [{ op: "node.lock", id: "child", locked: true }]);
+  expect(lockedChild.scene.nodes.find(({ id }) => id === "child")?.locked).toBe(true);
+  rejects(
+    lockedChild.scene,
+    [
+      { op: "node.lock", id: "child", locked: false },
+      { op: "node.remove", id: "child" },
+    ],
+    "RULE_VIOLATION",
+    "child",
+  );
+});
+
+it("R-24: lock inheritance reads each operation's current scene and preserves inverse replay", () => {
+  const unlocked = scene({
+    nodes: [node("section"), node("child", { parentId: "section" }), node("outside")],
+  });
+  const locked = run(unlocked, [{ op: "node.lock", id: "section", locked: true }]).scene;
+  rejects(
+    unlocked,
+    [
+      { op: "node.lock", id: "section", locked: true },
+      { op: "node.place", id: "child", parentId: null, order: "a" },
+    ],
+    "RULE_VIOLATION",
+    "child",
+  );
+  const modified = run(locked, [
+    { op: "node.lock", id: "section", locked: false },
+    { op: "node.place", id: "outside", parentId: "section", order: "z" },
+    { op: "node.add", node: node("new", { parentId: "section", locked: true }) },
+    { op: "field.set", target: "node", id: "child", path: ["rank"], value: 1 },
+    { op: "node.lock", id: "section", locked: true },
+  ]);
+  expect(modified.scene.nodes.find(({ id }) => id === "outside")?.parentId).toBe("section");
+  expect(canonicalJson(run(modified.scene, modified.inverse).scene)).toBe(canonicalJson(locked));
 });
 
 it("R-24: deletion requires children and bound edges to be removed first", () => {

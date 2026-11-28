@@ -35,10 +35,12 @@ interface Plan {
   affected: string[];
   skipped: string[];
   selection?: string[];
+  copySeals?: ReadonlySet<string>;
 }
 const DESCRIPTIONS = {
   "core.node.create": "Create object",
   "core.node.move": "Move objects",
+  "core.node.setPose": "Set object pose",
   "core.node.reparent": "Reparent object",
   "core.node.delete": "Delete objects",
   "core.node.duplicate": "Duplicate objects",
@@ -201,7 +203,25 @@ function copyPlan(
   for (const e of edges) remap.set(e.id, context.newId());
   const currentGroup = context.view.groupPath.at(-1) ?? null;
   const tails = new Map<string | null, string>();
-  const ops: Op[] = [];
+  const lastDescendant = new Map<string, number>();
+  for (const [index, n] of [...ordered.entries()].reverse()) {
+    if (n.parentId !== null && chosen.has(n.parentId)) {
+      const last = lastDescendant.get(n.id) ?? index;
+      lastDescendant.set(n.parentId, Math.max(last, lastDescendant.get(n.parentId) ?? last));
+    }
+  }
+  const sealAfter = new Map<string, string[]>();
+  const copySeals = new Set<string>();
+  const blockFor = new Map<string, Op[]>();
+  const blocks: Op[][] = [];
+  for (const n of ordered) {
+    const lastIndex = lastDescendant.get(n.id);
+    const last = lastIndex === undefined ? undefined : ordered[lastIndex];
+    if (!n.locked || !last) continue;
+    const id = remap.get(n.id) ?? "";
+    copySeals.add(id);
+    sealAfter.set(last.id, [id, ...(sealAfter.get(last.id) ?? [])]);
+  }
   for (const n of ordered) {
     const internal = n.parentId !== null && chosen.has(n.parentId);
     const parentId = internal
@@ -215,9 +235,12 @@ function copyPlan(
       ? n.order
       : key(tails.get(parentId) ?? siblings(destination, parentId).at(-1)?.order ?? null);
     tails.set(parentId, order);
+    const id = remap.get(n.id) ?? "";
+    const { locked: sourceLock, ...data } = n;
     const next = {
-      ...n,
-      id: remap.get(n.id) ?? "",
+      ...data,
+      ...(sourceLock === undefined || copySeals.has(id) ? {} : { locked: sourceLock }),
+      id,
       parentId,
       order,
       pose: internal
@@ -228,8 +251,16 @@ function copyPlan(
             n.pose,
           ),
     };
-    ops.push({ op: "node.add", node: next });
+    // Keep a copied locked container and all its descendants together until it is sealed.
+    const parentBlock = n.parentId === null ? undefined : blockFor.get(n.parentId);
+    const block = parentBlock ?? [];
+    if (!parentBlock) blocks.push(block);
+    if (parentBlock || copySeals.has(id)) blockFor.set(n.id, block);
+    block.push({ op: "node.add", node: next });
+    for (const seal of sealAfter.get(n.id) ?? [])
+      block.push({ op: "node.lock", id: seal, locked: true });
   }
+  const ops = blocks.flat();
   const moveEndpoint = (ep: Endpoint): Endpoint => {
     if (ep.kind === "bound" && chosen.has(ep.target))
       return {
@@ -253,7 +284,7 @@ function copyPlan(
     });
   }
   const affected = [...remap.values()];
-  return { ops, affected, skipped: [], selection: affected };
+  return { ops, affected, skipped: [], selection: affected, copySeals };
 }
 function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const input = record(value),
@@ -321,6 +352,15 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           "RULE_VIOLATION",
         );
       plan.ops = roots(scene, movable).map((n) => placed(n, translated(scene, n, delta)));
+      break;
+    }
+    case "core.node.setPose": {
+      // [draft] Full pose in the current parent's coordinates.
+      const target = pose(input["pose"]);
+      const [node] = nodesFor(scene, [string(input["id"])]);
+      if (!node) throw new CommandError("Missing node", "NOT_FOUND");
+      requireUnlocked(scene, [node]);
+      plan.ops = [placed(node, target)];
       break;
     }
     case "core.node.delete": {
@@ -652,8 +692,8 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   return plan;
 }
 
-/** Budget pipeline endpoint dispositions and keep groups nonempty at each boundary. [arch p24; draft] */
-function chunks(scene: Scene, ops: readonly Op[]): Op[][] {
+/** Keep groups nonempty and copied containers sealed at each boundary. [arch p24; draft] */
+function chunks(scene: Scene, { ops, copySeals }: Plan): Op[][] {
   const result: Op[][] = [];
   let current: Op[] = [],
     costs: number[] = [];
@@ -661,6 +701,7 @@ function chunks(scene: Scene, ops: readonly Op[]): Op[][] {
   const parents = new Map(scene.nodes.map((n) => [n.id, n.parentId]));
   const groups = new Set(scene.nodes.filter((n) => n.type === "core.group").map((n) => n.id));
   const endpoints = new Map(scene.edges.map((e) => [e.id, [e.a, e.b]]));
+  const unsealed = new Set<string>();
   for (const op of ops) {
     // A domain may free an endpoint or remove its edge. Freeing is the conservative bound:
     // a later deletion of the other endpoint can still require another disposition.
@@ -692,7 +733,9 @@ function chunks(scene: Scene, ops: readonly Op[]): Op[][] {
     if (op.op === "node.add") {
       parents.set(op.node.id, op.node.parentId);
       if (op.node.type === "core.group") groups.add(op.node.id);
+      if (copySeals?.has(op.node.id)) unsealed.add(op.node.id);
     }
+    if (op.op === "node.lock") unsealed.delete(op.id);
     if (op.op === "node.place") parents.set(op.id, op.parentId);
     if (op.op === "node.remove") {
       parents.delete(op.id);
@@ -708,7 +751,8 @@ function chunks(scene: Scene, ops: readonly Op[]): Op[][] {
     if (op.op === "edge.put") endpoints.set(op.id, [op.a, op.b]);
     if (op.op === "edge.remove") endpoints.delete(op.id);
     const nonempty = new Set(parents.values());
-    if ([...groups].every((id) => nonempty.has(id))) lastSafe = current.length;
+    if (unsealed.size === 0 && [...groups].every((id) => nonempty.has(id)))
+      lastSafe = current.length;
   }
   if (lastSafe !== current.length)
     throw new CommandError("Action would leave an empty group", "RULE_VIOLATION");
@@ -755,7 +799,7 @@ export function createObjectCommands(): CommandDefinition[] {
       try {
         writable(context);
         const plan = build(previewContext(context), id, input);
-        chunks(context.session.snapshot().scene, plan.ops);
+        chunks(context.session.snapshot().scene, plan);
         return { available: true };
       } catch (error) {
         if (error instanceof CommandError) return { available: false, reason: error.message };
@@ -765,7 +809,7 @@ export function createObjectCommands(): CommandDefinition[] {
     estimate(context, input) {
       const plan = build(previewContext(context), id, input);
       return {
-        transactions: chunks(context.session.snapshot().scene, plan.ops).length,
+        transactions: chunks(context.session.snapshot().scene, plan).length,
         operations: plan.ops.length,
       };
     },
@@ -773,7 +817,7 @@ export function createObjectCommands(): CommandDefinition[] {
       try {
         writable(context);
         const plan = build(context, id, input);
-        const batches = chunks(context.session.snapshot().scene, plan.ops);
+        const batches = chunks(context.session.snapshot().scene, plan);
         const skipped = plan.skipped.map((id) => ({
           id,
           reason: "Object is locked or has a locked ancestor",

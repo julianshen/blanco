@@ -99,7 +99,16 @@ export function applyOps(scene: Scene, ops: readonly Op[], env: ApplyEnv): Resul
     alive(id);
     const n = nodes.get(id);
     if (!n) return fail("NOT_FOUND", `Node ${id} was not found`);
-    if (writable && n.locked) return fail("RULE_VIOLATION", `Node ${id} is locked`);
+    if (writable) {
+      const visited = new Set<Id>();
+      let ancestor: SceneNode | undefined = n;
+      while (ancestor) {
+        if (visited.has(ancestor.id)) fail("RULE_VIOLATION", "Parent cycle");
+        visited.add(ancestor.id);
+        if (ancestor.locked) fail("RULE_VIOLATION", `Node ${id} is locked`);
+        ancestor = ancestor.parentId === null ? undefined : nodes.get(ancestor.parentId);
+      }
+    }
     return n;
   };
   const getEdge = (id: Id): SceneEdge => {
@@ -126,7 +135,7 @@ export function applyOps(scene: Scene, ops: readonly Op[], env: ApplyEnv): Resul
           const n = op.node;
           alive(n.id);
           if (nodes.has(n.id) || edges.has(n.id)) fail("VALIDATION", "Object id is already in use");
-          if (n.parentId !== null) getNode(n.parentId, false);
+          if (n.parentId !== null) getNode(n.parentId);
           nodes.set(n.id, n);
           undo.push(...(n.locked ? [{ op: "node.lock", id: n.id, locked: false } as const] : []), {
             op: "node.remove",
@@ -141,7 +150,9 @@ export function applyOps(scene: Scene, ops: readonly Op[], env: ApplyEnv): Resul
           while (parent !== null) {
             if (visited.has(parent)) fail("RULE_VIOLATION", "Parent cycle");
             visited.add(parent);
-            parent = getNode(parent, false).parentId;
+            const destination = getNode(parent, false);
+            if (destination.locked) fail("RULE_VIOLATION", `Node ${destination.id} is locked`);
+            parent = destination.parentId;
           }
           nodes.set(op.id, {
             ...n,
