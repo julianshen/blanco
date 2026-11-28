@@ -115,7 +115,7 @@ export const policy = [
   },
   {
     match: "@blanco/demo",
-    internal: [MODEL, EDITOR, REACT_PKG, SESSION, LOCAL, SHARED, EXPORT, PLUGIN, THEME],
+    internal: [MODEL, EDITOR, REACT_PKG, KONVA_PKG, SESSION, LOCAL, SHARED, EXPORT, PLUGIN, THEME],
     forbid: [...KONVA, ...ENGINE],
     node: false,
     why: "the demo is a host: public registry, commands and panel API only (arch p4)",
