@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import type { Session, SessionStatus, Settlement } from "@blanco/session";
+import { Board } from "./board";
+import { BoardProvider } from "./board-provider";
+import { createFakeSession } from "./test-fake-session";
+import { useEditor } from "./hooks";
+
+afterEach(cleanup);
+const plugins = [] as const;
+function mount(session: Session, shortcuts?: Readonly<Record<string, string>>) {
+  function FocusTarget() {
+    const editor = useEditor();
+    return (
+      <>
+        <input aria-label="Text field" />
+        <div tabIndex={0} aria-label={editor.session.boardId} />
+      </>
+    );
+  }
+  return (
+    <BoardProvider session={session} plugins={plugins} {...(shortcuts ? { shortcuts } : {})}>
+      <Board.Header />
+      <Board.Toolbar />
+      <FocusTarget />
+    </BoardProvider>
+  );
+}
+
+it("D-05: shortcuts are remapped within one board and leave native text and composition alone", () => {
+  const first = createFakeSession();
+  const second = createFakeSession();
+  render(
+    <>
+      <section aria-label="First">{mount(first.session, { "core.node.create": "Alt+J" })}</section>
+      <section aria-label="Second">{mount(second.session)}</section>
+    </>,
+  );
+  const one = within(screen.getByRole("region", { name: "First" }));
+  const two = within(screen.getByRole("region", { name: "Second" }));
+  const area = one.getByLabelText(first.session.boardId);
+  const sticky = one.getByRole("button", { name: "Sticky note" });
+  expect(sticky.getAttribute("aria-keyshortcuts")).toBe("Alt+J");
+  const hint = sticky.getAttribute("aria-describedby");
+  expect(hint && document.getElementById(hint)?.textContent).toBe("Sticky note · Alt+J");
+  fireEvent.keyDown(area, { key: "n" });
+  fireEvent.keyDown(one.getByRole("textbox"), { key: "j", altKey: true });
+  fireEvent.keyDown(area, { key: "j", altKey: true, isComposing: true });
+  fireEvent.compositionStart(area);
+  fireEvent.keyDown(area, { key: "j", altKey: true });
+  expect(first.submitted).toHaveLength(0);
+  fireEvent.compositionEnd(area);
+  fireEvent.keyDown(area, { key: "j", altKey: true });
+  expect(first.submitted[0]?.ops[0]?.op).toBe("node.add");
+  expect(second.submitted).toHaveLength(0);
+  fireEvent.keyDown(two.getByLabelText(second.session.boardId), { key: "n" });
+  expect(second.submitted).toHaveLength(1);
+  expect(first.submitted).toHaveLength(1);
+});
+
+it("hard rule 8: the header follows live durability, tab-only, connection and read-only states", () => {
+  const fake = createFakeSession();
+  let status: SessionStatus = { kind: "opening" };
+  const listeners = new Set<(status: SessionStatus) => void>();
+  const session: Session = {
+    ...fake.session,
+    status: () => status,
+    subscribeStatus(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  const rendered = render(mount(session));
+  expect(screen.getByRole("status").textContent).toBe("Opening…");
+  expect(screen.getByText("Test Board")).toBeTruthy();
+  const cases: readonly [SessionStatus, string][] = [
+    [{ kind: "local", durable: false }, "Saving…"],
+    [{ kind: "local", durable: true }, "Saved locally"],
+    [{ kind: "local", durable: false, tabOnly: true }, "This tab only"],
+    [{ kind: "online", pending: 2 }, "Pending sync · 2 changes"],
+    [{ kind: "online", pending: 0 }, "Synced"],
+    [{ kind: "offline", pending: 2 }, "Offline · Pending sync · 2 changes"],
+    [{ kind: "read-only", reason: "lease" }, "Open in another tab"],
+    [{ kind: "read-only", reason: "epoch" }, "A version was restored"],
+    [{ kind: "read-only", reason: "role" }, "Your access changed"],
+    [{ kind: "read-only", reason: "version" }, "View only"],
+    [{ kind: "closed" }, "Closed"],
+  ];
+  for (const [next, copy] of cases) {
+    act(() => {
+      status = next;
+      for (const listener of listeners) listener(status);
+    });
+    expect(screen.getByRole("status").textContent).toBe(copy);
+  }
+  rendered.unmount();
+  expect(listeners.size).toBe(0);
+});
+
+it("C-04: undo exposes its availability reason and explains authoritative noop and partial outcomes", async () => {
+  const fake = createFakeSession();
+  let target: string | null = null;
+  let outcome: Settlement["outcome"] = "noop";
+  const listeners = new Set<() => void>();
+  const session: Session = {
+    ...fake.session,
+    history: {
+      undoTarget: () => target,
+      redoTarget: () => null,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    },
+    submit(ops) {
+      const result = fake.session.submit(ops);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        value: {
+          ...result.value,
+          settled: Promise.resolve({
+            ok: true,
+            value: {
+              seq: 2,
+              epoch: 1,
+              outcome,
+              skipped: [{ id: "n1", field: "pose", reason: "Changed by a later edit" }],
+            },
+          }),
+        },
+      };
+    },
+  };
+  render(mount(session));
+  const undo = screen.getByRole("button", { name: "Undo" });
+  expect(undo.getAttribute("aria-disabled")).toBe("true");
+  const description = undo.getAttribute("aria-describedby");
+  expect(description && document.getElementById(description)?.textContent).toContain(
+    "Nothing to undo",
+  );
+  fireEvent.click(undo);
+  expect(fake.submitted).toHaveLength(0);
+  act(() => {
+    target = "txn-prev";
+    for (const listener of listeners) listener();
+  });
+  await waitFor(() => {
+    expect(undo.getAttribute("aria-disabled")).not.toBe("true");
+  });
+  fireEvent.click(undo);
+  await screen.findByText(/Nothing was undone/);
+  outcome = "partial";
+  fireEvent.click(undo);
+  await screen.findByText(/pose.*Changed by a later edit/);
+  outcome = "applied";
+  fireEvent.click(undo);
+  await waitFor(() => {
+    expect(screen.queryByText(/Changed by a later edit/)).toBeNull();
+  });
+});
+
+it("hard rule 8: a quota failure is announced even after the pending write rolls back", async () => {
+  const fake = createFakeSession();
+  const session: Session = {
+    ...fake.session,
+    status: () => ({ kind: "local", durable: true }),
+    submit(ops) {
+      const result = fake.session.submit(ops);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        value: {
+          ...result.value,
+          settled: Promise.resolve({
+            ok: false,
+            problem: {
+              code: "QUOTA",
+              message: "Write exceeded storage quota",
+              requestId: "quota-test",
+              retryable: false,
+            },
+          }),
+        },
+      };
+    },
+  };
+  render(mount(session));
+  expect(screen.getByRole("status").textContent).toBe("Saved locally");
+  fireEvent.click(screen.getByRole("button", { name: "Sticky note" }));
+  await screen.findByText("Local storage full");
+  expect(screen.getByRole("status").textContent).toBe("Local storage full");
+});
+
+it("D-05: removing one provider leaves the other provider's shortcuts active", () => {
+  const first = createFakeSession();
+  const second = createFakeSession();
+  const left = mount(first.session);
+  const right = mount(second.session);
+  const rendered = render(
+    <>
+      {left}
+      {right}
+    </>,
+  );
+  fireEvent.keyDown(screen.getAllByLabelText(first.session.boardId)[0]!, { key: "n" });
+  rendered.rerender(
+    <>
+      {null}
+      {right}
+    </>,
+  );
+  fireEvent.keyDown(screen.getByLabelText(second.session.boardId), { key: "n" });
+  expect(first.submitted).toHaveLength(1);
+  expect(second.submitted).toHaveLength(1);
+});

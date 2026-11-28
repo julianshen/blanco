@@ -58,3 +58,10 @@ One brief for seven plugins. Each assignment names one plugin; do only that one.
 - Changing an object's type with `edge.put` (or remove and re-add) is checked like a creation of
   the new type and a removal of the old: the invariants of both must hold.
 - Test both against your plugin.
+
+## Authorization in every plugin (added after security review)
+
+`authorizeAndExpand` authorizes, even though the shared pipeline already rejects viewers and
+commenters: a host's own service may call a plugin's rules without that pipeline (arch p11). Every
+plugin returns `PERMISSION_DENIED` for `viewer` and `commenter` at the top of `authorizeAndExpand`,
+before any command dispatch, with a test.

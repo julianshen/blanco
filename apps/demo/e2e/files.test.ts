@@ -1,0 +1,275 @@
+import { test, expect, type Page, type Download } from "@playwright/test";
+import { canonicalJson, sha256Hex } from "@blanco/model";
+import { readNativeFile, writeNativeFile } from "@blanco/export";
+import type {} from "../src/index";
+
+async function createStickies(page: Page): Promise<void> {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "Sticky note" }).click();
+    await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  }
+}
+async function downloadAs(page: Page, name: string): Promise<Download> {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name, exact: true }).click(),
+  ]);
+  return download;
+}
+
+async function readDownload(download: Download): Promise<Buffer> {
+  const stream = await download.createReadStream();
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of stream) {
+    if (!(chunk instanceof Uint8Array)) throw new Error("Expected raw PNG bytes");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+test("D-02: PNG is 2× the document bounds and paints the two sticky notes with no selection overlay", async ({
+  page,
+}) => {
+  await createStickies(page);
+  const selected = await page.evaluate(() => {
+    const scene = window.__blancoTest!.snapshot();
+    const id = scene.nodes[0]!.id;
+    window.__blancoTest!.execute("core.select.set", { ids: [id] }, "host");
+    return id;
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.selection()))
+    .toEqual([selected]);
+
+  const download = await downloadAs(page, "PNG");
+  const data = (await readDownload(download)).toString("base64");
+  const image = await page.evaluate(async (base64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${base64}`;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Cannot inspect exported PNG");
+    ctx.drawImage(img, 0, 0);
+    const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+    const handleBlue = (rgba: readonly number[]): boolean =>
+      (rgba[3] ?? 0) > 0 &&
+      (rgba[2] ?? 0) > 170 &&
+      (rgba[0] ?? 255) < 140 &&
+      (rgba[1] ?? 255) < 170;
+    const samples = [
+      pixel(0, 0),
+      pixel(20, 20),
+      pixel(80, 80),
+      pixel(560, 80),
+      pixel(140, 20),
+      pixel(20, 140),
+      pixel(140, 140),
+      pixel(940, 460),
+    ];
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      first: pixel(80, 80),
+      second: pixel(560, 80),
+      margin: pixel(0, 0),
+      hasHandleBlue: samples.some((rgba) => handleBlue(rgba)),
+    };
+  }, data);
+  expect(image).toEqual({
+    width: 944,
+    height: 464,
+    first: [255, 240, 179, 255],
+    second: [255, 240, 179, 255],
+    margin: [0, 0, 0, 0],
+    hasHandleBlue: false,
+  });
+});
+
+test("D-02, A-01: native import opens a new board, survives reload, and keeps the original", async ({
+  page,
+}) => {
+  await createStickies(page);
+  const originalUrl = page.url();
+  const original = await page.evaluate(() => window.__blancoTest!.snapshot());
+  const download = await downloadAs(page, "Editable file (.blanco)");
+  await page.getByLabel("Import .blanco").setInputFiles(await download.path());
+  await expect(page).toHaveURL(/#board\//);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().id))
+    .not.toBe(original.id);
+  const imported = await page.evaluate(() => window.__blancoTest!.snapshot());
+  expect(imported.id).not.toBe(original.id);
+  expect(canonicalJson({ ...imported, id: original.id })).toBe(canonicalJson(original));
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  expect(canonicalJson(await page.evaluate(() => window.__blancoTest!.snapshot()))).toBe(
+    canonicalJson(imported),
+  );
+  await page.goto(originalUrl);
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  expect(canonicalJson(await page.evaluate(() => window.__blancoTest!.snapshot()))).toBe(
+    canonicalJson(original),
+  );
+});
+
+test("D-02: corrupt import reports the native problem and leaves the open board untouched", async ({
+  page,
+}) => {
+  await createStickies(page);
+  const originalUrl = page.url();
+  const original = await page.evaluate(() => window.__blancoTest!.snapshot());
+  await page.getByLabel("Import .blanco").setInputFiles({
+    name: "corrupt.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from("not a ZIP"),
+  });
+  await expect(page.getByRole("alert")).toHaveText(/zip/i);
+  expect(canonicalJson(await page.evaluate(() => window.__blancoTest!.snapshot()))).toBe(
+    canonicalJson(original),
+  );
+  expect(page.url()).toBe(originalUrl);
+});
+
+test("A-01, P-05: imported image bytes and unknown plugin data survive edits and raster export", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const source = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Cannot create a source image");
+    ctx.fillStyle = "rgb(34, 72, 150)";
+    ctx.fillRect(0, 0, 2, 2);
+    return canvas.toDataURL();
+  });
+  const bytes = Buffer.from(source.slice(source.indexOf(",") + 1), "base64");
+  const digest = sha256Hex(bytes);
+  const scene = {
+    format: "blanco",
+    version: 1,
+    id: "fixture",
+    title: "Image example",
+    portableExtra: { note: "keep me" },
+    plugins: [{ id: "outside", version: "1.0.0" }],
+    assets: [
+      {
+        id: "swatch",
+        sha256: digest,
+        name: "swatch.png",
+        mediaType: "image/png",
+        size: bytes.length,
+        width: 2,
+        height: 2,
+      },
+    ],
+    nodes: [
+      {
+        id: "photo",
+        type: "core.image",
+        v: 1,
+        parentId: null,
+        order: "a1",
+        pose: { x: 100, y: 100, w: 60, h: 60, r: 0 },
+        props: { assetId: "swatch" },
+        assetIds: ["swatch"],
+        texts: { alt: "" },
+      },
+      {
+        id: "plugin-node",
+        type: "outside.widget",
+        v: 3,
+        parentId: null,
+        order: "a2",
+        pose: { x: 200, y: 100, w: 80, h: 60, r: 0 },
+        props: { unknown: { label: "preserve", weight: 7 } },
+        assetIds: [],
+        texts: {},
+        boardId: "portable-node-extra",
+      },
+    ],
+    edges: [
+      {
+        id: "connector",
+        v: 1,
+        type: "core.connector",
+        order: "a3",
+        a: { kind: "point", x: 155, y: 180 },
+        b: { kind: "point", x: 205, y: 180 },
+        props: { route: "straight" },
+        texts: {},
+      },
+    ],
+  } as const;
+  const archive = writeNativeFile(scene, new Map([[digest, bytes]]));
+  if (!archive.ok) throw new Error(archive.problem.message);
+  await page.getByLabel("Import file").setInputFiles({
+    name: "image.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from(archive.value),
+  });
+  await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();
+  await page.getByRole("button", { name: "Sticky note" }).click();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();
+  const restored = await page.evaluate(() => window.__blancoTest!.snapshot());
+  expect(restored.nodes).toHaveLength(3);
+  expect(restored).toMatchObject({
+    assets: scene.assets,
+    edges: scene.edges,
+    portableExtra: scene.portableExtra,
+    plugins: scene.plugins,
+  });
+  expect(restored.nodes.find((node) => node.id === "plugin-node")).toEqual(scene.nodes[1]);
+
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "SVG", exact: true }).click();
+  const fallback = page.getByRole("group", { name: "Export fallback" });
+  await expect(fallback.getByRole("listitem")).toHaveText(
+    "outside.widget (plugin-node) · No vector exporter",
+  );
+  const [svg] = await Promise.all([
+    page.waitForEvent("download"),
+    fallback.getByRole("button", { name: "Omit unavailable objects" }).click(),
+  ]);
+  const xml = (await readDownload(svg)).toString("utf8");
+  expect(xml).toContain(`href="${source}"`);
+  expect(xml).not.toContain('data-id="plugin-node"');
+
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "PNG", exact: true }).click();
+  const [png] = await Promise.all([
+    page.waitForEvent("download"),
+    fallback.getByRole("button", { name: "Export with placeholders" }).click(),
+  ]);
+  const pixel = await page.evaluate(
+    async (base64) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Cannot read image pixels");
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(60, 60, 1, 1).data];
+    },
+    (await readDownload(png)).toString("base64"),
+  );
+  expect(pixel).toEqual([34, 72, 150, 255]);
+
+  const exported = await readDownload(await downloadAs(page, "Editable file (.blanco)"));
+  const decoded = readNativeFile(exported);
+  if (!decoded.ok) throw new Error(decoded.problem.message);
+  expect(canonicalJson(decoded.value.scene)).toBe(canonicalJson(restored));
+  expect(Buffer.from(decoded.value.assets.get(digest) ?? [])).toEqual(bytes);
+});

@@ -5,7 +5,7 @@
   "description": "Static single-user demo site, D-01..D-05 (product p22, arch p12)",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -23,10 +23,20 @@
     "@blanco/export": "*",
     "@blanco/plugin-kanban": "*",
     "@blanco/theme": "*",
-    "@blanco/konva": "*"
+    "@blanco/konva": "*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@blanco/plugin-org": "*",
+    "@blanco/plugin-workshop": "*",
+    "@blanco/plugin-architecture": "*",
+    "@blanco/plugin-flow": "*",
+    "@blanco/plugin-sequence": "*",
+    "@blanco/plugin-rack": "*",
+    "@blanco/plugin-fab": "*"
   },
   "devDependencies": {
     "vite": "*",
-    "@playwright/test": "*"
+    "@playwright/test": "*",
+    "@types/react-dom": "^19.3.0"
   }
 }

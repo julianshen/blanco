@@ -1,0 +1,305 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { Plugin } from "@blanco/editor";
+import type { SceneNode } from "@blanco/model";
+import { Board } from "./board";
+import { BoardProvider } from "./board-provider";
+import type { PresentationRegistry } from "./contracts";
+import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
+import { useEditor } from "./hooks";
+
+afterEach(cleanup);
+
+function SelectOnMount({ id }: { id: string }) {
+  const editor = useEditor();
+  return (
+    <button
+      onClick={() => {
+        editor.execute("core.select.set", { ids: [id] }, "host");
+      }}
+    >
+      select
+    </button>
+  );
+}
+
+function renderInspector(nodes: SceneNode[], role?: "viewer" | "editor" | "owner" | "commenter") {
+  const fake = createFakeSession({ scene: makeScene(nodes), role: role ?? "editor" });
+  const submitSpy = vi.spyOn(fake.session, "submit");
+  render(
+    <BoardProvider session={fake.session} plugins={[]} {...(role ? { role } : {})}>
+      <SelectOnMount id={nodes[0]!.id} />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  return { fake, submitSpy };
+}
+
+it("editing x in inspector submits one node.place; invalid input not submitted and shows error", () => {
+  const node = makeNode("r1", { type: "core.rect", pose: { x: 10, y: 20, w: 100, h: 50, r: 0 } });
+  const { submitSpy } = renderInspector([node]);
+  const x = screen.getByLabelText<HTMLInputElement>("X");
+  fireEvent.change(x, { target: { value: "42" } });
+  fireEvent.blur(x);
+  expect(submitSpy).toHaveBeenCalledTimes(1);
+  expect(submitSpy.mock.calls[0]?.[0]).toEqual([
+    {
+      op: "node.place",
+      id: "r1",
+      parentId: null,
+      order: "h",
+      pose: { x: 42, y: 20, w: 100, h: 50, r: 0 },
+    },
+  ]);
+
+  submitSpy.mockClear();
+  fireEvent.change(x, { target: { value: "nope" } });
+  fireEvent.blur(x);
+  expect(submitSpy).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
+});
+
+it("hard rule 7: text field input keeps DOM node across remote change to node", () => {
+  const node = makeNode("s1", { type: "core.sticky", texts: { body: "hello" } });
+  const { fake } = renderInspector([node]);
+  const input = screen.getByLabelText<HTMLTextAreaElement>("body");
+  const before = input;
+  act(() => {
+    fake.emitScene(makeScene([{ ...node, pose: { ...node.pose, x: 999 } }]));
+  });
+  const after = screen.getByLabelText<HTMLTextAreaElement>("body");
+  expect(after).toBe(before);
+});
+
+it("unknown type shows placeholder with type name and no inputs", () => {
+  const node = makeNode("u1", { type: "vendor.unknown", props: { a: 1 }, texts: { title: "t" } });
+  renderInspector([node]);
+  expect(screen.getByText(/Unknown object type: vendor\.unknown/)).toBeTruthy();
+  expect(screen.queryByLabelText("X")).toBeNull();
+  expect(screen.getByLabelText("Raw data")).toBeTruthy();
+});
+
+it("registered plugin panel replaces form; cleanup removes it", () => {
+  const node = makeNode("r1", { type: "core.rect" });
+  const fake = createFakeSession({ scene: makeScene([node]) });
+  let cleanupPanel: (() => void) | undefined;
+  const plugin = {
+    manifest: {
+      id: "test.panel",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate: () => ({ ok: true, value: () => undefined }),
+    present: (registry: PresentationRegistry) => {
+      const r = registry.registerPanel("test.panel.one", {
+        appliesTo: (sel) => sel.some((n) => n.type === "core.rect"),
+        title: "Rect Panel",
+        sidebar: () => <div>Custom Panel</div>,
+        sheet: () => <div>Custom Panel</div>,
+      });
+      if (r.ok) cleanupPanel = r.value;
+      return r;
+    },
+  } as unknown as Plugin;
+  const r = render(
+    <BoardProvider session={fake.session} plugins={[plugin]}>
+      <SelectOnMount id="r1" />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  expect(screen.getByText("Custom Panel")).toBeTruthy();
+  expect(screen.queryByLabelText("X")).toBeNull();
+  act(() => {
+    cleanupPanel?.();
+  });
+  expect(screen.queryByText("Custom Panel")).toBeNull();
+  expect(screen.getByLabelText("X")).toBeTruthy();
+  r.unmount();
+});
+
+it("viewer sees no inputs", () => {
+  const node = makeNode("r1", { type: "core.rect", pose: { x: 1, y: 2, w: 10, h: 20, r: 0 } });
+  renderInspector([node], "viewer");
+  expect(screen.queryByLabelText("X")).toBeNull();
+  expect(screen.queryByRole("button", { name: /lock|unlock/i })).toBeNull();
+  expect(screen.getByText("1")).toBeTruthy();
+});
+
+it("lock button submits core.lock.set", () => {
+  const node = makeNode("r1", { type: "core.rect", locked: false });
+  const { submitSpy } = renderInspector([node]);
+  fireEvent.click(screen.getByRole("button", { name: "Lock" }));
+  expect(submitSpy).toHaveBeenCalledTimes(1);
+  expect(submitSpy.mock.calls[0]?.[0]).toEqual([{ op: "node.lock", id: "r1", locked: true }]);
+});
+
+it("RV25-01: invalid blur keeps error after focus/change/blur", () => {
+  const node = makeNode("r1", { type: "core.rect", pose: { x: 0, y: 0, w: 10, h: 10, r: 0 } });
+  renderInspector([node]);
+  const x = screen.getByLabelText<HTMLInputElement>("X");
+  x.focus();
+  fireEvent.change(x, { target: { value: "" } });
+  fireEvent.blur(x);
+  expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
+});
+
+it("RV25-02: untouched fractional rotation blur does not submit", () => {
+  const node = makeNode("r1", {
+    type: "core.rect",
+    pose: { x: 0, y: 0, w: 10, h: 10, r: Math.PI / 720 },
+  });
+  const { submitSpy } = renderInspector([node]);
+  const r = screen.getByLabelText<HTMLInputElement>("Rotation");
+  r.focus();
+  fireEvent.blur(r);
+  expect(submitSpy).not.toHaveBeenCalled();
+});
+
+it("RV25-04 ruling: locked ancestor makes pose read-only", () => {
+  const group = makeNode("g1", { type: "core.group", locked: true });
+  const child = makeNode("c1", {
+    type: "core.rect",
+    parentId: "g1",
+    pose: { x: 1, y: 2, w: 10, h: 10, r: 0 },
+  });
+  const fake = createFakeSession({ scene: makeScene([group, child]) });
+  render(
+    <BoardProvider session={fake.session} plugins={[]}>
+      <SelectOnMount id="c1" />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  expect(screen.queryByLabelText("X")).toBeNull();
+  expect(screen.getByText("1")).toBeTruthy();
+  expect(screen.getAllByRole("status").some((s) => /locked by ancestor/i.test(s.textContent))).toBe(
+    true,
+  );
+});
+
+it("RV25-06: viewer does not get editable custom panel", () => {
+  const node = makeNode("r1", { type: "core.rect" });
+  const fake = createFakeSession({ scene: makeScene([node]), role: "viewer" });
+  const plugin = {
+    manifest: {
+      id: "test.panel",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate: () => ({ ok: true, value: () => undefined }),
+    present: (registry: PresentationRegistry) =>
+      registry.registerPanel("test.panel.one", {
+        appliesTo: (sel) => sel.some((n) => n.type === "core.rect"),
+        title: "Rect Panel",
+        sidebar: () => <input aria-label="Custom Input" />,
+        sheet: () => <input aria-label="Custom Input" />,
+      }),
+  } as unknown as Plugin;
+  render(
+    <BoardProvider session={fake.session} plugins={[plugin]}>
+      <SelectOnMount id="r1" />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  expect(screen.queryByLabelText("Custom Input")).toBeNull();
+  expect(screen.queryByLabelText("X")).toBeNull();
+});
+
+it("RV25-08: unknown placeholder shows full raw node", () => {
+  const node = {
+    ...makeNode("u1", { type: "vendor.unknown", props: { a: 1 }, texts: { title: "t" } }),
+    vendorExtra: { key: "欄位" },
+  };
+  renderInspector([node]);
+  const raw = screen.getByLabelText("Raw data").textContent;
+  expect(raw).toContain("vendorExtra");
+  expect(raw).toContain("欄位");
+});
+
+it("RV25-14: empty numeric prop does not submit zero", () => {
+  const node = makeNode("f1", { type: "core.freehand", props: { width: 2 } });
+  const { submitSpy } = renderInspector([node]);
+  const input = screen.getByLabelText<HTMLInputElement>("width");
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.blur(input);
+  expect(submitSpy).not.toHaveBeenCalled();
+  expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
+});
+
+it("RV25-03: pose submit rejection is surfaced", () => {
+  const node = makeNode("r1", { type: "core.rect", pose: { x: 0, y: 0, w: 10, h: 10, r: 0 } });
+  const fake = createFakeSession({ scene: makeScene([node]) });
+  vi.spyOn(fake.session, "submit").mockReturnValue({
+    ok: false,
+    problem: { code: "QUOTA", message: "Local storage full", requestId: "t", retryable: false },
+  });
+  render(
+    <BoardProvider session={fake.session} plugins={[]}>
+      <SelectOnMount id="r1" />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  const x = screen.getByLabelText<HTMLInputElement>("X");
+  fireEvent.change(x, { target: { value: "42" } });
+  fireEvent.blur(x);
+  expect(screen.getByRole("status").textContent).toContain("Local storage full");
+});
+
+it("RV25-11: presentation cleanup failures are isolated on unmount", () => {
+  const node = makeNode("r1", { type: "core.rect" });
+  const fake = createFakeSession({ scene: makeScene([node]) });
+  const bad = {
+    manifest: {
+      id: "bad.panel",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate: () => ({ ok: true, value: () => undefined }),
+    present: () => ({
+      ok: true,
+      value: () => {
+        throw new Error("boom");
+      },
+    }),
+  } as unknown as Plugin;
+  const goodCleanup = vi.fn();
+  const good = {
+    manifest: {
+      id: "good.panel",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate: () => ({ ok: true, value: () => undefined }),
+    present: () => ({ ok: true, value: goodCleanup }),
+  } as unknown as Plugin;
+  const r = render(
+    <BoardProvider session={fake.session} plugins={[bad, good]}>
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  expect(() => {
+    r.unmount();
+  }).not.toThrow();
+  expect(goodCleanup).toHaveBeenCalledTimes(1);
+});

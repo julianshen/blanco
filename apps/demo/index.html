@@ -7,12 +7,9 @@
     <title>Blanco</title>
   </head>
   <body>
-    <main id="board" aria-label="Whiteboard"></main>
-    <header>
-      <strong>Blanco</strong><button id="sticky">Sticky</button
-      ><button id="rectangle">Rectangle</button><button id="fit">Fit</button
-      ><output id="status" aria-live="polite">Opening…</output>
-    </header>
-    <script type="module" src="/src/index.ts"></script>
+    <div id="root">
+      <output id="status" aria-label="Save state" aria-live="polite">Opening…</output>
+    </div>
+    <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

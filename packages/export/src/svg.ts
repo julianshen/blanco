@@ -30,10 +30,14 @@ export interface SvgExportRequest {
     | { readonly kind: "section"; readonly id: Id }
     | { readonly kind: "selection"; readonly ids: readonly Id[] };
   readonly fallback: "placeholder" | "omit";
+  /** Browser-prepared raster data URLs keyed by document asset ID. */
+  readonly imageSources?: ReadonlyMap<Id, string>;
 }
 
 export interface SvgExport {
   readonly svg: string;
+  readonly width: number;
+  readonly height: number;
   /** Objects without vector output, for the fallback dialog (arch p6 "list affected objects"). */
   readonly missing: readonly {
     readonly id: Id;
@@ -225,6 +229,24 @@ function unionBounds(list: readonly Bounds[]): Bounds {
   return { minX, minY, maxX, maxY };
 }
 
+/** Resolve the original asset of a core image. [draft] */
+export function imageAssetId(node: SceneNode): Id | undefined {
+  if (node.type !== "core.image") return undefined;
+  const id = node.props["assetId"];
+  return typeof id === "string" && node.assetIds.includes(id) ? id : undefined;
+}
+
+function renderImage(
+  node: SceneNode,
+  sources: SvgExportRequest["imageSources"],
+): string | undefined {
+  const id = imageAssetId(node);
+  const src = id === undefined ? undefined : sources?.get(id);
+  if (!src || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(src))
+    return undefined;
+  return `<image href="${src}" width="${fmt(node.pose.w)}" height="${fmt(node.pose.h)}" />`;
+}
+
 function missingReason(
   node: SceneNode,
   shapeDef: ShapeDefinition | undefined,
@@ -292,6 +314,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
   const boundsList: Bounds[] = [];
   const missing: { readonly id: Id; readonly type: string; readonly reason: MissingReason }[] = [];
   const nodeElements: string[] = [];
+  let hasSticky = false;
 
   for (const node of orderedNodes) {
     const shapeDef = request.shape(node.type);
@@ -299,7 +322,8 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     const world = worldById.get(node.id) ?? [1, 0, 0, 1, 0, 0];
     boundsList.push(nodeWorldBounds(local, world));
 
-    const reason = missingReason(node, shapeDef);
+    const image = renderImage(node, request.imageSources);
+    const reason = image ? null : missingReason(node, shapeDef);
     if (reason) {
       missing.push({ id: node.id, type: node.type, reason });
       if (request.fallback === "omit") continue;
@@ -310,10 +334,19 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
       continue;
     }
 
-    const content = shapeDef?.exportSvg?.(node) ?? "";
+    const content = image ?? shapeDef?.exportSvg?.(node) ?? "";
+    let paint = "";
+    if (node.type === "core.sticky") {
+      const color = node.props["color"];
+      const fill = colorValue(
+        color === "green" ? "sticky.green" : color === "purple" ? "sticky.purple" : "sticky.yellow",
+      );
+      paint = ` class="blanco-sticky" fill="${fill}"`;
+      hasSticky = true;
+    }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
-      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${content}</g>`,
+      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${content}</g>`,
     );
   }
 
@@ -344,10 +377,13 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     ? `<defs><marker id="blanco-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${arrowColor}" /></marker></defs>`
     : "";
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vbX)} ${fmt(vbY)} ${fmt(vbW)} ${fmt(vbH)}">${defs}${nodeElements.join("")}${edgeElements.join("")}</svg>`;
+  const stickyStyle = hasSticky
+    ? `<style>.blanco-sticky text { fill: ${colorValue("text.primary")}; }</style>`
+    : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vbX)} ${fmt(vbY)} ${fmt(vbW)} ${fmt(vbH)}">${defs}${stickyStyle}${nodeElements.join("")}${edgeElements.join("")}</svg>`;
 
   return {
     ok: true,
-    value: { svg, missing },
+    value: { svg, width: vbW, height: vbH, missing },
   };
 }

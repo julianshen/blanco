@@ -2,7 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { createEditor, type CommandOutcome, type Editor, type Plugin } from "@blanco/editor";
 import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@blanco/model";
 import type { Session } from "@blanco/session";
-import type { BoardProviderProps } from "./contracts";
+import { BoardRoot } from "./board-chrome";
+import { chromeTools } from "./chrome-actions";
+import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
+import { createPanelStore, type PanelStore } from "./panels";
+import type { BoardProviderProps, PresentationPlugin } from "./contracts";
 
 export interface ShapeStore {
   get(id: Id): SceneNode | undefined;
@@ -13,8 +17,10 @@ export interface ShapeStore {
 export interface BoardContextValue {
   readonly editor: Editor;
   readonly shapeStore: ShapeStore;
+  readonly panelStore: PanelStore;
   readonly onProblem: ((problem: Problem) => void) | undefined;
   readonly role: Role | undefined;
+  readonly clearTextFocus: () => void;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -23,11 +29,14 @@ function defaultNewId(): Id {
   return crypto.randomUUID();
 }
 
-export function canWriteWithRole(sessionRole: Role, narrowedRole: Role | undefined): boolean {
+function effectiveRole(sessionRole: Role, narrowedRole: Role | undefined): Role {
   const rank = (r: Role): number =>
     r === "owner" ? 4 : r === "editor" ? 3 : r === "commenter" ? 2 : 1;
-  const effective =
-    narrowedRole && rank(narrowedRole) < rank(sessionRole) ? narrowedRole : sessionRole;
+  return narrowedRole && rank(narrowedRole) < rank(sessionRole) ? narrowedRole : sessionRole;
+}
+
+export function canWriteWithRole(sessionRole: Role, narrowedRole: Role | undefined): boolean {
+  const effective = effectiveRole(sessionRole, narrowedRole);
   return effective === "owner" || effective === "editor";
 }
 
@@ -97,6 +106,9 @@ export function createShapeStore(editor: Editor): ShapeStore {
 interface Instance {
   editor: Editor;
   shapeStore: ShapeStore;
+  panelStore: PanelStore;
+  clearTextFocus: () => void;
+  disposePresentation: () => void;
 }
 
 function createInstance(
@@ -105,13 +117,70 @@ function createInstance(
   newId: () => Id,
   role: Role | undefined,
 ): Instance {
-  const editor = createEditor(session, role ? { plugins, newId, role } : { plugins, newId });
-  return { editor, shapeStore: createShapeStore(editor) };
+  const panelStore = createPanelStore();
+  const presentationCleanups: (() => void)[] = [];
+  const editing = createCanvasEditing(
+    () => {
+      const status = session.status().kind;
+      return (
+        canWriteWithRole(session.role, role) &&
+        status !== "read-only" &&
+        status !== "closed" &&
+        status !== "opening"
+      );
+    },
+    (id) => {
+      editor.execute(EDIT_TEXT_ID, id, "host");
+    },
+  );
+  const editor = createEditor(session, {
+    plugins: [
+      editing.plugin,
+      chromeTools((id, input, source) => {
+        editor.execute(id, input, source);
+      }),
+      ...plugins,
+    ],
+    newId,
+    ...(role ? { role } : {}),
+  });
+  for (const plugin of plugins) {
+    const status = editor.pluginStatus().find((s) => s.id === plugin.manifest.id);
+    if (status && status.state !== "active") continue;
+    const present = (plugin as Partial<PresentationPlugin>).present;
+    if (typeof present !== "function") continue;
+    const result = present(panelStore);
+    if (result.ok) presentationCleanups.push(result.value);
+  }
+  return {
+    editor,
+    shapeStore: createShapeStore(editor),
+    panelStore,
+    clearTextFocus: () => {
+      editing.clear();
+    },
+    disposePresentation: () => {
+      for (const c of presentationCleanups.splice(0)) {
+        try {
+          c();
+        } catch {
+          // [draft] isolate presentation cleanup failures (RV25-11 hard rule 4).
+        }
+      }
+    },
+  };
 }
 
 function disposeInstance(instance: Instance): void {
-  instance.shapeStore.dispose();
-  instance.editor.dispose();
+  try {
+    instance.disposePresentation();
+  } finally {
+    try {
+      instance.shapeStore.dispose();
+    } finally {
+      instance.editor.dispose();
+    }
+  }
 }
 
 interface ActiveInstance extends Instance {
@@ -121,8 +190,20 @@ interface ActiveInstance extends Instance {
   readonly role: Role | undefined;
 }
 
-export function BoardProvider(props: BoardProviderProps): ReactNode {
-  const { session, plugins, newId = defaultNewId, role, onProblem, children } = props;
+/** The host may supply its own registered Select tool. [draft] */
+export function BoardProvider(
+  props: BoardProviderProps & { readonly selectTool?: string },
+): ReactNode {
+  const {
+    session,
+    plugins,
+    newId = defaultNewId,
+    role,
+    shortcuts,
+    selectTool = "core.select",
+    onProblem,
+    children,
+  } = props;
   const [active, setActive] = useState<ActiveInstance | null>(null);
 
   useEffect(() => {
@@ -142,12 +223,33 @@ export function BoardProvider(props: BoardProviderProps): ReactNode {
 
   const value = useMemo<BoardContextValue | null>(
     () =>
-      ready ? { editor: active.editor, shapeStore: active.shapeStore, onProblem, role } : null,
+      ready
+        ? {
+            editor: active.editor,
+            shapeStore: active.shapeStore,
+            panelStore: active.panelStore,
+            clearTextFocus: active.clearTextFocus,
+            onProblem,
+            role,
+          }
+        : null,
     [ready, active, onProblem, role],
   );
 
   if (!value) return null;
-  return <BoardContext.Provider value={value}>{children}</BoardContext.Provider>;
+  return (
+    <BoardContext.Provider value={value}>
+      <BoardRoot
+        editor={value.editor}
+        role={effectiveRole(session.role, role)}
+        selectTool={selectTool}
+        shortcuts={shortcuts}
+        onProblem={onProblem}
+      >
+        {children}
+      </BoardRoot>
+    </BoardContext.Provider>
+  );
 }
 
 export function useBoardContext(): BoardContextValue {

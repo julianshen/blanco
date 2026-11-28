@@ -1,0 +1,452 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { CommandSource, Editor } from "@blanco/editor";
+import type { Problem, Role } from "@blanco/model";
+import type { SessionStatus, Settlement } from "@blanco/session";
+import { activeShortcut, isTextInput } from "./board-shortcuts";
+import {
+  actionCommand,
+  BOARD_SHORTCUT_IDS,
+  shapes,
+  tools,
+  type Action,
+  type ShapeType,
+} from "./chrome-actions";
+import { chromeCss } from "./chrome-styles";
+
+interface Chrome {
+  readonly editor: Editor;
+  readonly status: SessionStatus;
+  readonly writable: boolean;
+  readonly role: Role;
+  readonly selectTool: string;
+  readonly shortcuts: Readonly<Record<string, string>> | undefined;
+  readonly problem: Problem | null;
+  readonly feedback: string;
+  readonly run: (action: Action, source: CommandSource, shape?: ShapeType) => void;
+}
+
+const ChromeContext = createContext<Chrome | null>(null);
+
+function useChrome(): Chrome {
+  const chrome = useContext(ChromeContext);
+  if (!chrome) throw new Error("BoardProvider is missing");
+  return chrome;
+}
+
+function historyFeedback(action: "undo" | "redo", settlement: Settlement): string {
+  if (settlement.outcome === "applied") return "";
+  const skipped = settlement.skipped.map(({ field, reason }) => `${field} · ${reason}`).join("; ");
+  const outcome =
+    settlement.outcome === "noop"
+      ? action === "undo"
+        ? "Nothing was undone."
+        : "Nothing was redone."
+      : action === "undo"
+        ? "Part of the change was undone."
+        : "Part of the change was redone.";
+  return skipped ? `${outcome} ${skipped}` : outcome;
+}
+
+function availability(
+  chrome: Pick<Chrome, "editor" | "writable" | "selectTool">,
+  action: Action,
+  shape: ShapeType,
+) {
+  if (!chrome.writable && (action === "text" || action === "connector"))
+    return { available: false, reason: "Session is read-only" } as const;
+  const { id, input } = actionCommand(action, chrome.editor, chrome.selectTool, shape);
+  return chrome.editor.availability(id, input);
+}
+
+const actionNames = Object.keys(tools) as Action[];
+
+interface BoardRootProps {
+  readonly editor: Editor;
+  readonly role: Role;
+  readonly selectTool: string;
+  readonly shortcuts: Chrome["shortcuts"];
+  readonly onProblem: ((problem: Problem) => void) | undefined;
+  readonly children: ReactNode;
+}
+
+/** Provider-owned keyboard dispatch and transient command feedback. [product p5, D-05] */
+export function BoardRoot({
+  editor,
+  role,
+  selectTool,
+  shortcuts,
+  onProblem,
+  children,
+}: BoardRootProps): ReactNode {
+  const session = editor.session;
+  useSyncExternalStore(
+    useCallback((listener) => session.subscribeStatus(listener), [session]),
+    () => JSON.stringify(session.status()),
+  );
+  const status = session.status();
+  const writable =
+    (role === "owner" || role === "editor") &&
+    status.kind !== "read-only" &&
+    status.kind !== "closed" &&
+    status.kind !== "opening";
+  const wasWritable = useRef(writable);
+  const composing = useRef(false);
+  const latest = useRef(0);
+  const [feedback, setFeedback] = useState("");
+  const [problem, setProblem] = useState<Problem | null>(null);
+
+  useEffect(() => {
+    if (wasWritable.current && !writable) {
+      editor.execute("core.tool.set", { tool: selectTool }, "host");
+      if (status.kind !== "read-only") setFeedback("Your access changed");
+    }
+    wasWritable.current = writable;
+  }, [editor, selectTool, status.kind, writable]);
+
+  const run = (action: Action, source: CommandSource, chosen: ShapeType = "core.rect"): void => {
+    if (!availability({ editor, writable, selectTool }, action, chosen).available) return;
+    const { id, input } = actionCommand(action, editor, selectTool, chosen);
+    if (action === "escape" && id === "core.group.exit") {
+      editor.execute("core.tool.set", { tool: selectTool }, source);
+    }
+    const result = editor.execute(id, input, source);
+    const fail = (failure: Problem): void => {
+      setProblem(failure);
+      onProblem?.(failure);
+    };
+    if (!result.ok) {
+      latest.current++;
+      setFeedback("");
+      fail(result.problem);
+      return;
+    }
+    const receipt = result.value.receipt;
+    if (!receipt) return;
+    const invocation = ++latest.current;
+    setFeedback("");
+    void receipt.settled.then((settled) => {
+      if (invocation !== latest.current) return;
+      if (!settled.ok) {
+        if (action === "undo" && settled.problem.code === "STALE_EPOCH") {
+          setFeedback("That change is from before a restore and can no longer be undone.");
+        }
+        fail(settled.problem);
+      } else {
+        setProblem(null);
+        if (action === "undo" || action === "redo")
+          setFeedback(historyFeedback(action, settled.value));
+      }
+    });
+  };
+
+  return (
+    <ChromeContext.Provider
+      value={{ editor, status, writable, role, selectTool, shortcuts, feedback, problem, run }}
+    >
+      <div
+        className="blanco-root"
+        data-blanco-board=""
+        onCompositionStart={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-board]") === event.currentTarget
+          )
+            composing.current = true;
+        }}
+        onCompositionEnd={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-board]") === event.currentTarget
+          )
+            composing.current = false;
+        }}
+        onBlur={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-board]") === event.currentTarget
+          )
+            composing.current = false;
+        }}
+        onKeyDown={(event) => {
+          const target = event.target;
+          if (
+            event.defaultPrevented ||
+            event.repeat ||
+            event.nativeEvent.isComposing ||
+            event.key === "Process" ||
+            composing.current ||
+            !(target instanceof Element) ||
+            target.closest("[data-blanco-board]") !== event.currentTarget ||
+            isTextInput(target)
+          )
+            return;
+          const action = actionNames.find((action) =>
+            activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
+          );
+          if (
+            action === undefined ||
+            !availability({ editor, writable, selectTool }, action, "core.rect").available
+          )
+            return;
+          event.preventDefault();
+          run(action, "keyboard");
+        }}
+      >
+        <style>{chromeCss}</style>
+        {children}
+      </div>
+    </ChromeContext.Provider>
+  );
+}
+
+function saveLabel(status: SessionStatus, problem: Problem | null): string {
+  switch (status.kind) {
+    case "local":
+      if (status.tabOnly) return "This tab only";
+      if (problem?.code === "QUOTA") return "Local storage full";
+      return status.durable ? "Saved locally" : "Saving…";
+    case "opening":
+      return "Opening…";
+    case "closed":
+      return "Closed";
+    case "online":
+      return status.pending ? `Pending sync · ${String(status.pending)} changes` : "Synced";
+    case "offline":
+      return `Offline · Pending sync · ${String(status.pending)} changes`;
+    case "read-only":
+      switch (status.reason) {
+        case "lease":
+          return "Open in another tab";
+        case "epoch":
+          return "A version was restored";
+        case "role":
+          return "Your access changed";
+        case "version":
+          return "View only";
+      }
+  }
+}
+
+/** Desktop board identity and observable session save state. [product p7, p10, hard rule 8] */
+export function Header({ className }: { readonly className?: string }): ReactNode {
+  const { editor, status, role, problem } = useChrome();
+  const session = editor.session;
+  const title = useSyncExternalStore(
+    useCallback((listener) => session.subscribe(listener), [session]),
+    () => session.snapshot().scene.title,
+  );
+  const label = saveLabel(status, problem);
+  const shared =
+    status.kind === "online" || status.kind === "offline" || session.exportPolicy !== undefined;
+  return (
+    <header className={["blanco-header", className].filter(Boolean).join(" ")}>
+      <span className="blanco-brand">Blanco</span>
+      <h1>{title || "Untitled board"}</h1>
+      <span>{shared ? "Shared document" : "Local document"}</span>
+      {role === "commenter" && <span className="blanco-role">Comment only</span>}
+      {role === "viewer" && label !== "View only" && <span className="blanco-role">View only</span>}
+      <output
+        aria-label="Save state"
+        className="blanco-save"
+        data-state={
+          label === "Saved locally" || label === "Synced"
+            ? "confirmed"
+            : label === "Local storage full"
+              ? "error"
+              : status.kind === "offline" ||
+                  status.kind === "read-only" ||
+                  label === "This tab only"
+                ? "warning"
+                : "pending"
+        }
+      >
+        {label}
+      </output>
+    </header>
+  );
+}
+
+interface ToolButtonProps {
+  readonly name: string;
+  readonly icon: string;
+  readonly reason?: string | undefined;
+  readonly shortcut?: ReturnType<typeof activeShortcut>;
+  readonly pressed?: boolean | undefined;
+  readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
+  readonly onClick: () => void;
+}
+
+function ToolButton({
+  name,
+  icon,
+  reason,
+  shortcut,
+  pressed,
+  buttonRef,
+  onClick,
+}: ToolButtonProps): ReactNode {
+  const tooltip = useId();
+  return (
+    <div className="blanco-tool">
+      <button
+        type="button"
+        aria-label={name}
+        ref={buttonRef}
+        aria-describedby={tooltip}
+        aria-keyshortcuts={shortcut?.aria}
+        aria-disabled={reason === undefined ? undefined : true}
+        aria-pressed={pressed}
+        onClick={() => {
+          if (reason === undefined) onClick();
+        }}
+      >
+        <span aria-hidden="true">{icon}</span>
+      </button>
+      <span className="blanco-tooltip" role="tooltip" id={tooltip}>
+        {name}
+        {shortcut ? ` · ${shortcut.text}` : ""}
+        {reason ? ` · ${reason}` : ""}
+      </span>
+    </div>
+  );
+}
+
+/** Desktop rail. Every action routes to the same command path as its shortcut. [R-16, Q-02] */
+export function Toolbar({ className }: { readonly className?: string }): ReactNode {
+  const chrome = useChrome();
+  const { editor, writable, selectTool, shortcuts, run, problem, feedback } = chrome;
+  const [shapeOpen, setShapeOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const firstShape = useRef<HTMLButtonElement>(null);
+  const popup = useId();
+  const actions = writable ? actionNames : (["select", "pan"] as const);
+  const states = () =>
+    JSON.stringify({
+      tool: editor.view().tool,
+      actions: actions.map((action) => availability(chrome, action, "core.rect")),
+      shapes: shapeOpen ? shapes.map(([type]) => availability(chrome, "shape", type)) : [],
+    });
+  useSyncExternalStore(
+    useCallback((listener) => editor.subscribeAvailability(listener), [editor]),
+    states,
+  );
+  useEffect(() => {
+    if (shapeOpen) firstShape.current?.focus();
+  }, [shapeOpen]);
+  const closeShapes = (): void => {
+    setShapeOpen(false);
+    trigger.current?.focus();
+  };
+  const selected = editor.view().tool;
+  return (
+    <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
+      <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
+        {actions.map((action) => {
+          const tool = tools[action];
+          const current = availability(chrome, action, "core.rect");
+          const reason = current.available ? undefined : current.reason;
+          if (action === "shape")
+            return (
+              <div
+                className="blanco-tool"
+                key={action}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setShapeOpen(false);
+                }}
+              >
+                <button
+                  type="button"
+                  ref={trigger}
+                  aria-label="Shapes"
+                  aria-expanded={shapeOpen}
+                  aria-controls={shapeOpen ? popup : undefined}
+                  onClick={() => {
+                    setShapeOpen(!shapeOpen);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setShapeOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                      event.preventDefault();
+                      setShapeOpen(true);
+                    }
+                  }}
+                >
+                  <span aria-hidden="true">{tool.icon}</span>
+                </button>
+                <span className="blanco-tooltip" role="tooltip">
+                  Shapes
+                </span>
+                {shapeOpen && (
+                  <div
+                    className="blanco-shapes"
+                    id={popup}
+                    role="group"
+                    aria-label="Shape choices"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        closeShapes();
+                      }
+                    }}
+                  >
+                    {shapes.map(([type, name], i) => {
+                      const available = availability(chrome, "shape", type);
+                      return (
+                        <ToolButton
+                          key={type}
+                          name={name}
+                          icon={name}
+                          buttonRef={i === 0 ? firstShape : undefined}
+                          reason={available.available ? undefined : available.reason}
+                          onClick={() => {
+                            run("shape", "toolbar", type);
+                            closeShapes();
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          const pressed =
+            action === "select"
+              ? selected === selectTool
+              : action === "pan" || action === "text" || action === "connector"
+                ? selected === BOARD_SHORTCUT_IDS[action]
+                : undefined;
+          return (
+            <ToolButton
+              key={action}
+              name={tool.name}
+              icon={tool.icon}
+              reason={reason}
+              shortcut={activeShortcut(action, shortcuts)}
+              pressed={pressed}
+              onClick={() => {
+                run(action, "toolbar");
+              }}
+            />
+          );
+        })}
+      </div>
+      <div className="blanco-feedback" aria-live="polite">
+        {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
+      </div>
+    </div>
+  );
+}
