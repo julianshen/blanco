@@ -1,0 +1,19 @@
+import { breakpoint, color, motion, size, type } from "./tokens";
+
+export { breakpoint, color, motion, size, type };
+
+/** Token key for `color`. [draft] */
+export type ColorToken = keyof typeof color;
+/** Token key for `size`. [draft] */
+export type SizeToken = keyof typeof size;
+/** Token key for `type`. [draft] */
+export type TypeToken = keyof typeof type;
+/** Token key for `breakpoint`. [draft] */
+export type BreakpointToken = keyof typeof breakpoint;
+/** Token key for `motion`. [draft] */
+export type MotionToken = keyof typeof motion;
+
+/** Returns the hex value of a semantic colour token. [draft] */
+export function colorValue(name: ColorToken): string {
+  return color[name];
+}

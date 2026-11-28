@@ -1,0 +1,70 @@
+import type { DomainRules, FieldIssue } from "../contracts";
+
+const CONNECTOR_ROUTES = new Set<string>(["straight", "elbow"]);
+const CONNECTOR_ARROWS = new Set<string>(["none", "arrow"]);
+const CONNECTOR_KEYS = new Set<string>(["route", "startArrow", "endArrow"]);
+
+/** Built-in `core` domain rules owning `core.connector` and empty-group checks. [arch p9; E-04; draft] */
+export const coreRules: DomainRules = {
+  pluginId: "core",
+  version: "1.0.0",
+
+  authorizeAndExpand(_context, command) {
+    return {
+      ok: false,
+      problem: {
+        code: "NOT_FOUND",
+        message: `Unknown core command ${command}`,
+        requestId: "rules",
+        retryable: false,
+      },
+    };
+  },
+
+  validateFinal(_context, next) {
+    const issues: FieldIssue[] = [];
+    const parentIds = new Set(
+      next.nodes.map((n) => n.parentId).filter((id): id is string => id !== null),
+    );
+    for (const node of next.nodes) {
+      if (node.type === "core.group" && !parentIds.has(node.id)) {
+        issues.push({
+          path: ["nodes", node.id],
+          message: "Empty core.group is not allowed",
+        });
+      }
+    }
+
+    for (const edge of next.edges) {
+      if (edge.type !== "core.connector") continue;
+      for (const key of Object.keys(edge.props)) {
+        if (!CONNECTOR_KEYS.has(key)) {
+          issues.push({
+            path: ["edges", edge.id, "props", key],
+            message: `Unknown connector property ${key}`,
+          });
+        }
+      }
+      const route = edge.props["route"];
+      if (route !== undefined && (typeof route !== "string" || !CONNECTOR_ROUTES.has(route))) {
+        issues.push({
+          path: ["edges", edge.id, "props", "route"],
+          message: "route must be straight or elbow",
+        });
+      }
+      for (const arrowKey of ["startArrow", "endArrow"] as const) {
+        const arrow = edge.props[arrowKey];
+        if (arrow !== undefined && (typeof arrow !== "string" || !CONNECTOR_ARROWS.has(arrow))) {
+          issues.push({
+            path: ["edges", edge.id, "props", arrowKey],
+            message: `${arrowKey} must be none or arrow`,
+          });
+        }
+      }
+    }
+
+    return issues;
+  },
+
+  onTargetRemoved: () => "free-endpoint",
+};

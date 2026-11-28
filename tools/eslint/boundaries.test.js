@@ -142,11 +142,25 @@ const rejected = [
     'export type A = import("yjs").Doc;',
     "forbidden",
   ],
+  ["rules imports theme", "packages/rules/src/a.ts", 'import "@blanco/theme";', "internal"],
+  ["editor imports theme", "packages/editor/src/a.ts", 'import "@blanco/theme";', "internal"],
+  [
+    "plugin rules import theme",
+    "plugins/kanban/src/rules/a.ts",
+    'import "@blanco/theme";',
+    "internal",
+  ],
+  ["server imports theme", "apps/server/src/a.ts", 'import "@blanco/theme";', "internal"],
 ];
 
 const accepted = [
   ["geometry imports model", "packages/geometry/src/a.ts", 'import "@blanco/model";'],
   ["editor imports session", "packages/editor/src/a.ts", 'import "@blanco/session";'],
+  ["konva imports theme", "packages/konva/src/a.ts", 'import "@blanco/theme";'],
+  ["react imports theme", "packages/react/src/a.tsx", 'import "@blanco/theme";'],
+  ["export imports theme", "packages/export/src/a.ts", 'import "@blanco/theme";'],
+  ["plugin UI imports theme", "plugins/kanban/src/a.tsx", 'import "@blanco/theme";'],
+  ["demo imports theme", "apps/demo/src/a.tsx", 'import "@blanco/theme";'],
   ["sibling relative import", "packages/model/src/a/b.ts", 'import "../c";'],
   ["plugin imports react package", "plugins/kanban/src/a.tsx", 'import "@blanco/react";'],
   ["plugin UI imports its own rules", "plugins/kanban/src/a.ts", 'import "./rules/index";'],

@@ -48,15 +48,16 @@ Package manager is npm workspaces. Node version is in `.nvmrc`.
 ```
 packages/model          Scene, wire and HTTP types, pure functions     no DOM, no deps
 packages/geometry       transforms, bounds, ports, hit math            model
+packages/theme          design tokens generated from tokens.json       no deps (OD-12)
 packages/rules          rule and shape contracts, validation           model, geometry
 packages/session        Adapter, Session, Receipt contracts            model
 packages/editor         camera, selection, tools, commands             model, geometry, rules, session
-packages/konva          stage, layers, spatial index, hit testing      model, geometry, editor
-packages/export         SVG and PNG export                             model, geometry, editor
-packages/react          BoardProvider, hooks, Board.* components       model, geometry, editor, session, konva
+packages/konva          stage, layers, spatial index, hit testing      model, geometry, editor, theme
+packages/export         SVG and PNG export                             model, geometry, editor, theme
+packages/react          BoardProvider, hooks, Board.* components       model, geometry, editor, session, konva, theme
 packages/local          IndexedDB adapter                              model, geometry, rules, session
 packages/shared-client  WebSocket adapter, pending queue, text         model, geometry, rules, session
-plugins/<name>          UI in src/, pure domain rules in src/rules/    model, geometry, rules, editor, react
+plugins/<name>          UI in src/, pure domain rules in src/rules/    model, geometry, rules, editor, react, theme
 apps/demo               static single-user site                        public packages and plugins
 apps/server             reference service, demo-grade (R-22)           model, geometry, rules, plugin ./rules
 apps/worker             outbox, snapshots, asset GC, demo-grade (R-22) model, geometry, rules, plugin ./rules
@@ -113,8 +114,9 @@ concurrent move")`.
 - A user-facing change is not done until the `runtime-verify` skill has evidence. Pull requests go
   through the `evidence-pr` skill.
 - UI work follows `docs/design/`. The owner accepted its values as working values (R-14,
-  2026-11-29): read them from one place, never copy a colour or size into a component. There is
-  not yet a package that exposes them to code (`docs/review.md` OD-12). Strings the
+  2026-11-29): read them from `@blanco/theme`, never copy a colour or size into a component. After
+  editing `docs/design/tokens.json`, run `node tools/design/generate-theme.mjs`; a test fails until
+  you do (OD-12). Strings the
   spec gives literally are listed in the Copy table of `docs/design/design-system.md`.
 - Refer to app features by their ID in `.claude/feature-map.yaml`. Add an entry when you ship a
   feature.

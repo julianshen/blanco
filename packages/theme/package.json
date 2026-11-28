@@ -1,0 +1,13 @@
+{
+  "name": "@blanco/theme",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Design tokens generated from docs/design/tokens.json (OD-12)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

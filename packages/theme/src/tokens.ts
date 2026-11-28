@@ -1,0 +1,130 @@
+// Generated from docs/design/tokens.json by tools/design/generate-theme.mjs. Do not edit.
+
+export const color = {
+  "text.primary": "#292735",
+  "text.secondary": "#676478",
+  "text.onPrimary": "#ffffff",
+  "text.link": "#6650c7",
+  "text.success": "#167465",
+  "text.warning": "#8a5a14",
+  "text.danger": "#b3261e",
+  "surface.canvas": "#f8f7fb",
+  "surface.panel": "#ffffff",
+  "surface.sunken": "#eeeef3",
+  "surface.primarySubtle": "#eee9ff",
+  "surface.successSubtle": "#dff3eb",
+  "surface.warningSubtle": "#fbf0dc",
+  "surface.dangerSubtle": "#fbeae9",
+  "border.default": "#d9d7e4",
+  "border.subtle": "#e0dee9",
+  "border.strong": "#78778c",
+  "action.primary": "#6650c7",
+  "action.primaryHover": "#5843b3",
+  "focus.ring": "#6650c7",
+  "status.success": "#167465",
+  "status.warning": "#c47f1d",
+  "outline.warning": "#8a5a14",
+  "status.danger": "#b3261e",
+  "sticky.yellow": "#fff0b3",
+  "sticky.purple": "#eadbfa",
+  "sticky.green": "#cdebdc",
+  "accent.purple": "#ddd9ee",
+  "accent.blue": "#b6d8ed",
+  "accent.green": "#c4e5d3",
+  "presence.1": "#6650c7",
+  "presence.2": "#167465",
+  "presence.3": "#a8431f",
+  "presence.4": "#1f5fa8",
+  "presence.5": "#8a2f7a",
+  "presence.6": "#5c6417",
+} as const;
+
+export const size = {
+  space: {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 24,
+    "6": 32,
+  },
+  radius: {
+    sm: 4,
+    md: 8,
+    lg: 12,
+    pill: 999,
+  },
+  "target.min": 44,
+  "target.desktop": 32,
+  "header.height": 48,
+  "toolRail.width": 48,
+  "inspector.width": 320,
+  "hitTolerance.touch": 12,
+  "hitTolerance.mouse": 4,
+  "overlayInspector.width": 320,
+} as const;
+
+export const type = {
+  label: {
+    size: 11,
+    weight: 600,
+    lineHeight: 1.3,
+    transform: "uppercase",
+    tracking: 0.04,
+  },
+  caption: {
+    size: 12,
+    weight: 400,
+    lineHeight: 1.4,
+  },
+  body: {
+    size: 14,
+    weight: 400,
+    lineHeight: 1.45,
+  },
+  bodyStrong: {
+    size: 14,
+    weight: 600,
+    lineHeight: 1.45,
+  },
+  title: {
+    size: 16,
+    weight: 600,
+    lineHeight: 1.35,
+  },
+  heading: {
+    size: 20,
+    weight: 700,
+    lineHeight: 1.3,
+  },
+  "input.phone": {
+    size: 16,
+    weight: 400,
+    lineHeight: 1.45,
+  },
+} as const;
+
+export const breakpoint = {
+  phone: {
+    max: 599,
+    layout: "sheet",
+    verifyAt: [360, 390],
+  },
+  tablet: {
+    min: 600,
+    max: 1023,
+    layout: "sheet-or-overlay-inspector",
+    verifyAt: [768],
+  },
+  desktop: {
+    min: 1024,
+    layout: "sidebar",
+    verifyAt: [1440],
+  },
+} as const;
+
+export const motion = {
+  fast: 120,
+  standard: 200,
+  sheet: 240,
+} as const;

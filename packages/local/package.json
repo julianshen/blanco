@@ -15,5 +15,8 @@
     "@blanco/geometry": "*",
     "@blanco/rules": "*",
     "@blanco/session": "*"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0"
   }
 }

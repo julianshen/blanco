@@ -47,3 +47,17 @@ reading store contents before and after).
   has not completed (use a wrapped factory to delay `complete`).
 - Records written match the `store.ts` types (read raw records back and check their keys).
 - Private state written in a transaction is present after reopen; a `null` write deletes it.
+
+## Review ruling (coordinator)
+
+From `reports/TASK-10-antigravity.md`, contract problem 1. `SessionStatus` now has
+`tabOnly?: true` on the `local` variant (committed).
+
+- When the backend's first `takeLease` or `load` returns `UNAVAILABLE`, `createLocalAdapter` still
+  opens a session. It keeps the board in memory only (use the memory backend internally), its
+  status is `{ kind: "local", durable: false, tabOnly: true }` for its whole life, receipts settle
+  `applied`, and `export` stays declared so the user can save a native file (arch p12).
+- `QUOTA` or any other problem at open still fails the open.
+- Tests: an IndexedDB factory whose `open` fails gives a tab-only session that edits and reports
+  `tabOnly`; a second adapter on the same failing factory starts empty.
+- `assets: []` on load: accepted until assets are enabled.

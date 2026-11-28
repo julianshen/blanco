@@ -1,0 +1,398 @@
+import { distancePointToSegment } from "@blanco/geometry";
+import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
+import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
+import { CORE_SHAPE_DEFAULTS } from "./defaults";
+
+const TEXT_ALIGNS = new Set<string>(["left", "center", "right"]);
+const STICKY_COLORS = new Set<string>(["yellow", "purple", "green"]);
+const SECTION_TITLE_HEIGHT = 32;
+
+function incompatibleVersion(node: SceneNode, type: string): Result<SceneNode> {
+  return {
+    ok: false,
+    problem: {
+      code: "INCOMPATIBLE_VERSION",
+      message: `No migration exists for ${type} v${String(node.v)}`,
+      requestId: "rules",
+      retryable: false,
+      affected: [node.id],
+    },
+  };
+}
+
+function escapeXml(text: string): string {
+  let cleaned = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    const disallowed =
+      code <= 0x8 ||
+      code === 0xb ||
+      code === 0xc ||
+      (code >= 0xe && code <= 0x1f) ||
+      (code >= 0xd800 && code <= 0xdfff) ||
+      code === 0xfffe ||
+      code === 0xffff;
+    if (!disallowed) cleaned += ch;
+  }
+  return cleaned
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function formatAccessibleName(typeLabel: string, text: string | undefined): string {
+  const firstLine = (text ?? "").split(/\r?\n/)[0]?.trim() ?? "";
+  return firstLine.length > 0 ? `${typeLabel}: ${firstLine}` : typeLabel;
+}
+
+function localBoxBounds(node: SceneNode): Pose {
+  return { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+}
+
+function hitLocalBox(node: SceneNode, local: Point, tolerance: number): boolean {
+  const tol = Math.max(0, tolerance);
+  return (
+    local.x >= -tol &&
+    local.x <= node.pose.w + tol &&
+    local.y >= -tol &&
+    local.y <= node.pose.h + tol
+  );
+}
+
+function cardinalPorts(node: SceneNode): readonly Port[] {
+  const { w, h } = node.pose;
+  return [
+    { id: "n", at: { x: w / 2, y: 0 }, accepts: "both" },
+    { id: "e", at: { x: w, y: h / 2 }, accepts: "both" },
+    { id: "s", at: { x: w / 2, y: h }, accepts: "both" },
+    { id: "w", at: { x: 0, y: h / 2 }, accepts: "both" },
+  ];
+}
+
+function checkAllowedKeys(
+  props: Readonly<Record<string, JsonValue>>,
+  allowed: readonly string[],
+): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  for (const key of Object.keys(props)) {
+    if (!allowed.includes(key)) {
+      issues.push({ path: [key], message: `Unknown property ${key}` });
+    }
+  }
+  return issues;
+}
+
+function isTokenOrNull(value: JsonValue | undefined): boolean {
+  return value === null || (typeof value === "string" && value.length > 0);
+}
+
+function validateRectLikeProps(node: SceneNode): FieldIssue[] {
+  const issues = checkAllowedKeys(node.props, ["fill", "stroke"]);
+  if (!isTokenOrNull(node.props["fill"])) {
+    issues.push({ path: ["fill"], message: "fill must be a token name or null" });
+  }
+  if (!isTokenOrNull(node.props["stroke"])) {
+    issues.push({ path: ["stroke"], message: "stroke must be a token name or null" });
+  }
+  return issues;
+}
+
+function freehandPoints(node: SceneNode): readonly number[] | null {
+  const raw = node.props["points"];
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length % 2 !== 0) {
+    return null;
+  }
+  const nums: number[] = [];
+  for (const item of raw) {
+    if (typeof item !== "number" || !Number.isFinite(item)) return null;
+    nums.push(item);
+  }
+  return nums;
+}
+
+function freehandWidth(node: SceneNode): number {
+  const w = node.props["width"];
+  return typeof w === "number" && Number.isFinite(w) && w > 0 ? w : 0;
+}
+
+function freehandBounds(node: SceneNode): Pose {
+  const pts = freehandPoints(node);
+  if (pts === null) {
+    return localBoxBounds(node);
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < pts.length; i += 2) {
+    const x = pts[i] ?? 0;
+    const y = pts[i + 1] ?? 0;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  const half = freehandWidth(node) / 2;
+  return {
+    x: minX - half,
+    y: minY - half,
+    w: Math.max(1, maxX - minX + 2 * half),
+    h: Math.max(1, maxY - minY + 2 * half),
+    r: 0,
+  };
+}
+
+const coreText: ShapeDefinition = {
+  type: "core.text",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.text"],
+  validate(node) {
+    const issues = checkAllowedKeys(node.props, ["align"]);
+    const align = node.props["align"];
+    if (typeof align !== "string" || !TEXT_ALIGNS.has(align)) {
+      issues.push({ path: ["align"], message: "align must be left, center, or right" });
+    }
+    return issues;
+  },
+  migrateOne: (node) => incompatibleVersion(node, "core.text"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest: hitLocalBox,
+    ports: () => [],
+  },
+  accessibleName: (node) => formatAccessibleName("Text", node.texts["body"]),
+  fieldAccess: () => "writable",
+};
+
+const coreSticky: ShapeDefinition = {
+  type: "core.sticky",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.sticky"],
+  validate(node) {
+    const issues = checkAllowedKeys(node.props, ["color"]);
+    const color = node.props["color"];
+    if (typeof color !== "string" || !STICKY_COLORS.has(color)) {
+      issues.push({ path: ["color"], message: "color must be yellow, purple, or green" });
+    }
+    return issues;
+  },
+  migrateOne: (node) => incompatibleVersion(node, "core.sticky"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest: hitLocalBox,
+    ports: cardinalPorts,
+  },
+  accessibleName: (node) => formatAccessibleName("Sticky note", node.texts["body"]),
+  exportSvg(node) {
+    const body = escapeXml(node.texts["body"] ?? "");
+    return `<g><rect width="${String(node.pose.w)}" height="${String(node.pose.h)}" /><text x="12" y="24">${body}</text></g>`;
+  },
+  fieldAccess: () => "writable",
+};
+
+const coreRect: ShapeDefinition = {
+  type: "core.rect",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.rect"],
+  validate: validateRectLikeProps,
+  migrateOne: (node) => incompatibleVersion(node, "core.rect"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest: hitLocalBox,
+    ports: cardinalPorts,
+  },
+  accessibleName: (node) => formatAccessibleName("Rectangle", node.texts["label"]),
+  exportSvg(node) {
+    const label = escapeXml(node.texts["label"] ?? "");
+    return `<g><rect width="${String(node.pose.w)}" height="${String(node.pose.h)}" /><text x="${String(node.pose.w / 2)}" y="${String(node.pose.h / 2)}">${label}</text></g>`;
+  },
+  fieldAccess: () => "writable",
+};
+
+const coreEllipse: ShapeDefinition = {
+  type: "core.ellipse",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.ellipse"],
+  validate: validateRectLikeProps,
+  migrateOne: (node) => incompatibleVersion(node, "core.ellipse"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest(node, local, tolerance) {
+      const tol = Math.max(0, tolerance);
+      const rx = node.pose.w / 2 + tol;
+      const ry = node.pose.h / 2 + tol;
+      if (rx <= 0 || ry <= 0) return false;
+      const nx = (local.x - node.pose.w / 2) / rx;
+      const ny = (local.y - node.pose.h / 2) / ry;
+      return nx * nx + ny * ny <= 1;
+    },
+    ports: cardinalPorts,
+  },
+  accessibleName: (node) => formatAccessibleName("Ellipse", node.texts["label"]),
+  exportSvg(node) {
+    const label = escapeXml(node.texts["label"] ?? "");
+    const rx = node.pose.w / 2;
+    const ry = node.pose.h / 2;
+    return `<g><ellipse cx="${String(rx)}" cy="${String(ry)}" rx="${String(rx)}" ry="${String(ry)}" /><text x="${String(rx)}" y="${String(ry)}">${label}</text></g>`;
+  },
+  fieldAccess: () => "writable",
+};
+
+const coreDiamond: ShapeDefinition = {
+  type: "core.diamond",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.diamond"],
+  validate: validateRectLikeProps,
+  migrateOne: (node) => incompatibleVersion(node, "core.diamond"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest(node, local, tolerance) {
+      const tol = Math.max(0, tolerance);
+      const rx = node.pose.w / 2 + tol;
+      const ry = node.pose.h / 2 + tol;
+      if (rx <= 0 || ry <= 0) return false;
+      const dx = Math.abs(local.x - node.pose.w / 2) / rx;
+      const dy = Math.abs(local.y - node.pose.h / 2) / ry;
+      return dx + dy <= 1;
+    },
+    ports: cardinalPorts,
+  },
+  accessibleName: (node) => formatAccessibleName("Diamond", node.texts["label"]),
+  exportSvg(node) {
+    const label = escapeXml(node.texts["label"] ?? "");
+    const hw = node.pose.w / 2;
+    const hh = node.pose.h / 2;
+    const points = `${String(hw)},0 ${String(node.pose.w)},${String(hh)} ${String(hw)},${String(node.pose.h)} 0,${String(hh)}`;
+    return `<g><polygon points="${points}" /><text x="${String(hw)}" y="${String(hh)}">${label}</text></g>`;
+  },
+  fieldAccess: () => "writable",
+};
+
+const coreFreehand: ShapeDefinition = {
+  type: "core.freehand",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.freehand"],
+  validate(node) {
+    const issues = checkAllowedKeys(node.props, ["points", "width"]);
+    if (freehandPoints(node) === null) {
+      issues.push({
+        path: ["points"],
+        message: "points must be a non-empty even-length array of finite numbers",
+      });
+    }
+    const width = node.props["width"];
+    if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) {
+      issues.push({ path: ["width"], message: "width must be a positive finite number" });
+    }
+    return issues;
+  },
+  migrateOne: (node) => incompatibleVersion(node, "core.freehand"),
+  geometry: {
+    bounds: freehandBounds,
+    hitTest(node, local, tolerance) {
+      const pts = freehandPoints(node);
+      if (pts === null) return false;
+      const maxDist = freehandWidth(node) / 2 + Math.max(0, tolerance);
+      if (pts.length === 2) {
+        return Math.hypot(local.x - (pts[0] ?? 0), local.y - (pts[1] ?? 0)) <= maxDist;
+      }
+      for (let i = 0; i < pts.length - 2; i += 2) {
+        const a: Point = { x: pts[i] ?? 0, y: pts[i + 1] ?? 0 };
+        const b: Point = { x: pts[i + 2] ?? 0, y: pts[i + 3] ?? 0 };
+        if (distancePointToSegment(local, { a, b }) <= maxDist) {
+          return true;
+        }
+      }
+      return false;
+    },
+    ports: () => [],
+  },
+  accessibleName: () => "Freehand",
+  exportSvg(node) {
+    const pts = freehandPoints(node) ?? [];
+    const pairs: string[] = [];
+    for (let i = 0; i < pts.length; i += 2) {
+      pairs.push(`${String(pts[i] ?? 0)},${String(pts[i + 1] ?? 0)}`);
+    }
+    return `<polyline fill="none" stroke-width="${String(freehandWidth(node))}" points="${pairs.join(" ")}" />`;
+  },
+  fieldAccess: () => "writable",
+};
+
+const coreImage: ShapeDefinition = {
+  type: "core.image",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.image"],
+  validate(node) {
+    const issues = checkAllowedKeys(node.props, ["assetId"]);
+    const assetId = node.props["assetId"];
+    if (assetId !== null && (typeof assetId !== "string" || assetId.length === 0)) {
+      issues.push({ path: ["assetId"], message: "assetId must be a non-empty string or null" });
+    } else if (typeof assetId === "string" && !node.assetIds.includes(assetId)) {
+      issues.push({ path: ["assetId"], message: "assetId must be listed in node.assetIds" });
+    }
+    return issues;
+  },
+  migrateOne: (node) => incompatibleVersion(node, "core.image"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest: hitLocalBox,
+    ports: cardinalPorts,
+  },
+  accessibleName: (node) => formatAccessibleName("Image", node.texts["alt"]),
+  fieldAccess: () => "writable",
+};
+
+const coreSection: ShapeDefinition = {
+  type: "core.section",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.section"],
+  validate: (node) => checkAllowedKeys(node.props, []),
+  migrateOne: (node) => incompatibleVersion(node, "core.section"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest(node, local, tolerance) {
+      const tol = Math.max(0, tolerance);
+      const stripH = Math.min(SECTION_TITLE_HEIGHT, node.pose.h);
+      return (
+        local.x >= -tol &&
+        local.x <= node.pose.w + tol &&
+        local.y >= -tol &&
+        local.y <= stripH + tol
+      );
+    },
+    ports: () => [],
+  },
+  accessibleName: (node) => formatAccessibleName("Section", node.texts["title"]),
+  fieldAccess: () => "writable",
+};
+
+const coreGroup: ShapeDefinition = {
+  type: "core.group",
+  v: 1,
+  defaults: CORE_SHAPE_DEFAULTS["core.group"],
+  validate: (node) => checkAllowedKeys(node.props, []),
+  migrateOne: (node) => incompatibleVersion(node, "core.group"),
+  geometry: {
+    bounds: localBoxBounds,
+    hitTest: () => false,
+    ports: () => [],
+  },
+  accessibleName: () => "Group",
+  fieldAccess: () => "writable",
+};
+
+/** Built-in `core.*` shape definitions (v1). [product p5 E-03; draft] */
+export const coreShapes: readonly ShapeDefinition[] = [
+  coreText,
+  coreSticky,
+  coreRect,
+  coreEllipse,
+  coreDiamond,
+  coreFreehand,
+  coreImage,
+  coreSection,
+  coreGroup,
+];

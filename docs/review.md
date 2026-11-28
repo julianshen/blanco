@@ -53,7 +53,7 @@ Updated 2026-11-28 after the working-draft revision. Revision IDs refer to
 | OD-09 | open                  | Service worker tooling                                                                           |
 | OD-10 | open                  | Spatial index and ZIP libraries                                                                  |
 | OD-11 | open, narrowed        | Unit-level IndexedDB tests use `fake-indexeddb` (owner, 2026-11-29). End-to-end tool still open. |
-| OD-12 | open                  | How design tokens reach code                                                                     |
+| OD-12 | decided               | `@blanco/theme`, generated from `docs/design/tokens.json` with a sync test (TASK-09).            |
 | OD-13 | decided               | Moved into the packages on the owner's instruction, 2026-11-28. Placement in R-23.               |
 
 The text of each finding below is as first written. Its "Resolution" line is the reviewer's

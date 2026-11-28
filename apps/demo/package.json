@@ -18,6 +18,7 @@
     "@blanco/local": "*",
     "@blanco/shared-client": "*",
     "@blanco/export": "*",
-    "@blanco/plugin-kanban": "*"
+    "@blanco/plugin-kanban": "*",
+    "@blanco/theme": "*"
   }
 }

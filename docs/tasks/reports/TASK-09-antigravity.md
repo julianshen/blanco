@@ -42,7 +42,7 @@
 
 ## Contract problems
 
-- **Identifier collision in `TASK-09-theme.md`:** The brief asks `tokens.ts` to export `color` as an `as const` object and `index.ts` to re-export `tokens.ts` *plus* `color(name: ColorToken): string`. Exporting both a `const` and a `function` named `color` from `index.ts` is invalid in TypeScript/ESM; `index.ts` exports `color` (the token map) and `colorValue(name: ColorToken): string`.
+- **Identifier collision in `TASK-09-theme.md`:** The brief asks `tokens.ts` to export `color` as an `as const` object and `index.ts` to re-export `tokens.ts` _plus_ `color(name: ColorToken): string`. Exporting both a `const` and a `function` named `color` from `index.ts` is invalid in TypeScript/ESM; `index.ts` exports `color` (the token map) and `colorValue(name: ColorToken): string`.
 
 ## Not verified
 

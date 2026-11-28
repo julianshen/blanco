@@ -9,6 +9,7 @@ const ENGINE = ["yjs", "lib0", /^y-/];
 
 const MODEL = "@blanco/model";
 const GEOMETRY = "@blanco/geometry";
+const THEME = "@blanco/theme";
 const RULES = "@blanco/rules";
 const SESSION = "@blanco/session";
 const EDITOR = "@blanco/editor";
@@ -36,6 +37,13 @@ export const policy = [
     why: "geometry is pure numerical utilities, reusable on the server (arch p4)",
   },
   {
+    match: THEME,
+    internal: [],
+    forbid: [...UI, ...ENGINE],
+    node: false,
+    why: "design tokens are data shared by rendering and UI (OD-12)",
+  },
+  {
     match: RULES,
     internal: [MODEL, GEOMETRY],
     forbid: [...UI, ...ENGINE],
@@ -58,21 +66,21 @@ export const policy = [
   },
   {
     match: KONVA_PKG,
-    internal: [MODEL, GEOMETRY, EDITOR],
+    internal: [MODEL, GEOMETRY, EDITOR, THEME],
     forbid: [...ENGINE],
     node: false,
     why: "rendering depends on editor and plugin view interfaces (arch p4)",
   },
   {
     match: EXPORT,
-    internal: [MODEL, GEOMETRY, EDITOR],
+    internal: [MODEL, GEOMETRY, EDITOR, THEME],
     forbid: [...ENGINE],
     node: false,
     why: "export depends on editor and plugin view interfaces (arch p4)",
   },
   {
     match: REACT_PKG,
-    internal: [MODEL, GEOMETRY, EDITOR, SESSION, KONVA_PKG],
+    internal: [MODEL, GEOMETRY, EDITOR, SESSION, KONVA_PKG, THEME],
     forbid: [...ENGINE],
     node: false,
     why: "react host layer depends on editor and plugin view interfaces (arch p4)",
@@ -93,7 +101,7 @@ export const policy = [
   },
   {
     match: PLUGIN,
-    internal: [MODEL, GEOMETRY, RULES, EDITOR, REACT_PKG],
+    internal: [MODEL, GEOMETRY, RULES, EDITOR, REACT_PKG, THEME],
     forbid: [...ENGINE],
     node: false,
     why: "plugins use the public registry, commands and panel API only (arch p4)",
@@ -107,7 +115,7 @@ export const policy = [
   },
   {
     match: "@blanco/demo",
-    internal: [MODEL, EDITOR, REACT_PKG, SESSION, LOCAL, SHARED, EXPORT, PLUGIN],
+    internal: [MODEL, EDITOR, REACT_PKG, SESSION, LOCAL, SHARED, EXPORT, PLUGIN, THEME],
     forbid: [...KONVA, ...ENGINE],
     node: false,
     why: "the demo is a host: public registry, commands and panel API only (arch p4)",

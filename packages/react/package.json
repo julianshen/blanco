@@ -16,7 +16,8 @@
     "@blanco/editor": "*",
     "@blanco/session": "*",
     "@blanco/konva": "*",
-    "@blanco/rules": "*"
+    "@blanco/rules": "*",
+    "@blanco/theme": "*"
   },
   "peerDependencies": {
     "react": "^19.0.0"
