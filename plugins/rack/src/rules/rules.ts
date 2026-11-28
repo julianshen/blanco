@@ -53,13 +53,44 @@ function validateScene(scene: Scene): readonly FieldIssue[] {
   }
   return issues;
 }
+const PLUGIN_ID = "blanco.rack";
+
+function namespaceIssues(before: Scene, next: Scene): FieldIssue[] {
+  const owned = (type: string): boolean => type.startsWith(`${PLUGIN_ID}.`);
+  const originalTypes = new Map(
+    [...before.nodes, ...before.edges].map(({ id, type }) => [id, type]),
+  );
+  const issues: FieldIssue[] = [];
+  for (const collection of ["nodes", "edges"] as const) {
+    for (const { id, type } of next[collection]) {
+      const previous = originalTypes.get(id);
+      // [draft] No type conversion is defined for this plugin. Keep the existing representation.
+      if (previous !== undefined && previous !== type && (owned(previous) || owned(type))) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: "Cannot change a plugin object's type in place",
+        });
+      }
+      if (!owned(type)) continue;
+      const supported = collection === "nodes" && rackShapes.some((shape) => shape.type === type);
+      if (!supported) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: `Unsupported ${PLUGIN_ID} type ${type}`,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 /** U-07 product p20 / arch p21. [draft] Mount fields are command-only flat props;
  * null rackId/startU denotes Unassigned. Depth groups conflict by equality.
  * Rejected claims leave the input scene unchanged, including an unassigned contender.
  */
 export function createRackRules(): DomainRules {
   return {
-    pluginId: "blanco.rack",
+    pluginId: PLUGIN_ID,
     version: "1.0.0",
     authorizeAndExpand(context, command, input: JsonValue): Result<RulePlan> {
       if (command !== "blanco.rack.mount") return failure("NOT_FOUND", "Unknown rack command");
@@ -115,7 +146,10 @@ export function createRackRules(): DomainRules {
       }));
       return { ok: true, value: { ops, privateWrites: [], warnings: [] } };
     },
-    validateFinal: (_context, next) => validateScene(next),
+    validateFinal: (context, next) => [
+      ...namespaceIssues(context.scene, next),
+      ...validateScene(next),
+    ],
     onTargetRemoved: () => "free-endpoint",
   };
 }

@@ -1,0 +1,21 @@
+{
+  "name": "@blanco/plugin-architecture",
+  "version": "0.0.0",
+  "private": true,
+  "description": "U-04 Software architecture diagram reference plugin (product p17, arch p20)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rules": "./src/rules/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@blanco/model": "*",
+    "@blanco/geometry": "*",
+    "@blanco/rules": "*",
+    "@blanco/editor": "*",
+    "@blanco/react": "*"
+  }
+}

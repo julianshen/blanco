@@ -1,6 +1,7 @@
 import { keyBetween } from "@blanco/model";
 import type { Id, JsonValue, Op, OrderKey, Scene, SceneNode } from "@blanco/model";
 import type { DomainRules, FieldIssue, RuleContext, RulePlan } from "@blanco/rules";
+import { kanbanShapes } from "./shapes";
 
 export interface KanbanRulesOptions {
   readonly hardWip: boolean;
@@ -108,9 +109,40 @@ function affectedColumnIds(scene: Scene, affected: readonly Id[]): Set<Id> {
   return ids;
 }
 
+const PLUGIN_ID = "blanco.kanban";
+
+function namespaceIssues(before: Scene, next: Scene): FieldIssue[] {
+  const owned = (type: string): boolean => type.startsWith(`${PLUGIN_ID}.`);
+  const originalTypes = new Map(
+    [...before.nodes, ...before.edges].map(({ id, type }) => [id, type]),
+  );
+  const issues: FieldIssue[] = [];
+  for (const collection of ["nodes", "edges"] as const) {
+    for (const { id, type } of next[collection]) {
+      const previous = originalTypes.get(id);
+      // [draft] No type conversion is defined for this plugin. Keep the existing representation.
+      if (previous !== undefined && previous !== type && (owned(previous) || owned(type))) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: "Cannot change a plugin object's type in place",
+        });
+      }
+      if (!owned(type)) continue;
+      const supported = collection === "nodes" && kanbanShapes.some((shape) => shape.type === type);
+      if (!supported) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: `Unsupported ${PLUGIN_ID} type ${type}`,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 export function createKanbanRules(options: KanbanRulesOptions): DomainRules {
   return {
-    pluginId: "blanco.kanban",
+    pluginId: PLUGIN_ID,
     version: "1.0.0",
 
     authorizeAndExpand(
@@ -209,11 +241,11 @@ export function createKanbanRules(options: KanbanRulesOptions): DomainRules {
     },
 
     validateFinal(
-      _context: RuleContext,
+      context: RuleContext,
       next: Scene,
       affected: readonly Id[],
     ): readonly FieldIssue[] {
-      const issues: FieldIssue[] = [];
+      const issues = namespaceIssues(context.scene, next);
       const nodeById = new Map(next.nodes.map((n) => [n.id, n]));
       for (const node of next.nodes) {
         if (node.type === "blanco.kanban.card") {

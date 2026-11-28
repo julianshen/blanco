@@ -1,5 +1,6 @@
 import type { Id, JsonValue, Op, Scene, SceneNode } from "@blanco/model";
 import type { DomainRules, FieldIssue, RuleContext, RulePlan } from "@blanco/rules";
+import { orgShapes } from "./shapes";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -32,9 +33,40 @@ function directReports(scene: Scene, managerId: Id): SceneNode[] {
   return scene.nodes.filter((n) => isPosition(n) && managerIdOf(n) === managerId);
 }
 
+const PLUGIN_ID = "blanco.org";
+
+function namespaceIssues(before: Scene, next: Scene): FieldIssue[] {
+  const owned = (type: string): boolean => type.startsWith(`${PLUGIN_ID}.`);
+  const originalTypes = new Map(
+    [...before.nodes, ...before.edges].map(({ id, type }) => [id, type]),
+  );
+  const issues: FieldIssue[] = [];
+  for (const collection of ["nodes", "edges"] as const) {
+    for (const { id, type } of next[collection]) {
+      const previous = originalTypes.get(id);
+      // [draft] No type conversion is defined for this plugin. Keep the existing representation.
+      if (previous !== undefined && previous !== type && (owned(previous) || owned(type))) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: "Cannot change a plugin object's type in place",
+        });
+      }
+      if (!owned(type)) continue;
+      const supported = collection === "nodes" && orgShapes.some((shape) => shape.type === type);
+      if (!supported) {
+        issues.push({
+          path: [collection, id, "type"],
+          message: `Unsupported ${PLUGIN_ID} type ${type}`,
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 export function createOrgRules(): DomainRules {
   return {
-    pluginId: "blanco.org",
+    pluginId: PLUGIN_ID,
     version: "1.0.0",
 
     authorizeAndExpand(
@@ -206,8 +238,8 @@ export function createOrgRules(): DomainRules {
       return { ok: true, value: { ops, privateWrites: [], warnings: [] } satisfies RulePlan };
     },
 
-    validateFinal(_context: RuleContext, next: Scene): readonly FieldIssue[] {
-      const issues: FieldIssue[] = [];
+    validateFinal(context: RuleContext, next: Scene): readonly FieldIssue[] {
+      const issues = namespaceIssues(context.scene, next);
       const byId = new Map(next.nodes.map((n) => [n.id, n]));
       const positions = next.nodes.filter(isPosition);
 

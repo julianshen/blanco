@@ -357,6 +357,11 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   access; the owning rules' `validateFinal` enforces edge invariants.
 - **Callback errors.** A plugin callback that throws is a bug, not a rejection: the pipeline and
   the structural apply re-throw it. Only a returned `Result` failure becomes a problem.
+- **Locks are inherited (TASK-25 review).** A node is locked when it or any ancestor has
+  `locked`. Every operation that changes a locked node fails with `RULE_VIOLATION`, and so does
+  adding a child under a locked node or moving a node into or out of one; `node.lock` on the node
+  itself is the only exception (E-02 "Locked objects can be inspected and unlocked", E-06 "lock
+  sections"). This supersedes "Adding a child to a locked parent is allowed" in TASK-03.
 - **Inverse size.** An inverse can need more operations than the forward transaction (undoing
   `node.add` of a locked node is an unlock and a remove), at most two per forward operation.
   A caller replaying an inverse passes `maxOps` of twice the forward limit.
@@ -374,16 +379,16 @@ lint or listed as a hard rule.
   vendor prefix. Arch p10 requires namespaced commands.
 - **Revised:** reference plugins use `blanco.<plugin>.<verb>`.
 
-  | Plugin | Command                       |
-  | ------ | ----------------------------- |
-  | U-01   | `blanco.org.reparent`         |
-  | U-02   | `blanco.workshop.vote`        |
-  | U-03   | `blanco.kanban.move`          |
-  | U-04   | `blanco.architecture.connect` |
-  | U-05   | `blanco.flow.insertStep`      |
-  | U-06   | `blanco.sequence.reorder`     |
-  | U-07   | `blanco.rack.mount`           |
-  | U-08   | `blanco.fab.placeEquipment`   |
+  | Plugin | Command                                                                                                                              |
+  | ------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+  | U-01   | `blanco.org.reparent`                                                                                                                |
+  | U-02   | `blanco.workshop.vote`                                                                                                               |
+  | U-03   | `blanco.kanban.move`                                                                                                                 |
+  | U-04   | `blanco.architecture.connect`                                                                                                        |
+  | U-05   | `blanco.flow.insertStep`, and `blanco.flow.setLane` (draft: moves an activity between lanes keeping its responsible role consistent) |
+  | U-06   | `blanco.sequence.reorder`                                                                                                            |
+  | U-07   | `blanco.rack.mount`                                                                                                                  |
+  | U-08   | `blanco.fab.placeEquipment`                                                                                                          |
 
 - **Settled by:** `domains.schema.json`.
 

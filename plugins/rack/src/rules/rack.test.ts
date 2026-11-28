@@ -151,20 +151,19 @@ it("hard rule 10 U-07: validateFinal sees slot violations even when a raw placem
   expect(run(invalid, [{ op: "node.place", id: "rack", parentId: null, order: "m" }]).ok).toBe(
     false,
   );
-  expect(
-    run(invalid, [
-      {
-        op: "edge.put",
-        id: "e",
-        type: "blanco.rack.link",
-        v: 1,
-        order: "h",
-        a: { kind: "point", x: 0, y: 0 },
-        b: { kind: "point", x: 10, y: 10 },
-        props: {},
-      },
-    ]).ok,
-  ).toBe(false);
+  const edgeResult = run(invalid, [
+    {
+      op: "edge.put",
+      id: "e",
+      type: "blanco.rack.link",
+      v: 1,
+      order: "h",
+      a: { kind: "point", x: 0, y: 0 },
+      b: { kind: "point", x: 10, y: 10 },
+      props: {},
+    },
+  ]);
+  expect(!edgeResult.ok && edgeResult.problem.message).toContain("Rack units conflict");
 });
 it("hard rule 11 U-07: mount, remount and unassign preserve unknown props, photos and annotations", () => {
   const original = node("a", "equipment", {
