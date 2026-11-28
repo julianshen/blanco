@@ -5,3 +5,5 @@ docs/source
 package-lock.json
 contracts
 docs/reviews
+test-results/
+playwright-report/
