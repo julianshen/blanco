@@ -14,6 +14,11 @@ the task brief and the cited spec, not against the implementer's report.
 - See what changed with `git status --short <dir>` and `git diff -- <dir>` (new files are
   untracked: read them directly).
 
+**Never edit, mutate, check out or restore any file in the repository, even temporarily.** Other
+agents' uncommitted work lives there and cannot be recovered. Mutation testing happens only in a
+copy of the package outside the repository (`cp -R` to a temporary directory and alias the
+`@blanco/*` imports there).
+
 ## What to do
 
 1. Run the scoped done-check from `docs/tasks/README.md` yourself and record the output.
