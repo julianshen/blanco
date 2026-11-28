@@ -113,6 +113,9 @@ test("D-02, A-01: native import opens a new board, survives reload, and keeps th
     canonicalJson(imported),
   );
   await page.goto(originalUrl);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().id))
+    .toBe(original.id);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   expect(canonicalJson(await page.evaluate(() => window.__blancoTest!.snapshot()))).toBe(
     canonicalJson(original),
