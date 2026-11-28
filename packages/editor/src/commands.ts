@@ -1,3 +1,5 @@
+import { coreShapes, coreRules } from "@blanco/rules";
+import { createObjectCommands } from "./object-commands";
 import {
   GEOMETRY_MAX_ZOOM,
   GEOMETRY_MAX_MAGNITUDE,
@@ -172,7 +174,24 @@ export interface CoreCommandHost {
 /** Default built-in `core.select` tool. [draft] */
 export const coreSelectTool: ToolDefinition = {
   id: "core.select",
-  onPointerDown: () => undefined,
+  onPointerDown(context, pointer) {
+    const scene = context.session.snapshot().scene;
+    const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
+    const target = pointer.targets.find((id) => known.has(id));
+    const selection = context.view.selection;
+    context.setView({
+      selection:
+        target === undefined
+          ? pointer.modifiers.shift
+            ? selection
+            : []
+          : pointer.modifiers.shift
+            ? selection.includes(target)
+              ? selection.filter((id) => id !== target)
+              : [...selection, target]
+            : [target],
+    });
+  },
   onPointerMove: () => undefined,
   onPointerUp: () => undefined,
   cancel: () => undefined,
@@ -419,18 +438,23 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
     },
   ];
 
+  commands.push(...createObjectCommands());
   return {
     manifest: {
       id: "core",
       version: "1.0.0",
       sdkMajor: 1,
-      shapeTypes: [],
-      commands: [...VIEW_COMMAND_IDS],
+      shapeTypes: coreShapes.map((shape) => shape.type),
+      commands: commands.map((command) => command.id),
       requires: [],
       optional: [],
     },
     activate(registry) {
-      const cleanups = [registry.registerTool(coreSelectTool)];
+      const cleanups = [
+        registry.registerTool(coreSelectTool),
+        registry.registerRules(coreRules),
+        ...coreShapes.map((shape) => registry.registerShape(shape)),
+      ];
       for (const cmd of commands) {
         cleanups.push(registry.registerCommand(cmd));
       }

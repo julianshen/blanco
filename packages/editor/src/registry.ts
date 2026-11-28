@@ -1,6 +1,13 @@
 import { runCleanups } from "./cleanup";
 import type { Cleanup, Problem, Result } from "@blanco/model";
-import { createRuleSet, type DomainRules, type RuleSet, type ShapeDefinition } from "@blanco/rules";
+import {
+  coreShapes,
+  coreRules,
+  createRuleSet,
+  type DomainRules,
+  type RuleSet,
+  type ShapeDefinition,
+} from "@blanco/rules";
 import type { Session } from "@blanco/session";
 import type {
   CommandDefinition,
@@ -268,13 +275,14 @@ export function createEditorRegistry(): EditorRegistry {
 /**
  * Activates each plugin against a rule-collection registry that records only
  * `registerShape` and `registerRules`, then builds a `RuleSet` with `createRuleSet`.
+ * Includes the built-in core shapes and rules registered by createEditor.
  * Hosts pass this to an adapter so client and server run the same rules. [draft]
  */
 export function collectRuleSet(plugins: readonly Plugin[]): Result<RuleSet> {
-  const shapes: ShapeDefinition[] = [];
-  const rules: DomainRules[] = [];
-  const shapeTypes = new Set<string>();
-  const pluginIds = new Set<string>();
+  const shapes: ShapeDefinition[] = [...coreShapes];
+  const rules: DomainRules[] = [coreRules];
+  const shapeTypes = new Set(coreShapes.map((shape) => shape.type));
+  const pluginIds = new Set([coreRules.pluginId]);
   const noop: Cleanup = () => undefined;
 
   for (const plugin of plugins) {

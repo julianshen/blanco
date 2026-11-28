@@ -61,3 +61,10 @@ Also export `marqueeHits(rect)`: nodes whose world bounds lie fully inside.
 - 10,000 nodes: a viewport query returns only nearby nodes and a full rebuild completes; record
   its time in the report without asserting a number.
 - No module-level mutable state; two indexes are independent.
+
+## Review ruling (after verification)
+
+From `reports/TASK-12-verify-antigravity.md`: fix K12-01 (incremental update after a bound
+target is deleted must equal a full rebuild; add this case to the seeded comparison) and K12-02
+(children of a preview-moved parent are drawn at the moved position). Close K12-03: a group test
+shape whose `hitTest` returns true, plus edge and locked-node hit tests.

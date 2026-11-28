@@ -79,3 +79,17 @@ Run commands against a fake session that applies ops through `runTransaction` wi
 - Every write command is unavailable for a viewer, with a reason.
 - `estimate` of a 250-line paste reports 3 transactions; executing it gives 3 receipts with one
   `undoGroup`.
+
+## Review ruling (coordinator)
+
+From `reports/TASK-11-codex.md`, contract problems 1 to 5. New declarations:
+`CommandOutcome.skipped`, `CommandOutcome.incomplete` and `Editor.estimate`.
+
+1. Report skipped ids in `skipped`; drop `ObjectCommandOutcome`.
+2. Implement `Editor.estimate` for any registered command; keep `createObjectCommands` internal
+   unless the editor index needs it.
+3. A batch that fails after some transactions were accepted returns `ok: true` with those
+   receipts in `batch` and the failure in `incomplete`.
+4. Rejecting an action that cannot be split validly, before submitting anything: accepted
+   (arch p24 "Reject an oversized all-or-nothing ... action").
+5. Accepted.

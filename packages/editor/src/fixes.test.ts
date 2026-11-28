@@ -1,3 +1,4 @@
+import { createTestId } from "./test-fake-session";
 import { GEOMETRY_MAX_MAGNITUDE, GEOMETRY_MAX_ZOOM, GEOMETRY_MIN_ZOOM } from "@blanco/geometry";
 import { expect, it } from "vitest";
 import { createEditor } from "./create-editor";
@@ -5,6 +6,7 @@ import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 import type { Plugin, ToolContext } from "./contracts";
 const pointer = {
   world: { x: 0, y: 0 },
+  targets: [],
   pointerType: "mouse" as const,
   buttons: 1,
   modifiers: { shift: false, alt: false, meta: false },
@@ -41,7 +43,7 @@ it("TASK-07 EV7: unload must cancel active tool", () => {
       return { ok: true, value: () => undefined };
     },
   };
-  const e = createEditor(createFakeSession().session, { plugins: [plugin] });
+  const e = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [plugin] });
   e.execute("core.tool.set", { tool: "p.drag" }, "host");
   e.pointer("down", pointer);
   unload();
@@ -66,7 +68,7 @@ it("TASK-07 EV7: denied commit clears preview", () => {
         cancel: () => undefined,
       }),
   };
-  const e = createEditor(f.session, { plugins: [p] });
+  const e = createEditor(f.session, { newId: createTestId(), plugins: [p] });
   e.execute("core.tool.set", { tool: "p.drag" }, "host");
   e.pointer("down", pointer);
   e.pointer("up", pointer);
@@ -88,7 +90,10 @@ it("TASK-07 EV7: throwing activation is isolated and later plugin activates", ()
       return { ok: true, value: () => undefined };
     },
   };
-  const editor = createEditor(createFakeSession().session, { plugins: [bad, good] });
+  const editor = createEditor(createFakeSession().session, {
+    newId: createTestId(),
+    plugins: [bad, good],
+  });
   expect(later).toBe(true);
   expect(editor.pluginStatus()[0]?.state).toBe("failed");
   expect(editor.pluginStatus()[0]?.problem?.code).toBe("VALIDATION");
@@ -128,7 +133,7 @@ it("TASK-07 EV7: throwing cleanup does not strand other plugins and session subs
       },
     }),
   };
-  const e = createEditor(session, { plugins: [a, b] });
+  const e = createEditor(session, { newId: createTestId(), plugins: [a, b] });
   expect(() => {
     e.dispose();
   }).toThrow(AggregateError);
@@ -154,7 +159,7 @@ it("TASK-07 EV7: stale tool context cannot submit after disposal", () => {
         cancel: () => undefined,
       }),
   };
-  const e = createEditor(fake.session, { plugins: [p] });
+  const e = createEditor(fake.session, { newId: createTestId(), plugins: [p] });
   e.execute("core.tool.set", { tool: "p.drag" }, "host");
   e.pointer("down", pointer);
   e.dispose();
@@ -181,14 +186,14 @@ it("TASK-07 EV7: known edges can be selected and remain selected across unrelate
     ],
   };
   const f = createFakeSession({ scene });
-  const e = createEditor(f.session, { plugins: [] });
+  const e = createEditor(f.session, { newId: createTestId(), plugins: [] });
   e.execute("core.select.set", { ids: ["e"] }, "host");
   expect(e.view().selection).toEqual(["e"]);
   f.emitScene(scene);
   expect(e.view().selection).toEqual(["e"]);
 });
 it("TASK-07 EV7: invalid built-in inputs return VALIDATION rather than availability failure", () => {
-  const e = createEditor(createFakeSession().session, { plugins: [] });
+  const e = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
   for (const id of ["core.view.fit", "core.group.enter"]) {
     const r = e.execute(id, {}, "host");
     expect(r.ok).toBe(false);
@@ -196,14 +201,14 @@ it("TASK-07 EV7: invalid built-in inputs return VALIDATION rather than availabil
   }
 });
 it("TASK-07 EV7: finite pan overflow must not corrupt camera", () => {
-  const e = createEditor(createFakeSession().session, { plugins: [] });
+  const e = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
   e.execute("core.view.pan", { dx: Number.MAX_VALUE, dy: 0 }, "host");
   const r = e.execute("core.view.pan", { dx: Number.MAX_VALUE, dy: 0 }, "host");
   expect(r.ok).toBe(false);
   expect(Number.isFinite(e.view().camera.offsetX)).toBe(true);
 });
 it("TASK-07 EV7: nonfinite viewport must not produce successful NaN fit", () => {
-  const e = createEditor(createFakeSession().session, { plugins: [] });
+  const e = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
   e.setViewport({ width: NaN, height: 600 });
   const r = e.execute("core.view.fit", { target: "board" }, "host");
   expect(r.ok).toBe(false);
@@ -216,6 +221,7 @@ it("TASK-07 EV7: normal reverse plugin cleanup and exact fit margin", () => {
       scene: makeScene([makeNode("n", { pose: { x: 100, y: 200, w: 200, h: 100, r: 0 } })]),
     }).session,
     {
+      newId: createTestId(),
       plugins: ["a", "b"].map((id) => ({
         manifest: manifest(id),
         activate: () => ({
@@ -252,7 +258,10 @@ it("TASK-07 EV7: commenter and lease read-only prevent plugin write commands", (
     { role: "commenter" as const },
     { status: { kind: "read-only" as const, reason: "lease" as const } },
   ]) {
-    const e = createEditor(createFakeSession(opts).session, { plugins: [p] });
+    const e = createEditor(createFakeSession(opts).session, {
+      newId: createTestId(),
+      plugins: [p],
+    });
     expect(e.execute("p.write", {}, "host").ok).toBe(false);
     expect(e.execute("core.view.pan", { dx: 1, dy: 1 }, "host").ok).toBe(true);
     e.dispose();
@@ -282,7 +291,7 @@ it("EV7-05 hard rule 4: cancellation and tool switch invalidate retained context
         return registered;
       },
     };
-    const editor = createEditor(fake.session, { plugins: [plugin] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [plugin] });
     editor.execute("core.tool.set", { tool: "p.drag" }, "host");
     editor.pointer("down", pointer);
     expect(retained).toBeDefined();
@@ -312,6 +321,7 @@ it("EV7-03 P-05: thrown activation rolls back its partial command before the nex
     },
   };
   const editor = createEditor(createFakeSession().session, {
+    newId: createTestId(),
     plugins: [
       bad,
       { manifest: manifest("good"), activate: () => ({ ok: true, value: () => undefined }) },
@@ -352,7 +362,7 @@ it("EV7-04 hard rule 4: cancel and multiple cleanup errors aggregate after relea
       };
     },
   }));
-  const editor = createEditor(fake.session, { plugins });
+  const editor = createEditor(fake.session, { newId: createTestId(), plugins });
   let calls = 0;
   editor.subscribeView(() => {
     calls++;
@@ -380,7 +390,7 @@ it("EV7-04 hard rule 4: cancel and multiple cleanup errors aggregate after relea
   expect(fake.closeCalls()).toBe(0);
 });
 it("EV7-07: all built-ins validate malformed payloads before contextual availability", () => {
-  const editor = createEditor(createFakeSession().session, { plugins: [] });
+  const editor = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
   for (const id of [
     "core.view.pan",
     "core.view.zoom",
@@ -402,7 +412,7 @@ it("EV7-07: all built-ins validate malformed payloads before contextual availabi
 });
 
 it("EV7-08 E-01: camera domain boundaries are enforced without changing history on refusal", () => {
-  const editor = createEditor(createFakeSession().session, { plugins: [] });
+  const editor = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
   const limit = GEOMETRY_MAX_MAGNITUDE;
   expect(editor.execute("core.view.pan", { dx: limit, dy: -limit }, "host").ok).toBe(true);
   const camera = editor.view().camera;

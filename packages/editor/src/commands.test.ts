@@ -1,3 +1,4 @@
+import { createTestId } from "./test-fake-session";
 import { describe, expect, it } from "vitest";
 import { GEOMETRY_MAX_ZOOM, GEOMETRY_MIN_ZOOM, screenToWorld } from "@blanco/geometry";
 import { createEditor } from "./create-editor";
@@ -7,7 +8,7 @@ import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 describe("built-in commands and read-only enforcement", () => {
   it("E-01: zoom at a screen point keeps the world point under it within 1e-9 for zoom in and out, and clamps at the range limits", () => {
     const fake = createFakeSession();
-    const editor = createEditor(fake.session, { plugins: [] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [] });
 
     editor.execute("core.view.pan", { dx: 40, dy: -30 }, "toolbar");
     const at = { x: 250, y: 180 };
@@ -44,7 +45,7 @@ describe("built-in commands and read-only enforcement", () => {
         makeNode("child", { parentId: "g1", pose: { x: 20, y: 20, w: 50, h: 50, r: 0 } }),
       ]),
     });
-    const editor = createEditor(fake.session, { plugins: [] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [] });
 
     // Fit unavailable before viewport is reported.
     expect(editor.availability("core.view.fit", { target: "board" }).available).toBe(false);
@@ -108,7 +109,10 @@ describe("built-in commands and read-only enforcement", () => {
     };
 
     const viewerFake = createFakeSession({ role: "viewer" });
-    const editor = createEditor(viewerFake.session, { plugins: [writePlugin] });
+    const editor = createEditor(viewerFake.session, {
+      newId: createTestId(),
+      plugins: [writePlugin],
+    });
 
     expect(editor.execute("core.view.pan", { dx: 10, dy: 5 }, "toolbar").ok).toBe(true);
     expect(editor.view().camera.offsetX).toBe(10);

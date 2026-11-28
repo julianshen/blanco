@@ -1,3 +1,4 @@
+import { validateObjectInput } from "./object-commands";
 import { runCleanups } from "./cleanup";
 import type { Cleanup, Id, JsonValue, Op, Result } from "@blanco/model";
 import type { Receipt, Session } from "@blanco/session";
@@ -41,7 +42,7 @@ function isReadOnlySession(session: Session): boolean {
  */
 export const createEditor: CreateEditor = (
   session: Session,
-  options: { readonly plugins: readonly Plugin[] },
+  options: { readonly plugins: readonly Plugin[]; readonly newId: () => Id },
 ): Editor => {
   let viewState: ViewState = {
     ...INITIAL_VIEW,
@@ -85,6 +86,7 @@ export const createEditor: CreateEditor = (
     setView,
     shape: (type) => registry.shapes.get(type),
     viewport,
+    newId: options.newId,
   });
 
   const toolContext = (): ToolContext => {
@@ -197,6 +199,7 @@ export const createEditor: CreateEditor = (
   return {
     session,
     view: () => viewState,
+    shape: (type) => registry.shapes.get(type),
     subscribeView(listener): Cleanup {
       if (disposed) return () => undefined;
       viewListeners.add(listener);
@@ -243,6 +246,9 @@ export const createEditor: CreateEditor = (
       }
     },
     availability: checkAvailability,
+    estimate(commandId, input) {
+      return registry.commands.get(commandId)?.estimate?.(commandContext(), input) ?? null;
+    },
     execute(commandId: string, input: JsonValue, _source: CommandSource): Result<CommandOutcome> {
       const def = registry.commands.get(commandId);
       if (def === undefined) {
@@ -258,6 +264,8 @@ export const createEditor: CreateEditor = (
       }
       const invalid = validateCoreInput(commandId, input, viewport);
       if (invalid !== null) return invalid;
+      const invalidObject = validateObjectInput(commandId, commandContext(), input);
+      if (invalidObject !== null) return invalidObject;
       const avail = checkAvailability(commandId, input);
       if (!avail.available) {
         return {

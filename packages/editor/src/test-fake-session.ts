@@ -163,3 +163,8 @@ export function createFakeSession(
     },
   };
 }
+
+export function createTestId(): () => string {
+  let n = 0;
+  return () => `test-id-${String(++n)}`;
+}

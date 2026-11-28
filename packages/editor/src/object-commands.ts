@@ -1,0 +1,830 @@
+import { compareOrder, LIMITS, validateScene } from "@blanco/model";
+import type { Endpoint, JsonValue, Op, Point, Result, Scene, SceneNode } from "@blanco/model";
+import { unionBounds, poseToTransform } from "@blanco/geometry";
+import { removalOps } from "@blanco/rules";
+import type { Receipt } from "@blanco/session";
+import type { CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
+import {
+  CommandError,
+  failed,
+  record,
+  string,
+  number,
+  point,
+  strings,
+  textMap,
+  pose,
+  endpoint,
+  key,
+  nodesFor,
+  world,
+  convertPose,
+  translated,
+  box,
+  placed,
+  siblings,
+  lastKey,
+  locked,
+  roots,
+  translatedWorld,
+  localPoseWorld,
+} from "./object-command-data";
+
+interface Plan {
+  ops: Op[];
+  affected: string[];
+  skipped: string[];
+  selection?: string[];
+}
+const DESCRIPTIONS = {
+  "core.node.create": "Create object",
+  "core.node.move": "Move objects",
+  "core.node.reparent": "Reparent object",
+  "core.node.delete": "Delete objects",
+  "core.node.duplicate": "Duplicate objects",
+  "core.group.create": "Group objects",
+  "core.group.dissolve": "Ungroup objects",
+  "core.arrange.align": "Align objects",
+  "core.arrange.distribute": "Distribute objects",
+  "core.arrange.order": "Reorder objects",
+  "core.lock.set": "Set object locks",
+  "core.edge.connect": "Connect objects",
+  "core.edge.delete": "Delete connections",
+  "core.field.set": "Set property",
+  "core.field.unset": "Unset property",
+  "core.paste.stickies": "Paste sticky notes",
+  "core.template.insert": "Insert template",
+} as const;
+type CommandId = keyof typeof DESCRIPTIONS;
+function isCommand(id: string): id is CommandId {
+  return Object.hasOwn(DESCRIPTIONS, id);
+}
+function writable(context: CommandContext): void {
+  if (
+    context.session.role === "viewer" ||
+    context.session.role === "commenter" ||
+    context.session.status().kind === "read-only"
+  )
+    throw new CommandError("Session is read-only", "RULE_VIOLATION");
+}
+function requireUnlocked(scene: Scene, nodes: readonly SceneNode[]): void {
+  const ids = nodes.filter((n) => locked(scene, n)).map((n) => n.id);
+  if (ids.length) throw new CommandError(`Locked objects: ${ids.join(", ")}`, "RULE_VIOLATION");
+}
+function makeNode(
+  context: CommandContext,
+  type: string,
+  input: Readonly<Record<string, JsonValue>>,
+  parentId: string | null,
+  order: string,
+): SceneNode {
+  const shape = context.shape(type);
+  if (!shape) throw new CommandError(`Unknown shape ${type}`, "NOT_FOUND");
+  const defaults = shape.defaults();
+  const node: SceneNode = {
+    id: context.newId(),
+    type,
+    v: shape.v,
+    parentId,
+    order,
+    pose: input["pose"] === undefined ? defaults.pose : pose(input["pose"], defaults.pose),
+    props: { ...defaults.props, ...(input["props"] === undefined ? {} : record(input["props"])) },
+    texts: { ...defaults.texts, ...(input["texts"] === undefined ? {} : textMap(input["texts"])) },
+    assetIds: [],
+  };
+  const issues = shape.validate(node);
+  if (issues.length) throw new CommandError(issues.map((i) => i.message).join("; "));
+  return node;
+}
+function selected(scene: Scene, input: Readonly<Record<string, JsonValue>>): SceneNode[] {
+  const ids = strings(input["ids"]);
+  if (!ids.length) throw new CommandError("Choose at least one object", "RULE_VIOLATION");
+  return nodesFor(scene, ids);
+}
+function parseFragment(value: JsonValue | undefined, scene: Scene): Scene {
+  const f = record(value);
+  if (!Array.isArray(f["nodes"]) || !Array.isArray(f["edges"]))
+    throw new CommandError("Template requires nodes and edges");
+  const nodes = f["nodes"].map((v) => {
+    const n = record(v);
+    const parent = n["parentId"];
+    if (parent !== null && typeof parent !== "string")
+      throw new CommandError("Invalid fragment parent");
+    const version = number(n["v"]);
+    if (!Number.isInteger(version) || version < 1) throw new CommandError("Invalid version");
+    const lock = n["locked"];
+    if (lock !== undefined && typeof lock !== "boolean") throw new CommandError("Invalid lock");
+    return {
+      id: string(n["id"]),
+      type: string(n["type"]),
+      v: version,
+      parentId: parent,
+      order: string(n["order"]),
+      pose: pose(n["pose"]),
+      props: record(n["props"]),
+      texts: textMap(n["texts"]),
+      assetIds: strings(n["assetIds"]),
+      ...(lock === undefined ? {} : { locked: lock }),
+    };
+  });
+  const edges = f["edges"].map((v) => {
+    const e = record(v);
+    const version = number(e["v"]);
+    if (!Number.isInteger(version) || version < 1) throw new CommandError("Invalid version");
+    return {
+      id: string(e["id"]),
+      type: string(e["type"]),
+      v: version,
+      order: string(e["order"]),
+      a: endpoint(e["a"]),
+      b: endpoint(e["b"]),
+      props: record(e["props"]),
+      texts: textMap(e["texts"]),
+    };
+  });
+  const fragment = { ...scene, nodes, edges };
+  // Outside edge targets are allowed and become free endpoints during copying.
+  const ids = new Set(nodes.map((n) => n.id));
+  const checked = {
+    ...fragment,
+    edges: edges.map((e) => ({ ...e, a: freeOutside(e.a, ids), b: freeOutside(e.b, ids) })),
+  };
+  const defects = validateScene(checked);
+  if (defects.length) throw new CommandError(defects.map((d) => d.detail).join("; "));
+  return fragment;
+}
+function freeOutside(e: Endpoint, ids: ReadonlySet<string>): Endpoint {
+  return e.kind === "bound" && !ids.has(e.target) ? { kind: "point", ...e.fallback } : e;
+}
+function copyPlan(
+  context: CommandContext,
+  source: Scene,
+  ids: readonly string[],
+  edgeIds: readonly string[],
+  delta: Point,
+  destination: Scene,
+  template: boolean,
+): Plan {
+  const chosen = new Set(ids);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const n of source.nodes)
+      if (n.parentId !== null && chosen.has(n.parentId) && !chosen.has(n.id)) {
+        chosen.add(n.id);
+        changed = true;
+      }
+  }
+  const remaining = nodesFor(source, [...chosen]);
+  const ordered: SceneNode[] = [];
+  const emitted = new Set<string>();
+  while (remaining.length) {
+    const index = remaining.findIndex(
+      (n) => n.parentId === null || !chosen.has(n.parentId) || emitted.has(n.parentId),
+    );
+    if (index < 0) throw new CommandError("Fragment parent cycle");
+    const n = remaining.splice(index, 1)[0];
+    if (n) {
+      ordered.push(n);
+      emitted.add(n.id);
+    }
+  }
+  const edges = source.edges
+    .filter(
+      (e) =>
+        edgeIds.includes(e.id) ||
+        (e.a.kind === "bound" && chosen.has(e.a.target)) ||
+        (e.b.kind === "bound" && chosen.has(e.b.target)),
+    )
+    .sort(compareOrder);
+  const remap = new Map(ordered.map((n) => [n.id, context.newId()]));
+  for (const e of edges) remap.set(e.id, context.newId());
+  const currentGroup = context.view.groupPath.at(-1) ?? null;
+  const tails = new Map<string | null, string>();
+  const ops: Op[] = [];
+  for (const n of ordered) {
+    const internal = n.parentId !== null && chosen.has(n.parentId);
+    const parentId = internal
+      ? (remap.get(n.parentId) ?? null)
+      : template
+        ? currentGroup
+        : n.parentId;
+    if (parentId !== null && !internal)
+      requireUnlocked(destination, nodesFor(destination, [parentId]));
+    const order = internal
+      ? n.order
+      : key(tails.get(parentId) ?? siblings(destination, parentId).at(-1)?.order ?? null);
+    tails.set(parentId, order);
+    const next = {
+      ...n,
+      id: remap.get(n.id) ?? "",
+      parentId,
+      order,
+      pose: internal
+        ? n.pose
+        : convertPose(
+            translatedWorld(world(source, n.id), delta),
+            world(destination, parentId),
+            n.pose,
+          ),
+    };
+    ops.push({ op: "node.add", node: next });
+  }
+  const moveEndpoint = (ep: Endpoint): Endpoint => {
+    if (ep.kind === "bound" && chosen.has(ep.target))
+      return {
+        ...ep,
+        target: remap.get(ep.target) ?? "",
+        fallback: { x: ep.fallback.x + delta.x, y: ep.fallback.y + delta.y },
+      };
+    const p = ep.kind === "bound" ? ep.fallback : ep;
+    return { kind: "point", x: p.x + delta.x, y: p.y + delta.y };
+  };
+  let edgeOrder = [...destination.edges].sort(compareOrder).at(-1)?.order ?? null;
+  for (const e of edges) {
+    edgeOrder = key(edgeOrder);
+    ops.push({
+      op: "edge.put",
+      ...e,
+      id: remap.get(e.id) ?? "",
+      a: moveEndpoint(e.a),
+      b: moveEndpoint(e.b),
+      order: edgeOrder,
+    });
+  }
+  const affected = [...remap.values()];
+  return { ops, affected, skipped: [], selection: affected };
+}
+function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
+  const input = record(value),
+    scene = context.session.snapshot().scene;
+  const plan: Plan = { ops: [], affected: [], skipped: [] };
+  const parentId = context.view.groupPath.at(-1) ?? null;
+  switch (id) {
+    case "core.node.create": {
+      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]));
+      const node = makeNode(
+        context,
+        string(input["type"]),
+        input,
+        parentId,
+        lastKey(scene, parentId),
+      );
+      plan.ops.push({ op: "node.add", node });
+      plan.selection = [node.id];
+      break;
+    }
+    case "core.paste.stickies": {
+      const raw = input["lines"];
+      if (
+        typeof raw !== "string" &&
+        !(Array.isArray(raw) && raw.every((v) => typeof v === "string"))
+      )
+        throw new CommandError("lines must be text or an array of lines");
+      const lines = (typeof raw === "string" ? raw.split(/\r?\n/) : raw).filter(
+        (s) => s.trim().length > 0,
+      );
+      if (!lines.length) throw new CommandError("No non-empty lines", "RULE_VIOLATION");
+      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]));
+      const position = input["position"] === undefined ? { x: 0, y: 0 } : point(input["position"]);
+      let order = siblings(scene, parentId).at(-1)?.order ?? null;
+      const shape = context.shape("core.sticky");
+      if (!shape) throw new CommandError("Missing sticky shape", "NOT_FOUND");
+      const size = shape.defaults().pose;
+      for (const [i, line] of lines.entries()) {
+        order = key(order);
+        const n = makeNode(context, "core.sticky", { texts: { body: line } }, parentId, order);
+        const p = {
+          ...n.pose,
+          x: position.x + (i % 5) * (size.w + 24),
+          y: position.y + Math.floor(i / 5) * (size.h + 24),
+        };
+        plan.ops.push({
+          op: "node.add",
+          node: { ...n, pose: convertPose(poseToTransform(p), world(scene, parentId), p) },
+        });
+      }
+      plan.selection = plan.ops.flatMap((op) => (op.op === "node.add" ? [op.node.id] : []));
+      break;
+    }
+    case "core.node.move": {
+      const delta = point(input["delta"]),
+        nodes = selected(scene, input);
+      plan.skipped = nodes
+        .filter((n) => locked(scene, n))
+        .map((n) => n.id)
+        .sort();
+      const movable = nodes.filter((n) => !locked(scene, n));
+      if (!movable.length)
+        throw new CommandError(
+          `All objects are locked: ${plan.skipped.join(", ")}`,
+          "RULE_VIOLATION",
+        );
+      plan.ops = roots(scene, movable).map((n) => placed(n, translated(scene, n, delta)));
+      break;
+    }
+    case "core.node.delete": {
+      const nodes = selected(scene, input);
+      plan.ops = [
+        ...removalOps(
+          scene,
+          nodes.map((n) => n.id),
+        ),
+      ];
+      const removed = plan.ops.flatMap((o) => (o.op === "node.remove" ? [o.id] : []));
+      requireUnlocked(scene, nodesFor(scene, removed));
+      plan.selection = context.view.selection.filter((id) => !removed.includes(id));
+      break;
+    }
+    case "core.node.duplicate": {
+      const ids = strings(input["ids"]);
+      if (!ids.length) throw new CommandError("Choose objects to duplicate", "RULE_VIOLATION");
+      for (const id of ids)
+        if (!scene.nodes.some((n) => n.id === id) && !scene.edges.some((e) => e.id === id))
+          throw new CommandError(`Missing object ${id}`, "NOT_FOUND");
+      return copyPlan(
+        context,
+        scene,
+        ids.filter((id) => scene.nodes.some((n) => n.id === id)),
+        ids.filter((id) => scene.edges.some((e) => e.id === id)),
+        { x: 16, y: 16 },
+        scene,
+        false,
+      );
+    }
+    case "core.template.insert": {
+      const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene),
+        position = point(input["position"]);
+      if (!fragment.nodes.length && !fragment.edges.length)
+        throw new CommandError("Empty template", "RULE_VIOLATION");
+      const bounds = unionBounds(fragment.nodes.map((n) => box(context, fragment, n)));
+      const endpoints = fragment.edges
+        .flatMap((e) => [e.a, e.b])
+        .map((e) => (e.kind === "bound" ? e.fallback : e));
+      const minX = bounds?.minX ?? Math.min(...endpoints.map((p) => p.x)),
+        minY = bounds?.minY ?? Math.min(...endpoints.map((p) => p.y));
+      return copyPlan(
+        context,
+        fragment,
+        fragment.nodes.map((n) => n.id),
+        fragment.edges.map((e) => e.id),
+        { x: position.x - minX, y: position.y - minY },
+        scene,
+        true,
+      );
+    }
+    case "core.node.reparent": {
+      const n = nodesFor(scene, [string(input["id"])])[0];
+      if (!n) throw new CommandError("Missing node");
+      const parent = input["parent"] === null ? null : string(input["parent"]);
+      requireUnlocked(scene, [n, ...(parent === null ? [] : nodesFor(scene, [parent]))]);
+      let ancestor = parent;
+      while (ancestor !== null) {
+        if (ancestor === n.id) throw new CommandError("Parent cycle", "RULE_VIOLATION");
+        ancestor = nodesFor(scene, [ancestor])[0]?.parentId ?? null;
+      }
+      const neighbors = record(
+        input["neighbours"] ?? input["between"] ?? { after: null, before: null },
+      );
+      const after = neighbors["after"] === null ? null : string(neighbors["after"]),
+        before = neighbors["before"] === null ? null : string(neighbors["before"]);
+      const neighbor = (id: string | null) => {
+        if (id === null) return null;
+        const value = nodesFor(scene, [id])[0];
+        if (value?.parentId !== parent || value.id === n.id)
+          throw new CommandError("Invalid order neighbour");
+        return value.order;
+      };
+      const order = key(neighbor(after), neighbor(before));
+      plan.ops = [
+        {
+          op: "node.place",
+          id: n.id,
+          parentId: parent,
+          order,
+          pose: convertPose(world(scene, n.id), world(scene, parent), n.pose),
+          between: { after, before },
+        },
+      ];
+      break;
+    }
+    case "core.group.create": {
+      const nodes = selected(scene, input);
+      if (nodes.length < 2 || nodes.some((n) => n.parentId !== nodes[0]?.parentId))
+        throw new CommandError("Grouping requires at least two siblings", "RULE_VIOLATION");
+      requireUnlocked(scene, nodes);
+      const bounds = unionBounds(nodes.map((n) => box(context, scene, n)));
+      if (!bounds) throw new CommandError("No bounds");
+      const worldPose = {
+        x: bounds.minX,
+        y: bounds.minY,
+        w: bounds.maxX - bounds.minX,
+        h: bounds.maxY - bounds.minY,
+        r: 0,
+      };
+      const parent = nodes[0]?.parentId ?? null;
+      const peers = siblings(scene, parent);
+      const first = peers.findIndex((n) => n.id === nodes[0]?.id);
+      const chosen = new Set(nodes.map((n) => n.id));
+      const groupOrder = key(
+        peers[first - 1]?.order ?? null,
+        peers.slice(first + 1).find((n) => !chosen.has(n.id))?.order ?? null,
+      );
+      const group = makeNode(context, "core.group", {}, parent, groupOrder);
+      const groupPose = convertPose(poseToTransform(worldPose), world(scene, parent), worldPose);
+      const groupWorld = localPoseWorld(groupPose, world(scene, parent));
+      plan.ops = [
+        { op: "node.add", node: { ...group, pose: groupPose } },
+        ...nodes.map((n) =>
+          placed(n, convertPose(world(scene, n.id), groupWorld, n.pose), group.id),
+        ),
+      ];
+      plan.selection = [group.id];
+      break;
+    }
+    case "core.group.dissolve": {
+      const group = nodesFor(scene, [string(input["id"])])[0];
+      if (group?.type !== "core.group") throw new CommandError("Choose a group", "RULE_VIOLATION");
+      const children = siblings(scene, group.id);
+      requireUnlocked(scene, [group, ...children]);
+      const peers = siblings(scene, group.parentId);
+      const index = peers.findIndex((n) => n.id === group.id);
+      let lo = peers[index - 1]?.order ?? null;
+      const hi = peers[index + 1]?.order ?? null;
+      for (const child of children) {
+        lo = key(lo, hi);
+        plan.ops.push(
+          placed(
+            child,
+            convertPose(world(scene, child.id), world(scene, group.parentId), child.pose),
+            group.parentId,
+            lo,
+          ),
+        );
+      }
+      plan.ops.push({ op: "node.remove", id: group.id });
+      plan.selection = children.map((n) => n.id);
+      break;
+    }
+    case "core.arrange.align":
+    case "core.arrange.distribute": {
+      const mode = string(input["mode"]);
+      const modes =
+        id === "core.arrange.align"
+          ? ["left", "center", "right", "top", "middle", "bottom"]
+          : ["horizontal", "vertical"];
+      if (!modes.includes(mode)) throw new CommandError("Invalid arrangement mode");
+      const nodes = selected(scene, input);
+      requireUnlocked(scene, nodes);
+      if (nodes.length < (id === "core.arrange.align" ? 2 : 3))
+        throw new CommandError("Choose more objects", "RULE_VIOLATION");
+      if (roots(scene, nodes).length !== nodes.length)
+        throw new CommandError("Arrange ancestors and children separately", "RULE_VIOLATION");
+      const entries = nodes.map((n) => ({ n, b: box(context, scene, n) }));
+      const bounds = unionBounds(entries.map((e) => e.b));
+      if (!bounds) throw new CommandError("No bounds");
+      if (id === "core.arrange.align")
+        for (const { n, b } of entries) {
+          const dx =
+            mode === "left"
+              ? bounds.minX - b.minX
+              : mode === "right"
+                ? bounds.maxX - b.maxX
+                : mode === "center"
+                  ? (bounds.minX + bounds.maxX - b.minX - b.maxX) / 2
+                  : 0;
+          const dy =
+            mode === "top"
+              ? bounds.minY - b.minY
+              : mode === "bottom"
+                ? bounds.maxY - b.maxY
+                : mode === "middle"
+                  ? (bounds.minY + bounds.maxY - b.minY - b.maxY) / 2
+                  : 0;
+          plan.ops.push(placed(n, translated(scene, n, { x: dx, y: dy })));
+        }
+      else {
+        const horizontal = mode === "horizontal";
+        const start = (b: typeof bounds) => (horizontal ? b.minX : b.minY);
+        const end = (b: typeof bounds) => (horizontal ? b.maxX : b.maxY);
+        entries.sort((a, b) => start(a.b) - start(b.b) || compareOrder(a.n, b.n));
+        const gap =
+          (end(bounds) - start(bounds) - entries.reduce((s, e) => s + end(e.b) - start(e.b), 0)) /
+          (entries.length - 1);
+        let next = start(bounds);
+        for (const { n, b } of entries) {
+          const d = next - start(b);
+          plan.ops.push(
+            placed(n, translated(scene, n, horizontal ? { x: d, y: 0 } : { x: 0, y: d })),
+          );
+          next += end(b) - start(b) + gap;
+        }
+      }
+      break;
+    }
+    case "core.arrange.order": {
+      const direction = string(input["direction"]);
+      if (!["front", "back", "forward", "backward"].includes(direction))
+        throw new CommandError("Invalid order direction");
+      const nodes = selected(scene, input);
+      requireUnlocked(scene, nodes);
+      const ids = new Set(nodes.map((n) => n.id));
+      for (const parent of new Set(nodes.map((n) => n.parentId))) {
+        const peers = siblings(scene, parent);
+        let desired = [...peers];
+        if (direction === "front")
+          desired = [...peers.filter((n) => !ids.has(n.id)), ...peers.filter((n) => ids.has(n.id))];
+        if (direction === "back")
+          desired = [...peers.filter((n) => ids.has(n.id)), ...peers.filter((n) => !ids.has(n.id))];
+        if (direction === "forward")
+          for (let i = desired.length - 2; i >= 0; i--) {
+            const a = desired[i],
+              b = desired[i + 1];
+            if (a && b && ids.has(a.id) && !ids.has(b.id)) {
+              desired[i] = b;
+              desired[i + 1] = a;
+            }
+          }
+        if (direction === "backward")
+          for (let i = 1; i < desired.length; i++) {
+            const a = desired[i],
+              b = desired[i - 1];
+            if (a && b && ids.has(a.id) && !ids.has(b.id)) {
+              desired[i] = b;
+              desired[i - 1] = a;
+            }
+          }
+        let lo: string | null = null;
+        for (let i = 0; i < desired.length; i++) {
+          const n = desired[i];
+          if (!n) continue;
+          if (!ids.has(n.id)) {
+            lo = n.order;
+            continue;
+          }
+          const hi = desired.slice(i + 1).find((n) => !ids.has(n.id))?.order ?? null;
+          lo = key(lo, hi);
+          plan.ops.push(placed(n, n.pose, n.parentId, lo));
+        }
+      }
+      break;
+    }
+    case "core.lock.set": {
+      if (typeof input["locked"] !== "boolean") throw new CommandError("locked must be boolean");
+      plan.ops = selected(scene, input).map((n) => ({
+        op: "node.lock",
+        id: n.id,
+        locked: input["locked"] as boolean,
+      }));
+      break;
+    }
+    case "core.edge.connect": {
+      const endpoints = input["endpoints"] === undefined ? input : record(input["endpoints"]);
+      const a = endpoint(endpoints["a"]),
+        b = endpoint(endpoints["b"]);
+      const type = input["type"] === undefined ? "core.connector" : string(input["type"]);
+      const props = {
+        ...(type === "core.connector" ? { route: "straight" } : {}),
+        ...(input["props"] === undefined ? {} : record(input["props"])),
+      };
+      const texts = input["texts"] === undefined ? {} : textMap(input["texts"]);
+      plan.ops = [
+        {
+          op: "edge.put",
+          id: context.newId(),
+          type,
+          v: 1,
+          a,
+          b,
+          order: key([...scene.edges].sort(compareOrder).at(-1)?.order ?? null),
+          props,
+          texts,
+        },
+      ];
+      break;
+    }
+    case "core.edge.delete": {
+      const ids = strings(input["ids"]);
+      if (!ids.length) throw new CommandError("Choose connections", "RULE_VIOLATION");
+      for (const id of ids)
+        if (!scene.edges.some((e) => e.id === id))
+          throw new CommandError(`Missing edge ${id}`, "NOT_FOUND");
+      plan.ops = ids.map((id) => ({ op: "edge.remove", id }));
+      plan.selection = context.view.selection.filter((id) => !ids.includes(id));
+      break;
+    }
+    case "core.field.set":
+    case "core.field.unset": {
+      const target = input["target"];
+      if (target !== "node" && target !== "edge")
+        throw new CommandError("target must be node or edge");
+      const objectId = string(input["id"]);
+      const rawPath = input["path"];
+      if (!Array.isArray(rawPath)) throw new CommandError("path must be an array");
+      const path = rawPath.map(string);
+      if (
+        path.length === 0 ||
+        path.some((p) => ["__proto__", "constructor", "prototype"].includes(p))
+      )
+        throw new CommandError("Only props paths can be changed");
+      if (target === "node") {
+        const n = nodesFor(scene, [objectId])[0];
+        if (n) {
+          requireUnlocked(scene, [n]);
+          if (context.shape(n.type)?.fieldAccess(path) !== "writable")
+            throw new CommandError("Property is not writable", "RULE_VIOLATION");
+        }
+      } else if (!scene.edges.some((e) => e.id === objectId))
+        throw new CommandError("Missing edge", "NOT_FOUND");
+      if (id === "core.field.set") {
+        const value = input["value"];
+        if (value === undefined) throw new CommandError("Missing field value");
+        plan.ops = [{ op: "field.set", target, id: objectId, path, value }];
+      } else plan.ops = [{ op: "field.unset", target, id: objectId, path }];
+      break;
+    }
+  }
+  plan.affected = [
+    ...new Set(
+      plan.ops.flatMap((op) => (op.op === "node.add" ? [op.node.id] : "id" in op ? [op.id] : [])),
+    ),
+  ];
+  return plan;
+}
+
+/** Budget pipeline endpoint dispositions and keep groups nonempty at each boundary. [arch p24; draft] */
+function chunks(scene: Scene, ops: readonly Op[]): Op[][] {
+  const result: Op[][] = [];
+  let current: Op[] = [],
+    costs: number[] = [];
+  let lastSafe = 0;
+  const parents = new Map(scene.nodes.map((n) => [n.id, n.parentId]));
+  const groups = new Set(scene.nodes.filter((n) => n.type === "core.group").map((n) => n.id));
+  const endpoints = new Map(scene.edges.map((e) => [e.id, [e.a, e.b]]));
+  for (const op of ops) {
+    // A domain may free an endpoint or remove its edge. Freeing is the conservative bound:
+    // a later deletion of the other endpoint can still require another disposition.
+    const incident =
+      op.op === "node.remove"
+        ? [...endpoints.entries()].filter(([, ends]) =>
+            ends.some((e) => e.kind === "bound" && e.target === op.id),
+          )
+        : [];
+    const cost = 1 + incident.length;
+    if (costs.reduce((a, b) => a + b, 0) + cost > LIMITS.opsPerTransaction) {
+      if (!lastSafe)
+        throw new CommandError(
+          "An indivisible change exceeds the expanded operation limit",
+          "TOO_LARGE",
+        );
+      result.push(current.slice(0, lastSafe));
+      current = current.slice(lastSafe);
+      costs = costs.slice(lastSafe);
+      lastSafe = 0;
+      if (costs.reduce((a, b) => a + b, 0) + cost > LIMITS.opsPerTransaction)
+        throw new CommandError(
+          "An indivisible change exceeds the expanded operation limit",
+          "TOO_LARGE",
+        );
+    }
+    current.push(op);
+    costs.push(cost);
+    if (op.op === "node.add") {
+      parents.set(op.node.id, op.node.parentId);
+      if (op.node.type === "core.group") groups.add(op.node.id);
+    }
+    if (op.op === "node.place") parents.set(op.id, op.parentId);
+    if (op.op === "node.remove") {
+      parents.delete(op.id);
+      groups.delete(op.id);
+      for (const [id, ends] of incident)
+        endpoints.set(
+          id,
+          ends.map((e) =>
+            e.kind === "bound" && e.target === op.id ? { kind: "point", ...e.fallback } : e,
+          ),
+        );
+    }
+    if (op.op === "edge.put") endpoints.set(op.id, [op.a, op.b]);
+    if (op.op === "edge.remove") endpoints.delete(op.id);
+    const nonempty = new Set(parents.values());
+    if ([...groups].every((id) => nonempty.has(id))) lastSafe = current.length;
+  }
+  if (lastSafe !== current.length)
+    throw new CommandError("Action would leave an empty group", "RULE_VIOLATION");
+  if (current.length) result.push(current);
+  return result;
+}
+function previewContext(context: CommandContext): CommandContext {
+  let count = 0;
+  const scene = context.session.snapshot().scene;
+  const used = new Set([...scene.nodes, ...scene.edges].map((n) => n.id));
+  return {
+    ...context,
+    newId: () => {
+      let id: string;
+      do {
+        id = `estimate-${String(++count)}`;
+      } while (used.has(id));
+      return id;
+    },
+  };
+}
+/** Built-in syntax failures precede availability errors, without consuming host ids. [draft] */
+export function validateObjectInput(
+  id: string,
+  context: CommandContext,
+  input: JsonValue,
+): Result<never> | null {
+  if (!isCommand(id)) return null;
+  try {
+    build(previewContext(context), id, input);
+    return null;
+  } catch (error) {
+    if (error instanceof CommandError && error.code === "VALIDATION") return failed(error);
+    if (error instanceof CommandError) return null;
+    throw error;
+  }
+}
+/** Registered object commands and estimates. Inputs follow the TASK-11 table; supplemental shapes are draft. */
+export function createObjectCommands(): CommandDefinition[] {
+  return (Object.keys(DESCRIPTIONS) as CommandId[]).map((id) => ({
+    id,
+    describe: () => DESCRIPTIONS[id],
+    availability(context, input) {
+      try {
+        writable(context);
+        const plan = build(previewContext(context), id, input);
+        chunks(context.session.snapshot().scene, plan.ops);
+        return { available: true };
+      } catch (error) {
+        if (error instanceof CommandError) return { available: false, reason: error.message };
+        throw error;
+      }
+    },
+    estimate(context, input) {
+      const plan = build(previewContext(context), id, input);
+      return {
+        transactions: chunks(context.session.snapshot().scene, plan.ops).length,
+        operations: plan.ops.length,
+      };
+    },
+    run(context, input): Result<CommandOutcome> {
+      try {
+        writable(context);
+        const plan = build(context, id, input);
+        const batches = chunks(context.session.snapshot().scene, plan.ops);
+        const skipped = plan.skipped.map((id) => ({
+          id,
+          reason: "Object is locked or has a locked ancestor",
+        }));
+        const receipts: Receipt[] = [];
+        const acceptedIds = new Set<string>();
+        const undoGroup = batches.length > 1 ? context.newId() : undefined;
+        for (const ops of batches) {
+          const previous = receipts.at(-1);
+          const result = context.session.submit(ops, {
+            description: DESCRIPTIONS[id],
+            ...(undoGroup === undefined ? {} : { undoGroup }),
+            ...(previous ? { dependsOn: [previous.txnId] } : {}),
+          });
+          if (!result.ok) {
+            if (!receipts.length) return result;
+            const receipt = receipts.at(-1);
+            return {
+              ok: true,
+              value: {
+                affected: [...acceptedIds],
+                skipped,
+                batch: receipts,
+                ...(receipt ? { receipt } : {}),
+                incomplete: result.problem,
+              },
+            };
+          }
+          for (const op of ops) {
+            if (op.op === "node.add") acceptedIds.add(op.node.id);
+            else if ("id" in op) acceptedIds.add(op.id);
+          }
+          for (const affected of result.value.affected) acceptedIds.add(affected);
+          receipts.push(result.value);
+        }
+        if (plan.selection) context.setView({ selection: plan.selection });
+        const receipt = receipts.at(-1);
+        return {
+          ok: true,
+          value: {
+            affected: [
+              ...new Set([...plan.affected, ...receipts.flatMap((receipt) => receipt.affected)]),
+            ],
+            skipped,
+            ...(receipt ? { receipt } : {}),
+            ...(receipts.length > 1 ? { batch: receipts } : {}),
+          },
+        };
+      } catch (error) {
+        return failed(error);
+      }
+    },
+  }));
+}

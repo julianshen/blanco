@@ -1,3 +1,4 @@
+import { createTestId } from "./test-fake-session";
 import { describe, expect, it } from "vitest";
 import type { DomainRules, ShapeDefinition } from "@blanco/rules";
 import type { Plugin } from "./contracts";
@@ -86,7 +87,10 @@ describe("registry, plugin lifecycle, and collectRuleSet", () => {
       },
     };
 
-    const editor = createEditor(fake.session, { plugins: [firstPlugin, secondPlugin] });
+    const editor = createEditor(fake.session, {
+      newId: createTestId(),
+      plugins: [firstPlugin, secondPlugin],
+    });
     const statuses = editor.pluginStatus();
     expect(statuses).toHaveLength(2);
     expect(statuses[0]?.id).toBe("alpha");
@@ -118,7 +122,7 @@ describe("registry, plugin lifecycle, and collectRuleSet", () => {
       },
     };
 
-    const editor = createEditor(fake.session, { plugins: [plugin] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [plugin] });
     expect(activated).toBe(false);
     const statuses = editor.pluginStatus();
     expect(statuses).toHaveLength(1);
@@ -156,10 +160,11 @@ describe("registry, plugin lifecycle, and collectRuleSet", () => {
       },
     };
 
-    const editor = createEditor(fake.session, { plugins: [plugin] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [plugin] });
     editor.execute("core.tool.set", { tool: "draw.pen" }, "toolbar");
     editor.pointer("down", {
       world: { x: 1, y: 1 },
+      targets: [],
       pointerType: "mouse",
       buttons: 1,
       modifiers: { shift: false, alt: false, meta: false },

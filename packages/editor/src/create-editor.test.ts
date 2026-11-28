@@ -1,3 +1,4 @@
+import { createTestId } from "./test-fake-session";
 import { describe, expect, it } from "vitest";
 import type { Preview, ToolDefinition } from "./contracts";
 import { createEditor } from "./create-editor";
@@ -6,8 +7,8 @@ import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 describe("createEditor lifecycle, isolation, and tool host", () => {
   it("hard rule 3, D-05: two editors on one session have independent view, preview, tools and registrations; disposing one leaves the other working", () => {
     const fake = createFakeSession();
-    const a = createEditor(fake.session, { plugins: [] });
-    const b = createEditor(fake.session, { plugins: [] });
+    const a = createEditor(fake.session, { newId: createTestId(), plugins: [] });
+    const b = createEditor(fake.session, { newId: createTestId(), plugins: [] });
 
     expect(a.view()).toEqual({
       camera: { zoom: 1, offsetX: 0, offsetY: 0 },
@@ -39,6 +40,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
     const fake = createFakeSession();
     let activeToolCancelled = 0;
     const editor = createEditor(fake.session, {
+      newId: createTestId(),
       plugins: [
         {
           manifest: {
@@ -79,6 +81,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
     editor.execute("core.tool.set", { tool: "demo.drag" }, "toolbar");
     editor.pointer("down", {
       world: { x: 0, y: 0 },
+      targets: [],
       pointerType: "mouse",
       buttons: 1,
       modifiers: { shift: false, alt: false, meta: false },
@@ -133,6 +136,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
     };
 
     const editor = createEditor(fake.session, {
+      newId: createTestId(),
       plugins: [
         {
           manifest: {
@@ -157,6 +161,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
 
     const ptr = (x: number) => ({
       world: { x, y: 0 },
+      targets: [],
       pointerType: "mouse" as const,
       buttons: 1,
       modifiers: { shift: false, alt: false, meta: false },
@@ -186,7 +191,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
 
   it("drops removed node ids from selection when session emits a scene update", () => {
     const fake = createFakeSession();
-    const editor = createEditor(fake.session, { plugins: [] });
+    const editor = createEditor(fake.session, { newId: createTestId(), plugins: [] });
     editor.execute("core.select.set", { ids: ["n1", "n2"] }, "toolbar");
     expect(editor.view().selection).toEqual(["n1", "n2"]);
 
@@ -197,6 +202,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
   it("read-only tool commit returns PERMISSION_DENIED without submitting", () => {
     const fake = createFakeSession({ role: "viewer" });
     const editor = createEditor(fake.session, {
+      newId: createTestId(),
       plugins: [
         {
           manifest: {
@@ -229,6 +235,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
     editor.execute("core.tool.set", { tool: "ro.tool" }, "toolbar");
     editor.pointer("up", {
       world: { x: 0, y: 0 },
+      targets: [],
       pointerType: "mouse",
       buttons: 1,
       modifiers: { shift: false, alt: false, meta: false },

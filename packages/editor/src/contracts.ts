@@ -21,6 +21,9 @@ import type {
   TextAddress,
 } from "@blanco/model";
 import type { DomainRules, ShapeDefinition } from "@blanco/rules";
+
+/** Re-exported so rendering packages, which may not import `@blanco/rules`, can name them. */
+export type { Port, ShapeDefinition, ShapeGeometry } from "@blanco/rules";
 import type { Receipt, Session } from "@blanco/session";
 
 /** screenCss = world * zoom + offset. [arch p5] */
@@ -52,6 +55,15 @@ export type CommandSource = "toolbar" | "keyboard" | "touch" | "menu" | "host" |
 export interface CommandOutcome {
   readonly affected: readonly Id[];
   readonly receipt?: Receipt;
+  /** Every receipt when the command split into several transactions; `receipt` is the last. [draft, arch p24] */
+  readonly batch?: readonly Receipt[];
+  /** Objects the command left alone, with why, for example locked nodes (E-02). [draft] */
+  readonly skipped?: readonly { readonly id: Id; readonly reason: string }[];
+  /**
+   * Set when a split command stopped early. The receipts in `batch` were accepted and stay; the
+   * shared `undoGroup` undoes them together. [draft]
+   */
+  readonly incomplete?: Problem;
 }
 
 export interface CommandContext {
@@ -60,6 +72,8 @@ export interface CommandContext {
   setView(patch: Partial<ViewState>): void;
   /** The shape registered for a type in this editor, if any. [draft] */
   shape(type: string): ShapeDefinition | undefined;
+  /** A new globally unique id from the host's generator. [arch p9 "a stable ID"; draft] */
+  newId(): Id;
   /** Size of this view's canvas in CSS pixels, or null before the host reports it. [draft] */
   readonly viewport: { readonly width: number; readonly height: number } | null;
 }
@@ -78,6 +92,11 @@ export interface CommandDefinition {
   /** Human-readable history description. [product p11 P-03] */
   describe(input: JsonValue): string;
   availability(context: CommandContext, input: JsonValue): Availability;
+  /** Size of the action before it runs, for previewing an oversized one. [arch p24 "preview the batch count and undo scope"; draft] */
+  estimate?(
+    context: CommandContext,
+    input: JsonValue,
+  ): { readonly transactions: number; readonly operations: number };
   run(context: CommandContext, input: JsonValue): Result<CommandOutcome>;
 }
 
@@ -87,6 +106,11 @@ export interface ToolPointer {
   readonly pointerType: "mouse" | "touch" | "pen";
   readonly buttons: number;
   readonly modifiers: { readonly shift: boolean; readonly alt: boolean; readonly meta: boolean };
+  /**
+   * Nodes and edges under the pointer, topmost first, from the renderer's spatial index and
+   * hit testing (arch p4 puts both in the rendering layer). Empty over blank canvas. [draft]
+   */
+  readonly targets: readonly Id[];
 }
 
 /**
@@ -131,7 +155,11 @@ export interface ToolDefinition {
  */
 export type CreateEditor = (
   session: Session,
-  options: { readonly plugins: readonly Plugin[] },
+  options: {
+    readonly plugins: readonly Plugin[];
+    /** Globally unique ids. The editor never makes its own. [draft] */
+    readonly newId: () => Id;
+  },
 ) => Editor;
 
 /** One mounted view. [arch p4, p8] */
@@ -139,6 +167,8 @@ export interface Editor {
   readonly session: Session;
   view(): ViewState;
   subscribeView(listener: (view: ViewState) => void): Cleanup;
+  /** The shape registered for a type in this editor. Renderers use it for bounds and hit tests. [draft] */
+  shape(type: string): ShapeDefinition | undefined;
   /** One entry per plugin passed to `createEditor`, in that order. [draft] */
   pluginStatus(): readonly PluginStatus[];
   /** The host reports the canvas size in CSS pixels. [draft] */
@@ -149,6 +179,11 @@ export interface Editor {
   /** Routes pointer input to the active tool. The host converts screen to world first. [draft] */
   pointer(phase: "down" | "move" | "up" | "cancel", pointer: ToolPointer): void;
   availability(commandId: string, input: JsonValue): Availability;
+  /** Size of a command before it runs, or null when the command defines no estimate. [draft, arch p24] */
+  estimate(
+    commandId: string,
+    input: JsonValue,
+  ): { readonly transactions: number; readonly operations: number } | null;
   /**
    * Runs a registered command by id. Personal undo and redo are the commands
    * `core.history.undo` and `core.history.redo`; their settlement carries `applied`, `partial`
