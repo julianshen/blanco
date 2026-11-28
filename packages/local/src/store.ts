@@ -7,7 +7,7 @@
  * requires the concept and does not give this name or shape.
  */
 
-import type { Id, Op, SceneEdge, SceneNode, Sha256, TextAddress } from "@blanco/model";
+import type { Id, JsonValue, Op, SceneEdge, SceneNode, Sha256, TextAddress } from "@blanco/model";
 
 export const LOCAL_DB_NAME = "blanco";
 export const LOCAL_DB_VERSION = 1;
@@ -32,6 +32,8 @@ export const LOCAL_STORES = {
     keyPath: ["boardId", "actorId", "nodeId", "fieldKey"],
     indexes: { byUpdated: ["updatedAt"] },
   },
+  /** Room-private rule state of a local board. [arch p10 "room-private writes saved atomically with the commit"] */
+  privateState: { keyPath: ["boardId", "key"], indexes: {} },
   leases: { keyPath: ["boardId"], indexes: {} },
   settings: { keyPath: ["key"], indexes: {} },
 } as const satisfies Readonly<Record<string, StoreDefinition>>;
@@ -41,7 +43,7 @@ export type LocalStoreName = keyof typeof LOCAL_STORES;
 /** Stores that must commit together. An abort returns QUOTA or UNAVAILABLE. [arch p12] */
 export const WRITE_GROUPS = {
   /** "Commit each confirmed operation with head." [arch p12] */
-  applyTransaction: ["boards", "nodes", "edges", "journal"],
+  applyTransaction: ["boards", "nodes", "edges", "journal", "privateState"],
   /** "Write atomically before marking saved." [arch p12] */
   queueShared: ["journal", "outbox"],
   /** Local data and attachments save together. [product p6] */
@@ -63,6 +65,7 @@ export const REOPEN_ORDER = [
   "boards",
   "nodes",
   "edges",
+  "privateState",
   "journal",
   "outbox",
   "assets",
@@ -96,7 +99,12 @@ export interface JournalRecord {
   readonly localSeq: number;
   /** [arch p14 "Record actor, prior values, last writer and inverse description at commit"] */
   readonly actorId: Id;
+  /** The normalized operations that were applied. */
   readonly ops: readonly Op[];
+  /** The operations as submitted, before expansion. A retry is compared against these. [arch p14] */
+  readonly submitted: readonly Op[];
+  /** `sha256Utf8` of the canonical JSON of `submitted`. Same id, other digest: ID_REUSE. [arch p14] */
+  readonly digest: Sha256;
   readonly dependsOn: readonly string[];
   /**
    * Operations that restore the prior values. On a local board the lease allows one writer, so
@@ -133,6 +141,13 @@ export interface AssetRecord {
   readonly blob: Blob;
   readonly preview?: Blob;
   readonly upload: "local-only" | "pending" | "ready" | "failed";
+}
+
+/** One room-private value. A null value is never stored: the record is deleted. [draft] */
+export interface PrivateStateRecord {
+  readonly boardId: Id;
+  readonly key: string;
+  readonly value: JsonValue;
 }
 
 /** [arch p12 "Isolate drafts by board, user, object and field"] */

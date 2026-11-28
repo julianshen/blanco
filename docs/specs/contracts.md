@@ -125,21 +125,22 @@ available when the session has a `resources` port that answers the version opera
 
 R-20. Declared in `packages/local/src/store.ts`.
 
-| Store      | Key                                  | Holds                                                      |
-| ---------- | ------------------------------------ | ---------------------------------------------------------- |
-| `boards`   | `boardId`                            | Title, origin, epoch, head, local sequence, versions       |
-| `nodes`    | `boardId, id`                        | One record per node. Index by parent.                      |
-| `edges`    | `boardId, id`                        | One record per edge                                        |
-| `journal`  | `boardId, epoch, txnId`              | Applied transactions with undo data. Index by local order. |
-| `outbox`   | `boardId, epoch, txnId`              | Transactions awaiting the authority, bound to an actor     |
-| `assets`   | `boardId, assetId`                   | Blob, preview, digest, upload state                        |
-| `drafts`   | `boardId, actorId, nodeId, fieldKey` | Unfinished or isolated text                                |
-| `leases`   | `boardId`                            | Fencing token, tab id, renewal time                        |
-| `settings` | `key`                                | Device preferences                                         |
+| Store          | Key                                  | Holds                                                      |
+| -------------- | ------------------------------------ | ---------------------------------------------------------- |
+| `boards`       | `boardId`                            | Title, origin, epoch, head, local sequence, versions       |
+| `nodes`        | `boardId, id`                        | One record per node. Index by parent.                      |
+| `edges`        | `boardId, id`                        | One record per edge                                        |
+| `journal`      | `boardId, epoch, txnId`              | Applied transactions with undo data. Index by local order. |
+| `outbox`       | `boardId, epoch, txnId`              | Transactions awaiting the authority, bound to an actor     |
+| `assets`       | `boardId, assetId`                   | Blob, preview, digest, upload state                        |
+| `drafts`       | `boardId, actorId, nodeId, fieldKey` | Unfinished or isolated text                                |
+| `privateState` | `boardId, key`                       | Room-private rule state, written with the transaction      |
+| `leases`       | `boardId`                            | Fencing token, tab id, renewal time                        |
+| `settings`     | `key`                                | Device preferences                                         |
 
 Atomic write groups:
 
-- **Apply a transaction:** `boards`, `nodes`, `edges`, `journal`. "Saved locally" is shown after
+- **Apply a transaction:** `boards`, `nodes`, `edges`, `journal`, `privateState`. "Saved locally" is shown after
   this commits (arch p12).
 - **Queue for sharing:** `journal`, `outbox`.
 - **Attach an asset:** `assets`, `nodes`, `journal`, `boards`.
