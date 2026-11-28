@@ -1,6 +1,6 @@
 import { validateObjectInput } from "./object-commands";
 import { runCleanups } from "./cleanup";
-import type { Cleanup, Id, JsonValue, Op, Result } from "@blanco/model";
+import type { Cleanup, Id, JsonValue, Op, Result, Role } from "@blanco/model";
 import type { Receipt, Session } from "@blanco/session";
 import { createCorePlugin, VIEW_COMMAND_IDS, validateCoreInput } from "./commands";
 import type {
@@ -28,12 +28,26 @@ const INITIAL_VIEW: ViewState = {
   following: null,
 };
 
-function isReadOnlySession(session: Session): boolean {
-  return (
-    session.role === "viewer" ||
-    session.role === "commenter" ||
-    session.status().kind === "read-only"
-  );
+function roleRank(role: Role): number {
+  switch (role) {
+    case "owner":
+      return 4;
+    case "editor":
+      return 3;
+    case "commenter":
+      return 2;
+    case "viewer":
+      return 1;
+  }
+}
+
+function effectiveRole(session: Session, narrowed?: Role): Role {
+  return narrowed && roleRank(narrowed) < roleRank(session.role) ? narrowed : session.role;
+}
+
+function isReadOnlyView(session: Session, narrowed?: Role): boolean {
+  const role = effectiveRole(session, narrowed);
+  return role === "viewer" || role === "commenter" || session.status().kind === "read-only";
 }
 
 /**
@@ -42,7 +56,7 @@ function isReadOnlySession(session: Session): boolean {
  */
 export const createEditor: CreateEditor = (
   session: Session,
-  options: { readonly plugins: readonly Plugin[]; readonly newId: () => Id },
+  options: { readonly plugins: readonly Plugin[]; readonly newId: () => Id; readonly role?: Role },
 ): Editor => {
   let viewState: ViewState = {
     ...INITIAL_VIEW,
@@ -112,7 +126,7 @@ export const createEditor: CreateEditor = (
             },
           };
         try {
-          if (isReadOnlySession(session))
+          if (isReadOnlyView(session, options.role))
             return {
               ok: false,
               problem: {
@@ -190,7 +204,7 @@ export const createEditor: CreateEditor = (
     if (def === undefined) {
       return { available: false, reason: `Unknown command ${commandId}` };
     }
-    if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlySession(session)) {
+    if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlyView(session, options.role)) {
       return { available: false, reason: "Session is read-only" };
     }
     return def.availability(commandContext(), input);

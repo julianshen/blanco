@@ -125,3 +125,49 @@ describe("built-in commands and read-only enforcement", () => {
     expect(writeRan).toBe(0);
   });
 });
+
+it("arch p11: role option narrows editor session and never raises it", () => {
+  let writeRan = 0;
+  const writePlugin: Plugin = {
+    manifest: {
+      id: "acme.role",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: ["acme.role.write"],
+      requires: [],
+      optional: [],
+    },
+    activate: (reg) =>
+      reg.registerCommand({
+        id: "acme.role.write",
+        describe: () => "Write",
+        availability: () => ({ available: true }),
+        run() {
+          writeRan += 1;
+          return { ok: true, value: { affected: [] } };
+        },
+      }),
+  };
+
+  const editorSession = createFakeSession({ role: "editor" });
+  const narrowed = createEditor(editorSession.session, {
+    newId: createTestId(),
+    plugins: [writePlugin],
+    role: "viewer",
+  });
+  expect(narrowed.execute("core.view.pan", { dx: 1, dy: 0 }, "toolbar").ok).toBe(true);
+  const blocked = narrowed.execute("acme.role.write", {}, "toolbar");
+  expect(blocked.ok).toBe(false);
+  if (!blocked.ok) expect(blocked.problem.code).toBe("RULE_VIOLATION");
+  expect(writeRan).toBe(0);
+
+  const viewerSession = createFakeSession({ role: "viewer" });
+  const raised = createEditor(viewerSession.session, {
+    newId: createTestId(),
+    plugins: [writePlugin],
+    role: "owner",
+  });
+  expect(raised.execute("acme.role.write", {}, "toolbar").ok).toBe(false);
+  expect(writeRan).toBe(0);
+});
