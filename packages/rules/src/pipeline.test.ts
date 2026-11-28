@@ -491,3 +491,38 @@ it("hard rule 10: node.add checks nested leaves, empty containers and deeply equ
   code(attempt({ data: [] }), "RULE_VIOLATION");
   code(attempt({ empty: [] }), "RULE_VIOLATION");
 });
+
+it("arch p10: validateFinal warning severity does not reject and is returned in warnings", () => {
+  const rules = plugin({
+    validateFinal: () => [{ path: ["col", "limit"], message: "Soft limit", severity: "warning" }],
+  });
+  const out = run(
+    [{ op: "field.set", target: "node", id: "card", path: ["title"], value: "ok" }],
+    scene(),
+    [rules],
+  );
+  expect(out.ok).toBe(true);
+  if (!out.ok) return;
+  expect(out.value.warnings).toEqual([
+    { path: ["col", "limit"], message: "Soft limit", severity: "warning" },
+  ]);
+});
+
+it("arch p10: validateFinal blocking issues reject and warnings are not returned on failure", () => {
+  const rules = plugin({
+    validateFinal: () => [
+      { path: ["col", "limit"], message: "Soft limit", severity: "warning" },
+      { path: ["col", "id"], message: "Hard fail" },
+    ],
+  });
+  const out = run(
+    [{ op: "field.set", target: "node", id: "card", path: ["title"], value: "ok" }],
+    scene(),
+    [rules],
+  );
+  expect(out.ok).toBe(false);
+  if (out.ok) return;
+  expect(out.problem.code).toBe("RULE_VIOLATION");
+  expect(out.problem.message).toContain("Hard fail");
+  expect(out.problem.message).not.toContain("Soft limit");
+});

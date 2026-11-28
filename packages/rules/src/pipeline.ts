@@ -185,8 +185,13 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
     }
     for (const owner of owners.values()) {
       const issues = owner.validateFinal({ ...context, readPrivate }, scene, [...affected]);
-      if (issues.length)
-        reject("RULE_VIOLATION", issues.map((i) => i.message).join("; "), requestId);
+      if (issues.length) {
+        const blocking = issues.filter((i) => i.severity !== "warning");
+        const warningIssues = issues.filter((i) => i.severity === "warning");
+        warnings.push(...warningIssues);
+        if (blocking.length)
+          reject("RULE_VIOLATION", blocking.map((i) => i.message).join("; "), requestId);
+      }
     }
     const live = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
     return {

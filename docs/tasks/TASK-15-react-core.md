@@ -49,3 +49,10 @@ From `reports/TASK-15-opencode.md`. `CreateEditor` options now have `role?: Role
    that a view is read-only, with a test in the editor package.
 2. `BoardProvider` passes `role` to `createEditor` and drops its own view-command heuristic.
 3. Removed ids: accepted as you handled them.
+
+## Review ruling 2 (after verification)
+
+From `reports/TASK-15-verify-antigravity.md`: fix R15-01 (create and dispose the editor in an
+effect so Strict Mode leaves exactly one live editor and the context never holds a disposed one),
+R15-02 (memoized subscribe; selection read from the current editor when it changes) and R15-03
+(the three surviving mutants must be killed by new or sharper tests).
