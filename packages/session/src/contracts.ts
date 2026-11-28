@@ -67,7 +67,15 @@ export interface Change {
 
 /** Connection and save state for the header. [product p10; arch p13 Figure 2] */
 export type SessionStatus =
-  | { readonly kind: "local"; readonly durable: boolean }
+  | {
+      readonly kind: "local";
+      readonly durable: boolean;
+      /**
+       * Browser storage is unavailable, so nothing survives this tab. The header shows "This
+       * tab only" and offers native export. `durable` is then always false. [arch p12]
+       */
+      readonly tabOnly?: true;
+    }
   | { readonly kind: "opening" }
   | { readonly kind: "online"; readonly pending: number }
   | { readonly kind: "offline"; readonly pending: number }

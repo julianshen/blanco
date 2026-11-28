@@ -69,3 +69,15 @@ Export `coreShapes: readonly ShapeDefinition[]`, `coreRules: DomainRules` and
   its fallback and keeps the edge.
 - `exportSvg` escapes `<`, `&` and `"` in text.
 - `validateFinal` flags an empty group.
+
+## Review ruling (after verification)
+
+From `reports/TASK-08-verify-opencode.md`.
+
+- **RV8-01:** one `describe` per shape covering hit test (inside, edge, outside, tolerance),
+  ports (ids, positions at two sizes), bounds, `validate` (one valid and one invalid props case)
+  and `accessibleName`.
+- **RV8-02:** `exportSvg` escapes `&`, `<`, `>`, `"` and `'` and drops characters that XML 1.0
+  does not allow. Test each.
+- **RV8-03:** a `core.connector` created, changed and removed through `runTransaction` with
+  `createRuleSet({ shapes: coreShapes, rules: [coreRules] })`.

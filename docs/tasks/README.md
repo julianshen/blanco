@@ -44,13 +44,15 @@ directory) and run `npx prettier --write` on it. Use these headings:
 
 ## Tasks
 
-| ID      | Package             | Brief                                                      | Status      |
-| ------- | ------------------- | ---------------------------------------------------------- | ----------- |
-| TASK-01 | `packages/model`    | [TASK-01-model.md](TASK-01-model.md)                       | accepted    |
-| TASK-02 | `packages/geometry` | [TASK-02-geometry.md](TASK-02-geometry.md)                 | accepted    |
-| TASK-03 | `packages/model`    | [TASK-03-apply.md](TASK-03-apply.md)                       | accepted    |
-| TASK-04 | `packages/rules`    | [TASK-04-rules.md](TASK-04-rules.md)                       | verifying   |
-| TASK-05 | `packages/session`  | [TASK-05-session-contract.md](TASK-05-session-contract.md) | accepted    |
-| TASK-06 | `packages/local`    | [TASK-06-local-core.md](TASK-06-local-core.md)             | in progress |
-| TASK-07 | `packages/editor`   | [TASK-07-editor-core.md](TASK-07-editor-core.md)           | in progress |
-| TASK-08 | `packages/rules`    | [TASK-08-core-shapes.md](TASK-08-core-shapes.md)           | in progress |
+| ID      | Package               | Brief                                                      | Status         |
+| ------- | --------------------- | ---------------------------------------------------------- | -------------- |
+| TASK-01 | `packages/model`      | [TASK-01-model.md](TASK-01-model.md)                       | committed      |
+| TASK-02 | `packages/geometry`   | [TASK-02-geometry.md](TASK-02-geometry.md)                 | committed      |
+| TASK-03 | `packages/model`      | [TASK-03-apply.md](TASK-03-apply.md)                       | committed      |
+| TASK-04 | `packages/rules`      | [TASK-04-rules.md](TASK-04-rules.md)                       | committed      |
+| TASK-05 | `packages/session`    | [TASK-05-session-contract.md](TASK-05-session-contract.md) | committed      |
+| TASK-06 | `packages/local`      | [TASK-06-local-core.md](TASK-06-local-core.md)             | committed      |
+| TASK-07 | `packages/editor`     | [TASK-07-editor-core.md](TASK-07-editor-core.md)           | verifying      |
+| TASK-08 | `packages/rules/core` | [TASK-08-core-shapes.md](TASK-08-core-shapes.md)           | verifying      |
+| TASK-09 | `packages/theme`      | [TASK-09-theme.md](TASK-09-theme.md)                       | awaiting check |
+| TASK-10 | `packages/local`      | [TASK-10-indexeddb.md](TASK-10-indexeddb.md)               | in progress    |

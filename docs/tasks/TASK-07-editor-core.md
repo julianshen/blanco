@@ -95,3 +95,25 @@ Selection drops ids that the session's subscription reports removed.
   and clamps at the range limits.
 - arch p9: view commands run for a viewer; write commands are unavailable with a reason.
 - `collectRuleSet` returns the shapes and rules of every plugin and `CONFLICT` for duplicates.
+
+## Review ruling (after verification)
+
+From `reports/TASK-07-verify-codex.md`, EV7-01 to EV7-08. Fix all eight, each with a test that
+fails on the current code.
+
+- **Plugin throws are isolated in the editor (EV7-03, EV7-04).** R-24 "Callback errors" governs
+  the transaction pipeline, where a throw is a bug that must surface. In the editor, P-05
+  requires a failing plugin to be identified while the rest stays editable. So: an `activate`
+  that throws marks that plugin `failed` with a `VALIDATION` problem whose message names the
+  plugin, unregisters what it registered, and activation continues. During `dispose`, every
+  cleanup runs even if one throws; after all of them ran, the collected errors are re-thrown
+  as one `AggregateError`. A second `dispose` does nothing.
+- **EV7-01:** unloading the active tool calls its `cancel`, then switches to `core.select`.
+- **EV7-02:** a denied `commit` clears the preview.
+- **EV7-05:** a `ToolContext` kept after dispose or after its tool was cancelled is inert:
+  `setPreview` and `commit` do nothing and `commit` returns `UNAVAILABLE`.
+- **EV7-06:** selection accepts edge ids as well as node ids.
+- **EV7-07:** malformed command input is `VALIDATION`.
+- **EV7-08:** camera commands reject non-finite input with `VALIDATION`, and a camera that would
+  leave the geometry domain (`GEOMETRY_MAX_MAGNITUDE`, zoom range) is clamped or refused, never
+  stored with `Infinity` or `NaN`.
