@@ -16,6 +16,7 @@ import type {
   Point,
   Problem,
   Result,
+  Role,
   SceneEdge,
   SceneNode,
   TextAddress,
@@ -159,6 +160,11 @@ export type CreateEditor = (
     readonly plugins: readonly Plugin[];
     /** Globally unique ids. The editor never makes its own. [draft] */
     readonly newId: () => Id;
+    /**
+     * Narrows the session role for this view, never raises it. Write commands follow the lower
+     * of the two. [arch p11 "An SDK display identity cannot elevate permissions"; draft]
+     */
+    readonly role?: Role;
   },
 ) => Editor;
 
