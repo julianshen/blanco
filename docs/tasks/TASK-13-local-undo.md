@@ -84,3 +84,32 @@ From the "Re-verification" section of `reports/TASK-13-verify-codex.md`, RV13-08
   to every derived id.
 - **RV13-11:** a retried grouped receipt reports the same `affected` after reopen; keep what you
   need in the journal record's existing fields or `settlement`, and report if neither fits.
+
+## Review ruling 3: redesign (supersedes items 1 to 3 and both earlier rulings where they conflict)
+
+Three verification rounds found fifteen defects, twelve of them from two choices in this brief:
+eligibility by scanning the journal for write keys, and a grouped undo stored as several
+transactions. Neither is needed locally. Product p12 asks the local adapter for "history";
+selective personal undo is listed among what **shared** adapters define (arch p11); and the lease
+guarantees one writer, so the arch p14 last-writer test always passes on a local board
+(`contracts.md` "Local undo"). Selective last-writer undo belongs to the shared authority, which
+records the last writer per key at commit (arch p14), not by scanning.
+
+Local history is a linear stack:
+
+1. **Undo target:** the newest live (not undone) ordinary record of the board, if its actor is the
+   session's actor; otherwise null. A group (`undoGroup`) is one entry.
+2. **Redo target:** the top of the redo stack. Any ordinary commit empties it.
+3. **One request, one write:** an undo or redo of an entry, including a whole group, is one pipeline
+   call (with `maxOps` raised as R-24 "Inverse size" allows; a local journal never goes on the
+   wire) and one atomic backend write that journals the undo record and sets or clears
+   `undoneBy` on every member. No derived transaction ids.
+4. **Outcome:** `applied`, or `noop` when the pipeline rejects (R-19), with the problem's message
+   as the reason. No `partial` locally.
+5. Delete the write-key machinery. Keep the RV13-03 (stack order), RV13-04 (own tombstone) and
+   RV13-07 (stored settlement) fixes.
+
+**Core test:** a seeded model check of 500 random sequences of do, undo, redo and reopen against a
+reference list of scene snapshots with a cursor; after every step `canonicalJson` equals the
+reference. Move the verifier's still-relevant probes into `undo.test.ts`. Drop the "newer position,
+partial" test, which a linear stack cannot reach.
