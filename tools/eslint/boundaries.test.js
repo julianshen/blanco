@@ -180,6 +180,7 @@ const accepted = [
   ],
   ["demo imports a plugin", "apps/demo/src/a.tsx", 'import "@blanco/plugin-kanban";'],
   ["demo imports the konva package", "apps/demo/src/a.ts", 'import "@blanco/konva";'],
+  ["demo imports plugin rules", "apps/demo/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
   ["server imports plugin rules", "apps/server/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
   ["server imports a Node builtin", "apps/server/src/a.ts", 'import "node:crypto";'],
   ["test file imports vitest", "packages/model/src/a.test.ts", 'import "vitest";'],
