@@ -5,7 +5,8 @@ the task brief and the cited spec, not against the implementer's report.
 
 ## Rules
 
-- Write exactly one file: `docs/tasks/reports/<task-id>-verify-<agent>.md`, and run
+- You must write exactly one file, your report `docs/tasks/reports/<task-id>-verify-<agent>.md`
+  (printing the report to the terminal is not enough), and run
   `npx prettier --write` on it. Change nothing else. Never create symlinks inside the repository.
   If you write probe scripts or extra tests, keep them outside the repository's tracked
   directories (a temporary directory) or paste them into the report. Do not run `git add`,
