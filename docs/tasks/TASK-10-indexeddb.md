@@ -61,3 +61,16 @@ From `reports/TASK-10-antigravity.md`, contract problem 1. `SessionStatus` now h
 - Tests: an IndexedDB factory whose `open` fails gives a tab-only session that edits and reports
   `tabOnly`; a second adapter on the same failing factory starts empty.
 - `assets: []` on load: accepted until assets are enabled.
+
+## Review ruling 2 (after verification)
+
+From `reports/TASK-10-verify-codex.md`. Fix all four, each with a test that fails today.
+
+- **IDB10-01:** a `QuotaExceededError` that arrives on the transaction's `error` or `abort` event
+  (not only on a request) maps to `QUOTA`.
+- **IDB10-02:** only `UNAVAILABLE` at open selects the tab-only fallback; `QUOTA` while taking the
+  lease fails the open with `QUOTA`.
+- **IDB10-03:** `Scene.plugins` round-trips through save and reopen (hard rule 11, P-05). Store it
+  on the board record's existing fields if one fits; if none does, report it as a contract problem
+  and keep it in memory-backend parity meanwhile.
+- **IDB10-04:** a blocked or timed-out open closes the connection if it later succeeds.

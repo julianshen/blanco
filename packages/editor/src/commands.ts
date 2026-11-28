@@ -1,0 +1,451 @@
+import {
+  GEOMETRY_MAX_ZOOM,
+  GEOMETRY_MAX_MAGNITUDE,
+  GEOMETRY_MIN_ZOOM,
+  pointsBounds,
+  poseCorners,
+  unionBounds,
+  worldTransformOf,
+  applyTransform,
+  type Bounds,
+} from "@blanco/geometry";
+import type { JsonValue, Pose, Result, SceneNode } from "@blanco/model";
+import type {
+  Availability,
+  Camera,
+  CommandContext,
+  CommandDefinition,
+  CommandOutcome,
+  Plugin,
+  ToolDefinition,
+} from "./contracts";
+
+const FIT_MARGIN_CSS = 32;
+
+/** Built-in view command IDs that remain available in read-only sessions. [draft] */
+export const VIEW_COMMAND_IDS: ReadonlySet<string> = new Set([
+  "core.view.pan",
+  "core.view.zoom",
+  "core.view.fit",
+  "core.view.previous",
+  "core.select.set",
+  "core.select.clear",
+  "core.tool.set",
+  "core.group.enter",
+  "core.group.exit",
+]);
+
+function isRecord(value: JsonValue | undefined): value is Readonly<Record<string, JsonValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function validationError(message: string): Result<CommandOutcome> {
+  return {
+    ok: false,
+    problem: { code: "VALIDATION", message, requestId: "editor", retryable: false },
+  };
+}
+
+/** Validate built-in payloads before contextual availability checks. */
+export function validateCoreInput(
+  id: string,
+  input: JsonValue,
+  viewport: CommandContext["viewport"],
+): Result<never> | null {
+  if (!VIEW_COMMAND_IDS.has(id)) return null;
+  const invalid = (): Result<never> => ({
+    ok: false,
+    problem: {
+      code: "VALIDATION",
+      message: `Invalid input for ${id}`,
+      requestId: "editor",
+      retryable: false,
+    },
+  });
+  if (!isRecord(input)) return invalid();
+  switch (id) {
+    case "core.view.pan":
+      if (!isFiniteNumber(input["dx"]) || !isFiniteNumber(input["dy"])) return invalid();
+      break;
+    case "core.view.zoom":
+      if (
+        !isFiniteNumber(input["factor"]) ||
+        input["factor"] <= 0 ||
+        !isRecord(input["at"]) ||
+        !isFiniteNumber(input["at"]["x"]) ||
+        !isFiniteNumber(input["at"]["y"])
+      )
+        return invalid();
+      break;
+    case "core.view.fit":
+      if (input["target"] !== "board" && input["target"] !== "selection") return invalid();
+      if (
+        viewport !== null &&
+        (!Number.isFinite(viewport.width) ||
+          !Number.isFinite(viewport.height) ||
+          viewport.width <= 0 ||
+          viewport.height <= 0)
+      )
+        return invalid();
+      break;
+    case "core.select.set":
+      if (!Array.isArray(input["ids"]) || !input["ids"].every((id) => typeof id === "string"))
+        return invalid();
+      break;
+    case "core.tool.set":
+      if (typeof input["tool"] !== "string" || input["tool"].length === 0) return invalid();
+      break;
+    case "core.group.enter":
+      if (typeof input["id"] !== "string" || input["id"].length === 0) return invalid();
+      break;
+  }
+  return null;
+}
+function validCamera(camera: Camera): boolean {
+  return (
+    Number.isFinite(camera.zoom) &&
+    camera.zoom >= GEOMETRY_MIN_ZOOM &&
+    camera.zoom <= GEOMETRY_MAX_ZOOM &&
+    Number.isFinite(camera.offsetX) &&
+    Math.abs(camera.offsetX) <= GEOMETRY_MAX_MAGNITUDE &&
+    Number.isFinite(camera.offsetY) &&
+    Math.abs(camera.offsetY) <= GEOMETRY_MAX_MAGNITUDE
+  );
+}
+
+function clampZoom(zoom: number): number {
+  return Math.max(GEOMETRY_MIN_ZOOM, Math.min(GEOMETRY_MAX_ZOOM, zoom));
+}
+
+function nodeWorldBounds(
+  context: CommandContext,
+  node: SceneNode,
+  byId: ReadonlyMap<string, SceneNode>,
+): Bounds | null {
+  const chain: Pose[] = [];
+  const seen = new Set<string>();
+  let current: SceneNode | undefined = node;
+  while (current !== undefined) {
+    if (seen.has(current.id)) return null;
+    seen.add(current.id);
+    chain.unshift(current.pose);
+    current = current.parentId === null ? undefined : byId.get(current.parentId);
+  }
+  const world = worldTransformOf(chain);
+  const shape = context.shape(node.type);
+  const localPose: Pose = shape
+    ? shape.geometry.bounds(node)
+    : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+  const corners = poseCorners(localPose).map((c) => applyTransform(world, c));
+  return pointsBounds(corners);
+}
+
+function computeFitTargetBounds(
+  context: CommandContext,
+  target: "board" | "selection",
+): Bounds | null {
+  const { nodes } = context.session.snapshot().scene;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const candidates =
+    target === "board" ? nodes : nodes.filter((n) => context.view.selection.includes(n.id));
+  const boxes: Bounds[] = [];
+  for (const node of candidates) {
+    const box = nodeWorldBounds(context, node, byId);
+    if (box !== null) boxes.push(box);
+  }
+  return unionBounds(boxes);
+}
+
+/** Hooks for tracking camera history and switching tools inside core commands. [draft] */
+export interface CoreCommandHost {
+  hasPreviousCamera(): boolean;
+  pushPreviousCamera(camera: Camera): void;
+  popPreviousCamera(): Camera | null;
+  hasTool(toolId: string): boolean;
+  cancelActiveTool(): void;
+}
+
+/** Default built-in `core.select` tool. [draft] */
+export const coreSelectTool: ToolDefinition = {
+  id: "core.select",
+  onPointerDown: () => undefined,
+  onPointerMove: () => undefined,
+  onPointerUp: () => undefined,
+  cancel: () => undefined,
+};
+
+/** Creates the built-in `core` plugin registering `core.select` and all built-in view commands. [draft] */
+export function createCorePlugin(host: CoreCommandHost): Plugin {
+  const commands: CommandDefinition[] = [
+    {
+      id: "core.view.pan",
+      describe: () => "Pan view",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (!isRecord(input) || !isFiniteNumber(input["dx"]) || !isFiniteNumber(input["dy"])) {
+          return validationError("core.view.pan requires finite dx and dy");
+        }
+        const camera = {
+          zoom: context.view.camera.zoom,
+          offsetX: context.view.camera.offsetX + input["dx"],
+          offsetY: context.view.camera.offsetY + input["dy"],
+        };
+        if (!validCamera(camera)) return validationError("Pan exceeds the camera domain");
+        host.pushPreviousCamera(context.view.camera);
+        context.setView({ camera });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.view.zoom",
+      describe: () => "Zoom view",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (
+          !isRecord(input) ||
+          !isFiniteNumber(input["factor"]) ||
+          input["factor"] <= 0 ||
+          !isRecord(input["at"]) ||
+          !isFiniteNumber(input["at"]["x"]) ||
+          !isFiniteNumber(input["at"]["y"])
+        ) {
+          return validationError("core.view.zoom requires positive factor and finite at { x, y }");
+        }
+        const factor = input["factor"];
+        const atX = input["at"]["x"];
+        const atY = input["at"]["y"];
+        const prev = context.view.camera;
+        const nextZoom = clampZoom(prev.zoom * factor);
+        const worldX = (atX - prev.offsetX) / prev.zoom;
+        const worldY = (atY - prev.offsetY) / prev.zoom;
+        const camera = {
+          zoom: nextZoom,
+          offsetX: atX - worldX * nextZoom,
+          offsetY: atY - worldY * nextZoom,
+        };
+        if (!validCamera(camera)) return validationError("Zoom exceeds the camera domain");
+        host.pushPreviousCamera(prev);
+        context.setView({ camera });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.view.fit",
+      describe: (input) =>
+        isRecord(input) && input["target"] === "selection" ? "Fit selection" : "Fit board",
+      availability(context, input): Availability {
+        if (!isRecord(input) || (input["target"] !== "board" && input["target"] !== "selection")) {
+          return { available: false, reason: "Invalid fit target" };
+        }
+        if (
+          context.viewport === null ||
+          context.viewport.width <= 0 ||
+          context.viewport.height <= 0
+        ) {
+          return { available: false, reason: "Viewport size is unavailable" };
+        }
+        if (input["target"] === "selection" && context.view.selection.length === 0) {
+          return { available: false, reason: "Nothing selected to fit" };
+        }
+        if (computeFitTargetBounds(context, input["target"]) === null) {
+          return { available: false, reason: "Nothing to fit" };
+        }
+        return { available: true };
+      },
+      run(context, input) {
+        if (!isRecord(input) || (input["target"] !== "board" && input["target"] !== "selection")) {
+          return validationError("core.view.fit requires target 'board' or 'selection'");
+        }
+        const viewport = context.viewport;
+        if (viewport === null || viewport.width <= 0 || viewport.height <= 0) {
+          return validationError("Viewport size is unavailable");
+        }
+        const bounds = computeFitTargetBounds(context, input["target"]);
+        if (bounds === null) {
+          return validationError("Nothing to fit");
+        }
+        const availW = Math.max(1, viewport.width - 2 * FIT_MARGIN_CSS);
+        const availH = Math.max(1, viewport.height - 2 * FIT_MARGIN_CSS);
+        const contentW = bounds.maxX - bounds.minX;
+        const contentH = bounds.maxY - bounds.minY;
+        const rawZoom = Math.min(
+          contentW > 0 ? availW / contentW : GEOMETRY_MAX_ZOOM,
+          contentH > 0 ? availH / contentH : GEOMETRY_MAX_ZOOM,
+        );
+        const zoom = clampZoom(rawZoom);
+        const centerX = (bounds.minX + bounds.maxX) / 2;
+        const centerY = (bounds.minY + bounds.maxY) / 2;
+        const camera = {
+          zoom,
+          offsetX: viewport.width / 2 - centerX * zoom,
+          offsetY: viewport.height / 2 - centerY * zoom,
+        };
+        if (!validCamera(camera)) return validationError("Fit exceeds the camera domain");
+        host.pushPreviousCamera(context.view.camera);
+        context.setView({ camera });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.view.previous",
+      describe: () => "Previous view",
+      availability: (): Availability =>
+        host.hasPreviousCamera()
+          ? { available: true }
+          : { available: false, reason: "No previous view" },
+      run(context, input) {
+        if (!isRecord(input)) {
+          return validationError("core.view.previous requires an object input");
+        }
+        const previous = host.popPreviousCamera();
+        if (previous === null) {
+          return {
+            ok: false,
+            problem: {
+              code: "RULE_VIOLATION",
+              message: "No previous view",
+              requestId: "editor",
+              retryable: false,
+            },
+          };
+        }
+        context.setView({ camera: previous });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.select.set",
+      describe: () => "Set selection",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (
+          !isRecord(input) ||
+          !Array.isArray(input["ids"]) ||
+          !input["ids"].every((id): id is string => typeof id === "string")
+        ) {
+          return validationError("core.select.set requires { ids: string[] }");
+        }
+        const scene = context.session.snapshot().scene;
+        const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
+        const next: string[] = [];
+        const seen = new Set<string>();
+        for (const id of input["ids"]) {
+          if (known.has(id) && !seen.has(id)) {
+            seen.add(id);
+            next.push(id);
+          }
+        }
+        context.setView({ selection: next });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.select.clear",
+      describe: () => "Clear selection",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (!isRecord(input)) {
+          return validationError("core.select.clear requires an object input");
+        }
+        context.setView({ selection: [] });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.tool.set",
+      describe: () => "Switch tool",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (!isRecord(input) || typeof input["tool"] !== "string" || input["tool"].length === 0) {
+          return validationError("core.tool.set requires { tool: string }");
+        }
+        const toolId = input["tool"];
+        if (!host.hasTool(toolId)) {
+          return {
+            ok: false,
+            problem: {
+              code: "NOT_FOUND",
+              message: `Unknown tool ${toolId}`,
+              requestId: "editor",
+              retryable: false,
+            },
+          };
+        }
+        host.cancelActiveTool();
+        context.setView({ tool: toolId });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.group.enter",
+      describe: () => "Enter group",
+      availability(context, input): Availability {
+        if (!isRecord(input) || typeof input["id"] !== "string" || input["id"].length === 0) {
+          return { available: false, reason: "Invalid group id" };
+        }
+        const target = context.session.snapshot().scene.nodes.find((n) => n.id === input["id"]);
+        const currentParent = context.view.groupPath[context.view.groupPath.length - 1] ?? null;
+        if (target?.parentId !== currentParent) {
+          return { available: false, reason: "Group is not a child of the current group" };
+        }
+        return { available: true };
+      },
+      run(context, input) {
+        if (!isRecord(input) || typeof input["id"] !== "string" || input["id"].length === 0) {
+          return validationError("core.group.enter requires { id: string }");
+        }
+        context.setView({ groupPath: [...context.view.groupPath, input["id"]] });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.group.exit",
+      describe: () => "Exit group",
+      availability: (context): Availability =>
+        context.view.groupPath.length > 0
+          ? { available: true }
+          : { available: false, reason: "Not inside a group" },
+      run(context, input) {
+        if (!isRecord(input)) {
+          return validationError("core.group.exit requires an object input");
+        }
+        context.setView({ groupPath: context.view.groupPath.slice(0, -1) });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+  ];
+
+  return {
+    manifest: {
+      id: "core",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [...VIEW_COMMAND_IDS],
+      requires: [],
+      optional: [],
+    },
+    activate(registry) {
+      const cleanups = [registry.registerTool(coreSelectTool)];
+      for (const cmd of commands) {
+        cleanups.push(registry.registerCommand(cmd));
+      }
+      const firstErr = cleanups.find((res) => !res.ok);
+      if (firstErr !== undefined) {
+        return firstErr;
+      }
+      return {
+        ok: true,
+        value: () => {
+          for (const res of cleanups) {
+            if (res.ok) res.value();
+          }
+        },
+      };
+    },
+  };
+}

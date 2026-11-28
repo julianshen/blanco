@@ -1,0 +1,291 @@
+import { runCleanups } from "./cleanup";
+import type { Cleanup, Id, JsonValue, Op, Result } from "@blanco/model";
+import type { Receipt, Session } from "@blanco/session";
+import { createCorePlugin, VIEW_COMMAND_IDS, validateCoreInput } from "./commands";
+import type {
+  Availability,
+  Camera,
+  CommandContext,
+  CommandOutcome,
+  CommandSource,
+  CreateEditor,
+  Editor,
+  Plugin,
+  Preview,
+  ToolContext,
+  ToolPointer,
+  ViewState,
+} from "./contracts";
+import { createEditorRegistry } from "./registry";
+
+const INITIAL_VIEW: ViewState = {
+  camera: { zoom: 1, offsetX: 0, offsetY: 0 },
+  selection: [],
+  focus: null,
+  tool: "core.select",
+  groupPath: [],
+  following: null,
+};
+
+function isReadOnlySession(session: Session): boolean {
+  return (
+    session.role === "viewer" ||
+    session.role === "commenter" ||
+    session.status().kind === "read-only"
+  );
+}
+
+/**
+ * Creates an isolated `Editor` for one mounted view on `session` (arch p4, D-05).
+ * Never stores module-level mutable state and never closes `session` on `dispose`. [draft]
+ */
+export const createEditor: CreateEditor = (
+  session: Session,
+  options: { readonly plugins: readonly Plugin[] },
+): Editor => {
+  let viewState: ViewState = {
+    ...INITIAL_VIEW,
+    camera: { ...INITIAL_VIEW.camera },
+    selection: [],
+    groupPath: [],
+  };
+  let viewport: { readonly width: number; readonly height: number } | null = null;
+  let currentPreview: Preview | null = null;
+  let previousCamera: Camera | null = null;
+  let disposed = false;
+  let toolGeneration = 0;
+
+  const viewListeners = new Set<(view: ViewState) => void>();
+  const previewListeners = new Set<(preview: Preview | null) => void>();
+  const registry = createEditorRegistry();
+
+  const notifyView = (): void => {
+    for (const listener of [...viewListeners]) {
+      listener(viewState);
+    }
+  };
+
+  const setPreview = (preview: Preview | null): void => {
+    currentPreview = preview;
+    if (disposed) return;
+    for (const listener of [...previewListeners]) {
+      listener(currentPreview);
+    }
+  };
+
+  const setView = (patch: Partial<ViewState>): void => {
+    if (disposed) return;
+    viewState = { ...viewState, ...patch };
+    notifyView();
+  };
+
+  const commandContext = (): CommandContext => ({
+    session,
+    view: viewState,
+    setView,
+    shape: (type) => registry.shapes.get(type),
+    viewport,
+  });
+
+  const toolContext = (): ToolContext => {
+    const generation = toolGeneration;
+    const active = (): boolean => !disposed && generation === toolGeneration;
+    return {
+      ...commandContext(),
+      setView: (patch) => {
+        if (active()) setView(patch);
+      },
+      setPreview: (preview) => {
+        if (active()) setPreview(preview);
+      },
+      commit(ops: readonly Op[], description: string): Result<Receipt> {
+        if (!active())
+          return {
+            ok: false,
+            problem: {
+              code: "UNAVAILABLE",
+              message: "Tool context is no longer active",
+              requestId: "editor",
+              retryable: false,
+            },
+          };
+        try {
+          if (isReadOnlySession(session))
+            return {
+              ok: false,
+              problem: {
+                code: "PERMISSION_DENIED",
+                message: "Cannot commit in a read-only view",
+                requestId: "editor",
+                retryable: false,
+              },
+            };
+          return session.submit(ops, { description });
+        } finally {
+          setPreview(null);
+        }
+      },
+    };
+  };
+
+  const cancelActiveTool = (): void => {
+    const active = registry.tools.get(viewState.tool);
+    const context = toolContext();
+    toolGeneration++;
+    try {
+      active?.cancel(context);
+    } finally {
+      if (currentPreview !== null) setPreview(null);
+    }
+  };
+
+  const corePlugin = createCorePlugin({
+    hasPreviousCamera: () => previousCamera !== null,
+    pushPreviousCamera: (camera) => {
+      previousCamera = camera;
+    },
+    popPreviousCamera: () => {
+      const cam = previousCamera;
+      previousCamera = null;
+      return cam;
+    },
+    hasTool: (toolId) => registry.tools.has(toolId),
+    cancelActiveTool,
+  });
+
+  const handleToolRemoved = (toolId: string): void => {
+    if (viewState.tool === toolId) {
+      try {
+        if (!disposed) cancelActiveTool();
+      } finally {
+        setView({ tool: "core.select" });
+      }
+    }
+  };
+
+  registry.activateBuiltIn(corePlugin, session, handleToolRemoved);
+  registry.activateAll(options.plugins, session, handleToolRemoved);
+
+  const unsubscribeSession = session.subscribe((change) => {
+    if (disposed) return;
+    const nodeIds = new Set<Id>(change.snapshot.scene.nodes.map((n) => n.id));
+    const objectIds = new Set([...nodeIds, ...change.snapshot.scene.edges.map((edge) => edge.id)]);
+    const nextSelection = viewState.selection.filter((id) => objectIds.has(id));
+    const firstMissing = viewState.groupPath.findIndex((id) => !nodeIds.has(id));
+    const nextGroupPath =
+      firstMissing === -1 ? viewState.groupPath : viewState.groupPath.slice(0, firstMissing);
+
+    if (
+      nextSelection.length !== viewState.selection.length ||
+      nextGroupPath.length !== viewState.groupPath.length
+    ) {
+      setView({ selection: nextSelection, groupPath: nextGroupPath });
+    }
+  });
+
+  const checkAvailability = (commandId: string, input: JsonValue): Availability => {
+    const def = registry.commands.get(commandId);
+    if (def === undefined) {
+      return { available: false, reason: `Unknown command ${commandId}` };
+    }
+    if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlySession(session)) {
+      return { available: false, reason: "Session is read-only" };
+    }
+    return def.availability(commandContext(), input);
+  };
+
+  return {
+    session,
+    view: () => viewState,
+    subscribeView(listener): Cleanup {
+      if (disposed) return () => undefined;
+      viewListeners.add(listener);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        viewListeners.delete(listener);
+      };
+    },
+    pluginStatus: () => [...registry.statuses],
+    setViewport(size) {
+      viewport = size;
+    },
+    preview: () => currentPreview,
+    subscribePreview(listener): Cleanup {
+      if (disposed) return () => undefined;
+      previewListeners.add(listener);
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        previewListeners.delete(listener);
+      };
+    },
+    pointer(phase: "down" | "move" | "up" | "cancel", pointer: ToolPointer) {
+      if (disposed) return;
+      const tool = registry.tools.get(viewState.tool);
+      if (tool === undefined) return;
+      const ctx = toolContext();
+      switch (phase) {
+        case "down":
+          tool.onPointerDown(ctx, pointer);
+          break;
+        case "move":
+          tool.onPointerMove(ctx, pointer);
+          break;
+        case "up":
+          tool.onPointerUp(ctx, pointer);
+          break;
+        case "cancel":
+          cancelActiveTool();
+          break;
+      }
+    },
+    availability: checkAvailability,
+    execute(commandId: string, input: JsonValue, _source: CommandSource): Result<CommandOutcome> {
+      const def = registry.commands.get(commandId);
+      if (def === undefined) {
+        return {
+          ok: false,
+          problem: {
+            code: "NOT_FOUND",
+            message: `Unknown command ${commandId}`,
+            requestId: "editor",
+            retryable: false,
+          },
+        };
+      }
+      const invalid = validateCoreInput(commandId, input, viewport);
+      if (invalid !== null) return invalid;
+      const avail = checkAvailability(commandId, input);
+      if (!avail.available) {
+        return {
+          ok: false,
+          problem: {
+            code: "RULE_VIOLATION",
+            message: avail.reason,
+            requestId: "editor",
+            retryable: false,
+          },
+        };
+      }
+      return def.run(commandContext(), input);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      runCleanups([
+        () => {
+          viewListeners.clear();
+          previewListeners.clear();
+        },
+        unsubscribeSession,
+        () => {
+          registry.dispose();
+        },
+        cancelActiveTool,
+      ]);
+    },
+  };
+};
