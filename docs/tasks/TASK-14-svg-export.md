@@ -60,3 +60,19 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport>;
   omitted according to `fallback`.
 - Paint order follows the order keys.
 - Text with `<`, `&`, quotes and a non-BMP character survives escaping.
+
+## Review ruling (after verification)
+
+From `reports/TASK-14-verify-codex.md`. Fix RV14-01 to RV14-05, reproduction first.
+
+- **RV14-01:** in a section or selection scope, an edge is included when it is itself selected, or
+  when it has at least one bound endpoint and every bound endpoint targets an in-scope node. An
+  edge with two point endpoints appears only in board scope or when selected. Its label goes with
+  it.
+- **RV14-02:** read the connector's `startArrow` and `endArrow` props as `packages/rules/src/core`
+  defines them.
+- **RV14-03:** fallback rectangles are drawn in the node's local space inside its transform, so
+  they rotate with it, and the viewBox uses rotated world bounds.
+- **RV14-04:** numbers are written with JSON number spelling (shortest round trip), not a fixed
+  number of decimals.
+- **RV14-05:** make the well-formedness helper reject the verifier's invalid samples.

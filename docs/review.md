@@ -31,30 +31,30 @@ decisions the spec leaves to the implementer.
 Updated 2026-11-28 after the working-draft revision. Revision IDs refer to
 `docs/specs/revisions.md`.
 
-| Item  | Status                | Where                                                                                            |
-| ----- | --------------------- | ------------------------------------------------------------------------------------------------ |
-| F-01  | open, mitigated       | Original package still missing. Stand-in drafted in `contracts-draft/` (R-17).                   |
-| F-02  | accepted              | R-02                                                                                             |
-| F-03  | proposed              | R-06                                                                                             |
-| F-04  | proposed              | R-05                                                                                             |
-| F-05  | accepted              | R-01                                                                                             |
-| F-06  | proposed              | R-09                                                                                             |
-| F-07  | mixed                 | a, f, g, h unchanged. b: R-13. c: R-12. d: R-04. e: R-03.                                        |
-| F-08  | provisional           | R-10                                                                                             |
-| F-09  | proposed              | R-14, R-15, R-16                                                                                 |
-| OD-01 | decided in scaffold   | npm workspaces                                                                                   |
-| OD-02 | decided in scaffold   | Vitest                                                                                           |
-| OD-03 | proposed              | R-08. Not yet confirmed by an owner.                                                             |
-| OD-04 | provisional           | R-11                                                                                             |
-| OD-05 | provisional           | R-12                                                                                             |
-| OD-06 | open                  | Bundler and dev server                                                                           |
-| OD-07 | open, narrowed        | Server framework and DB client. No migration tool needed: the backend is demo-grade (R-22).      |
-| OD-08 | decided for the draft | Ajv 8, used by `contracts-draft/verify.test.ts`. Revisit when packages need runtime validation.  |
-| OD-09 | open                  | Service worker tooling                                                                           |
-| OD-10 | open                  | Spatial index and ZIP libraries                                                                  |
-| OD-11 | open, narrowed        | Unit-level IndexedDB tests use `fake-indexeddb` (owner, 2026-11-29). End-to-end tool still open. |
-| OD-12 | decided               | `@blanco/theme`, generated from `docs/design/tokens.json` with a sync test (TASK-09).            |
-| OD-13 | decided               | Moved into the packages on the owner's instruction, 2026-11-28. Placement in R-23.               |
+| Item  | Status                | Where                                                                                                                        |
+| ----- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| F-01  | open, mitigated       | Original package still missing. Stand-in drafted in `contracts-draft/` (R-17).                                               |
+| F-02  | accepted              | R-02                                                                                                                         |
+| F-03  | proposed              | R-06                                                                                                                         |
+| F-04  | proposed              | R-05                                                                                                                         |
+| F-05  | accepted              | R-01                                                                                                                         |
+| F-06  | proposed              | R-09                                                                                                                         |
+| F-07  | mixed                 | a, f, g, h unchanged. b: R-13. c: R-12. d: R-04. e: R-03.                                                                    |
+| F-08  | provisional           | R-10                                                                                                                         |
+| F-09  | proposed              | R-14, R-15, R-16                                                                                                             |
+| OD-01 | decided in scaffold   | npm workspaces                                                                                                               |
+| OD-02 | decided in scaffold   | Vitest                                                                                                                       |
+| OD-03 | proposed              | R-08. Not yet confirmed by an owner.                                                                                         |
+| OD-04 | provisional           | R-11                                                                                                                         |
+| OD-05 | provisional           | R-12                                                                                                                         |
+| OD-06 | decided               | Vite for `apps/demo` (coordinator, 2026-11-29, TASK-16).                                                                     |
+| OD-07 | open, narrowed        | Server framework and DB client. No migration tool needed: the backend is demo-grade (R-22).                                  |
+| OD-08 | decided for the draft | Ajv 8, used by `contracts-draft/verify.test.ts`. Revisit when packages need runtime validation.                              |
+| OD-09 | open                  | Service worker tooling                                                                                                       |
+| OD-10 | open                  | Spatial index and ZIP libraries                                                                                              |
+| OD-11 | decided in part       | `fake-indexeddb` for unit tests (owner), Playwright for browser tests (coordinator, TASK-16). Physical devices still needed. |
+| OD-12 | decided               | `@blanco/theme`, generated from `docs/design/tokens.json` with a sync test (TASK-09).                                        |
+| OD-13 | decided               | Moved into the packages on the owner's instruction, 2026-11-28. Placement in R-23.                                           |
 
 The text of each finding below is as first written. Its "Resolution" line is the reviewer's
 suggestion; the table above says what was done with it.

@@ -71,3 +71,16 @@ verifier's reproduction as a failing test first.
   own. A single member's inverse may use `maxOps` of twice the limit (R-24 "Inverse size").
 - **RV13-07 (retry after reopen).** Store the outcome and skipped list in the new
   `JournalRecord.settlement` (committed) and return it for a retried undo or redo.
+
+## Review ruling 2 (after re-verification)
+
+From the "Re-verification" section of `reports/TASK-13-verify-codex.md`, RV13-08 to RV13-11.
+
+- **RV13-08:** undo and redo records are writes like any other: their keys count in later
+  eligibility checks, so a redo cannot overwrite a newer undo by anyone.
+- **RV13-09:** creation protection covers descendants created by the target transaction itself.
+- **RV13-10:** the transaction id of each member of a grouped undo or redo is derived as
+  `<submitted txnId>/<member index>`; deduplication (hard rule 9) applies to the submitted id and
+  to every derived id.
+- **RV13-11:** a retried grouped receipt reports the same `affected` after reopen; keep what you
+  need in the journal record's existing fields or `settlement`, and report if neither fits.

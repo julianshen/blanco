@@ -1,0 +1,353 @@
+import type { ShapeDefinition } from "@blanco/editor";
+import {
+  applyTransform,
+  pointsBounds,
+  poseCorners,
+  poseToTransform,
+  worldTransformOf,
+  type Bounds,
+  type Transform,
+} from "@blanco/geometry";
+import {
+  compareOrder,
+  type Id,
+  type Point,
+  type Pose,
+  type Result,
+  type Scene,
+  type SceneEdge,
+  type SceneNode,
+} from "@blanco/model";
+import { colorValue } from "@blanco/theme";
+
+const VIEWBOX_MARGIN = 16;
+
+export interface SvgExportRequest {
+  readonly scene: Scene;
+  readonly shape: (type: string) => ShapeDefinition | undefined;
+  readonly scope:
+    | { readonly kind: "board" }
+    | { readonly kind: "section"; readonly id: Id }
+    | { readonly kind: "selection"; readonly ids: readonly Id[] };
+  readonly fallback: "placeholder" | "omit";
+}
+
+export interface SvgExport {
+  readonly svg: string;
+  /** Objects without vector output, for the fallback dialog (arch p6 "list affected objects"). */
+  readonly missing: readonly {
+    readonly id: Id;
+    readonly type: string;
+    readonly reason: "no-exporter" | "unknown-type" | "asset";
+  }[];
+}
+
+type MissingReason = SvgExport["missing"][number]["reason"];
+
+function escapeXml(text: string): string {
+  let cleaned = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0) ?? 0;
+    const disallowed =
+      code <= 0x8 ||
+      code === 0xb ||
+      code === 0xc ||
+      (code >= 0xe && code <= 0x1f) ||
+      (code >= 0xd800 && code <= 0xdfff) ||
+      code === 0xfffe ||
+      code === 0xffff;
+    if (!disallowed) cleaned += ch;
+  }
+  return cleaned
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+function fmt(n: number): string {
+  return n === 0 ? "0" : String(n);
+}
+
+function computeWorldTransforms(nodes: readonly SceneNode[]): ReadonlyMap<Id, Transform> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const worldById = new Map<Id, Transform>();
+  for (const node of nodes) {
+    const chain: Pose[] = [];
+    const seen = new Set<Id>();
+    let cur: SceneNode | undefined = node;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      chain.unshift(cur.pose);
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+    worldById.set(node.id, worldTransformOf(chain));
+  }
+  return worldById;
+}
+
+function collectDescendants(
+  roots: readonly Id[],
+  nodesById: ReadonlyMap<Id, SceneNode>,
+  childrenByParent: ReadonlyMap<Id, readonly SceneNode[]>,
+): Set<Id> {
+  const out = new Set<Id>();
+  const queue = roots.filter((id) => nodesById.has(id));
+  while (queue.length > 0) {
+    const id = queue.pop();
+    if (!id || out.has(id)) continue;
+    out.add(id);
+    for (const child of childrenByParent.get(id) ?? []) {
+      queue.push(child.id);
+    }
+  }
+  return out;
+}
+
+function edgeInScope(
+  edge: SceneEdge,
+  includedNodes: ReadonlySet<Id>,
+  explicitIds?: ReadonlySet<Id>,
+): boolean {
+  if (explicitIds?.has(edge.id)) return true;
+  const aBound = edge.a.kind === "bound";
+  const bBound = edge.b.kind === "bound";
+  if (!aBound && !bBound) return false;
+  const aOk = !aBound || includedNodes.has(edge.a.target);
+  const bOk = !bBound || includedNodes.has(edge.b.target);
+  return aOk && bOk;
+}
+
+function resolveScope(
+  scene: Scene,
+  scope: SvgExportRequest["scope"],
+): { readonly nodes: readonly SceneNode[]; readonly edges: readonly SceneEdge[] } | null {
+  if (scope.kind === "board") {
+    if (scene.nodes.length === 0 && scene.edges.length === 0) return null;
+    return { nodes: scene.nodes, edges: scene.edges };
+  }
+
+  const nodesById = new Map(scene.nodes.map((n) => [n.id, n]));
+  const childrenByParent = new Map<Id, SceneNode[]>();
+  for (const n of scene.nodes) {
+    if (n.parentId === null) continue;
+    const list = childrenByParent.get(n.parentId) ?? [];
+    list.push(n);
+    childrenByParent.set(n.parentId, list);
+  }
+
+  const roots = scope.kind === "section" ? [scope.id] : scope.ids;
+  const includedNodeIds = collectDescendants(roots, nodesById, childrenByParent);
+  const explicitIds = scope.kind === "selection" ? new Set(scope.ids) : undefined;
+  const nodes = scene.nodes.filter((n) => includedNodeIds.has(n.id));
+  const edges = scene.edges.filter((e) => edgeInScope(e, includedNodeIds, explicitIds));
+
+  if (nodes.length === 0 && edges.length === 0) return null;
+  return { nodes, edges };
+}
+
+function orderNodes(nodes: readonly SceneNode[]): readonly SceneNode[] {
+  const includedIds = new Set(nodes.map((n) => n.id));
+  const childrenByParent = new Map<Id | null, SceneNode[]>();
+  for (const n of nodes) {
+    const key = n.parentId !== null && includedIds.has(n.parentId) ? n.parentId : null;
+    const list = childrenByParent.get(key) ?? [];
+    list.push(n);
+    childrenByParent.set(key, list);
+  }
+  for (const list of childrenByParent.values()) list.sort(compareOrder);
+
+  const ordered: SceneNode[] = [];
+  const visited = new Set<Id>();
+  const walk = (parentId: Id | null): void => {
+    for (const n of childrenByParent.get(parentId) ?? []) {
+      if (visited.has(n.id)) continue;
+      visited.add(n.id);
+      ordered.push(n);
+      walk(n.id);
+    }
+  };
+  walk(null);
+  return ordered;
+}
+
+function resolveEndpoint(
+  end: SceneEdge["a"],
+  nodesById: ReadonlyMap<Id, SceneNode>,
+  worldById: ReadonlyMap<Id, Transform>,
+  shapeLookup: SvgExportRequest["shape"],
+): Point {
+  if (end.kind === "point") return { x: end.x, y: end.y };
+  const target = nodesById.get(end.target);
+  const world = worldById.get(end.target);
+  if (target && world) {
+    const port = shapeLookup(target.type)
+      ?.geometry.ports(target)
+      .find((p) => p.id === end.portId);
+    if (port) return applyTransform(world, port.at);
+  }
+  return { x: end.fallback.x, y: end.fallback.y };
+}
+
+function nodeLocalBounds(node: SceneNode, shapeDef: ShapeDefinition | undefined): Pose {
+  if (shapeDef) return shapeDef.geometry.bounds(node);
+  return { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+}
+
+function nodeWorldBounds(local: Pose, world: Transform): Bounds {
+  const corners = poseCorners(local).map((p) => applyTransform(world, p));
+  return (
+    pointsBounds(corners) ?? {
+      minX: local.x,
+      minY: local.y,
+      maxX: local.x + local.w,
+      maxY: local.y + local.h,
+    }
+  );
+}
+
+function unionBounds(list: readonly Bounds[]): Bounds {
+  const first = list[0];
+  if (!first) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  let minX = first.minX;
+  let minY = first.minY;
+  let maxX = first.maxX;
+  let maxY = first.maxY;
+  for (let i = 1; i < list.length; i += 1) {
+    const b = list[i];
+    if (!b) continue;
+    if (b.minX < minX) minX = b.minX;
+    if (b.minY < minY) minY = b.minY;
+    if (b.maxX > maxX) maxX = b.maxX;
+    if (b.maxY > maxY) maxY = b.maxY;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function missingReason(
+  node: SceneNode,
+  shapeDef: ShapeDefinition | undefined,
+): MissingReason | null {
+  if (node.type === "core.image") return "asset";
+  if (!shapeDef) return "unknown-type";
+  if (!shapeDef.exportSvg) return "no-exporter";
+  return null;
+}
+
+function renderPlaceholder(node: SceneNode, local: Pose): string {
+  const fill = escapeXml(colorValue("surface.sunken"));
+  const stroke = escapeXml(colorValue("border.strong"));
+  const textFill = escapeXml(colorValue("text.secondary"));
+  if (local.r !== 0) {
+    const localMatrix = poseToTransform(local).map(fmt).join(" ");
+    const cx = local.w / 2;
+    const cy = local.h / 2;
+    return `<g transform="matrix(${localMatrix})"><rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="${fill}" stroke="${stroke}" stroke-dasharray="4 4" /><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" fill="${textFill}">${escapeXml(node.type)}</text></g>`;
+  }
+  const cx = local.x + local.w / 2;
+  const cy = local.y + local.h / 2;
+  return `<rect x="${fmt(local.x)}" y="${fmt(local.y)}" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="${fill}" stroke="${stroke}" stroke-dasharray="4 4" /><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" fill="${textFill}">${escapeXml(node.type)}</text>`;
+}
+
+function renderEdge(edge: SceneEdge, a: Point, b: Point): { svg: string; usesArrow: boolean } {
+  const stroke = escapeXml(colorValue("border.strong"));
+  const textFill = escapeXml(colorValue("text.primary"));
+  const hasStart = edge.props["startArrow"] === "arrow";
+  const hasEnd = edge.props["endArrow"] === "arrow";
+  const markerStart = hasStart ? ' marker-start="url(#blanco-arrow)"' : "";
+  const markerEnd = hasEnd ? ' marker-end="url(#blanco-arrow)"' : "";
+  const path = `<path d="M ${fmt(a.x)} ${fmt(a.y)} L ${fmt(b.x)} ${fmt(b.y)}" fill="none" stroke="${stroke}" stroke-width="2"${markerStart}${markerEnd} />`;
+  const rawLabel = edge.texts["label"] ?? edge.texts["text"] ?? "";
+  const label =
+    rawLabel.length > 0
+      ? `<text x="${fmt((a.x + b.x) / 2)}" y="${fmt((a.y + b.y) / 2)}" text-anchor="middle" dominant-baseline="central" fill="${textFill}">${escapeXml(rawLabel)}</text>`
+      : "";
+  return {
+    svg: `<g data-id="${escapeXml(edge.id)}">${path}${label}</g>`,
+    usesArrow: hasStart || hasEnd,
+  };
+}
+
+/** Pure, deterministic SVG exporter independent of DOM/canvas. [arch p4, p6, D-02] */
+export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
+  const scoped = resolveScope(request.scene, request.scope);
+  if (!scoped) {
+    return {
+      ok: false,
+      problem: {
+        code: "VALIDATION",
+        message: "Export scope is empty",
+        requestId: "export",
+        retryable: false,
+      },
+    };
+  }
+
+  const allNodesById = new Map(request.scene.nodes.map((n) => [n.id, n]));
+  const worldById = computeWorldTransforms(request.scene.nodes);
+  const orderedNodes = orderNodes(scoped.nodes);
+  const orderedEdges = [...scoped.edges].sort(compareOrder);
+
+  const boundsList: Bounds[] = [];
+  const missing: { readonly id: Id; readonly type: string; readonly reason: MissingReason }[] = [];
+  const nodeElements: string[] = [];
+
+  for (const node of orderedNodes) {
+    const shapeDef = request.shape(node.type);
+    const local = nodeLocalBounds(node, shapeDef);
+    const world = worldById.get(node.id) ?? [1, 0, 0, 1, 0, 0];
+    boundsList.push(nodeWorldBounds(local, world));
+
+    const reason = missingReason(node, shapeDef);
+    if (reason) {
+      missing.push({ id: node.id, type: node.type, reason });
+      if (request.fallback === "omit") continue;
+      const matrix = world.map(fmt).join(" ");
+      nodeElements.push(
+        `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${renderPlaceholder(node, local)}</g>`,
+      );
+      continue;
+    }
+
+    const content = shapeDef?.exportSvg?.(node) ?? "";
+    const matrix = world.map(fmt).join(" ");
+    nodeElements.push(
+      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${content}</g>`,
+    );
+  }
+
+  const edgeElements: string[] = [];
+  let needsArrowDefs = false;
+  for (const edge of orderedEdges) {
+    const a = resolveEndpoint(edge.a, allNodesById, worldById, request.shape);
+    const b = resolveEndpoint(edge.b, allNodesById, worldById, request.shape);
+    boundsList.push({
+      minX: Math.min(a.x, b.x),
+      minY: Math.min(a.y, b.y),
+      maxX: Math.max(a.x, b.x),
+      maxY: Math.max(a.y, b.y),
+    });
+    const rendered = renderEdge(edge, a, b);
+    if (rendered.usesArrow) needsArrowDefs = true;
+    edgeElements.push(rendered.svg);
+  }
+
+  const union = unionBounds(boundsList);
+  const vbX = union.minX - VIEWBOX_MARGIN;
+  const vbY = union.minY - VIEWBOX_MARGIN;
+  const vbW = union.maxX - union.minX + VIEWBOX_MARGIN * 2;
+  const vbH = union.maxY - union.minY + VIEWBOX_MARGIN * 2;
+
+  const arrowColor = escapeXml(colorValue("border.strong"));
+  const defs = needsArrowDefs
+    ? `<defs><marker id="blanco-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${arrowColor}" /></marker></defs>`
+    : "";
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vbX)} ${fmt(vbY)} ${fmt(vbW)} ${fmt(vbH)}">${defs}${nodeElements.join("")}${edgeElements.join("")}</svg>`;
+
+  return {
+    ok: true,
+    value: { svg, missing },
+  };
+}
