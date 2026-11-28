@@ -95,6 +95,17 @@ export function createWorkshopRules(): DomainRules {
       command: string,
       input: JsonValue,
     ): ReturnType<DomainRules["authorizeAndExpand"]> {
+      if (context.role === "viewer" || context.role === "commenter") {
+        return {
+          ok: false,
+          problem: {
+            code: "PERMISSION_DENIED",
+            message: "Role cannot vote in workshop rounds",
+            requestId: "workshop",
+            retryable: false,
+          },
+        };
+      }
       if (command !== "blanco.workshop.vote") {
         return {
           ok: false,

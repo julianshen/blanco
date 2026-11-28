@@ -516,3 +516,17 @@ it("U-06 regression: activation rejects reversed or missing event references", (
       ]).ok,
     ).toBe(false);
 });
+
+it.each(["viewer", "commenter"] as const)(
+  "arch p11: denies %s before dispatching plugin commands",
+  (role) => {
+    const rules = createSequenceRules();
+    const context = { scene: scene([]), actorId: "u", role, now: 0, readPrivate: () => undefined };
+    for (const command of ["blanco.sequence.unknown", "blanco.sequence.reorder"]) {
+      expect(rules.authorizeAndExpand(context, command, null), command).toMatchObject({
+        ok: false,
+        problem: { code: "PERMISSION_DENIED", retryable: false },
+      });
+    }
+  },
+);

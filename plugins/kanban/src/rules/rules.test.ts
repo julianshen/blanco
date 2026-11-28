@@ -289,3 +289,17 @@ describe("TASK-17 kanban rules", () => {
     expect(canonicalJson(out.applied.scene)).toBe(canonicalJson(s));
   });
 });
+
+it.each(["viewer", "commenter"] as const)(
+  "arch p11: denies %s before dispatching plugin commands",
+  (role) => {
+    const rules = createKanbanRules({ hardWip: false });
+    const context = { scene: scene([]), actorId: "u", role, now: 0, readPrivate: () => undefined };
+    for (const command of ["blanco.kanban.unknown", "blanco.kanban.move"]) {
+      expect(rules.authorizeAndExpand(context, command, null), command).toMatchObject({
+        ok: false,
+        problem: { code: "PERMISSION_DENIED", retryable: false },
+      });
+    }
+  },
+);

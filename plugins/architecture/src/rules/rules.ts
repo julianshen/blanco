@@ -179,11 +179,11 @@ export function createArchitectureRules(): DomainRules {
     version: "1.0.0",
 
     authorizeAndExpand(context: RuleContext, command: string, input: JsonValue): Result<RulePlan> {
-      if (command !== "blanco.architecture.connect") {
-        return failure("NOT_FOUND", `Unknown architecture command ${command}`);
-      }
       if (context.role === "viewer" || context.role === "commenter") {
         return failure("PERMISSION_DENIED", "Role cannot connect architecture endpoints");
+      }
+      if (command !== "blanco.architecture.connect") {
+        return failure("NOT_FOUND", `Unknown architecture command ${command}`);
       }
       if (
         !isRecord(input) ||

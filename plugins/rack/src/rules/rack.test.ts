@@ -262,3 +262,17 @@ it("hard rule 10 U-07: permission and locks reject mounting without mutating inp
     ).ok,
   ).toBe(false);
 });
+
+it.each(["viewer", "commenter"] as const)(
+  "arch p11: denies %s before dispatching plugin commands",
+  (role) => {
+    const rules = createRackRules();
+    const context = { scene: scene([]), actorId: "u", role, now: 0, readPrivate: () => undefined };
+    for (const command of ["blanco.rack.unknown", "blanco.rack.mount"]) {
+      expect(rules.authorizeAndExpand(context, command, null), command).toMatchObject({
+        ok: false,
+        problem: { code: "PERMISSION_DENIED", retryable: false },
+      });
+    }
+  },
+);

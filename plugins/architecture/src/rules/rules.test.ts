@@ -652,3 +652,17 @@ it("U-04 regression: raw edge.put cannot downgrade an existing newer link", () =
   const s = scene([svc, db], [{ ...link, v: 7 }]);
   expect(run(rs(), s, [{ op: "edge.put", ...link }]).ok).toBe(false);
 });
+
+it.each(["viewer", "commenter"] as const)(
+  "arch p11: denies %s before dispatching plugin commands",
+  (role) => {
+    const rules = createArchitectureRules();
+    const context = { scene: scene([]), actorId: "u", role, now: 0, readPrivate: () => undefined };
+    for (const command of ["blanco.architecture.unknown", "blanco.architecture.connect"]) {
+      expect(rules.authorizeAndExpand(context, command, null), command).toMatchObject({
+        ok: false,
+        problem: { code: "PERMISSION_DENIED", retryable: false },
+      });
+    }
+  },
+);

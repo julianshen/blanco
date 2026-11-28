@@ -93,9 +93,10 @@ export function createRackRules(): DomainRules {
     pluginId: PLUGIN_ID,
     version: "1.0.0",
     authorizeAndExpand(context, command, input: JsonValue): Result<RulePlan> {
-      if (command !== "blanco.rack.mount") return failure("NOT_FOUND", "Unknown rack command");
-      if (context.role === "viewer" || context.role === "commenter")
+      if (context.role === "viewer" || context.role === "commenter") {
         return failure("PERMISSION_DENIED", "Role cannot mount equipment");
+      }
+      if (command !== "blanco.rack.mount") return failure("NOT_FOUND", "Unknown rack command");
       if (
         !record(input) ||
         typeof input["equipmentId"] !== "string" ||

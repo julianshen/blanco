@@ -74,6 +74,17 @@ export function createOrgRules(): DomainRules {
       command: string,
       input: JsonValue,
     ): ReturnType<DomainRules["authorizeAndExpand"]> {
+      if (context.role === "viewer" || context.role === "commenter") {
+        return {
+          ok: false,
+          problem: {
+            code: "PERMISSION_DENIED",
+            message: "Role cannot reparent org positions",
+            requestId: "org",
+            retryable: false,
+          },
+        };
+      }
       if (command !== "blanco.org.reparent") {
         return {
           ok: false,

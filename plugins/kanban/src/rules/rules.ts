@@ -150,6 +150,17 @@ export function createKanbanRules(options: KanbanRulesOptions): DomainRules {
       command: string,
       input: JsonValue,
     ): ReturnType<DomainRules["authorizeAndExpand"]> {
+      if (context.role === "viewer" || context.role === "commenter") {
+        return {
+          ok: false,
+          problem: {
+            code: "PERMISSION_DENIED",
+            message: "Role cannot move Kanban cards",
+            requestId: "kanban",
+            retryable: false,
+          },
+        };
+      }
       if (command !== "blanco.kanban.move") {
         return {
           ok: false,

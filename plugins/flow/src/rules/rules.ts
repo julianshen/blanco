@@ -134,6 +134,17 @@ export function createFlowRules(): DomainRules {
       command: string,
       input: JsonValue,
     ): ReturnType<DomainRules["authorizeAndExpand"]> {
+      if (context.role === "viewer" || context.role === "commenter") {
+        return {
+          ok: false,
+          problem: {
+            code: "PERMISSION_DENIED",
+            message: "Role cannot run flow commands",
+            requestId: "flow",
+            retryable: false,
+          },
+        };
+      }
       if (command === "blanco.flow.setLane") {
         // [draft] Narrow command to move a step across lanes and keep responsibleRole aligned.
         if (!isRecord(input)) {

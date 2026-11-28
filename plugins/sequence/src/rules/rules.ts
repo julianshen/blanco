@@ -184,23 +184,23 @@ export function createSequenceRules(): DomainRules {
       command: string,
       input: JsonValue,
     ): ReturnType<DomainRules["authorizeAndExpand"]> {
-      if (command !== "blanco.sequence.reorder") {
-        return {
-          ok: false,
-          problem: {
-            code: "NOT_FOUND",
-            message: `Unknown sequence command ${command}`,
-            requestId: "sequence",
-            retryable: false,
-          },
-        };
-      }
       if (context.role === "viewer" || context.role === "commenter") {
         return {
           ok: false,
           problem: {
             code: "PERMISSION_DENIED",
             message: "Role cannot reorder sequence events",
+            requestId: "sequence",
+            retryable: false,
+          },
+        };
+      }
+      if (command !== "blanco.sequence.reorder") {
+        return {
+          ok: false,
+          problem: {
+            code: "NOT_FOUND",
+            message: `Unknown sequence command ${command}`,
             requestId: "sequence",
             retryable: false,
           },

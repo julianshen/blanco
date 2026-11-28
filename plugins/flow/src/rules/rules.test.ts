@@ -397,3 +397,21 @@ it("U-05 regression: raw role definitions on a lane must be string, null, or omi
     ]).ok,
   ).toBe(false);
 });
+
+it.each(["viewer", "commenter"] as const)(
+  "arch p11: denies %s before dispatching plugin commands",
+  (role) => {
+    const rules = createFlowRules();
+    const context = { scene: scene([]), actorId: "u", role, now: 0, readPrivate: () => undefined };
+    for (const command of [
+      "blanco.flow.unknown",
+      "blanco.flow.insertStep",
+      "blanco.flow.setLane",
+    ]) {
+      expect(rules.authorizeAndExpand(context, command, null), command).toMatchObject({
+        ok: false,
+        problem: { code: "PERMISSION_DENIED", retryable: false },
+      });
+    }
+  },
+);

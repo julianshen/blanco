@@ -159,11 +159,11 @@ export function createFabRules(options: FabRulesOptions = {}): DomainRules {
     version: ruleVersion,
 
     authorizeAndExpand(context: RuleContext, command: string, input: JsonValue): Result<RulePlan> {
-      if (command !== "blanco.fab.placeEquipment") {
-        return failure("NOT_FOUND", `Unknown fab command ${command}`);
-      }
       if (context.role === "viewer" || context.role === "commenter") {
         return failure("PERMISSION_DENIED", "Role cannot place fab equipment");
+      }
+      if (command !== "blanco.fab.placeEquipment") {
+        return failure("NOT_FOUND", `Unknown fab command ${command}`);
       }
       if (!isRecord(input) || Object.keys(input).length !== 6) {
         return failure("VALIDATION", "Invalid placeEquipment input");
