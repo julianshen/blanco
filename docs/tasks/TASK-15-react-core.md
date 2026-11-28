@@ -39,3 +39,13 @@ Not in this task: `Board.Canvas` (needs the Konva binding), Toolbar, Inspector, 
 - `useSelection` re-renders on selection change only.
 - arch p11: `role="viewer"` on an editor session makes write commands unavailable; `role="owner"`
   on a viewer session does not make them available.
+
+## Review ruling (coordinator)
+
+From `reports/TASK-15-opencode.md`. `CreateEditor` options now have `role?: Role` (committed).
+
+1. In `packages/editor/src/create-editor.ts` (this one file outside your directory), make the
+   editor treat its role as the lower of `session.role` and `options.role` wherever it decides
+   that a view is read-only, with a test in the editor package.
+2. `BoardProvider` passes `role` to `createEditor` and drops its own view-command heuristic.
+3. Removed ids: accepted as you handled them.

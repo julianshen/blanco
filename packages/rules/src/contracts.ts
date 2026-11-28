@@ -45,6 +45,11 @@ export type FieldAccess = "writable" | "command-only" | "read-only";
 export interface FieldIssue {
   readonly path: readonly string[];
   readonly message: string;
+  /**
+   * A warning from `validateFinal` does not reject the transaction; it is returned with the
+   * plan's warnings, for example a soft WIP limit on a raw `node.place` (U-03). [draft]
+   */
+  readonly severity?: "warning";
 }
 
 /** [arch p10 ShapeDefinition] */
