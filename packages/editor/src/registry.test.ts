@@ -222,4 +222,145 @@ describe("registry, plugin lifecycle, and collectRuleSet", () => {
     expect(dupSet.ok).toBe(false);
     if (!dupSet.ok) expect(dupSet.problem.code).toBe("CONFLICT");
   });
+
+  it("TASK-35: registerPainter enforces manifest/namespace/CONFLICT, safe double cleanup, and rollback on failure", () => {
+    const painter = () => [{ kind: "rect" as const, x: 0, y: 0, w: 10, h: 10 }];
+    let unloadPainter: (() => void) | undefined;
+    const good: Plugin = {
+      manifest: {
+        id: "alpha",
+        version: "1.0.0",
+        sdkMajor: 1,
+        shapeTypes: ["alpha.card"],
+        commands: [],
+        requires: [],
+        optional: [],
+      },
+      activate(reg) {
+        reg.registerShape(makeShape("alpha.card"));
+        const res = reg.registerPainter("alpha.card", painter);
+        expect(res.ok).toBe(true);
+        if (res.ok) unloadPainter = res.value;
+        return { ok: true, value: () => unloadPainter?.() };
+      },
+    };
+    const conflictPlugin: Plugin = {
+      manifest: {
+        id: "alpha",
+        version: "1.0.0",
+        sdkMajor: 1,
+        shapeTypes: ["alpha.card"],
+        commands: [],
+        requires: [],
+        optional: [],
+      },
+      activate(reg) {
+        const undeclared = reg.registerPainter("alpha.other", painter);
+        expect(undeclared.ok).toBe(false);
+        if (!undeclared.ok) expect(undeclared.problem.code).toBe("VALIDATION");
+        const wrongPrefix = reg.registerPainter("beta.card", painter);
+        expect(wrongPrefix.ok).toBe(false);
+        const dup = reg.registerPainter("alpha.card", painter);
+        expect(dup.ok).toBe(false);
+        if (!dup.ok) expect(dup.problem.code).toBe("CONFLICT");
+        return dup;
+      },
+    };
+    const editor = createEditor(createFakeSession().session, {
+      plugins: [good, conflictPlugin],
+      newId: () => "id",
+    });
+    expect(editor.painter("alpha.card")).toBe(painter);
+
+    // Cleanup is safe twice and removes painter
+    unloadPainter?.();
+    unloadPainter?.();
+    expect(editor.painter("alpha.card")).toBeUndefined();
+    editor.dispose();
+
+    // Failing plugin activation rolls back its registered painter
+    const failing: Plugin = {
+      manifest: {
+        id: "gamma",
+        version: "1.0.0",
+        sdkMajor: 1,
+        shapeTypes: ["gamma.box"],
+        commands: [],
+        requires: [],
+        optional: [],
+      },
+      activate(reg) {
+        reg.registerShape(makeShape("gamma.box"));
+        reg.registerPainter("gamma.box", painter);
+        return {
+          ok: false,
+          problem: { code: "VALIDATION", message: "boom", requestId: "r", retryable: false },
+        };
+      },
+    };
+    const editor2 = createEditor(createFakeSession().session, {
+      plugins: [failing],
+      newId: () => "id",
+    });
+    expect(editor2.painter("gamma.box")).toBeUndefined();
+    editor2.dispose();
+  });
+});
+
+it("RV35-03: a painter for a declared but unregistered shape is rejected", () => {
+  let accepted: boolean | undefined;
+  const painter = () => [];
+  const editor = createEditor(createFakeSession().session, {
+    plugins: [
+      {
+        manifest: {
+          id: "probe",
+          version: "1.0.0",
+          sdkMajor: 1,
+          shapeTypes: ["probe.box"],
+          commands: [],
+          requires: [],
+          optional: [],
+        },
+        activate(reg) {
+          const result = reg.registerPainter("probe.box", painter);
+          accepted = result.ok;
+          return { ok: true, value: () => undefined };
+        },
+      },
+    ],
+    newId: () => "probe",
+  });
+  expect(accepted).toBe(false);
+  expect(editor.painter("probe.box")).toBeUndefined();
+  editor.dispose();
+});
+
+it("RV35-04: a saved plugin registration cannot resurrect a painter after disposal", () => {
+  let register: (() => unknown) | undefined;
+  const editor = createEditor(createFakeSession().session, {
+    plugins: [
+      {
+        manifest: {
+          id: "probe",
+          version: "1.0.0",
+          sdkMajor: 1,
+          shapeTypes: ["probe.box"],
+          commands: [],
+          requires: [],
+          optional: [],
+        },
+        activate(reg) {
+          reg.registerShape(makeShape("probe.box"));
+          reg.registerPainter("probe.box", () => []);
+          register = () => reg.registerPainter("probe.box", () => []);
+          return { ok: true, value: () => undefined };
+        },
+      },
+    ],
+    newId: () => "probe",
+  });
+  editor.dispose();
+  register?.();
+  expect(editor.painter("probe.box")).toBeUndefined();
 });

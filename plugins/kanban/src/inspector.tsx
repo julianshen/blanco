@@ -1,7 +1,12 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
-import { type Id, type Scene, type SceneNode } from "@blanco/model";
-import type { PanelProps } from "@blanco/react";
+import { type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
+import {
+  useBoundField,
+  useBoundConfirmation,
+  resolveBoundTarget,
+  type PanelProps,
+} from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
 import { CardText } from "./card-text";
 import {
@@ -12,8 +17,6 @@ import {
   children,
   fieldInput,
   moveInput,
-  stringProp,
-  tagsOf,
   unchangedPlacement,
 } from "./kanban-data";
 import { controlsCss } from "./styles";
@@ -53,26 +56,43 @@ function MoveTo({
   readonly card: SceneNode;
   readonly report: (message: string) => void;
 }): ReactNode {
-  const [open, setOpen] = useState(false);
+  const confirmation = useBoundConfirmation(editor, card.id);
+  const open = confirmation.pending;
   const [columnId, choose] = useState<Id>("");
   const boardId = scene.nodes.find((node) => node.id === card.parentId)?.parentId;
   const columns = boardId ? children(scene, boardId, COLUMN) : [];
   const selected = columns.some((column) => column.id === columnId) ? columnId : "";
   const relocate = (at: "first" | "last"): void => {
     if (!selected) return;
+    const current = editor.session.snapshot().scene;
+    if (
+      !resolveBoundTarget(
+        current,
+        selected,
+        (node) => node.type === COLUMN && node.parentId === boardId,
+      )
+    ) {
+      report("The chosen column is unavailable. Choose it again.");
+      return;
+    }
+    confirmation.confirm(() => {
+      move(at);
+    });
+  };
+  const move = (at: "first" | "last"): void => {
     const destination = { columnId: selected, position: { at } };
     if (unchangedPlacement(editor.session.snapshot().scene, card, destination)) {
-      setOpen(false);
+      confirmation.cancel();
       return;
     }
     const result = editor.execute(MOVE, moveInput(card.id, destination), "toolbar");
     if (!result.ok) report(result.problem.message);
     else {
       report("");
-      setOpen(false);
+      confirmation.cancel();
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) {
-          setOpen(true);
+          confirmation.open();
           report(settled.problem.message);
         }
       });
@@ -92,11 +112,13 @@ function MoveTo({
         type="button"
         aria-expanded={open}
         onClick={() => {
-          setOpen(!open);
+          if (open) confirmation.cancel();
+          else confirmation.open();
         }}
       >
         Move to
       </button>
+      {confirmation.problem && <p role="alert">{confirmation.problem}</p>}
       {open && (
         <div role="group" aria-label="Move to">
           <label>
@@ -138,31 +160,32 @@ function MoveTo({
 }
 
 function PropertyField({
+  editor,
+  id,
+  path,
   label,
-  value,
   writable,
-  commit,
+  parse,
+  format,
 }: {
+  readonly editor: Editor;
+  readonly id: Id;
+  readonly path: string;
   readonly label: string;
-  readonly value: string;
   readonly writable: boolean;
-  readonly commit: (value: string) => void;
+  readonly parse: (value: string) => string | string[] | null;
+  readonly format?: (value: JsonValue | undefined) => string;
 }): ReactNode {
-  const [draft, edit] = useState<string | null>(null);
+  const field = useBoundField(
+    editor,
+    { target: "node", id, path: [path] },
+    { writable, parse, ...(format ? { format } : {}) },
+  );
   return (
     <label>
       {label}
-      <input
-        value={draft ?? value}
-        readOnly={!writable}
-        onChange={(event) => {
-          edit(event.currentTarget.value);
-        }}
-        onBlur={() => {
-          if (writable && draft !== null && draft !== value) commit(draft);
-          edit(null);
-        }}
-      />
+      <input key={field.key} {...field.input} />
+      {field.problem && <span role="alert">{field.problem}</span>}
     </label>
   );
 }
@@ -204,53 +227,45 @@ function CardFields({
       <style>{controlsCss}</style>
       <h3 style={{ margin: 0, fontSize: typography.heading.size }}>Card properties</h3>
       {column && <div>Column · {column.texts["title"]}</div>}
-      <CardText
-        editor={editor}
-        cardId={card.id}
-        field="title"
-        label="Title"
-        value={card.texts["title"] ?? ""}
-        writable={writable}
-        report={report}
-      />
+      <CardText editor={editor} cardId={card.id} field="title" label="Title" writable={writable} />
       <CardText
         editor={editor}
         cardId={card.id}
         field="acceptance"
         label="Acceptance text"
-        value={card.texts["acceptance"] ?? ""}
         writable={writable}
-        report={report}
       />
       <PropertyField
+        editor={editor}
+        id={card.id}
+        path="assignee"
         label="Assignee"
-        value={stringProp(card, "assignee")}
         writable={writable}
-        commit={(value) => {
-          write(["assignee"], value.trim() || null);
-        }}
+        parse={(value) => value.trim() || null}
       />
       <PropertyField
+        editor={editor}
+        id={card.id}
+        path="deadline"
         label="Deadline"
-        value={stringProp(card, "deadline")}
         writable={writable}
-        commit={(value) => {
-          write(["deadline"], value.trim() || null);
-        }}
+        parse={(value) => value.trim() || null}
       />
       <PropertyField
+        editor={editor}
+        id={card.id}
+        path="tags"
         label="Tags"
-        value={tagsOf(card).join(", ")}
         writable={writable}
-        commit={(value) => {
-          write(
-            ["tags"],
-            value
-              .split(",")
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-          );
-        }}
+        format={(value) =>
+          Array.isArray(value) ? value.filter((tag) => typeof tag === "string").join(", ") : ""
+        }
+        parse={(value) =>
+          value
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean)
+        }
       />
       <fieldset>
         <legend>Checklist</legend>

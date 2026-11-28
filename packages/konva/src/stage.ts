@@ -6,13 +6,14 @@ import { color, size } from "@blanco/theme";
 import { createSceneIndex } from "./scene-index";
 import { renderPlan } from "./render-plan";
 import { hitTest } from "./hit-test";
-import { nodePaint, edgePaint } from "./painters";
+import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
 import { createFrameLoop } from "./frame-loop";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 export interface StageOptions {
   readonly onFrame?: () => void;
+  readonly onProblem?: (nodeId: string, error: unknown) => void;
 }
 export interface StageBinding {
   dispose(): void;
@@ -88,6 +89,7 @@ export function createStage(
         readonly url?: string;
       };
   const assetCache = new Map<string, CachedAsset>();
+  const reportedPainters = new Set<string>();
   const pendingDecodes = new Set<() => void>();
   const decodeBlob = async (
     blob: Blob,
@@ -228,6 +230,7 @@ export function createStage(
         }
       }
     }
+    const paintFailures: { readonly id: string; readonly error: unknown }[] = [];
     for (const item of plan) {
       const record = index.get(item.id);
       if (!record) continue;
@@ -240,7 +243,52 @@ export function createStage(
           rotation: (Math.atan2(b, a) * 180) / Math.PI,
           listening: false,
         });
-        if (record.node.type === "core.image" && item.detail !== "placeholder") {
+        const detail = item.detail;
+        const customPainter =
+          detail !== "placeholder" ? editor.painter(record.node.type) : undefined;
+        if (customPainter && detail !== "placeholder") {
+          try {
+            const items = customPainter(record.node, detail);
+            for (const paintItem of items) {
+              if (paintItem.kind === "image") {
+                const entry = ensureAsset(paintItem.assetId);
+                if (entry.status === "ready") {
+                  group.add(
+                    new Konva.Image({
+                      image: entry.image,
+                      x: paintItem.x,
+                      y: paintItem.y,
+                      width: paintItem.w,
+                      height: paintItem.h,
+                      listening: false,
+                    }),
+                  );
+                } else {
+                  paint(group, [
+                    paintItemToPaint({
+                      kind: "rect",
+                      x: paintItem.x,
+                      y: paintItem.y,
+                      w: paintItem.w,
+                      h: paintItem.h,
+                      fill: "surface.sunken",
+                      stroke: "border.strong",
+                    }),
+                  ]);
+                }
+              } else {
+                paint(group, [paintItemToPaint(paintItem)]);
+              }
+            }
+          } catch (error) {
+            group.destroyChildren();
+            paint(group, nodePaint(record.node, "placeholder"));
+            if (!reportedPainters.has(record.node.id)) {
+              reportedPainters.add(record.node.id);
+              paintFailures.push({ id: record.node.id, error });
+            }
+          }
+        } else if (record.node.type === "core.image" && item.detail !== "placeholder") {
           const assetId =
             typeof record.node.props["assetId"] === "string"
               ? record.node.props["assetId"]
@@ -297,6 +345,14 @@ export function createStage(
       );
     shapes.draw();
     overlay.draw();
+    for (const { id, error } of paintFailures) {
+      try {
+        options.onProblem?.(id, error);
+      } catch {
+        // A host diagnostic callback must not interrupt rendering or delivery for other nodes.
+        continue;
+      }
+    }
     options.onFrame?.();
   };
   const frames = createFrameLoop(draw);

@@ -5,6 +5,7 @@ import { KANBAN_MANIFEST, createKanbanRules, kanbanShapes, type KanbanRulesOptio
 import { BOARD, CARD, COLUMN, MOVE } from "./kanban-data";
 import { KanbanBoardView, KanbanCardView, KanbanColumnView } from "./views";
 import { KanbanCardInspector } from "./inspector";
+import { paintKanbanBoard, paintKanbanCard, paintKanbanColumn } from "./painters";
 
 export { KanbanBoardSurface } from "./board-surface";
 export { KanbanCardInspector } from "./inspector";
@@ -61,6 +62,9 @@ export function createKanbanPlugin(
         ...kanbanShapes.map((shape) => () => registry.registerShape(shape)),
         () => registry.registerRules(rules),
         () => registry.registerCommand(move),
+        () => registry.registerPainter(BOARD, paintKanbanBoard),
+        () => registry.registerPainter(COLUMN, paintKanbanColumn),
+        () => registry.registerPainter(CARD, paintKanbanCard),
       ]);
     },
     present(registry) {

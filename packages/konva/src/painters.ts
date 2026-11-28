@@ -1,6 +1,7 @@
+import type { PaintItem } from "@blanco/editor";
 import type { Point, SceneNode, SceneEdge } from "@blanco/model";
 import { color, size, type as typography } from "@blanco/theme";
-import type { ColorToken } from "@blanco/theme";
+import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
@@ -12,6 +13,93 @@ function token(value: unknown, fallback: ColorToken): string {
   return typeof value === "string" && Object.hasOwn(color, value)
     ? color[value as ColorToken]
     : color[fallback];
+}
+function typeStyle(value: unknown) {
+  return typeof value === "string" && Object.hasOwn(typography, value)
+    ? typography[value as TypeToken]
+    : typography.body;
+}
+
+/** Maps non-image PaintPort items to portable Konva-compatible Paint descriptions. [arch p10; draft] */
+export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "image" }>): Paint {
+  const defaultStroke = size.space["1"] / 2;
+  switch (item.kind) {
+    case "rect":
+      return {
+        kind: "Rect",
+        attrs: {
+          x: item.x,
+          y: item.y,
+          width: item.w,
+          height: item.h,
+          fill: token(item.fill, "text.primary"),
+          fillEnabled: item.fill !== undefined,
+          stroke: token(item.stroke, "text.primary"),
+          strokeWidth: item.strokeWidth ?? defaultStroke,
+          strokeEnabled: item.stroke !== undefined,
+          cornerRadius: item.radius ?? 0,
+          ...(item.dash ? { dash: [...item.dash] } : {}),
+        },
+      };
+    case "ellipse":
+      return {
+        kind: "Ellipse",
+        attrs: {
+          x: item.cx,
+          y: item.cy,
+          radiusX: item.rx,
+          radiusY: item.ry,
+          fill: token(item.fill, "text.primary"),
+          fillEnabled: item.fill !== undefined,
+          stroke: token(item.stroke, "text.primary"),
+          strokeWidth: item.strokeWidth ?? defaultStroke,
+          strokeEnabled: item.stroke !== undefined,
+        },
+      };
+    case "path":
+      return {
+        kind: item.arrow ? "Arrow" : "Line",
+        attrs: {
+          points: [...item.points],
+          closed: item.closed ?? false,
+          fill: token(item.fill, "text.primary"),
+          fillEnabled: item.fill !== undefined,
+          stroke: token(item.stroke, "text.primary"),
+          strokeWidth: item.strokeWidth ?? defaultStroke,
+          strokeEnabled: item.stroke !== undefined,
+          ...(item.dash ? { dash: [...item.dash] } : {}),
+          ...(item.arrow
+            ? {
+                pointerAtBeginning: item.arrow === "start" || item.arrow === "both",
+                pointerAtEnding: item.arrow === "end" || item.arrow === "both",
+                pointerLength: size.space["2"],
+                pointerWidth: size.space["2"],
+              }
+            : {}),
+        },
+      };
+    case "text": {
+      const ts = typeStyle(item.size);
+      const bold = item.weight === "bold" || (item.weight === undefined && ts.weight >= 600);
+      return {
+        kind: "Text",
+        attrs: {
+          x: item.x,
+          y: item.y,
+          width: item.w,
+          height: item.h,
+          text: item.text,
+          fontSize: ts.size,
+          fontFamily: "system-ui, sans-serif",
+          fontStyle: bold ? "bold" : "normal",
+          fill: token(item.color, "text.primary"),
+          align: item.align ?? "left",
+          verticalAlign: "middle",
+          wrap: "word",
+        },
+      };
+    }
+  }
 }
 function text(value: string, w: number, h: number): Paint {
   return {

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { SceneNode } from "@blanco/model";
-import { color } from "@blanco/theme";
-import { nodePaint, edgePaint } from "./painters";
+import { color, type as typography } from "@blanco/theme";
+import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 const node: SceneNode = {
   id: "n",
   type: "core.sticky",
@@ -42,4 +42,39 @@ it("E-04: core connector arrows use their declared string values", () => {
   );
   expect(paints[0]?.kind).toBe("Arrow");
   expect(paints[0]?.attrs).toMatchObject({ pointerAtBeginning: true, pointerAtEnding: true });
+});
+it("TASK-35: paintItemToPaint resolves theme tokens and falls back to text.primary and body", () => {
+  const rect = paintItemToPaint({
+    kind: "rect",
+    x: 4,
+    y: 6,
+    w: 100,
+    h: 50,
+    fill: "surface.panel",
+    stroke: "unknown.color",
+    radius: 6,
+  });
+  expect(rect.kind).toBe("Rect");
+  expect(rect.attrs).toMatchObject({
+    fill: color["surface.panel"],
+    stroke: color["text.primary"],
+    cornerRadius: 6,
+  });
+
+  const text = paintItemToPaint({
+    kind: "text",
+    x: 8,
+    y: 10,
+    w: 80,
+    h: 24,
+    text: "Org Node",
+    size: "unknown.size",
+    color: "unknown.color",
+  });
+  expect(text.kind).toBe("Text");
+  expect(text.attrs).toMatchObject({
+    text: "Org Node",
+    fontSize: typography.body.size,
+    fill: color["text.primary"],
+  });
 });

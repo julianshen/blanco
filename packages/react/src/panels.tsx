@@ -331,7 +331,7 @@ function TextField({
     if (!el || !writable || !address) return;
     const binding = editor.session.text(address);
     return bindTextInput(
-      el as HTMLTextAreaElement,
+      el,
       binding,
       () => {
         setFocused(false);

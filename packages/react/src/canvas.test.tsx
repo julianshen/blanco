@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Scene } from "@blanco/model";
+import type { Problem, Scene } from "@blanco/model";
 import type { Session, TextBinding } from "@blanco/session";
 import { createStage } from "@blanco/konva";
 import { BoardProvider } from "./board-provider";
@@ -315,4 +315,20 @@ it("arch p5, E-05: the overlay composes ancestor rotation and camera translation
   [0, 2, -2, 0, 365, 427].forEach((value, i) => {
     expect(matrix[i]).toBeCloseTo(value, 8);
   });
+});
+
+it("RV35-01: Board.Canvas forwards painter problems with the failing object ID", () => {
+  const { session } = createFakeSession();
+  const onProblem = vi.fn<(problem: Problem) => void>();
+  render(
+    <BoardProvider session={session} plugins={[]} onProblem={onProblem}>
+      <Board.Canvas />
+    </BoardProvider>,
+  );
+  const options = vi.mocked(createStage).mock.lastCall?.[2];
+  options?.onProblem?.("broken", new Error("Paint failed"));
+  expect(onProblem).toHaveBeenCalledOnce();
+  const problem = onProblem.mock.calls[0]?.[0];
+  expect(problem?.affected).toEqual(["broken"]);
+  expect(problem?.message).toContain("Paint failed");
 });

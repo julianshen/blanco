@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
+import { useGesture } from "@blanco/react";
 import type { Id, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import {
@@ -17,15 +18,6 @@ import {
 import { useScene, useView } from "./scene-hooks";
 import { controlsCss } from "./styles";
 import { ColumnHeader, KanbanBoardView, KanbanCardView } from "./views";
-
-interface Gesture {
-  readonly pointerId: number;
-  readonly source: SceneNode & { readonly parentId: Id };
-  readonly handle: HTMLButtonElement;
-  readonly x: number;
-  readonly y: number;
-  dragging: boolean;
-}
 
 function insertion(
   root: HTMLElement,
@@ -75,92 +67,39 @@ export function KanbanBoardSurface({
   const scene = useScene(editor);
   const { selection } = useView(editor);
   const root = useRef<HTMLDivElement>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const [preview, setPreview] = useState<Destination | null>(null);
   const [problem, setProblem] = useState("");
   const board = scene.nodes.find((node) => node.id === boardId && node.type === BOARD);
   const select = (id: Id): void => {
     editor.execute("core.select.set", { ids: [id] }, "host");
   };
-  const stop = (): Gesture | null => {
-    const active = gesture.current;
-    gesture.current = null;
-    setPreview(null);
-    if (active?.handle.hasPointerCapture(active.pointerId))
-      active.handle.releasePointerCapture(active.pointerId);
-    return active;
-  };
-
-  useEffect(() => {
-    const active = gesture.current;
-    if (
-      active &&
-      !scene.nodes.some(
-        (node) => node.id === active.source.id && node.parentId === active.source.parentId,
-      )
-    ) {
-      stop();
-    }
-  }, [scene]);
-
-  const onMove = (event: PointerEvent): void => {
-    const active = gesture.current;
-    if (active?.pointerId !== event.pointerId || !root.current) return;
-    if (!active.dragging) {
+  const gesture = useGesture<{ readonly id: Id; readonly parentId: Id }, Destination>(editor, {
+    captureOnStart: true,
+    preview(source, event) {
+      return root.current ? insertion(root.current, event, source.id) : null;
+    },
+    commit(dragged, event, live) {
+      if (!root.current || !canEdit(editor, dragged.id)) return;
+      const source = live.nodes.find(({ id }) => id === dragged.id);
+      const destination = insertion(root.current, event, dragged.id);
       if (
-        Math.hypot(event.clientX - active.x, event.clientY - active.y) < size["hitTolerance.mouse"]
+        source?.parentId !== dragged.parentId ||
+        !destination ||
+        unchangedPlacement(live, source, destination)
       )
         return;
-      active.dragging = true;
-    }
-    const destination = insertion(root.current, event, active.source.id);
-    setPreview(destination);
-  };
-  const onRelease = (event: PointerEvent): void => {
-    if (gesture.current?.pointerId !== event.pointerId) return;
-    const active = stop();
-    if (!active?.dragging || !root.current || !canEdit(editor, active.source.id)) return;
-    const live = editor.session.snapshot().scene;
-    const source = live.nodes.find((node) => node.id === active.source.id);
-    const destination = insertion(root.current, event, active.source.id);
-    if (
-      source?.parentId !== active.source.parentId ||
-      !destination ||
-      unchangedPlacement(live, source, destination)
-    )
-      return;
-    const result = editor.execute(MOVE, moveInput(source.id, destination), "host");
-    if (!result.ok) setProblem(result.problem.message);
-    else {
-      setProblem("");
-      void result.value.receipt?.settled.then((settled) => {
-        if (!settled.ok) setProblem(settled.problem.message);
-      });
-    }
-  };
+      const result = editor.execute(MOVE, moveInput(source.id, destination), "host");
+      setProblem(result.ok ? "" : result.problem.message);
+      if (result.ok)
+        void result.value.receipt?.settled.then((settled) => {
+          if (!settled.ok) setProblem(settled.problem.message);
+        });
+    },
+  });
+  const preview = gesture.preview;
   const onDown = (event: PointerEvent<HTMLButtonElement>, card: SceneNode): void => {
-    if (
-      card.parentId === null ||
-      event.button !== 0 ||
-      event.pointerType === "touch" ||
-      gesture.current ||
-      !canEdit(editor, card.id)
-    )
+    if (card.parentId === null || event.pointerType === "touch" || !canEdit(editor, card.id))
       return;
-    select(card.id);
-    const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
-    gesture.current = {
-      pointerId: event.pointerId,
-      source: { ...card, parentId: card.parentId },
-      handle,
-      x: event.clientX,
-      y: event.clientY,
-      dragging: false,
-    };
-  };
-  const cancelPointer = (event: PointerEvent): void => {
-    if (gesture.current?.pointerId === event.pointerId) stop();
+    if (gesture.start(event, { id: card.id, parentId: card.parentId })) select(card.id);
   };
 
   if (!board) return null;
@@ -168,16 +107,7 @@ export function KanbanBoardSurface({
     <div
       className="blanco-kanban-board"
       ref={root}
-      onPointerMove={onMove}
-      onPointerUp={onRelease}
-      onPointerCancel={cancelPointer}
-      onLostPointerCapture={cancelPointer}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && gesture.current) {
-          event.preventDefault();
-          stop();
-        }
-      }}
+      {...gesture.handlers}
       style={{ display: "grid", gap: size.space["3"], color: color["text.primary"] }}
     >
       <style>{controlsCss}</style>

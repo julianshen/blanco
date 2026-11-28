@@ -19,6 +19,8 @@ declare global {
 }
 
 const boardId = "delivery";
+const canvasMode = new URLSearchParams(location.search).get("surface") !== "dom";
+const columnIds = ["backlog", "progress", "review"];
 const plugin = createKanbanPlugin();
 const plugins = [plugin];
 const board: SceneNode = {
@@ -27,7 +29,7 @@ const board: SceneNode = {
   v: 1,
   parentId: null,
   order: "a1",
-  pose: { x: 0, y: 0, w: 760, h: 320, r: 0 },
+  pose: { x: 0, y: 0, w: 690, h: 395, r: 0 },
   props: {},
   texts: { title: "Delivery board" },
   assetIds: [],
@@ -39,7 +41,7 @@ function column(id: string, title: string, order: string, limit: number): SceneN
     v: 1,
     parentId: boardId,
     order,
-    pose: { x: 0, y: 0, w: 240, h: 280, r: 0 },
+    pose: { x: 12 + 228 * columnIds.indexOf(id), y: 54, w: 210, h: 322, r: 0 },
     props: { wipLimit: limit },
     texts: { title },
     assetIds: [],
@@ -58,7 +60,7 @@ function card(
     v: 1,
     parentId: columnId,
     order,
-    pose: { x: 0, y: 0, w: 216, h: 64, r: 0 },
+    pose: { x: 12, y: order === "a1" ? 44 : 124, w: 186, h: 64, r: 0 },
     texts: { title, acceptance: id === "TR-46" ? "Shows the walking time for the route." : "" },
     props: {
       taskId: id,
@@ -75,6 +77,7 @@ function card(
 }
 
 function Demo(): ReactNode {
+  const editor = useEditor();
   return (
     <div
       style={{
@@ -108,7 +111,13 @@ function Demo(): ReactNode {
           alignItems: "start",
         }}
       >
-        <KanbanBoardSurface editor={useEditor()} boardId={boardId} />
+        {canvasMode ? (
+          <div style={{ height: 480, width: "100%" }}>
+            <Board.Canvas />
+          </div>
+        ) : (
+          <KanbanBoardSurface editor={editor} boardId={boardId} />
+        )}
         <Board.Inspector />
       </main>
     </div>

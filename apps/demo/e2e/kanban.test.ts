@@ -4,7 +4,7 @@ import type {} from "./kanban-page";
 test("U-03, hard rules 6 and 12: drag and Move to each submit one move and update WIP", async ({
   page,
 }) => {
-  await page.goto("/e2e/kanban.html");
+  await page.goto("/e2e/kanban.html?surface=dom");
   const backlog = page.getByRole("region", { name: "Backlog" });
   const review = page.getByRole("region", { name: "In Review" });
   await expect(page.getByRole("region", { name: "In Progress" })).toBeVisible();
@@ -72,7 +72,7 @@ test("U-03, hard rules 6 and 12: drag and Move to each submit one move and updat
 test("U-03, hard rule 6: Escape cancels a preview and a later drag reorders one column", async ({
   page,
 }) => {
-  await page.goto("/e2e/kanban.html");
+  await page.goto("/e2e/kanban.html?surface=dom");
   const backlog = page.getByRole("region", { name: "Backlog" });
   const source = backlog.getByRole("button", { name: "TR-46 Walking time" });
   const target = backlog.getByRole("button", { name: "TR-41 Offline route map" });
@@ -109,4 +109,46 @@ test("U-03, hard rule 6: Escape cancels a preview and a later drag reorders one 
       },
     ],
   ]);
+});
+
+test("RV35-02: Kanban paints separate columns and card rows", async ({ page }) => {
+  await page.addInitScript(() => {
+    const prototype = CanvasRenderingContext2D.prototype;
+    const fill: unknown = Reflect.get(prototype, "fillText");
+    if (typeof fill !== "function") throw new Error("Missing Canvas fillText");
+    prototype.fillText = function (label, x, y, maxWidth) {
+      const point = this.getTransform().transformPoint({ x, y });
+      performance.mark(`paint|${String(point.x)}|${String(point.y)}|${label}`);
+      Reflect.apply(fill, this, maxWidth === undefined ? [label, x, y] : [label, x, y, maxWidth]);
+    };
+  });
+  const draws = () =>
+    page.evaluate(() =>
+      performance.getEntriesByType("mark").flatMap(({ name }) => {
+        const [marker, x, y, label] = name.split("|");
+        return marker === "paint" && label
+          ? [[label, { x: Number(x), y: Number(y) }] as const]
+          : [];
+      }),
+    );
+  await page.goto("/e2e/kanban.html");
+  await expect
+    .poll(async () => (await draws()).map(([label]) => label))
+    .toEqual(
+      expect.arrayContaining([
+        "Delivery board",
+        "Backlog",
+        "In Progress",
+        "In Review",
+        "Walking time",
+        "Map legend",
+      ]),
+    );
+  const drawn = new Map(await draws());
+  const x = (label: string): number => drawn.get(label)?.x ?? 0;
+  const y = (label: string): number => drawn.get(label)?.y ?? 0;
+  expect(x("In Progress") - x("Backlog")).toBeGreaterThan(150);
+  expect(x("In Review") - x("In Progress")).toBeGreaterThan(150);
+  expect(y("Walking time") - y("Offline route map")).toBeGreaterThan(50);
+  await page.screenshot({ path: "../../.claude/evidence/TASK-35/kanban-canvas.png" });
 });

@@ -132,6 +132,10 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
   const { editor, role, onProblem, clearTextFocus, phone } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
+  const canvasReporter = useRef(onProblem);
+  useLayoutEffect(() => {
+    canvasReporter.current = onProblem;
+  }, [onProblem]);
   const session = editor.session;
   const view = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
@@ -154,7 +158,18 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
     const element = stage.current;
     if (!element) return;
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
-    const binding = createStage(element, displayEditor(editor));
+    const binding = createStage(element, displayEditor(editor), {
+      onProblem(id, error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        canvasReporter.current?.({
+          code: "VALIDATION",
+          message: `Painter failed for ${id}: ${detail}`,
+          requestId: "canvas-painter",
+          retryable: false,
+          affected: [id],
+        });
+      },
+    });
     return () => {
       unbind?.();
       binding.dispose();

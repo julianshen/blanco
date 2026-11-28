@@ -15,6 +15,7 @@ import type {
   Plugin,
   PluginStatus,
   Registry,
+  ShapePainter,
   ToolDefinition,
 } from "./contracts";
 
@@ -38,6 +39,7 @@ function problem(
 /** Internal registry state for a single editor instance. [draft] */
 export interface EditorRegistry {
   readonly shapes: ReadonlyMap<string, ShapeDefinition>;
+  readonly painters: ReadonlyMap<string, ShapePainter>;
   readonly tools: ReadonlyMap<string, ToolDefinition>;
   readonly commands: ReadonlyMap<string, CommandDefinition>;
   readonly rules: ReadonlyMap<string, DomainRules>;
@@ -60,14 +62,19 @@ export interface EditorRegistry {
 function createPluginRegistry(
   manifest: Manifest,
   shapes: Map<string, ShapeDefinition>,
+  painters: Map<string, ShapePainter>,
   tools: Map<string, ToolDefinition>,
   commands: Map<string, CommandDefinition>,
   rules: Map<string, DomainRules>,
   onFailure: (p: Problem) => void,
   onToolRemoved: (toolId: string) => void,
-): { readonly registry: Registry; readonly rollback: () => void; readonly cleanups: Cleanup[] } {
+): { readonly registry: Registry; readonly seal: () => void; readonly rollback: () => void } {
   const cleanups: Cleanup[] = [];
   const prefix = `${manifest.id}.`;
+  let closed = false;
+  const ownedShapes = new Set<string>();
+  const painterCleanups = new Map<string, Cleanup>();
+  const unavailable = () => problem("UNAVAILABLE", `Plugin ${manifest.id} is no longer active`);
 
   const track = (fn: Cleanup): Cleanup => {
     let called = false;
@@ -92,6 +99,7 @@ function createPluginRegistry(
 
   const registry: Registry = {
     registerShape(definition) {
+      if (closed) return unavailable();
       if (!definition.type.startsWith(prefix) || !manifest.shapeTypes.includes(definition.type)) {
         return fail(
           "VALIDATION",
@@ -103,15 +111,19 @@ function createPluginRegistry(
         return fail("CONFLICT", `Duplicate shape ${definition.type}`, [definition.type]);
       }
       shapes.set(definition.type, definition);
+      ownedShapes.add(definition.type);
       return {
         ok: true,
         value: track(() => {
+          painterCleanups.get(definition.type)?.();
+          ownedShapes.delete(definition.type);
           shapes.delete(definition.type);
         }),
       };
     },
 
     registerTool(definition) {
+      if (closed) return unavailable();
       if (!definition.id.startsWith(prefix)) {
         return fail("VALIDATION", `Tool ${definition.id} must be prefixed with ${prefix}`, [
           definition.id,
@@ -136,6 +148,7 @@ function createPluginRegistry(
     },
 
     registerCommand(definition) {
+      if (closed) return unavailable();
       if (!definition.id.startsWith(prefix) || !manifest.commands.includes(definition.id)) {
         return fail(
           "VALIDATION",
@@ -156,6 +169,7 @@ function createPluginRegistry(
     },
 
     registerRules(domainRules) {
+      if (closed) return unavailable();
       if (domainRules.pluginId !== manifest.id) {
         return fail(
           "VALIDATION",
@@ -174,13 +188,37 @@ function createPluginRegistry(
         }),
       };
     },
+
+    registerPainter(type, painter) {
+      if (closed) return unavailable();
+      if (!type.startsWith(prefix) || !manifest.shapeTypes.includes(type)) {
+        return fail("VALIDATION", `Painter ${type} is not declared by manifest ${manifest.id}`, [
+          type,
+        ]);
+      }
+      if (painters.has(type)) {
+        return fail("CONFLICT", `Duplicate painter ${type}`, [type]);
+      }
+      if (!ownedShapes.has(type)) {
+        return fail("VALIDATION", `Register shape ${type} before its painter`, [type]);
+      }
+      painters.set(type, painter);
+      const remove = track(() => {
+        painterCleanups.delete(type);
+        painters.delete(type);
+      });
+      painterCleanups.set(type, remove);
+      return { ok: true, value: remove };
+    },
   };
 
   return {
     registry,
-    cleanups,
+    seal: () => {
+      closed = true;
+    },
     rollback: () => {
-      runCleanups(cleanups);
+      runCleanups(cleanups.splice(0));
     },
   };
 }
@@ -188,6 +226,7 @@ function createPluginRegistry(
 /** Creates an isolated registry for one editor instance. [draft] */
 export function createEditorRegistry(): EditorRegistry {
   const shapes = new Map<string, ShapeDefinition>();
+  const painters = new Map<string, ShapePainter>();
   const tools = new Map<string, ToolDefinition>();
   const commands = new Map<string, CommandDefinition>();
   const rules = new Map<string, DomainRules>();
@@ -221,6 +260,7 @@ export function createEditorRegistry(): EditorRegistry {
     const scoped = createPluginRegistry(
       manifest,
       shapes,
+      painters,
       tools,
       commands,
       rules,
@@ -241,6 +281,7 @@ export function createEditorRegistry(): EditorRegistry {
     if (!activated.ok || regFailure !== undefined) {
       let failure = !activated.ok ? activated.problem : regFailure;
       try {
+        scoped.seal();
         runCleanups([scoped.rollback, ...(activated.ok ? [activated.value] : [])]);
       } catch (error) {
         const result = problem(
@@ -257,6 +298,7 @@ export function createEditorRegistry(): EditorRegistry {
     activeCleanups.push(() => {
       if (disposed) return;
       disposed = true;
+      scoped.seal();
       runCleanups([scoped.rollback, cleanup]);
       onChange?.();
     });
@@ -265,6 +307,7 @@ export function createEditorRegistry(): EditorRegistry {
   };
   return {
     shapes,
+    painters,
     tools,
     commands,
     rules,
@@ -347,6 +390,9 @@ export function collectRuleSet(plugins: readonly Plugin[]): Result<RuleSet> {
         }
         pluginIds.add(domainRules.pluginId);
         rules.push(domainRules);
+        return { ok: true, value: noop };
+      },
+      registerPainter() {
         return { ok: true, value: noop };
       },
     };

@@ -237,6 +237,7 @@ export const createEditor: CreateEditor = (
     session,
     view: () => viewState,
     shape: (type) => registry.shapes.get(type),
+    painter: (type) => registry.painters.get(type),
     subscribeView(listener): Cleanup {
       if (disposed) return () => undefined;
       viewListeners.add(listener);

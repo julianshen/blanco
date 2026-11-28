@@ -10,6 +10,8 @@ interface Edit {
 interface Draft extends Edit {
   readonly from: string;
   readonly to: string;
+  readonly original: string;
+  readonly baseline: string;
 }
 type Position = { readonly anchor: string } | { readonly inserted: number };
 
@@ -27,11 +29,16 @@ function difference(before: string, after: string): Edit {
 
 /** [draft] One session binding per focused field, with a 500ms idle flush for plain typing. */
 export function bindTextInput(
-  input: HTMLTextAreaElement,
+  input: HTMLTextAreaElement | HTMLInputElement,
   binding: TextBinding,
   close: (restoreFocus: boolean) => void,
   report: (problem: Problem) => void,
-  options: { readonly autofocus?: boolean } = {},
+  options: {
+    readonly autofocus?: boolean;
+    readonly idleMs?: number;
+    readonly conflict?: "field" | "range";
+    readonly retainFocus?: boolean;
+  } = {},
 ): Cleanup {
   let base = binding.read();
   let draft: Draft | null = null;
@@ -47,10 +54,17 @@ export function bindTextInput(
     direction: HTMLTextAreaElement["selectionDirection"];
   } | null = null;
 
+  const selectionStart = (): number => input.selectionStart ?? input.value.length;
+  const selectionEnd = (): number => input.selectionEnd ?? selectionStart();
+  const selectionDirection = (): HTMLTextAreaElement["selectionDirection"] =>
+    input.selectionDirection ?? "none";
+
   const anchored = (edit: Edit): Draft => ({
     ...edit,
     from: binding.anchorAt(edit.start),
     to: binding.anchorAt(edit.end),
+    original: base.slice(edit.start, edit.end),
+    baseline: base,
   });
   const saveCaret = (): void => {
     if (composing) return;
@@ -63,23 +77,19 @@ export function bindTextInput(
       return { anchor: binding.anchorAt(Math.max(0, Math.min(base.length, index))) };
     };
     caret = {
-      start: position(input.selectionStart),
-      end: position(input.selectionEnd),
-      direction: input.selectionDirection,
+      start: position(selectionStart()),
+      end: position(selectionEnd()),
+      direction: selectionDirection(),
     };
   };
   const render = (
     value: string,
     start: number,
     end = start,
-    direction = input.selectionDirection,
+    direction = selectionDirection(),
   ): void => {
     if (input.value !== value) input.value = value;
-    if (
-      input.selectionStart !== start ||
-      input.selectionEnd !== end ||
-      input.selectionDirection !== direction
-    )
+    if (selectionStart() !== start || selectionEnd() !== end || selectionDirection() !== direction)
       input.setSelectionRange(start, end, direction);
   };
   const range = (edit: Draft): { start: number; end: number } | null => {
@@ -87,10 +97,10 @@ export function bindTextInput(
       end = binding.indexOf(edit.to);
     return start === null || end === null || start > end ? null : { start, end };
   };
-  const conflict = (): void => {
+  const conflict = (message = "The edited text range was removed"): void => {
     report({
       code: "CONFLICT",
-      message: "The edited text range was removed",
+      message,
       requestId: "canvas-text",
       retryable: false,
     });
@@ -99,6 +109,11 @@ export function bindTextInput(
     const live = range(edit);
     if (!live) {
       conflict();
+    } else if (
+      (options.conflict === "field" && binding.read() !== edit.baseline) ||
+      (options.conflict === "range" && binding.read().slice(live.start, live.end) !== edit.original)
+    ) {
+      conflict("The text changed while you were editing. Review the current value and try again.");
     } else {
       writing = true;
       try {
@@ -124,9 +139,9 @@ export function bindTextInput(
     draft = null;
     // Preserve the selection for a normal idle commit that leaves the displayed text unchanged.
     const selection = {
-      start: input.selectionStart,
-      end: input.selectionEnd,
-      direction: input.selectionDirection,
+      start: selectionStart(),
+      end: selectionEnd(),
+      direction: selectionDirection(),
     };
     const previous = input.value;
     replace(edit, selection.start);
@@ -136,7 +151,7 @@ export function bindTextInput(
     }
   };
   const onBeforeInput = (): void => {
-    if (!composing) inputRange = { start: input.selectionStart, end: input.selectionEnd };
+    if (!composing) inputRange = { start: selectionStart(), end: selectionEnd() };
   };
   const onInput = (event: Event): void => {
     if (composing) return;
@@ -161,8 +176,8 @@ export function bindTextInput(
           : fallback;
       render(
         base,
-        restore(start, input.selectionStart),
-        restore(end, input.selectionEnd),
+        restore(start, selectionStart()),
+        restore(end, selectionEnd()),
         caret?.direction,
       );
       return;
@@ -199,16 +214,21 @@ export function bindTextInput(
       } else draft = anchored(edit);
     }
     saveCaret();
-    if (draft) timer = setTimeout(flush, IDLE_MS);
+    if (draft) {
+      const delay = options.idleMs ?? IDLE_MS;
+      if (delay === 0) flush();
+      else timer = setTimeout(flush, delay);
+    }
   };
   const onStart = (): void => {
     if (composing) return;
     flush();
     compositionTail = null;
     inputRange = null;
-    composing = anchored({ start: input.selectionStart, end: input.selectionEnd, insert: "" });
+    composing = anchored({ start: selectionStart(), end: selectionEnd(), insert: "" });
   };
-  const onEnd = (event: CompositionEvent): void => {
+  const onEnd = (event: Event): void => {
+    if (!(event instanceof CompositionEvent)) return;
     const selected = composing;
     if (!selected) return;
     composing = null;
@@ -219,11 +239,11 @@ export function bindTextInput(
       expected: base.slice(0, selected.start) + event.data + base.slice(selected.end),
     };
     if (event.data) {
-      replace({ ...selected, insert: event.data }, input.selectionStart);
+      replace({ ...selected, insert: event.data }, selectionStart());
     } else {
       base = binding.read();
       const live = range(selected);
-      render(base, live?.start ?? Math.min(input.selectionStart, base.length), live?.end);
+      render(base, live?.start ?? Math.min(selectionStart(), base.length), live?.end);
       saveCaret();
     }
     if (blurDuringComposition) close(false);
@@ -235,8 +255,9 @@ export function bindTextInput(
       close(false);
     }
   };
-  const onKey = (event: KeyboardEvent): void => {
-    if (composing || event.isComposing || event.key === "Process") return;
+  const onKey = (event: Event): void => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (options.retainFocus || composing || event.isComposing || event.key === "Process") return;
     if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
       event.preventDefault();
       event.stopPropagation();
@@ -245,7 +266,17 @@ export function bindTextInput(
     }
   };
   const unsubscribe = binding.subscribe((text) => {
-    if (writing || composing) return;
+    if (writing || composing || (draft && options.conflict === "field")) return;
+    if (draft && options.conflict === "range") {
+      const live = range(draft);
+      if (!live || text.slice(live.start, live.end) !== draft.original) {
+        clearTimeout(timer);
+        draft = null;
+        conflict(
+          "The text changed while you were editing. Review the current value and try again.",
+        );
+      }
+    }
     inputRange = null;
     const live = draft ? range(draft) : null;
     const pending = live && draft ? { ...draft, ...live } : null;
@@ -258,8 +289,8 @@ export function bindTextInput(
         ? index + pending.insert.length - (pending.end - pending.start)
         : index;
     };
-    const start = resolve(caret?.start, input.selectionStart);
-    const end = resolve(caret?.end, input.selectionEnd);
+    const start = resolve(caret?.start, selectionStart());
+    const end = resolve(caret?.end, selectionEnd());
     if (draft && !pending) {
       clearTimeout(timer);
       conflict();

@@ -16,6 +16,15 @@
     "@blanco/geometry": "*",
     "@blanco/rules": "*",
     "@blanco/editor": "*",
-    "@blanco/react": "*"
+    "@blanco/react": "*",
+    "@blanco/theme": "*"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }

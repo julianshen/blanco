@@ -3,3 +3,8 @@ export { BoardProvider, canWriteWithRole } from "./board-provider";
 export { useCommand, useEditor, useSelection, useShape } from "./hooks";
 export { Board } from "./board";
 export { BOARD_SHORTCUT_IDS } from "./chrome-actions";
+export { useBoundField } from "./bound-field";
+export { useBoundText } from "./bound-text";
+export { useBoundConfirmation } from "./bound-confirmation";
+export { useGesture } from "./bound-gesture";
+export { resolveBoundTarget } from "./bound-scene";
