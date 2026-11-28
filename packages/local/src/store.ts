@@ -7,7 +7,16 @@
  * requires the concept and does not give this name or shape.
  */
 
-import type { Id, JsonValue, Op, SceneEdge, SceneNode, Sha256, TextAddress } from "@blanco/model";
+import type {
+  AckOutcome,
+  Id,
+  JsonValue,
+  Op,
+  SceneEdge,
+  SceneNode,
+  Sha256,
+  TextAddress,
+} from "@blanco/model";
 
 export const LOCAL_DB_NAME = "blanco";
 export const LOCAL_DB_VERSION = 1;
@@ -116,6 +125,15 @@ export interface JournalRecord {
   readonly undoGroup?: string;
   /** For an undo or redo transaction, the transaction it targeted. [draft] */
   readonly reverses?: string;
+  /** How an undo or redo settled, so a retry after reopen reports the same outcome. [draft] */
+  readonly settlement?: {
+    readonly outcome: AckOutcome;
+    readonly skipped: readonly {
+      readonly id: Id;
+      readonly field: string;
+      readonly reason: string;
+    }[];
+  };
   /** Set by the transaction that undid this one. Redo clears it. [draft] */
   readonly undoneBy?: string;
   /** Inverse description shown in the activity list. [arch p14] */

@@ -49,3 +49,25 @@ The adapter declares `history` again, alongside `export`, and exposes `session.h
 - A new ordinary transaction after an undo clears the redo target.
 - Undo state survives reopen (targets recomputed from the journal).
 - The contract suite still passes with `history` declared.
+
+## Review ruling (after verification)
+
+From `reports/TASK-13-verify-codex.md`, RV13-01 to RV13-07. Fix all seven, each with the
+verifier's reproduction as a failing test first.
+
+- **RV13-01, RV13-05 (write keys).** A props write to path `p` conflicts with any later write to
+  `p`, to a prefix of `p`, or to a path that has `p` as a prefix. An edge body write conflicts
+  with any later write to that edge. Text keys are compared as whole `textKey` strings built by
+  `textKey` in `@blanco/model`, never by splitting on `/`.
+- **RV13-02 (undo of a creation).** Undoing a `node.add` is eligible only if no later live record
+  wrote any key of that node or added, moved in or bound an edge to it or to a descendant. Adding
+  a child counts as a write to the parent.
+- **RV13-03 (redo stack).** Undo and redo form a stack: after undoing B then A, redo gives A then
+  B. A new ordinary transaction empties the stack.
+- **RV13-04 (own tombstone).** An id removed by an undo is not a tombstone for the redo of that
+  same undo. Pass an `isTombstoned` that exempts exactly those ids.
+- **RV13-06 (oversized groups).** Undoing or redoing an undo group submits one transaction per
+  member, newest first for undo, all sharing a new undo group, each checked for eligibility on its
+  own. A single member's inverse may use `maxOps` of twice the limit (R-24 "Inverse size").
+- **RV13-07 (retry after reopen).** Store the outcome and skipped list in the new
+  `JournalRecord.settlement` (committed) and return it for a retried undo or redo.
