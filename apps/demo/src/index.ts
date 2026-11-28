@@ -1,5 +1,5 @@
 import { createEditor, collectRuleSet } from "@blanco/editor";
-import { createLocalAdapter, createIndexedDbBackend, LEASE } from "@blanco/local";
+import { createLocalAdapter, createIndexedDbBackend, webLocksOwnership } from "@blanco/local";
 import { createStage } from "@blanco/konva";
 import { color } from "@blanco/theme";
 import { statusLabel } from "./status";
@@ -60,6 +60,9 @@ async function mount(): Promise<void> {
     rules: rules.value,
     actorId: "demo-user",
     tabId: crypto.randomUUID(),
+    ...(typeof navigator !== "undefined" && "locks" in navigator
+      ? { ownership: webLocksOwnership(navigator.locks) }
+      : {}),
     clock: {
       now: () => Date.now(),
       every(ms, run) {
@@ -129,11 +132,9 @@ async function mount(): Promise<void> {
   document.querySelector("#rectangle")?.addEventListener("click", rectangle);
   document.querySelector("#fit")?.addEventListener("click", fit);
   let closed = false;
-  let reopenTimer: ReturnType<typeof setTimeout> | undefined;
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
-    clearTimeout(reopenTimer);
     window.removeEventListener("pagehide", onPageHide);
     document.querySelector("#sticky")?.removeEventListener("click", sticky);
     document.querySelector("#rectangle")?.removeEventListener("click", rectangle);
@@ -148,14 +149,6 @@ async function mount(): Promise<void> {
     void close();
   };
   window.addEventListener("pagehide", onPageHide, { once: true });
-  // [draft] An unloaded document may not finish its asynchronous lease release. Reopen
-  // after the declared expiry; the backend still decides whether another writer holds it.
-  const currentStatus = session.status();
-  if (currentStatus.kind === "read-only" && currentStatus.reason === "lease") {
-    reopenTimer = setTimeout(() => {
-      void close().then(mount).catch(showError);
-    }, LEASE.expiresAfter);
-  }
   if (e2e)
     window.__blancoTest = {
       snapshot: () => session.snapshot().scene,

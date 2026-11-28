@@ -406,13 +406,13 @@ it("arch p12: failed load releases its lease and backend instances are independe
   await session.close();
   await other.close();
 });
-it("arch p8: unsupported history and assets fail without declaring assets capability", async () => {
+it("arch p8: non-target history and unsupported assets fail without declaring assets capability", async () => {
   const session = await open(createMemoryBackend());
   await initialize(session);
-  expect(session.capabilities).toEqual(["export"]);
+  expect(session.capabilities).toEqual(["history", "export"]);
   const undo = session.submit([{ op: "history.undo", txnId: "x" }]);
   expect(undo.ok).toBe(false);
-  if (!undo.ok) expect(undo.problem.code).toBe("VALIDATION");
+  if (!undo.ok) expect(undo.problem.code).toBe("RULE_VIOLATION");
   const asset = await session.assets.retry("x");
   expect(asset.ok).toBe(false);
   if (!asset.ok) expect(asset.problem.code).toBe("UNAVAILABLE");

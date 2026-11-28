@@ -33,7 +33,7 @@ test("arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchor
   expect(moved?.x).toBe(node.pose.x + 110);
   expect(moved?.y).toBe(node.pose.y + 60);
   await page.reload();
-  await expect(page.locator("#status")).toHaveText("Saved", { timeout: 20000 });
+  await expect(page.locator("#status")).toHaveText("Saved");
   expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]?.pose)).toEqual(moved);
   const old = await page.evaluate(() => window.__blancoTest!.camera());
   await page
@@ -140,4 +140,24 @@ test("arch p7: offset coordinates, coalescing, cancellation, resize and disposal
   await page.setViewportSize({ width: 900, height: 600 });
   expect(await page.evaluate(() => window.__blancoTest!.pointers().length)).toBe(count);
   await page.evaluate(() => window.__blancoTest!.close());
+});
+
+test("D-03, TASK-18: reload stays writable via Web Locks; second tab is read-only until first closes", async ({
+  context,
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("Saved");
+  await page.getByRole("button", { name: "Sticky", exact: true }).click();
+  await expect(page.locator("#status")).toHaveText("Saved");
+
+  const page2 = await context.newPage();
+  await page2.goto("/");
+  await expect(page2.locator("#status")).toHaveText("Read only");
+
+  await page.close();
+  await page2.reload();
+  await expect(page2.locator("#status")).toHaveText("Saved");
+  expect(await page2.evaluate(() => window.__blancoTest!.snapshot().nodes)).toHaveLength(1);
+  await page2.evaluate(() => window.__blancoTest!.close());
 });

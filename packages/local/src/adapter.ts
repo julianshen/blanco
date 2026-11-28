@@ -1,10 +1,11 @@
-import { applyOps, sha256Utf8 } from "@blanco/model";
+import { applyOps, LIMITS, sha256Utf8 } from "@blanco/model";
 import type { Cleanup, Id, JsonValue, Op, Result, Scene } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
 import type {
   Adapter,
   Change,
+  HistoryPort,
   Receipt,
   Session,
   SessionStatus,
@@ -20,10 +21,18 @@ import type {
   TransactionWrite,
 } from "./backend";
 import { createMemoryBackend } from "./memory-backend";
-import { LEASE } from "./store";
+import { LEASE, type JournalRecord } from "./store";
 import { canonicalOps, copy, problem } from "./json";
 import { createTextBindings } from "./text";
 import type { TextRange } from "./text";
+import type { TabOwnership } from "./ownership";
+import {
+  findRedoTarget,
+  findUndoTarget,
+  planHistoryOp,
+  skipAllOps,
+  type HistoryPlan,
+} from "./undo";
 
 export interface LocalAdapterOptions {
   readonly backend: LocalBackend;
@@ -31,10 +40,13 @@ export interface LocalAdapterOptions {
   readonly clock: LocalClock;
   readonly actorId: Id;
   readonly tabId: string;
+  readonly ownership?: TabOwnership;
 }
 interface Pending {
   readonly receipt: Receipt;
   readonly write: TransactionWrite;
+  readonly outcome: Settlement["outcome"];
+  readonly skipped: Settlement["skipped"];
   readonly previousPrivate: Readonly<Record<string, JsonValue>>;
   readonly previousRemoved: ReadonlySet<Id>;
   readonly settle: (result: Result<Settlement>) => void;
@@ -63,37 +75,75 @@ export function createLocalAdapter(options: LocalAdapterOptions): Adapter {
     open: async (request) => {
       if (request.signal?.aborted) return problem("UNAVAILABLE", request.boardId, "Open aborted");
       let claim: LeaseClaim | undefined;
-      try {
-        const lease = await backend.takeLease(request.boardId, options.tabId, clock.now());
-        if (!lease.ok) {
-          if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
-            return await openTabOnly(request.boardId);
-          }
-          return lease;
-        }
-        if (lease.value.kind === "acquired") claim = lease.value.claim;
-        if (request.signal?.aborted) {
+      let lockHandle: { release(): void } | undefined;
+      const releaseAll = async (): Promise<void> => {
+        try {
           if (claim) await backend.releaseLease(claim);
+        } finally {
+          lockHandle?.release();
+          lockHandle = undefined;
+        }
+      };
+      try {
+        if (options.ownership) {
+          let claimed = await options.ownership.claim(request.boardId, { wait: false });
+          if (!claimed && !request.signal?.aborted) {
+            claimed = await options.ownership.claim(request.boardId, { wait: true });
+          }
+          if (request.signal?.aborted) {
+            claimed?.release();
+            return problem("UNAVAILABLE", request.boardId, "Open aborted");
+          }
+          if (claimed) {
+            lockHandle = claimed;
+            const lease = await backend.takeLease(
+              request.boardId,
+              options.tabId,
+              clock.now(),
+              true,
+            );
+            if (!lease.ok) {
+              lockHandle.release();
+              lockHandle = undefined;
+              if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
+                return await openTabOnly(request.boardId);
+              }
+              return lease;
+            }
+            if (lease.value.kind === "acquired") claim = lease.value.claim;
+          }
+        } else {
+          const lease = await backend.takeLease(request.boardId, options.tabId, clock.now());
+          if (!lease.ok) {
+            if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
+              return await openTabOnly(request.boardId);
+            }
+            return lease;
+          }
+          if (lease.value.kind === "acquired") claim = lease.value.claim;
+        }
+        if (request.signal?.aborted) {
+          await releaseAll();
           return problem("UNAVAILABLE", request.boardId, "Open aborted");
         }
         const loaded = await backend.load(request.boardId);
         if (!loaded.ok) {
-          if (claim) await backend.releaseLease(claim);
+          await releaseAll();
           if (loaded.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
             return await openTabOnly(request.boardId);
           }
           return loaded;
         }
         if (request.signal?.aborted) {
-          if (claim) await backend.releaseLease(claim);
+          await releaseAll();
           return problem("UNAVAILABLE", request.boardId, "Open aborted");
         }
         return {
           ok: true,
-          value: makeSession(options, request.boardId, loaded.value, claim, false),
+          value: makeSession(options, request.boardId, loaded.value, claim, false, lockHandle),
         };
       } catch {
-        if (claim) await backend.releaseLease(claim);
+        await releaseAll();
         return problem("UNAVAILABLE", request.boardId, "Local backend could not open");
       }
     },
@@ -106,6 +156,7 @@ function makeSession(
   loaded: LoadedBoard | null,
   claim: LeaseClaim | undefined,
   tabOnly: boolean,
+  lockHandle?: { release(): void },
 ): Session {
   const { backend, clock, rules, actorId } = options;
   let scene: Scene = loaded?.scene ?? {
@@ -132,9 +183,11 @@ function makeSession(
       .filter((id) => ![...scene.nodes, ...scene.edges].some((object) => object.id === id)),
   );
   const pending: Pending[] = [];
+  let confirmedJournal: readonly JournalRecord[] = loaded?.journal ?? [];
   const seen = new Map<string, { digest: string; result: Result<Receipt> }>();
   const listeners = new Set<(change: Change) => void>(),
-    statuses = new Set<(status: SessionStatus) => void>();
+    statuses = new Set<(status: SessionStatus) => void>(),
+    historyListeners = new Set<() => void>();
   let readonly = claim === undefined,
     closing = false,
     closed = false;
@@ -182,12 +235,65 @@ function makeSession(
           local: "persisted",
           settled: Promise.resolve({
             ok: true,
-            value: { seq: record.localSeq, epoch: 0, outcome: "applied", skipped: [] },
+            value: {
+              seq: record.localSeq,
+              epoch: 0,
+              outcome: record.settlement?.outcome ?? "applied",
+              skipped: record.settlement?.skipped ?? [],
+            },
           }),
         },
       },
     });
   }
+  const applyWriteToJournal = (
+    base: readonly JournalRecord[],
+    write: TransactionWrite,
+  ): readonly JournalRecord[] => {
+    const markSet = write.markUndone ? new Set(write.markUndone.txnIds) : undefined;
+    const clearSet = write.clearUndone ? new Set(write.clearUndone) : undefined;
+    const updated =
+      markSet || clearSet
+        ? base.map((record) => {
+            if (markSet?.has(record.txnId) && write.markUndone) {
+              return { ...record, undoneBy: write.markUndone.undoneBy };
+            }
+            if (clearSet?.has(record.txnId)) {
+              return Object.fromEntries(
+                Object.entries(record).filter(([key]) => key !== "undoneBy"),
+              ) as unknown as JournalRecord;
+            }
+            return record;
+          })
+        : base;
+    return [...updated, write.journal];
+  };
+  const effectiveJournal = (): readonly JournalRecord[] => {
+    let current = confirmedJournal;
+    for (const item of pending) current = applyWriteToJournal(current, item.write);
+    return current;
+  };
+  let lastUndoTarget = findUndoTarget(confirmedJournal, actorId);
+  let lastRedoTarget = findRedoTarget(confirmedJournal, actorId);
+  const notifyHistory = (): void => {
+    const current = effectiveJournal();
+    const nextUndo = findUndoTarget(current, actorId);
+    const nextRedo = findRedoTarget(current, actorId);
+    if (nextUndo === lastUndoTarget && nextRedo === lastRedoTarget) return;
+    lastUndoTarget = nextUndo;
+    lastRedoTarget = nextRedo;
+    for (const listener of [...historyListeners]) listener();
+  };
+  const historyPort: HistoryPort = {
+    undoTarget: () => findUndoTarget(effectiveJournal(), actorId),
+    redoTarget: () => findRedoTarget(effectiveJournal(), actorId),
+    subscribe: (listener) => {
+      if (!closed) historyListeners.add(listener);
+      return () => {
+        historyListeners.delete(listener);
+      };
+    },
+  };
   const checkLease = async (): Promise<void> => {
     if (!claim || closed || readonly) return;
     try {
@@ -227,6 +333,7 @@ function makeSession(
     }
     notify(before, "correction", [...affected]);
     notifyStatus();
+    notifyHistory();
   };
   const drain = async (): Promise<void> => {
     while (pending.length) {
@@ -249,8 +356,12 @@ function makeSession(
         return;
       }
       pending.shift();
+      confirmedJournal = applyWriteToJournal(confirmedJournal, item.write);
       seq = item.write.board.localSeq;
-      item.settle({ ok: true, value: { seq, epoch: 0, outcome: "applied", skipped: [] } });
+      item.settle({
+        ok: true,
+        value: { seq, epoch: 0, outcome: item.outcome, skipped: item.skipped },
+      });
       notifyStatus();
     }
   };
@@ -294,32 +405,97 @@ function makeSession(
       seen.set(txnId, { digest, result });
       return result;
     }
-    const applied = runTransaction(rules, {
-      context: {
-        scene,
-        actorId,
-        role: "owner",
-        now: clock.now(),
-        readPrivate: (key) => (Object.hasOwn(privateState, key) ? privateState[key] : undefined),
-      },
-      ops: submitted,
-      env: { requestId: txnId, isTombstoned: (id) => removed.has(id) },
-    });
-    if (!applied.ok) {
-      seen.set(txnId, { digest, result: applied });
-      return applied;
+    const historyOps = submitted.filter(
+      (op) => op.op === "history.undo" || op.op === "history.redo",
+    );
+    let historyPlan: HistoryPlan | undefined;
+    let opsToRun: readonly Op[] = submitted;
+    if (historyOps.length > 0) {
+      const historyOp = historyOps[0];
+      if (submitted.length !== 1 || !historyOp) {
+        const result = problem(
+          "VALIDATION",
+          txnId,
+          "History operation cannot be combined with other operations",
+        );
+        seen.set(txnId, { digest, result });
+        return result;
+      }
+      const planned = planHistoryOp(historyOp, effectiveJournal(), actorId);
+      if (!planned) {
+        const result = problem("RULE_VIOLATION", txnId, "Transaction is not the current target");
+        seen.set(txnId, { digest, result });
+        return result;
+      }
+      historyPlan = planned;
+      opsToRun = planned.ops;
     }
+
     const previousPrivate = privateState,
       previousRemoved = removed,
       before = scene;
-    const output = applied.value;
-    scene = output.applied.scene;
-    for (const write of output.privateWrites)
+    let nextScene = scene;
+    let normalizedOps: readonly Op[] = [];
+    let inverseOps: readonly Op[] = [];
+    let affectedList: readonly Id[] = [];
+    let removedList: readonly Id[] = [];
+    let privateWrites: TransactionWrite["privateWrites"] = [];
+    let outcome: Settlement["outcome"] = "applied";
+    let skipped: Settlement["skipped"] = [];
+
+    if (historyPlan && opsToRun.length === 0) {
+      outcome = "applied";
+      skipped = [];
+    } else {
+      const applied = runTransaction(rules, {
+        context: {
+          scene,
+          actorId,
+          role: "owner",
+          now: clock.now(),
+          readPrivate: (key) => (Object.hasOwn(privateState, key) ? privateState[key] : undefined),
+        },
+        ops: opsToRun,
+        env: {
+          requestId: txnId,
+          ...(historyPlan
+            ? { maxOps: Math.max(LIMITS.opsPerTransaction * 2, opsToRun.length) }
+            : {}),
+          isTombstoned: (id) =>
+            removed.has(id) && !(historyPlan?.exemptTombstoneIds.has(id) ?? false),
+        },
+      });
+      if (!applied.ok) {
+        if (historyPlan) {
+          outcome = "noop";
+          skipped = skipAllOps(opsToRun, applied.problem.message, boardId);
+        } else {
+          seen.set(txnId, { digest, result: applied });
+          return applied;
+        }
+      } else {
+        const output = applied.value;
+        nextScene = output.applied.scene;
+        normalizedOps = output.normalized;
+        inverseOps = output.applied.inverse;
+        affectedList = output.applied.affected;
+        removedList = output.applied.removed;
+        privateWrites = output.privateWrites;
+      }
+    }
+
+    scene = nextScene;
+    for (const write of privateWrites)
       privateState =
         write.value === null
           ? Object.fromEntries(Object.entries(privateState).filter(([key]) => key !== write.key))
           : { ...privateState, [write.key]: write.value };
-    removed = new Set([...removed, ...output.applied.removed]);
+    const restoredIds = new Set<Id>(
+      normalizedOps.flatMap((op) =>
+        op.op === "node.add" ? [op.node.id] : op.op === "edge.put" ? [op.id] : [],
+      ),
+    );
+    removed = new Set([...removed, ...removedList].filter((id) => !restoredIds.has(id)));
     const localSeq = seq + pending.length + 1;
     let settle!: (result: Result<Settlement>) => void;
     const settled = new Promise<Result<Settlement>>((resolve) => {
@@ -327,9 +503,26 @@ function makeSession(
     });
     const receipt: Receipt = {
       txnId,
-      affected: output.applied.affected,
+      affected: affectedList,
       local: "volatile",
       settled,
+    };
+    const journalRecord: JournalRecord = {
+      boardId,
+      epoch: 0,
+      txnId,
+      localSeq,
+      actorId,
+      ops: normalizedOps,
+      submitted,
+      digest,
+      dependsOn: [...(settings.dependsOn ?? [])],
+      undo: inverseOps,
+      ...(settings.undoGroup !== undefined ? { undoGroup: settings.undoGroup } : {}),
+      ...(historyPlan ? { reverses: historyPlan.targetTxnId } : {}),
+      ...(historyPlan ? { settlement: { outcome, skipped } } : {}),
+      description: settings.description ?? "",
+      at: clock.now(),
     };
     const write: TransactionWrite = {
       board: {
@@ -346,30 +539,31 @@ function makeSession(
         openedAt: clock.now(),
       },
       scene,
-      affected: output.applied.affected,
-      removed: output.applied.removed,
-      privateWrites: output.privateWrites,
-      journal: {
-        boardId,
-        epoch: 0,
-        txnId,
-        localSeq,
-        actorId,
-        ops: output.normalized,
-        submitted,
-        digest,
-        dependsOn: [...(settings.dependsOn ?? [])],
-        undo: output.applied.inverse,
-        description: settings.description ?? "",
-        at: clock.now(),
-      },
+      affected: affectedList,
+      removed: removedList,
+      privateWrites,
+      journal: journalRecord,
+      ...(historyPlan?.markUndoneTxnIds
+        ? { markUndone: { txnIds: historyPlan.markUndoneTxnIds, undoneBy: txnId } }
+        : {}),
+      ...(historyPlan?.clearUndoneTxnIds ? { clearUndone: historyPlan.clearUndoneTxnIds } : {}),
     };
-    pending.push({ receipt, write, previousPrivate, previousRemoved, settle });
+    pending.push({
+      receipt,
+      write,
+      outcome,
+      skipped,
+      previousPrivate,
+      previousRemoved,
+      settle,
+    });
+
     const result: Result<Receipt> = { ok: true, value: receipt };
     seen.set(txnId, { digest, result });
     start();
     notify(before, "local", receipt.affected, range);
     notifyStatus();
+    notifyHistory();
     return result;
   }
   if (claim)
@@ -379,7 +573,7 @@ function makeSession(
   return {
     boardId,
     role: "owner",
-    capabilities: ["export"],
+    capabilities: ["history", "export"],
     snapshot,
     status,
     submit,
@@ -396,6 +590,7 @@ function makeSession(
       };
     },
     text: (at) => bindings.bind(at),
+    history: historyPort,
     assets: {
       stage: () => Promise.resolve(problem("UNAVAILABLE", boardId, "Assets are unavailable")),
       status: () => "unavailable",
@@ -413,10 +608,12 @@ function makeSession(
           try {
             if (claim) await backend.releaseLease(claim);
           } finally {
+            lockHandle?.release();
             closed = true;
             notifyStatus();
             listeners.clear();
             statuses.clear();
+            historyListeners.clear();
             bindings.close();
           }
         }

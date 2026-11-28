@@ -17,6 +17,8 @@ export interface TransactionWrite {
   readonly removed: readonly Id[];
   readonly journal: JournalRecord;
   readonly privateWrites: RulePlan["privateWrites"];
+  readonly markUndone?: { readonly txnIds: readonly string[]; readonly undoneBy: string };
+  readonly clearUndone?: readonly string[];
 }
 /** [draft] Writer identity checked inside the backend's atomic write. */
 export type LeaseClaim = Pick<LeaseRecord, "boardId" | "tabId" | "token">;
@@ -28,7 +30,12 @@ export type LeaseOutcome =
 export interface LocalBackend {
   load(boardId: Id): Promise<Result<LoadedBoard | null>>;
   applyTransaction(write: TransactionWrite, lease: LeaseClaim): Promise<Result<void>>;
-  takeLease(boardId: Id, tabId: string, now: number): Promise<Result<LeaseOutcome>>;
+  takeLease(
+    boardId: Id,
+    tabId: string,
+    now: number,
+    force?: boolean,
+  ): Promise<Result<LeaseOutcome>>;
   renewLease(claim: LeaseClaim, now: number): Promise<Result<LeaseOutcome>>;
   releaseLease(claim: LeaseClaim): Promise<void>;
 }

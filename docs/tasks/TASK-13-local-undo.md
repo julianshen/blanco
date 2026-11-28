@@ -113,3 +113,16 @@ Local history is a linear stack:
 reference list of scene snapshots with a cursor; after every step `canonicalJson` equals the
 reference. Move the verifier's still-relevant probes into `undo.test.ts`. Drop the "newer position,
 partial" test, which a linear stack cannot reach.
+
+## Review ruling 4 (after verification of the rewrite)
+
+From `reports/TASK-13-18-verify-codex.md`, RV13-16 to RV13-18.
+
+- **RV13-17:** an undo group is one stack entry only while its records are contiguous and by one
+  actor. A record by another actor between them splits the group: only the contiguous top run is
+  the entry. No undo may remove or alter another actor's live record.
+- **RV13-16:** a completed redo does not hide a legal redo after an actor switch; the redo stack
+  is per actor and is emptied by any ordinary commit.
+- **RV13-18:** the model check's expected state comes from its own reference model (snapshot list
+  and cursor per actor), never from `undoTarget`, `redoTarget` or other implementation state.
+  Kill the mutants the verifier listed.

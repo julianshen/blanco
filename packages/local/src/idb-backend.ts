@@ -301,6 +301,29 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
           const privateStore = tx.objectStore("privateState");
 
           boardStore.put(write.board);
+          if (write.markUndone) {
+            for (const targetTxnId of write.markUndone.txnIds) {
+              const targetRec = (await idbRequest(
+                journalStore.get([claim.boardId, write.journal.epoch, targetTxnId]),
+              )) as JournalRecord | undefined;
+              if (targetRec) {
+                journalStore.put({ ...targetRec, undoneBy: write.markUndone.undoneBy });
+              }
+            }
+          }
+          if (write.clearUndone) {
+            for (const targetTxnId of write.clearUndone) {
+              const targetRec = (await idbRequest(
+                journalStore.get([claim.boardId, write.journal.epoch, targetTxnId]),
+              )) as JournalRecord | undefined;
+              if (targetRec) {
+                const rest = Object.fromEntries(
+                  Object.entries(targetRec).filter(([key]) => key !== "undoneBy"),
+                ) as unknown as JournalRecord;
+                journalStore.put(rest);
+              }
+            }
+          }
           journalStore.put(write.journal);
 
           for (const update of write.privateWrites) {
@@ -347,7 +370,7 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
       }
     },
 
-    async takeLease(boardId, tabId, now) {
+    async takeLease(boardId, tabId, now, force = false) {
       let db: IDBDatabase;
       try {
         db = await getDb();
@@ -364,6 +387,7 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
             const store = tx.objectStore("leases");
             const previous = (await idbRequest(store.get([boardId]))) as LeaseRecord | undefined;
             if (
+              !force &&
               previous &&
               previous.tabId !== "" &&
               now - previous.renewedAt < LEASE.expiresAfter

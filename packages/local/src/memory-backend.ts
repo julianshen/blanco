@@ -1,5 +1,5 @@
 import type { Id, ProblemCode } from "@blanco/model";
-import type { LeaseRecord } from "./store";
+import type { JournalRecord, LeaseRecord } from "./store";
 import { LEASE } from "./store";
 import type { LoadedBoard, LocalBackend } from "./backend";
 import { copy, problem } from "./json";
@@ -63,22 +63,35 @@ export function createMemoryBackend(
             value: update.value,
           });
       }
+      const markSet = write.markUndone ? new Set(write.markUndone.txnIds) : undefined;
+      const clearSet = write.clearUndone ? new Set(write.clearUndone) : undefined;
+      const nextJournal = (old?.journal ?? []).map((record) => {
+        if (markSet?.has(record.txnId) && write.markUndone) {
+          return { ...record, undoneBy: write.markUndone.undoneBy };
+        }
+        if (clearSet?.has(record.txnId)) {
+          return Object.fromEntries(
+            Object.entries(record).filter(([key]) => key !== "undoneBy"),
+          ) as unknown as JournalRecord;
+        }
+        return record;
+      });
       boards.set(
         claim.boardId,
         copy({
           board: write.board,
           scene: write.scene,
-          journal: [...(old?.journal ?? []), write.journal],
+          journal: [...nextJournal, write.journal],
           privateState: [...privateState.values()],
         }),
       );
       return Promise.resolve({ ok: true, value: undefined });
     },
-    takeLease: (boardId, tabId, now) => {
+    takeLease: (boardId, tabId, now, force = false) => {
       const failure = options.fail?.("takeLease");
       if (failure) return Promise.resolve(problem(failure, boardId, "Lease unavailable"));
       const previous = leases.get(boardId);
-      if (previous?.active && now - previous.record.renewedAt < LEASE.expiresAfter)
+      if (!force && previous?.active && now - previous.record.renewedAt < LEASE.expiresAfter)
         return Promise.resolve({ ok: true, value: { kind: "held", lease: copy(previous.record) } });
       const record = { boardId, tabId, token: (previous?.record.token ?? 0) + 1, renewedAt: now };
       leases.set(boardId, { record, active: true });
