@@ -1,0 +1,819 @@
+import { IDBFactory } from "fake-indexeddb";
+import { describe, expect, it, vi } from "vitest";
+import { canonicalJson } from "@blanco/model";
+import type { Op, Result, Scene, SceneNode } from "@blanco/model";
+import { createRuleSet } from "@blanco/rules";
+import type { ShapeDefinition } from "@blanco/rules";
+import { defineAdapterContract } from "@blanco/session";
+import type { Session } from "@blanco/session";
+import { createLocalAdapter } from "./adapter";
+import type { LocalBackend, LocalClock } from "./backend";
+import { createIndexedDbBackend } from "./idb-backend";
+import {
+  LEASE,
+  LOCAL_DB_NAME,
+  LOCAL_DB_VERSION,
+  type BoardRecord,
+  type JournalRecord,
+  type LeaseRecord,
+  type NodeRecord,
+  type PrivateStateRecord,
+} from "./store";
+
+function unwrap<T>(r: Result<T>): T {
+  if (!r.ok) throw new Error(r.problem.message);
+  return r.value;
+}
+
+function makeNode(id: string): SceneNode {
+  return {
+    id,
+    type: "test.card",
+    v: 1,
+    parentId: null,
+    order: "h",
+    pose: { x: 0, y: 0, w: 10, h: 10, r: 0 },
+    props: {},
+    texts: { title: "abcdef" },
+    assetIds: [],
+  };
+}
+
+function seed(): Scene {
+  return {
+    format: "blanco",
+    version: 1,
+    id: "board",
+    title: "",
+    nodes: [makeNode("a"), makeNode("b")],
+    edges: [],
+    assets: [],
+  };
+}
+
+function makeRules() {
+  const shape: ShapeDefinition = {
+    type: "test.card",
+    v: 1,
+    defaults: () => makeNode("a"),
+    validate: () => [],
+    migrateOne: (n, from) => ({ ok: true, value: { ...n, v: from + 1 } }),
+    geometry: { bounds: (n) => n.pose, hitTest: () => true, ports: () => [] },
+    accessibleName: (n) => n.id,
+    fieldAccess: (path) => (path[0] === "secret" ? "command-only" : "writable"),
+  };
+  return unwrap(
+    createRuleSet({
+      shapes: [shape],
+      rules: [
+        {
+          pluginId: "test",
+          version: "1",
+          authorizeAndExpand: (ctx, command) => {
+            if (command === "test.clear") {
+              return {
+                ok: true,
+                value: {
+                  ops: [],
+                  privateWrites: [{ key: "counter", value: null }],
+                  warnings: [],
+                },
+              };
+            }
+            const prior = ctx.readPrivate("counter");
+            const n = (typeof prior === "number" ? prior : 0) + 1;
+            return {
+              ok: true,
+              value: {
+                ops: [{ op: "field.set", target: "node", id: "a", path: ["n"], value: n }],
+                privateWrites: [{ key: "counter", value: n }],
+                warnings: [],
+              },
+            };
+          },
+          validateFinal: () => [],
+          onTargetRemoved: () => "free-endpoint",
+        },
+      ],
+    }),
+  );
+}
+
+function fakeClock() {
+  let now = 1000;
+  const callbacks = new Set<() => void>();
+  const clock: LocalClock = {
+    now: () => now,
+    every: (_ms, run) => {
+      callbacks.add(run);
+      return () => {
+        callbacks.delete(run);
+      };
+    },
+  };
+  return {
+    clock,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    tick: () => {
+      for (const run of callbacks) run();
+    },
+  };
+}
+
+async function openIdb(
+  backend: LocalBackend,
+  time = fakeClock(),
+  tabId = "A",
+  boardId = "board",
+): Promise<Session> {
+  return unwrap(
+    await createLocalAdapter({
+      backend,
+      clock: time.clock,
+      actorId: "owner",
+      tabId,
+      rules: makeRules(),
+    }).open({ boardId }),
+  );
+}
+
+async function initBoard(session: Session, input = seed()): Promise<void> {
+  const receipt = unwrap(session.submit(input.nodes.map((n) => ({ op: "node.add", node: n }))));
+  unwrap(await receipt.settled);
+}
+
+function setN(n: number): Op[] {
+  return [{ op: "field.set", target: "node", id: "a", path: ["n"], value: n }];
+}
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 16; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+defineAdapterContract(
+  "local IndexedDB adapter",
+  {
+    seed,
+    open: async (input) => {
+      const backend = createIndexedDbBackend({ factory: new IDBFactory() });
+      const session = await openIdb(backend);
+      await initBoard(session, input);
+      return session;
+    },
+    validChange: () => ({
+      ops: setN(1),
+      applied: (after) => after.nodes.find((n) => n.id === "a")?.props["n"] === 1,
+    }),
+    rejectedOps: () => [{ op: "field.set", target: "node", id: "a", path: ["secret"], value: 1 }],
+    textAddress: () => ({ nodeId: "a", field: "title" }),
+    settle: async () => {
+      await flush();
+    },
+  },
+  { describe, it, expect },
+);
+
+describe("IndexedDB local backend", () => {
+  it("writes only affected nodes on a 1,000-node board", async () => {
+    const base = new IDBFactory();
+    let nodePuts = 0;
+    let tracking = false;
+
+    const wrappedFactory = {
+      open(name: string, version?: number) {
+        const req = base.open(name, version);
+        req.addEventListener("success", () => {
+          const db = req.result;
+          const origTx = db.transaction.bind(db);
+          db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+            const tx = origTx(storeNames, mode);
+            const origObjectStore = tx.objectStore.bind(tx);
+            tx.objectStore = (storeName: string) => {
+              const store = origObjectStore(storeName);
+              if (storeName === "nodes") {
+                const origPut = store.put.bind(store);
+                store.put = ((value: unknown, key?: IDBValidKey) => {
+                  if (tracking) nodePuts += 1;
+                  return origPut(value, key);
+                }) as typeof store.put;
+              }
+              return store;
+            };
+            return tx;
+          }) as typeof db.transaction;
+        });
+        return req;
+      },
+      cmp: base.cmp.bind(base),
+      databases: base.databases.bind(base),
+      deleteDatabase: base.deleteDatabase.bind(base),
+    };
+
+    const manyNodes = Array.from({ length: 1000 }, (_, i) => makeNode(`n-${String(i)}`));
+    const backend = createIndexedDbBackend({ factory: wrappedFactory });
+    const session = await openIdb(backend);
+    for (let start = 0; start < 1000; start += 100) {
+      const batch = manyNodes
+        .slice(start, start + 100)
+        .map((n) => ({ op: "node.add", node: n }) as const);
+      unwrap(await unwrap(session.submit(batch)).settled);
+    }
+
+    tracking = true;
+    nodePuts = 0;
+    unwrap(
+      await unwrap(
+        session.submit([{ op: "field.set", target: "node", id: "n-500", path: ["n"], value: 42 }]),
+      ).settled,
+    );
+    expect(nodePuts).toBe(1);
+    await session.close();
+  });
+
+  it("hard rule 8: applyTransaction does not resolve until transaction oncomplete fires", async () => {
+    const base = new IDBFactory();
+    let holdNextTx = false;
+    let putSucceeded = false;
+    let resolvedAtPutSuccess: boolean | undefined;
+    let completed = false;
+    let resolved = false;
+
+    const wrappedFactory = {
+      open(name: string, version?: number) {
+        const req = base.open(name, version);
+        req.addEventListener("success", () => {
+          const db = req.result;
+          const origTx = db.transaction.bind(db);
+          db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+            const tx = origTx(storeNames, mode);
+            if (holdNextTx && mode === "readwrite") {
+              holdNextTx = false;
+              const origObjectStore = tx.objectStore.bind(tx);
+              tx.objectStore = (storeName: string) => {
+                const store = origObjectStore(storeName);
+                if (storeName === "boards") {
+                  const origPut = store.put.bind(store);
+                  store.put = ((value: unknown, key?: IDBValidKey) => {
+                    const putReq = origPut(value, key);
+                    putReq.addEventListener("success", () => {
+                      putSucceeded = true;
+                      resolvedAtPutSuccess = resolved;
+                    });
+                    return putReq;
+                  }) as typeof store.put;
+                }
+                return store;
+              };
+              tx.addEventListener("complete", () => {
+                completed = true;
+              });
+            }
+            return tx;
+          }) as typeof db.transaction;
+        });
+        return req;
+      },
+      cmp: base.cmp.bind(base),
+      databases: base.databases.bind(base),
+      deleteDatabase: base.deleteDatabase.bind(base),
+    };
+
+    const backend = createIndexedDbBackend({ factory: wrappedFactory });
+    const leaseRes = unwrap(await backend.takeLease("board", "A", 1000));
+    expect(leaseRes.kind).toBe("acquired");
+    if (leaseRes.kind !== "acquired") return;
+
+    holdNextTx = true;
+    const res = await backend
+      .applyTransaction(
+        {
+          board: {
+            boardId: "board",
+            title: "",
+            origin: "local",
+            epoch: 0,
+            head: 1,
+            localSeq: 1,
+            formatVersion: 1,
+            pluginVersions: {},
+            openedAt: 1000,
+          },
+          scene: seed(),
+          affected: ["a", "b"],
+          removed: [],
+          journal: {
+            boardId: "board",
+            epoch: 0,
+            txnId: "t1",
+            localSeq: 1,
+            actorId: "owner",
+            ops: [],
+            submitted: [],
+            digest: "d".repeat(64),
+            dependsOn: [],
+            undo: [],
+            description: "",
+            at: 1000,
+          },
+          privateWrites: [],
+        },
+        leaseRes.claim,
+      )
+      .then((r) => {
+        resolved = true;
+        return r;
+      });
+
+    expect(putSucceeded).toBe(true);
+    expect(resolvedAtPutSuccess).toBe(false);
+    expect(completed).toBe(true);
+    expect(resolved).toBe(true);
+    expect(res.ok).toBe(true);
+  });
+
+  it("maps QuotaExceededError to QUOTA and rolls back pending suffix while keeping prior commit", async () => {
+    const base = new IDBFactory();
+    let failNextBoardsPut = false;
+
+    const wrappedFactory = {
+      open(name: string, version?: number) {
+        const req = base.open(name, version);
+        req.addEventListener("success", () => {
+          const db = req.result;
+          const origTx = db.transaction.bind(db);
+          db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+            const tx = origTx(storeNames, mode);
+            if (failNextBoardsPut && mode === "readwrite") {
+              failNextBoardsPut = false;
+              const origObjectStore = tx.objectStore.bind(tx);
+              tx.objectStore = (storeName: string) => {
+                const store = origObjectStore(storeName);
+                if (storeName === "boards") {
+                  store.put = (() => {
+                    throw new DOMException("Quota exceeded", "QuotaExceededError");
+                  }) as typeof store.put;
+                }
+                return store;
+              };
+            }
+            return tx;
+          }) as typeof db.transaction;
+        });
+        return req;
+      },
+      cmp: base.cmp.bind(base),
+      databases: base.databases.bind(base),
+      deleteDatabase: base.deleteDatabase.bind(base),
+    };
+
+    const backend = createIndexedDbBackend({ factory: wrappedFactory });
+    const session = await openIdb(backend);
+    await initBoard(session);
+
+    unwrap(await unwrap(session.submit(setN(1))).settled);
+    failNextBoardsPut = true;
+    const second = unwrap(session.submit(setN(2)));
+    const third = unwrap(session.submit(setN(3)));
+    const r2 = await second.settled;
+    const r3 = await third.settled;
+    expect(r2.ok).toBe(false);
+    expect(r3.ok).toBe(false);
+    if (!r2.ok) expect(r2.problem.code).toBe("QUOTA");
+    expect(session.snapshot().scene.nodes.find((n) => n.id === "a")?.props["n"]).toBe(1);
+    await session.close();
+  });
+
+  it("fences competing tabs, enforces idempotency across reopen, and preserves scene equality", async () => {
+    const factory = new IDBFactory();
+    const time = fakeClock();
+    const backendA = createIndexedDbBackend({ factory });
+    const backendB = createIndexedDbBackend({ factory });
+
+    const tabA = await openIdb(backendA, time, "tab-A");
+    await initBoard(tabA);
+    unwrap(await unwrap(tabA.submit(setN(10), { txnId: "fixed-txn" })).settled);
+    const beforeReopen = canonicalJson(tabA.snapshot().scene);
+
+    // Competing tab B before expiry opens read-only.
+    const tabBReadOnly = await openIdb(backendB, time, "tab-B");
+    expect(tabBReadOnly.status()).toEqual({ kind: "read-only", reason: "lease" });
+    await tabBReadOnly.close();
+
+    // After expiry, tab B takes over and fences tab A.
+    time.advance(LEASE.expiresAfter);
+    const tabB = await openIdb(backendB, time, "tab-B");
+    expect(tabB.status()).toEqual({ kind: "local", durable: true });
+    expect(canonicalJson(tabB.snapshot().scene)).toBe(beforeReopen);
+
+    // Tab A's renewal detects fencing and switches to read-only.
+    time.tick();
+    await flush();
+    expect(tabA.status()).toEqual({ kind: "read-only", reason: "lease" });
+
+    // Idempotency across reopen: same txnId + same ops succeeds once; different ops -> ID_REUSE.
+    const retry = unwrap(tabB.submit(setN(10), { txnId: "fixed-txn" }));
+    expect(unwrap(await retry.settled).seq).toBe(2);
+    const reuse = tabB.submit(setN(99), { txnId: "fixed-txn" });
+    expect(reuse.ok).toBe(false);
+    if (!reuse.ok) expect(reuse.problem.code).toBe("ID_REUSE");
+
+    await tabA.close();
+    await tabB.close();
+  });
+
+  it("persists store.ts record shapes and privateState writes/deletes across reopen", async () => {
+    const factory = new IDBFactory();
+    const backend = createIndexedDbBackend({ factory });
+    const session = await openIdb(backend);
+    await initBoard(session);
+
+    unwrap(
+      await unwrap(session.submit([{ op: "domain.run", command: "test.inc", input: {} }])).settled,
+    );
+
+    // Inspect raw store.ts records directly from IndexedDB.
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = factory.open(LOCAL_DB_NAME, LOCAL_DB_VERSION);
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(req.error ?? new Error("IndexedDB open failed"));
+      };
+    });
+
+    const readAll = <T>(storeName: string): Promise<T[]> =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, "readonly");
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => {
+          resolve(req.result as T[]);
+        };
+        req.onerror = () => {
+          reject(req.error ?? new Error("IndexedDB read failed"));
+        };
+      });
+
+    const boards = await readAll<BoardRecord>("boards");
+    const nodes = await readAll<NodeRecord>("nodes");
+    const journal = await readAll<JournalRecord>("journal");
+    const priv = await readAll<PrivateStateRecord>("privateState");
+    const leases = await readAll<LeaseRecord>("leases");
+
+    expect(boards[0]?.boardId).toBe("board");
+    expect(boards[0]?.head).toBe(2);
+    expect(nodes.map((n) => n.boardId)).toEqual(["board", "board"]);
+    expect(journal).toHaveLength(2);
+    expect(priv).toEqual([{ boardId: "board", key: "counter", value: 1 }]);
+    expect(leases[0]?.boardId).toBe("board");
+    db.close();
+
+    // Reopen and verify private state is restored; then clear it with null write.
+    await session.close();
+    const reopened = await openIdb(createIndexedDbBackend({ factory }));
+    unwrap(
+      await unwrap(reopened.submit([{ op: "domain.run", command: "test.inc", input: {} }])).settled,
+    );
+    expect(reopened.snapshot().scene.nodes.find((n) => n.id === "a")?.props["n"]).toBe(2);
+
+    unwrap(
+      await unwrap(reopened.submit([{ op: "domain.run", command: "test.clear", input: {} }]))
+        .settled,
+    );
+    await reopened.close();
+
+    const afterClear = await openIdb(createIndexedDbBackend({ factory }));
+    unwrap(
+      await unwrap(afterClear.submit([{ op: "domain.run", command: "test.inc", input: {} }]))
+        .settled,
+    );
+    expect(afterClear.snapshot().scene.nodes.find((n) => n.id === "a")?.props["n"]).toBe(1);
+    await afterClear.close();
+  });
+
+  it("load returns UNAVAILABLE when indexedDB.open fails or is blocked", async () => {
+    const failingFactory = {
+      open() {
+        throw new Error("SecurityError: storage disabled");
+      },
+    } as unknown as IDBFactory;
+
+    const backend = createIndexedDbBackend({ factory: failingFactory });
+    const loaded = await backend.load("board");
+    expect(loaded.ok).toBe(false);
+    if (!loaded.ok) expect(loaded.problem.code).toBe("UNAVAILABLE");
+  });
+
+  it("arch p12: failing indexedDB.open falls back to a tab-only session with export; a second adapter starts empty; QUOTA still fails open", async () => {
+    const failingFactory = {
+      open() {
+        throw new Error("SecurityError: storage disabled");
+      },
+    } as unknown as IDBFactory;
+
+    const first = await openIdb(createIndexedDbBackend({ factory: failingFactory }));
+    expect(first.status()).toEqual({ kind: "local", durable: false, tabOnly: true });
+    expect(first.capabilities).toContain("export");
+
+    await initBoard(first);
+    const settled = unwrap(await unwrap(first.submit(setN(7))).settled);
+    expect(settled.outcome).toBe("applied");
+    expect(first.status()).toEqual({ kind: "local", durable: false, tabOnly: true });
+    expect(first.snapshot().scene.nodes.find((n) => n.id === "a")?.props["n"]).toBe(7);
+
+    // Second adapter on the same failing factory starts empty.
+    const second = await openIdb(
+      createIndexedDbBackend({ factory: failingFactory }),
+      fakeClock(),
+      "B",
+    );
+    expect(second.status()).toEqual({ kind: "local", durable: false, tabOnly: true });
+    expect(second.snapshot().scene.nodes).toEqual([]);
+
+    await first.close();
+    expect(first.status()).toEqual({ kind: "closed" });
+    await second.close();
+
+    // QUOTA at open still fails open instead of falling back to tab-only.
+    const quotaBackend: LocalBackend = {
+      ...createIndexedDbBackend({ factory: new IDBFactory() }),
+      takeLease: () =>
+        Promise.resolve({
+          ok: false,
+          problem: { code: "QUOTA", requestId: "board", retryable: false, message: "Quota full" },
+        }),
+    };
+    const quotaOpen = await createLocalAdapter({
+      backend: quotaBackend,
+      clock: fakeClock().clock,
+      actorId: "owner",
+      tabId: "A",
+      rules: makeRules(),
+    }).open({ boardId: "board" });
+    expect(quotaOpen.ok).toBe(false);
+    if (!quotaOpen.ok) expect(quotaOpen.problem.code).toBe("QUOTA");
+  });
+
+  it("IDB10-01: maps async QuotaExceededError on transaction error/abort to QUOTA", async () => {
+    const realFactory = new IDBFactory();
+    const factory: IDBFactory = {
+      open(name: string, version?: number) {
+        const req = realFactory.open(name, version);
+        req.addEventListener("success", () => {
+          const db = req.result;
+          const origTx = db.transaction.bind(db);
+          db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+            const tx = origTx(storeNames, mode);
+            if (mode === "readwrite") {
+              const origObjectStore = tx.objectStore.bind(tx);
+              tx.objectStore = (storeName: string) => {
+                const store = origObjectStore(storeName);
+                if (storeName === "nodes") {
+                  const origPut = store.put.bind(store);
+                  store.put = ((...args: Parameters<IDBObjectStore["put"]>) => {
+                    const quotaErr = new DOMException("Quota exceeded", "QuotaExceededError");
+                    const errEvent = new Event("error", { bubbles: true, cancelable: true });
+                    Object.defineProperty(errEvent, "target", { value: { error: quotaErr } });
+                    tx.onerror?.(errEvent);
+                    Object.defineProperty(tx, "error", { value: quotaErr, configurable: true });
+                    tx.onabort?.(new Event("abort"));
+                    return origPut(...args);
+                  }) as IDBObjectStore["put"];
+                }
+                return store;
+              };
+            }
+            return tx;
+          }) as IDBDatabase["transaction"];
+        });
+        return req;
+      },
+      deleteDatabase: (name: string) => realFactory.deleteDatabase(name),
+      cmp: (a: unknown, b: unknown) => realFactory.cmp(a, b),
+      databases: () => realFactory.databases(),
+    };
+
+    const backend = createIndexedDbBackend({ factory });
+    const lease = unwrap(await backend.takeLease("board", "A", 1000));
+    if (lease.kind !== "acquired") throw new Error("expected acquired lease");
+    const scene = seed();
+    const res = await backend.applyTransaction(
+      {
+        board: {
+          boardId: "board",
+          title: "t",
+          origin: "local",
+          epoch: 0,
+          head: 1,
+          localSeq: 1,
+          formatVersion: 1,
+          pluginVersions: {},
+          openedAt: 1000,
+        },
+        scene,
+        affected: ["a"],
+        removed: [],
+        privateWrites: [],
+        journal: {
+          boardId: "board",
+          epoch: 0,
+          txnId: "t1",
+          localSeq: 1,
+          actorId: "owner",
+          ops: [],
+          submitted: [],
+          digest: "d".repeat(64),
+          dependsOn: [],
+          undo: [],
+          description: "",
+          at: 1000,
+        },
+      },
+      lease.claim,
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.problem.code).toBe("QUOTA");
+  });
+
+  it("IDB10-02: QuotaExceededError in takeLease preserves QUOTA instead of UNAVAILABLE tab-only fallback", async () => {
+    const realFactory = new IDBFactory();
+    const factory: IDBFactory = {
+      open(name: string, version?: number) {
+        const req = realFactory.open(name, version);
+        req.addEventListener("success", () => {
+          const db = req.result;
+          const origTx = db.transaction.bind(db);
+          db.transaction = ((storeNames: string | string[], mode?: IDBTransactionMode) => {
+            const tx = origTx(storeNames, mode);
+            const origObjectStore = tx.objectStore.bind(tx);
+            tx.objectStore = (storeName: string) => {
+              const store = origObjectStore(storeName);
+              if (storeName === "leases") {
+                store.put = (() => {
+                  throw new DOMException("Quota exceeded", "QuotaExceededError");
+                }) as IDBObjectStore["put"];
+              }
+              return store;
+            };
+            return tx;
+          }) as IDBDatabase["transaction"];
+        });
+        return req;
+      },
+      deleteDatabase: (name: string) => realFactory.deleteDatabase(name),
+      cmp: (a: unknown, b: unknown) => realFactory.cmp(a, b),
+      databases: () => realFactory.databases(),
+    };
+
+    const opened = await createLocalAdapter({
+      backend: createIndexedDbBackend({ factory }),
+      clock: fakeClock().clock,
+      actorId: "owner",
+      tabId: "A",
+      rules: makeRules(),
+    }).open({ boardId: "board" });
+
+    expect(opened.ok).toBe(false);
+    if (!opened.ok) expect(opened.problem.code).toBe("QUOTA");
+  });
+
+  it("IDB10-03: Scene.plugins round-trips through save and reopen", async () => {
+    const factory = new IDBFactory();
+    const writer = createIndexedDbBackend({ factory });
+    const lease = unwrap(await writer.takeLease("board", "A", 1000));
+    if (lease.kind !== "acquired") throw new Error("expected acquired lease");
+    const sceneWithPlugins: Scene = {
+      ...seed(),
+      plugins: [
+        { id: "plugin.alpha", version: "1.2.3" },
+        { id: "plugin.beta", version: "2.0.0" },
+      ],
+    };
+    unwrap(
+      await writer.applyTransaction(
+        {
+          board: {
+            boardId: "board",
+            title: "With Plugins",
+            origin: "local",
+            epoch: 0,
+            head: 1,
+            localSeq: 1,
+            formatVersion: 1,
+            pluginVersions: { "plugin.alpha": "1.2.3", "plugin.beta": "2.0.0" },
+            openedAt: 1000,
+          },
+          scene: sceneWithPlugins,
+          affected: ["a", "b"],
+          removed: [],
+          privateWrites: [],
+          journal: {
+            boardId: "board",
+            epoch: 0,
+            txnId: "t1",
+            localSeq: 1,
+            actorId: "owner",
+            ops: [],
+            submitted: [],
+            digest: "d".repeat(64),
+            dependsOn: [],
+            undo: [],
+            description: "",
+            at: 1000,
+          },
+        },
+        lease.claim,
+      ),
+    );
+    await writer.releaseLease(lease.claim);
+
+    const reopened = await openIdb(createIndexedDbBackend({ factory }));
+    expect(reopened.snapshot().scene.plugins).toEqual([
+      { id: "plugin.alpha", version: "1.2.3" },
+      { id: "plugin.beta", version: "2.0.0" },
+    ]);
+    // Subsequent submit through adapter preserves scene.plugins in BoardRecord.pluginVersions
+    unwrap(await unwrap(reopened.submit(setN(5))).settled);
+    await reopened.close();
+
+    const reopenedAgain = await openIdb(createIndexedDbBackend({ factory }));
+    expect(reopenedAgain.snapshot().scene.plugins).toEqual([
+      { id: "plugin.alpha", version: "1.2.3" },
+      { id: "plugin.beta", version: "2.0.0" },
+    ]);
+    await reopenedAgain.close();
+  });
+
+  it("IDB10-04: blocked open closes late-arriving connection and versionchange invalidates cached db", async () => {
+    const lateClose = vi.fn();
+    const blockedFactory = {
+      open() {
+        const req: {
+          result: unknown;
+          error: DOMException | null;
+          onsuccess: (() => void) | null;
+          onerror: (() => void) | null;
+          onblocked: (() => void) | null;
+          onupgradeneeded: (() => void) | null;
+        } = {
+          result: { close: lateClose, onversionchange: null },
+          error: null,
+          onsuccess: null,
+          onerror: null,
+          onblocked: null,
+          onupgradeneeded: null,
+        };
+        queueMicrotask(() => {
+          req.onblocked?.();
+          req.onsuccess?.();
+        });
+        return req;
+      },
+    } as unknown as IDBFactory;
+
+    const backend = createIndexedDbBackend({ factory: blockedFactory });
+    const loaded = await backend.load("board");
+    expect(loaded.ok).toBe(false);
+    expect(lateClose).toHaveBeenCalledTimes(1);
+
+    // versionchange closes the cached db and clears the cached open promise
+    const realFactory = new IDBFactory();
+    let openCount = 0;
+    let firstDbCloseSpy: ReturnType<typeof vi.fn<() => void>> | null = null;
+    let firstDb: IDBDatabase | null = null;
+    const vcFactory: IDBFactory = {
+      open(name: string, version?: number) {
+        openCount += 1;
+        const req = realFactory.open(name, version);
+        if (openCount === 1) {
+          req.addEventListener("success", () => {
+            firstDb = req.result;
+            const origClose = firstDb.close.bind(firstDb);
+            firstDbCloseSpy = vi.fn<() => void>(() => {
+              origClose();
+            });
+            firstDb.close = firstDbCloseSpy;
+          });
+        }
+        return req;
+      },
+      deleteDatabase: (name: string) => realFactory.deleteDatabase(name),
+      cmp: (a: unknown, b: unknown) => realFactory.cmp(a, b),
+      databases: () => realFactory.databases(),
+    };
+
+    const vcBackend = createIndexedDbBackend({ factory: vcFactory });
+    expect((await vcBackend.load("board")).ok).toBe(true);
+    expect(openCount).toBe(1);
+    (firstDb as IDBDatabase | null)?.onversionchange?.(
+      new Event("versionchange") as IDBVersionChangeEvent,
+    );
+    expect(firstDbCloseSpy).toHaveBeenCalledTimes(1);
+    expect((await vcBackend.load("board")).ok).toBe(true);
+    expect(openCount).toBe(2);
+  });
+});

@@ -19,6 +19,7 @@ import type {
   LocalClock,
   TransactionWrite,
 } from "./backend";
+import { createMemoryBackend } from "./memory-backend";
 import { LEASE } from "./store";
 import { canonicalOps, copy, problem } from "./json";
 import { createTextBindings } from "./text";
@@ -46,6 +47,17 @@ interface Pending {
  */
 export function createLocalAdapter(options: LocalAdapterOptions): Adapter {
   const { backend, clock } = options;
+  const openTabOnly = async (boardId: Id): Promise<Result<Session>> => {
+    const memory = createMemoryBackend();
+    const memLease = await memory.takeLease(boardId, options.tabId, clock.now());
+    const memClaim =
+      memLease.ok && memLease.value.kind === "acquired" ? memLease.value.claim : undefined;
+    return {
+      ok: true,
+      value: makeSession({ ...options, backend: memory }, boardId, null, memClaim, true),
+    };
+  };
+
   return {
     kind: "local",
     open: async (request) => {
@@ -53,18 +65,33 @@ export function createLocalAdapter(options: LocalAdapterOptions): Adapter {
       let claim: LeaseClaim | undefined;
       try {
         const lease = await backend.takeLease(request.boardId, options.tabId, clock.now());
-        if (!lease.ok) return lease;
+        if (!lease.ok) {
+          if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
+            return await openTabOnly(request.boardId);
+          }
+          return lease;
+        }
         if (lease.value.kind === "acquired") claim = lease.value.claim;
         if (request.signal?.aborted) {
           if (claim) await backend.releaseLease(claim);
           return problem("UNAVAILABLE", request.boardId, "Open aborted");
         }
         const loaded = await backend.load(request.boardId);
-        if (!loaded.ok || request.signal?.aborted) {
+        if (!loaded.ok) {
           if (claim) await backend.releaseLease(claim);
-          return !loaded.ok ? loaded : problem("UNAVAILABLE", request.boardId, "Open aborted");
+          if (loaded.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
+            return await openTabOnly(request.boardId);
+          }
+          return loaded;
         }
-        return { ok: true, value: makeSession(options, request.boardId, loaded.value, claim) };
+        if (request.signal?.aborted) {
+          if (claim) await backend.releaseLease(claim);
+          return problem("UNAVAILABLE", request.boardId, "Open aborted");
+        }
+        return {
+          ok: true,
+          value: makeSession(options, request.boardId, loaded.value, claim, false),
+        };
       } catch {
         if (claim) await backend.releaseLease(claim);
         return problem("UNAVAILABLE", request.boardId, "Local backend could not open");
@@ -78,6 +105,7 @@ function makeSession(
   boardId: Id,
   loaded: LoadedBoard | null,
   claim: LeaseClaim | undefined,
+  tabOnly: boolean,
 ): Session {
   const { backend, clock, rules, actorId } = options;
   let scene: Scene = loaded?.scene ?? {
@@ -117,7 +145,9 @@ function makeSession(
       ? { kind: "closed" }
       : readonly
         ? { kind: "read-only", reason: "lease" }
-        : { kind: "local", durable: pending.length === 0 };
+        : tabOnly
+          ? { kind: "local", durable: false, tabOnly: true }
+          : { kind: "local", durable: pending.length === 0 };
   const snapshot = (): Snapshot => ({
     scene,
     seq,
@@ -310,10 +340,14 @@ function makeSession(
         head: localSeq,
         localSeq,
         formatVersion: 1,
-        pluginVersions: loaded?.board.pluginVersions ?? {},
+        pluginVersions: scene.plugins
+          ? Object.fromEntries(scene.plugins.map((plugin) => [plugin.id, plugin.version]))
+          : (loaded?.board.pluginVersions ?? {}),
         openedAt: clock.now(),
       },
       scene,
+      affected: output.applied.affected,
+      removed: output.applied.removed,
       privateWrites: output.privateWrites,
       journal: {
         boardId,

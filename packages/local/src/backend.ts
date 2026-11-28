@@ -13,6 +13,8 @@ export interface LoadedBoard {
 export interface TransactionWrite {
   readonly board: BoardRecord;
   readonly scene: Scene;
+  readonly affected: readonly Id[];
+  readonly removed: readonly Id[];
   readonly journal: JournalRecord;
   readonly privateWrites: RulePlan["privateWrites"];
 }

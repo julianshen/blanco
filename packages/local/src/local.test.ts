@@ -393,7 +393,7 @@ it("arch p12: renewal keeps the lease live and stale release cannot release a ta
 it("arch p12: failed load releases its lease and backend instances are independent", async () => {
   let fail = true;
   const backend = createMemoryBackend({
-    fail: (group) => (fail && group === "load" ? "UNAVAILABLE" : null),
+    fail: (group) => (fail && group === "load" ? "QUOTA" : null),
   });
   const result = await adapter(backend).open({ boardId: "board" });
   expect(result.ok).toBe(false);
