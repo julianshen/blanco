@@ -112,6 +112,10 @@ export interface JournalRecord {
    * shared board the authority decides eligibility and this is only the optimistic inverse.
    */
   readonly undo: readonly Op[];
+  /** Transactions sharing a group are undone together. From `SubmitOptions.undoGroup`. [draft] */
+  readonly undoGroup?: string;
+  /** For an undo or redo transaction, the transaction it targeted. [draft] */
+  readonly reverses?: string;
   /** Set by the transaction that undid this one. Redo clears it. [draft] */
   readonly undoneBy?: string;
   /** Inverse description shown in the activity list. [arch p14] */

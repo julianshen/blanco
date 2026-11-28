@@ -129,6 +129,20 @@ export interface ResourcePort {
   subscribe(listener: (kind: string, id: Id) => void): Cleanup;
 }
 
+/**
+ * Personal undo and redo targets of the session's actor. Present when the session declares
+ * `history`. Undo itself is submitted as `history.undo` / `history.redo` and checked by the
+ * authority (arch p15, R-19). [draft]
+ */
+export interface HistoryPort {
+  /** The transaction an undo would target now, or null. */
+  undoTarget(): string | null;
+  /** The transaction a redo would target now, or null. */
+  redoTarget(): string | null;
+  /** Called whenever either target changes. */
+  subscribe(listener: () => void): Cleanup;
+}
+
 /** One open document. Several editors may share it. [arch p4, p8] */
 export interface Session {
   readonly boardId: Id;
@@ -148,6 +162,8 @@ export interface Session {
   submit(ops: readonly Op[], options?: SubmitOptions): Result<Receipt>;
   text(at: TextAddress): TextBinding;
   readonly assets: AssetPort;
+  /** Absent when the adapter does not declare `history`. */
+  readonly history?: HistoryPort;
   /** Absent when the adapter does not declare `presence`. */
   readonly presence?: PresencePort;
   /** Absent for the local adapter. */
@@ -162,6 +178,8 @@ export interface SubmitOptions {
   readonly dependsOn?: readonly string[];
   /** Human-readable history description. [product p11 P-03] */
   readonly description?: string;
+  /** Transactions sharing a group are undone and redone together. [arch p24 "undo scope"; draft] */
+  readonly undoGroup?: string;
 }
 
 /** [arch p8 "Adapter.open"] */
