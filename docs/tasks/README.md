@@ -33,7 +33,7 @@ check` at the root. Do not run `git add`, `git commit`, `git stash` or `git chec
 ## Report
 
 Write `docs/tasks/reports/<task-id>-<agent>.md` (the one file you may write outside your
-directory) with these headings:
+directory) and run `npx prettier --write` on it. Use these headings:
 
 - **Files:** each file written, one line each.
 - **Exports:** each new export and the invariant it serves.

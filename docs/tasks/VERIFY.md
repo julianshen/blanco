@@ -5,7 +5,8 @@ the task brief and the cited spec, not against the implementer's report.
 
 ## Rules
 
-- Write exactly one file: `docs/tasks/reports/<task-id>-verify-<agent>.md`. Change nothing else.
+- Write exactly one file: `docs/tasks/reports/<task-id>-verify-<agent>.md`, and run
+  `npx prettier --write` on it. Change nothing else. Never create symlinks inside the repository.
   If you write probe scripts or extra tests, keep them outside the repository's tracked
   directories (a temporary directory) or paste them into the report. Do not run `git add`,
   `git commit`, `git stash`, `git checkout`, or root-level `npm run format` / `npm run check`.
