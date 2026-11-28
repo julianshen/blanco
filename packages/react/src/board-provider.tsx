@@ -7,6 +7,7 @@ import { chromeTools } from "./chrome-actions";
 import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, PresentationPlugin } from "./contracts";
+import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
 
 export interface ShapeStore {
   get(id: Id): SceneNode | undefined;
@@ -21,6 +22,7 @@ export interface BoardContextValue {
   readonly onProblem: ((problem: Problem) => void) | undefined;
   readonly role: Role | undefined;
   readonly clearTextFocus: () => void;
+  readonly phone: PhoneInteraction;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -105,6 +107,7 @@ export function createShapeStore(editor: Editor): ShapeStore {
 
 interface Instance {
   editor: Editor;
+  phone: PhoneInteraction;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
   clearTextFocus: () => void;
@@ -119,22 +122,22 @@ function createInstance(
 ): Instance {
   const panelStore = createPanelStore();
   const presentationCleanups: (() => void)[] = [];
-  const editing = createCanvasEditing(
-    () => {
-      const status = session.status().kind;
-      return (
-        canWriteWithRole(session.role, role) &&
-        status !== "read-only" &&
-        status !== "closed" &&
-        status !== "opening"
-      );
-    },
-    (id) => {
-      editor.execute(EDIT_TEXT_ID, id, "host");
-    },
-  );
+  const writable = (): boolean => {
+    const status = session.status().kind;
+    return (
+      canWriteWithRole(session.role, role) &&
+      status !== "read-only" &&
+      status !== "closed" &&
+      status !== "opening"
+    );
+  };
+  const phone = createPhoneInteraction(() => editor, writable);
+  const editing = createCanvasEditing(writable, (id) => {
+    editor.execute(EDIT_TEXT_ID, id, "host");
+  });
   const editor = createEditor(session, {
     plugins: [
+      phone.plugin,
       editing.plugin,
       chromeTools((id, input, source) => {
         editor.execute(id, input, source);
@@ -154,6 +157,7 @@ function createInstance(
   }
   return {
     editor,
+    phone,
     shapeStore: createShapeStore(editor),
     panelStore,
     clearTextFocus: () => {
@@ -226,6 +230,7 @@ export function BoardProvider(
       ready
         ? {
             editor: active.editor,
+            phone: active.phone,
             shapeStore: active.shapeStore,
             panelStore: active.panelStore,
             clearTextFocus: active.clearTextFocus,
@@ -241,6 +246,7 @@ export function BoardProvider(
     <BoardContext.Provider value={value}>
       <BoardRoot
         editor={value.editor}
+        phone={value.phone}
         role={effectiveRole(session.role, role)}
         selectTool={selectTool}
         shortcuts={shortcuts}

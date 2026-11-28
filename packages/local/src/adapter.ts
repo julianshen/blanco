@@ -1,5 +1,5 @@
 import { applyOps, LIMITS, sha256Utf8 } from "@blanco/model";
-import type { Cleanup, Id, JsonValue, Op, Result, Scene } from "@blanco/model";
+import type { Cleanup, Id, JsonValue, Op, Result, Scene, SceneAsset } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
 import type {
@@ -26,6 +26,7 @@ import { canonicalOps, copy, problem } from "./json";
 import { createTextBindings } from "./text";
 import type { TextRange } from "./text";
 import type { TabOwnership } from "./ownership";
+import { createLocalAssets } from "./assets";
 import {
   findRedoTarget,
   findUndoTarget,
@@ -49,6 +50,7 @@ interface Pending {
   readonly skipped: Settlement["skipped"];
   readonly previousPrivate: Readonly<Record<string, JsonValue>>;
   readonly previousRemoved: ReadonlySet<Id>;
+  readonly previousAssets: readonly SceneAsset[];
   readonly settle: (result: Result<Settlement>) => void;
 }
 
@@ -294,6 +296,12 @@ function makeSession(
       };
     },
   };
+  const localAssets = createLocalAssets({
+    boardId,
+    isClosed: () => closed,
+    getSceneAssets: () => scene.assets,
+    initialRecords: loaded?.assets ?? [],
+  });
   const checkLease = async (): Promise<void> => {
     if (!claim || closed || readonly) return;
     try {
@@ -319,7 +327,7 @@ function makeSession(
         maxOps: Math.max(1, item.write.journal.undo.length),
       });
       if (!inverse.ok) throw new Error(`Local rollback failed: ${inverse.problem.message}`);
-      scene = inverse.value.scene;
+      scene = { ...inverse.value.scene, assets: item.previousAssets };
       privateState = item.previousPrivate;
       removed = item.previousRemoved;
     }
@@ -356,6 +364,7 @@ function makeSession(
         return;
       }
       pending.shift();
+      if (item.write.assets?.length) localAssets.markPersisted(item.write.assets);
       confirmedJournal = applyWriteToJournal(confirmedJournal, item.write);
       seq = item.write.board.localSeq;
       item.settle({
@@ -400,11 +409,6 @@ function makeSession(
       return previous.digest === digest
         ? previous.result
         : problem("ID_REUSE", txnId, "Transaction id has a different payload");
-    if (submitted.some((op) => op.op === "asset.attach")) {
-      const result = problem("UNAVAILABLE", txnId, "Assets are not available in this core");
-      seen.set(txnId, { digest, result });
-      return result;
-    }
     const historyOps = submitted.filter(
       (op) => op.op === "history.undo" || op.op === "history.redo",
     );
@@ -463,6 +467,7 @@ function makeSession(
             : {}),
           isTombstoned: (id) =>
             removed.has(id) && !(historyPlan?.exemptTombstoneIds.has(id) ?? false),
+          assetInfo: localAssets.assetInfo,
         },
       });
       if (!applied.ok) {
@@ -524,6 +529,10 @@ function makeSession(
       description: settings.description ?? "",
       at: clock.now(),
     };
+    const attachedAssetIds = normalizedOps.flatMap((op) =>
+      op.op === "asset.attach" ? [op.assetId] : [],
+    );
+    const pendingAssets = localAssets.pendingRecords(attachedAssetIds);
     const write: TransactionWrite = {
       board: {
         boardId,
@@ -543,6 +552,7 @@ function makeSession(
       removed: removedList,
       privateWrites,
       journal: journalRecord,
+      ...(pendingAssets.length > 0 ? { assets: pendingAssets } : {}),
       ...(historyPlan?.markUndoneTxnIds
         ? { markUndone: { txnIds: historyPlan.markUndoneTxnIds, undoneBy: txnId } }
         : {}),
@@ -555,6 +565,7 @@ function makeSession(
       skipped,
       previousPrivate,
       previousRemoved,
+      previousAssets: before.assets,
       settle,
     });
 
@@ -573,7 +584,7 @@ function makeSession(
   return {
     boardId,
     role: "owner",
-    capabilities: ["history", "export"],
+    capabilities: ["history", "export", "assets"],
     snapshot,
     status,
     submit,
@@ -591,12 +602,7 @@ function makeSession(
     },
     text: (at) => bindings.bind(at),
     history: historyPort,
-    assets: {
-      stage: () => Promise.resolve(problem("UNAVAILABLE", boardId, "Assets are unavailable")),
-      status: () => "unavailable",
-      retry: () => Promise.resolve(problem("UNAVAILABLE", boardId, "Assets are unavailable")),
-      read: () => Promise.resolve(problem("UNAVAILABLE", boardId, "Assets are unavailable")),
-    },
+    assets: localAssets.port,
     close: () => {
       if (closePromise) return closePromise;
       closing = true;

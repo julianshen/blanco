@@ -1,5 +1,6 @@
 import { readNativeFile } from "@blanco/export";
-import type { LocalBackend } from "@blanco/local";
+import { assetIdForDigest } from "@blanco/local";
+import type { AssetRecord, LocalBackend } from "@blanco/local";
 import { LIMITS, type Id, type ProblemCode, type Result, type Scene } from "@blanco/model";
 import type { Session } from "@blanco/session";
 
@@ -25,6 +26,33 @@ export async function decodeArchive(file: Blob): Promise<Result<ImportedArchive>
   } catch {
     return fileProblem("UNAVAILABLE", "The browser could not read this editable file");
   }
+}
+
+/** Normalize new imports before saving their archive or materializing any scene records. */
+export function normalizeImportedAssetIds(scene: Scene): Scene {
+  const ids = new Map(scene.assets.map((asset) => [asset.id, assetIdForDigest(asset.sha256)]));
+  if ([...ids].every(([original, normalized]) => original === normalized)) return scene;
+
+  const assets = new Map<Id, Scene["assets"][number]>();
+  for (const asset of scene.assets) {
+    const id = assetIdForDigest(asset.sha256);
+    if (!assets.has(id)) assets.set(id, { ...asset, id });
+  }
+  const remap = (id: Id): Id => ids.get(id) ?? id;
+  return {
+    ...scene,
+    assets: [...assets.values()],
+    nodes: scene.nodes.map((node) => {
+      const assetId = node.props["assetId"];
+      return {
+        ...node,
+        assetIds: [...new Set(node.assetIds.map(remap))],
+        ...(node.type === "core.image" && node.v === 1 && typeof assetId === "string"
+          ? { props: { ...node.props, assetId: remap(assetId) } }
+          : {}),
+      };
+    }),
+  };
 }
 
 async function openArchiveDatabase(): Promise<IDBDatabase> {
@@ -116,6 +144,27 @@ export function importedBackend(
       extras.has(object.id) ? { ...object, boardId: extras.get(object.id) } : object,
     );
   };
+  const seedAssets: readonly AssetRecord[] = seed.assets.flatMap((asset) => {
+    const bytes = archive.assets.get(asset.sha256);
+    if (!bytes) return [];
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return [
+      {
+        boardId: id,
+        assetId: asset.id,
+        sha256: asset.sha256,
+        blob: new Blob([copy], { type: asset.mediaType }),
+        upload: "ready" as const,
+      },
+    ];
+  });
+  const mergeAssets = (stored: readonly AssetRecord[] | undefined): readonly AssetRecord[] => {
+    const byId = new Map<Id, AssetRecord>();
+    for (const record of seedAssets) byId.set(record.assetId, record);
+    for (const record of stored ?? []) byId.set(record.assetId, record);
+    return [...byId.values()];
+  };
   return {
     ...base,
     async load(boardId) {
@@ -123,10 +172,13 @@ export function importedBackend(
       if (boardId !== id || !stored.ok) return stored;
       if (stored.value) {
         const { scene } = stored.value;
+        const mergedSceneAssets = new Map(seed.assets.map((a) => [a.id, a]));
+        for (const a of scene.assets) mergedSceneAssets.set(a.id, a);
         return {
           ok: true,
           value: {
             ...stored.value,
+            assets: mergeAssets(stored.value.assets),
             scene: {
               ...seed,
               title: scene.title,
@@ -134,6 +186,7 @@ export function importedBackend(
                 stored.value.board.head === 0 ? seed.nodes : restoreExtras(seed.nodes, scene.nodes),
               edges:
                 stored.value.board.head === 0 ? seed.edges : restoreExtras(seed.edges, scene.edges),
+              assets: [...mergedSceneAssets.values()],
             },
           },
         };
@@ -157,6 +210,7 @@ export function importedBackend(
           scene: seed,
           journal: [],
           privateState: [],
+          assets: seedAssets,
         },
       };
     },

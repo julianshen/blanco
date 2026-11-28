@@ -1,0 +1,108 @@
+.demo-views {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.demo-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.demo-views[data-layout="split"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--split-border);
+}
+
+.demo-views[data-layout="split"] > .demo-view {
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.demo-views[data-layout="split"] #board {
+  position: absolute;
+}
+
+.demo-split-control,
+.demo-host-tools button {
+  min-width: var(--split-target);
+  min-height: var(--split-target);
+  padding-inline: var(--split-gap);
+  border: 1px solid var(--split-border);
+  border-radius: var(--split-radius);
+  background: var(--split-panel);
+  color: var(--split-text);
+  font: inherit;
+  font-size: var(--split-font);
+}
+
+.demo-split-control {
+  align-self: center;
+  margin-inline: var(--split-gap);
+}
+
+.demo-primary-view-control {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: var(--split-pad);
+  inset-inline-end: var(--split-pad);
+}
+
+.demo-host-tools button[aria-pressed="true"] {
+  background: var(--split-active);
+}
+
+.demo-split-control:focus-visible,
+.demo-host-tools button:focus-visible {
+  outline: 2px solid var(--split-focus);
+}
+
+.demo-host-canvas {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas);
+}
+
+.demo-host-chrome {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.demo-host-chrome > * {
+  pointer-events: auto;
+}
+
+.demo-host-actions,
+.demo-host-tools {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--split-gap);
+}
+
+.demo-host-actions {
+  margin: var(--split-gap) var(--split-pad);
+  padding-inline: var(--split-gap);
+  border-radius: var(--split-radius);
+  background: var(--split-panel);
+}
+
+@media (width < 600px) {
+  .demo-views[data-layout="split"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .demo-views[data-layout="split"] .blanco-rail {
+    top: 0;
+    bottom: 0;
+    margin-block: calc(var(--split-header) + var(--split-gap)) var(--split-gap);
+    overflow: auto;
+    transform: none;
+  }
+}

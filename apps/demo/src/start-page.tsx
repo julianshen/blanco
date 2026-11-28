@@ -4,6 +4,7 @@ import type { BoardRecord } from "@blanco/local";
 import type { Id, Result } from "@blanco/model";
 import { examples, type Example } from "./examples";
 import { boardLink } from "./board-route";
+import { OfflineStatus } from "./offline-status";
 import "./start.css";
 
 interface StartPageProps {
@@ -242,6 +243,7 @@ export function StartPage(props: StartPageProps): ReactNode {
           </span>{" "}
           Blanco
         </div>
+        <OfflineStatus />
       </header>
       <main className="gallery-main">
         <h1>Start a board</h1>

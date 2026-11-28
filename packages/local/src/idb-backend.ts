@@ -1,4 +1,13 @@
-import type { Id, ProblemCode, Result, Scene, SceneEdge, SceneNode } from "@blanco/model";
+import type {
+  AssetMediaType,
+  Id,
+  ProblemCode,
+  Result,
+  Scene,
+  SceneAsset,
+  SceneEdge,
+  SceneNode,
+} from "@blanco/model";
 import type { LeaseOutcome, LoadedBoard, LocalBackend } from "./backend";
 import { problem } from "./json";
 import {
@@ -8,6 +17,7 @@ import {
   LOCAL_STORES,
   REOPEN_ORDER,
   WRITE_GROUPS,
+  type AssetRecord,
   type BoardRecord,
   type EdgeRecord,
   type JournalRecord,
@@ -200,7 +210,9 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
           const privateState = (await idbRequest(privateReq)) as PrivateStateRecord[];
           const journal = (await idbRequest(journalReq)) as JournalRecord[];
           await idbRequest(outboxReq);
-          await idbRequest(assetsReq);
+          const rawAssets = (await idbRequest(assetsReq)) as (AssetRecord & {
+            readonly meta?: SceneAsset;
+          })[];
           await idbRequest(draftsReq);
 
           if (!board) return null;
@@ -215,6 +227,20 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
           const filteredJournal = journal
             .filter((r) => r.boardId === boardId)
             .sort((a, b) => a.localSeq - b.localSeq);
+          const filteredAssets = rawAssets.filter((r) => r.boardId === boardId);
+          const assets: AssetRecord[] = filteredAssets.map(({ meta: _meta, ...record }) => record);
+          const sceneAssets: SceneAsset[] = filteredAssets.map(
+            (r) =>
+              r.meta ?? {
+                id: r.assetId,
+                sha256: r.sha256,
+                name: r.assetId,
+                mediaType: r.blob.type.length > 0 ? (r.blob.type as AssetMediaType) : "image/png",
+                size: r.blob.size,
+                width: 1,
+                height: 1,
+              },
+          );
 
           const pluginEntries = Object.entries(board.pluginVersions);
           const scene: Scene = {
@@ -227,9 +253,15 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
               : {}),
             nodes,
             edges,
-            assets: [],
+            assets: sceneAssets,
           };
-          return { board, scene, journal: filteredJournal, privateState: filteredPrivate };
+          return {
+            board,
+            scene,
+            journal: filteredJournal,
+            privateState: filteredPrivate,
+            assets,
+          };
         });
         return { ok: true, value: loaded };
       } catch {
@@ -245,7 +277,11 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
         return problem("UNAVAILABLE", write.journal.txnId, "IndexedDB unavailable");
       }
 
-      const stores = [...WRITE_GROUPS.applyTransaction, "leases"] as const;
+      const stores = write.assets?.length
+        ? ([
+            ...new Set([...WRITE_GROUPS.applyTransaction, ...WRITE_GROUPS.attachAsset, "leases"]),
+          ] as const)
+        : ([...WRITE_GROUPS.applyTransaction, "leases"] as const);
       let explicitFailure: Result<void> | undefined;
 
       try {
@@ -360,6 +396,14 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
           for (const id of removedSet) {
             nodesStore.delete([claim.boardId, id]);
             edgesStore.delete([claim.boardId, id]);
+          }
+          if (write.assets?.length) {
+            const assetsStore = tx.objectStore("assets");
+            const sceneAssetById = new Map(write.scene.assets.map((a) => [a.id, a]));
+            for (const asset of write.assets) {
+              const meta = sceneAssetById.get(asset.assetId);
+              assetsStore.put(meta ? { ...asset, meta } : asset);
+            }
           }
           return undefined;
         });

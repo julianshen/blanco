@@ -62,7 +62,11 @@ export function createStage(
     height: viewport.height,
     listening: false,
   });
-  let requestDraw: () => void = () => undefined;
+  let requestDrawImpl: () => void = () => undefined;
+  const requestDraw = (): void => {
+    requestDrawImpl();
+  };
+  const isDisposed = (): boolean => disposed;
   // Route Konva's automatic invalidations through this mount's scheduler, without changing
   // Konva.autoDrawEnabled (a global shared by other stages).
   class ScheduledLayer extends Konva.Layer {
@@ -75,6 +79,97 @@ export function createStage(
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
   const index = createSceneIndex((type) => editor.shape(type));
+  type CachedAsset =
+    | { readonly status: "loading" }
+    | { readonly status: "missing"; readonly seq: number }
+    | {
+        readonly status: "ready";
+        readonly image: ImageBitmap | HTMLImageElement;
+        readonly url?: string;
+      };
+  const assetCache = new Map<string, CachedAsset>();
+  const pendingDecodes = new Set<() => void>();
+  const decodeBlob = async (
+    blob: Blob,
+  ): Promise<{ readonly image: ImageBitmap | HTMLImageElement; readonly url?: string }> => {
+    if (typeof createImageBitmap === "function") {
+      return { image: await createImageBitmap(blob) };
+    }
+    const img = new Image();
+    const url = URL.createObjectURL(blob);
+    await new Promise<void>((resolve, reject) => {
+      const finish = (error?: Error): void => {
+        if (!pendingDecodes.delete(cancel)) return;
+        img.onload = null;
+        img.onerror = null;
+        if (error) {
+          URL.revokeObjectURL(url);
+          reject(error);
+        } else resolve();
+      };
+      const cancel = (): void => {
+        finish(new Error("Image decoding cancelled"));
+      };
+      pendingDecodes.add(cancel);
+      img.onload = () => {
+        finish();
+      };
+      img.onerror = () => {
+        finish(new Error("Image decode failed"));
+      };
+      try {
+        img.src = url;
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error("Image decode failed"));
+      }
+    });
+    return { image: img, url };
+  };
+  const hasAssets = editor.session.capabilities.includes("assets");
+  const shouldRetry = (assetId: string, entry: CachedAsset, seq: number): boolean =>
+    entry.status === "missing" &&
+    entry.seq !== seq &&
+    hasAssets &&
+    editor.session.assets.status(assetId) === "ready";
+  const ensureAsset = (assetId: string): CachedAsset => {
+    const seq = editor.session.snapshot().seq;
+    const cached = assetCache.get(assetId);
+    if (cached && !shouldRetry(assetId, cached, seq)) return cached;
+    if (!hasAssets) {
+      const missing: CachedAsset = { status: "missing", seq };
+      assetCache.set(assetId, missing);
+      return missing;
+    }
+    const loading: CachedAsset = { status: "loading" };
+    assetCache.set(assetId, loading);
+    void editor.session.assets
+      .read(assetId, "original")
+      .then(async (res) => {
+        if (isDisposed()) return;
+        if (!res.ok) {
+          assetCache.set(assetId, { status: "missing", seq });
+          requestDraw();
+          return;
+        }
+        const decoded = await decodeBlob(res.value);
+        if (isDisposed()) {
+          if ("close" in decoded.image && typeof decoded.image.close === "function") {
+            decoded.image.close();
+          }
+          if (decoded.url) URL.revokeObjectURL(decoded.url);
+          return;
+        }
+        assetCache.set(assetId, { status: "ready", ...decoded });
+        requestDraw();
+      })
+      .catch(() => {
+        if (!isDisposed()) {
+          assetCache.set(assetId, { status: "missing", seq });
+          requestDraw();
+        }
+      });
+    return loading;
+  };
   const effectiveScene = (): Scene => {
     const scene = editor.session.snapshot().scene,
       preview = editor.preview();
@@ -145,7 +240,27 @@ export function createStage(
           rotation: (Math.atan2(b, a) * 180) / Math.PI,
           listening: false,
         });
-        paint(group, nodePaint(record.node, item.detail));
+        if (record.node.type === "core.image" && item.detail !== "placeholder") {
+          const assetId =
+            typeof record.node.props["assetId"] === "string"
+              ? record.node.props["assetId"]
+              : record.node.assetIds[0];
+          const entry = assetId ? ensureAsset(assetId) : undefined;
+          if (entry?.status === "ready") {
+            group.add(
+              new Konva.Image({
+                image: entry.image,
+                width: record.node.pose.w,
+                height: record.node.pose.h,
+                listening: false,
+              }),
+            );
+          } else {
+            paint(group, nodePaint(record.node, "placeholder"));
+          }
+        } else {
+          paint(group, nodePaint(record.node, item.detail));
+        }
         layer.add(group);
       } else paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
     }
@@ -185,7 +300,7 @@ export function createStage(
     options.onFrame?.();
   };
   const frames = createFrameLoop(draw);
-  requestDraw = () => {
+  requestDrawImpl = () => {
     frames.request();
   };
   const updateIndex = (): void => {
@@ -303,6 +418,15 @@ export function createStage(
     editor.session.subscribe(() => {
       frames.request();
     }),
+    editor.session.subscribeStatus(() => {
+      const { seq } = editor.session.snapshot();
+      for (const [id, entry] of assetCache) {
+        if (shouldRetry(id, entry, seq)) {
+          frames.request();
+          break;
+        }
+      }
+    }),
     editor.subscribeView(() => {
       frames.request();
     }),
@@ -326,6 +450,16 @@ export function createStage(
       container.removeEventListener("lostpointercapture", cancel);
       container.removeEventListener("wheel", wheel);
       index.dispose();
+      for (const cancelDecode of pendingDecodes) cancelDecode();
+      for (const entry of assetCache.values()) {
+        if (entry.status === "ready") {
+          if ("close" in entry.image && typeof entry.image.close === "function") {
+            entry.image.close();
+          }
+          if (entry.url) URL.revokeObjectURL(entry.url);
+        }
+      }
+      assetCache.clear();
       stage.destroy();
       mount.remove();
       container.style.touchAction = oldTouchAction;

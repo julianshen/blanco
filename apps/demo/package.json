@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "dev": "vite --host 127.0.0.1",
     "e2e": "playwright test",
-    "build": "vite build"
+    "build": "vite build",
+    "e2e:offline": "playwright test -c playwright.offline.config.mjs"
   },
   "dependencies": {
     "@blanco/model": "*",
@@ -37,6 +38,7 @@
   "devDependencies": {
     "vite": "*",
     "@playwright/test": "*",
-    "@types/react-dom": "^19.3.0"
+    "@types/react-dom": "^19.3.0",
+    "vite-plugin-pwa": "2.0.0"
   }
 }

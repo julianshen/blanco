@@ -1,11 +1,11 @@
 import type { Id, ProblemCode } from "@blanco/model";
-import type { JournalRecord, LeaseRecord } from "./store";
+import type { AssetRecord, JournalRecord, LeaseRecord } from "./store";
 import { LEASE } from "./store";
 import type { LoadedBoard, LocalBackend } from "./backend";
 import { copy, problem } from "./json";
 
 /** In-memory atomic storage with retained fencing counters. [arch p12, hard rule 9]
- * [draft] fail receives load/applyTransaction/takeLease/renewLease group names.
+ * [draft] fail receives load/applyTransaction/attachAsset/takeLease/renewLease group names.
  * A released lease retains its token; even same-tab opens require an unheld lease.
  */
 export function createMemoryBackend(
@@ -13,14 +13,18 @@ export function createMemoryBackend(
 ): LocalBackend {
   const boards = new Map<Id, LoadedBoard>();
   const leases = new Map<Id, { record: LeaseRecord; active: boolean }>();
+  const boardAssets = new Map<Id, Map<Id, AssetRecord>>();
   return {
     load: (boardId) => {
       const failure = options.fail?.("load");
-      return Promise.resolve(
-        failure
-          ? problem(failure, boardId, "Load failed")
-          : { ok: true, value: copy(boards.get(boardId) ?? null) },
-      );
+      if (failure) return Promise.resolve(problem(failure, boardId, "Load failed"));
+      const stored = boards.get(boardId) ?? null;
+      if (!stored) return Promise.resolve({ ok: true, value: null });
+      const assets = [...(boardAssets.get(boardId)?.values() ?? [])];
+      return Promise.resolve({
+        ok: true,
+        value: { ...copy(stored), assets },
+      });
     },
     applyTransaction: (write, claim) => {
       const lease = leases.get(claim.boardId);
@@ -39,7 +43,9 @@ export function createMemoryBackend(
             ? { ok: true, value: undefined }
             : problem("ID_REUSE", write.journal.txnId, "Transaction id reused"),
         );
-      const failure = options.fail?.("applyTransaction");
+      const failure =
+        (write.assets?.length ? options.fail?.("attachAsset") : null) ??
+        options.fail?.("applyTransaction");
       if (failure)
         return Promise.resolve(problem(failure, write.journal.txnId, "Atomic write failed"));
       const next = (old?.board.localSeq ?? 0) + 1;
@@ -85,6 +91,11 @@ export function createMemoryBackend(
           privateState: [...privateState.values()],
         }),
       );
+      if (write.assets?.length) {
+        const map = boardAssets.get(claim.boardId) ?? new Map<Id, AssetRecord>();
+        for (const asset of write.assets) map.set(asset.assetId, asset);
+        boardAssets.set(claim.boardId, map);
+      }
       return Promise.resolve({ ok: true, value: undefined });
     },
     takeLease: (boardId, tabId, now, force = false) => {

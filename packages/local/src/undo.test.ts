@@ -112,7 +112,7 @@ function seeded(seedInit: number): () => number {
 describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
   it("exposes history capability and HistoryPort; undo then redo restores exact canonicalJson", async () => {
     const session = await openSession(createMemoryBackend());
-    expect(session.capabilities).toEqual(["history", "export"]);
+    expect(session.capabilities).toEqual(["history", "export", "assets"]);
     expect(session.history).toBeDefined();
     expect(session.history?.undoTarget()).toBeNull();
     expect(session.history?.redoTarget()).toBeNull();

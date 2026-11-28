@@ -223,12 +223,16 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
   const restored = await page.evaluate(() => window.__blancoTest!.snapshot());
   expect(restored.nodes).toHaveLength(3);
   expect(restored).toMatchObject({
-    assets: scene.assets,
+    assets: scene.assets.map((asset) => ({ ...asset, id: `asset-${asset.sha256}` })),
     edges: scene.edges,
     portableExtra: scene.portableExtra,
     plugins: scene.plugins,
   });
   expect(restored.nodes.find((node) => node.id === "plugin-node")).toEqual(scene.nodes[1]);
+  expect(restored.nodes.find((node) => node.id === "photo")).toMatchObject({
+    assetIds: [`asset-${digest}`],
+    props: { assetId: `asset-${digest}` },
+  });
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "SVG", exact: true }).click();

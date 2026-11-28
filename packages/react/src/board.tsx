@@ -12,6 +12,9 @@ import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import { Inspector, ObjectList } from "./panels";
 import { bindTextInput } from "./text-input";
 import type { BoardComponents } from "./contracts";
+import { usePhoneLayout } from "./phone-layout";
+import { bindPhoneTouches } from "./phone-touch";
+import { PhoneToolbar } from "./phone-toolbar";
 
 function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
   return node.id === focus.nodeId
@@ -126,7 +129,8 @@ function FieldEditor({
 
 /** [draft] Canvas hosts one stage and a node's primary text field in a DOM overlay. */
 function Canvas({ className }: { readonly className?: string }): ReactNode {
-  const { editor, role, onProblem, clearTextFocus } = useBoardContext();
+  const { editor, role, onProblem, clearTextFocus, phone } = useBoardContext();
+  const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
   const session = editor.session;
   const view = useSyncExternalStore(
@@ -149,12 +153,14 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
+    const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor));
     return () => {
+      unbind?.();
       binding.dispose();
       clearTextFocus();
     };
-  }, [editor, clearTextFocus]);
+  }, [editor, clearTextFocus, phoneLayout, phone]);
 
   const focus = view.focus && "nodeId" in view.focus ? view.focus : null;
   const node = focus && writable ? editableNode(scene.nodes, focus.nodeId) : undefined;
@@ -188,7 +194,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
           event.currentTarget.focus({ preventScroll: true });
         }}
         onDoubleClick={(event) => {
-          if (!writable) return;
+          if (!writable || phoneLayout) return;
           const rect = event.currentTarget.getBoundingClientRect();
           const camera = editor.view().camera;
           const world = clientToWorld(
@@ -217,6 +223,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
         }}
         onKeyDown={(event) => {
           if (
+            phoneLayout ||
             !writable ||
             event.nativeEvent.isComposing ||
             event.ctrlKey ||
@@ -234,7 +241,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
           }
         }}
       />
-      {focus && node && (
+      {!phoneLayout && focus && node && (
         <FieldEditor
           key={JSON.stringify([focus.nodeId, textKey(focus)])}
           editor={editor}
@@ -248,6 +255,8 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
   );
 }
 
-export const Board: BoardComponents & {
+export const Board: Omit<BoardComponents, "Toolbar"> & {
   readonly Header: typeof Header;
-} = { Canvas, Header, Toolbar, Inspector, ObjectList };
+  readonly Toolbar: typeof Toolbar;
+  readonly Phone: typeof PhoneToolbar;
+} = { Canvas, Header, Toolbar, Inspector, ObjectList, Phone: PhoneToolbar };

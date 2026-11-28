@@ -4,3 +4,4 @@ export * from "./memory-backend";
 export * from "./idb-backend";
 export * from "./ownership";
 export * from "./adapter";
+export { assetIdForDigest } from "./assets";

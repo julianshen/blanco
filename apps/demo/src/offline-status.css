@@ -1,0 +1,16 @@
+.demo-offline-status {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  font-weight: normal;
+}
+
+.demo-board-header {
+  display: flex;
+  position: relative;
+  z-index: 1;
+}
+
+.demo-board-header > header {
+  flex: 1;
+}

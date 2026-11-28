@@ -12,22 +12,31 @@ import {
   createMemoryBackend,
   webLocksOwnership,
 } from "@blanco/local";
-import type { Id, JsonValue, Result, Scene } from "@blanco/model";
+import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { KanbanBoardSurface, kanbanPlugin } from "@blanco/plugin-kanban";
-import { Board, BoardProvider, useEditor } from "@blanco/react";
+import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
 import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
+import { BoardViews } from "./board-views";
 import { demoPlugin } from "./drag-tool";
 import { examples, type Example } from "./examples";
-import { decodeArchive, fileProblem, importedAssets, importedBackend } from "./imported-boards";
+import {
+  decodeArchive,
+  fileProblem,
+  importedAssets,
+  importedBackend,
+  normalizeImportedAssetIds,
+} from "./imported-boards";
 import { saveEditableFile } from "./native-download";
+import { OfflineStatus } from "./offline-status";
 import { StartPage } from "./start-page";
 import "./style.css";
+import "./phone.css";
 
 export interface DemoTestHook {
   snapshot(): Scene;
@@ -182,9 +191,16 @@ async function mount(): Promise<void> {
   const importFile = async (file: File): Promise<Result<void>> => {
     const archive = await decodeArchive(file);
     if (!archive.ok) return archive;
+    const scene = normalizeImportedAssetIds(archive.value.scene);
+    let stored: Blob = file;
+    if (scene !== archive.value.scene) {
+      const encoded = writeNativeFile(scene, archive.value.assets);
+      if (!encoded.ok) return encoded;
+      stored = new Blob([new Uint8Array(encoded.value)], { type: "application/zip" });
+    }
     return publish({
-      record: newBoardRecord(crypto.randomUUID(), archive.value.scene),
-      archive: file,
+      record: newBoardRecord(crypto.randomUUID(), scene),
+      archive: stored,
     });
   };
   const list = async () => {
@@ -212,7 +228,13 @@ async function mount(): Promise<void> {
     const saved = await content.value.backend.load(id);
     if (!saved.ok) return saved;
     if (!saved.value) return fileProblem("NOT_FOUND", "This board is not in this browser");
-    return saveEditableFile(saved.value.scene, content.value.archive?.assets ?? new Map());
+    const bytes = new Map<Sha256, Uint8Array>(content.value.archive?.assets ?? []);
+    for (const record of saved.value.assets ?? []) {
+      if (!bytes.has(record.sha256)) {
+        bytes.set(record.sha256, new Uint8Array(await record.blob.arrayBuffer()));
+      }
+    }
+    return saveEditableFile(saved.value.scene, bytes);
   };
   const start = (message?: string): void => {
     root.render(
@@ -230,8 +252,8 @@ async function mount(): Promise<void> {
     );
   };
   const observe = e2e
-    ? (editor: Editor, disposeStage: () => void): void => {
-        window.__blancoTest = {
+    ? (editor: Editor, disposeStage: () => void): (() => void) => {
+        const hook: DemoTestHook = {
           snapshot: () => editor.session.snapshot().scene,
           camera: () => editor.view().camera,
           selection: () => editor.view().selection,
@@ -249,6 +271,10 @@ async function mount(): Promise<void> {
           },
           releaseWrites,
           close,
+        };
+        window.__blancoTest = hook;
+        return () => {
+          if (window.__blancoTest === hook) delete window.__blancoTest;
         };
       }
     : undefined;
@@ -334,9 +360,19 @@ async function mount(): Promise<void> {
       .scene.nodes.find((node) => node.type === "blanco.kanban.board")?.id;
     root.render(
       <StrictMode>
-        <BoardProvider key={id} session={session} plugins={plugins} selectTool="demo.drag">
-          <Demo observe={observe} importFile={importFile} {...(kanban ? { kanban } : {})} />
-        </BoardProvider>
+        <BoardViews
+          key={id}
+          session={session}
+          plugins={plugins}
+          primary={(viewControl) => (
+            <Demo
+              observe={observe}
+              importFile={importFile}
+              viewControl={viewControl}
+              {...(kanban ? { kanban } : {})}
+            />
+          )}
+        />
       </StrictMode>,
     );
   };
@@ -364,27 +400,133 @@ async function mount(): Promise<void> {
   route();
 }
 
+function InsertImage(): ReactNode {
+  const editor = useEditor();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const canInsert = editor.session.capabilities.includes("assets");
+  if (!canInsert) return null;
+  return (
+    <section
+      aria-label="Insert image"
+      style={{
+        position: "absolute",
+        zIndex: 2,
+        bottom: size.space["4"],
+        insetInlineStart: size.space["3"],
+        display: "grid",
+        gap: size.space["1"],
+        background: color["surface.panel"],
+        borderRadius: size.radius.md,
+        padding: size.space["2"],
+      }}
+    >
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => inputRef.current?.click()}
+        style={{
+          cursor: busy ? "wait" : "pointer",
+          minHeight: size["target.min"],
+          paddingInline: size.space["3"],
+          border: `1px solid ${color["border.default"]}`,
+          borderRadius: size.radius.sm,
+          background: color["surface.panel"],
+          color: color["text.primary"],
+          font: "inherit",
+        }}
+      >
+        Insert image
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        aria-label="Insert image file"
+        aria-hidden="true"
+        tabIndex={-1}
+        accept="image/png,image/jpeg,image/webp"
+        disabled={busy}
+        style={{ display: "none" }}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (!file) return;
+          setBusy(true);
+          setError("");
+          void editor.session.assets
+            .stage(file, file.name)
+            .then((staged) => {
+              if (!staged.ok) {
+                setError(staged.problem.message);
+                return;
+              }
+              const outcome = editor.execute(
+                "core.asset.insert",
+                { assetId: staged.value.assetId },
+                "toolbar",
+              );
+              if (!outcome.ok) {
+                setError(outcome.problem.message);
+                return;
+              }
+              void outcome.value.receipt?.settled
+                .then((settled) => {
+                  if (!settled.ok) setError(settled.problem.message);
+                })
+                .catch((err: unknown) => {
+                  setError(err instanceof Error ? err.message : "Could not insert image");
+                });
+            })
+            .catch((err: unknown) => {
+              setError(err instanceof Error ? err.message : "Could not read asset bytes");
+            })
+            .finally(() => {
+              setBusy(false);
+            });
+        }}
+      />
+      {error && (
+        <span role="alert" style={{ color: color["text.danger"] }}>
+          {error}
+        </span>
+      )}
+    </section>
+  );
+}
+
 function Demo({
   observe,
   importFile,
+  viewControl,
   kanban,
 }: {
-  readonly observe: ((editor: Editor, disposeStage: () => void) => void) | undefined;
+  readonly observe: ((editor: Editor, disposeStage: () => void) => () => void) | undefined;
   readonly importFile: (file: File) => Promise<Result<void>>;
+  readonly viewControl: ReactNode;
   readonly kanban?: Id;
 }): ReactNode {
   const editor = useEditor();
   const [canvasVisible, setCanvasVisible] = useState(true);
   useEffect(() => {
     editor.execute("core.tool.set", { tool: "demo.drag" }, "host");
-    observe?.(editor, () => {
+    return observe?.(editor, () => {
       setCanvasVisible(false);
     });
   }, [editor, observe]);
 
+  const moreActions = (
+    <>
+      <a href="#">Your boards</a>
+      <BoardFiles importFile={importFile} />
+    </>
+  );
   return (
     <>
-      <Board.Header />
+      <div className="demo-board-header">
+        <Board.Header />
+        <OfflineStatus />
+      </div>
       <a
         href="#"
         className="board-home"
@@ -399,7 +541,9 @@ function Demo({
       >
         Your boards
       </a>
-      <BoardFiles importFile={importFile} />
+      <div className="demo-desktop-actions">
+        <BoardFiles importFile={importFile} />
+      </div>
       {kanban ? (
         <main
           className="kanban-example"
@@ -414,13 +558,18 @@ function Demo({
         >
           <KanbanBoardSurface editor={editor} boardId={kanban} />
           <Board.Inspector />
+          <Board.Phone followSelection moreActions={moreActions} />
         </main>
       ) : (
         <>
-          <Board.Toolbar />
+          <Board.Toolbar insertActions={<InsertImage />} moreActions={moreActions} />
+          <div className="demo-desktop-actions">
+            <InsertImage />
+          </div>
           <main id="board">{canvasVisible && <Board.Canvas />}</main>
         </>
       )}
+      <div className="demo-primary-view-control">{viewControl}</div>
     </>
   );
 }

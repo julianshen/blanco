@@ -24,6 +24,7 @@ import {
 import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { bindTextInput } from "./text-input";
+import { usePhoneLayout } from "./phone-layout";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
 interface PanelDef {
@@ -625,23 +626,37 @@ function DefaultInspector({
   );
 }
 
-export function Inspector({ className }: { readonly className?: string }): ReactNode {
-  const { editor, role, panelStore } = useBoardContext() as ReturnType<typeof useBoardContext> & {
-    panelStore: PanelStore;
-  };
-  const view = useView(editor);
+/** Share the same inspector fields and registered plugin panels across surfaces. */
+export function InspectorContent({
+  selection,
+  surface,
+}: {
+  readonly selection: readonly Id[];
+  readonly surface: PanelProps["surface"];
+}): ReactNode {
+  const { editor, role, panelStore } = useBoardContext();
   const scene = useScene(editor);
   const panels = usePanelStore(panelStore);
-  const selection = view.selection;
   const selectedNodes = selection
     .map((id) => scene.nodes.find((n) => n.id === id))
     .filter((n): n is SceneNode => n !== undefined);
   const canWrite = writableView(editor, role);
   const match = canWrite ? panels.find((p) => p.appliesTo(selectedNodes)) : undefined;
-  const Panel = match?.sidebar;
+  const Panel = match?.[surface];
+  return Panel ? (
+    <Panel editor={editor} selection={selection} surface={surface} />
+  ) : (
+    <DefaultInspector editor={editor} selection={selection} role={role} />
+  );
+}
+
+export function Inspector({ className }: { readonly className?: string }): ReactNode {
+  const { editor } = useBoardContext();
+  const { selection } = useView(editor);
+  if (usePhoneLayout()) return null;
   return (
     <aside
-      className={className}
+      className={["blanco-desktop-inspector", className].filter(Boolean).join(" ")}
       aria-label="Inspector"
       style={{
         width: size["inspector.width"],
@@ -650,11 +665,7 @@ export function Inspector({ className }: { readonly className?: string }): React
         overflow: "auto",
       }}
     >
-      {Panel ? (
-        <Panel editor={editor} selection={selection} surface="sidebar" />
-      ) : (
-        <DefaultInspector editor={editor} selection={selection} role={role} />
-      )}
+      <InspectorContent selection={selection} surface="sidebar" />
     </aside>
   );
 }

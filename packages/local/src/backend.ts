@@ -1,6 +1,12 @@
 import type { Cleanup, Id, Result, Scene } from "@blanco/model";
 import type { RulePlan } from "@blanco/rules";
-import type { BoardRecord, JournalRecord, LeaseRecord, PrivateStateRecord } from "./store";
+import type {
+  BoardRecord,
+  JournalRecord,
+  LeaseRecord,
+  PrivateStateRecord,
+  AssetRecord,
+} from "./store";
 
 /** [draft] Confirmed local snapshot plus journal and room-private state, loaded atomically. */
 export interface LoadedBoard {
@@ -8,6 +14,7 @@ export interface LoadedBoard {
   readonly scene: Scene;
   readonly journal: readonly JournalRecord[];
   readonly privateState: readonly PrivateStateRecord[];
+  readonly assets?: readonly AssetRecord[];
 }
 /** [draft] One atomic WRITE_GROUPS.applyTransaction, including staged private state. */
 export interface TransactionWrite {
@@ -17,6 +24,7 @@ export interface TransactionWrite {
   readonly removed: readonly Id[];
   readonly journal: JournalRecord;
   readonly privateWrites: RulePlan["privateWrites"];
+  readonly assets?: readonly AssetRecord[];
   readonly markUndone?: { readonly txnIds: readonly string[]; readonly undoneBy: string };
   readonly clearUndone?: readonly string[];
 }

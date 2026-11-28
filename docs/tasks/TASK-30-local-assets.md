@@ -27,3 +27,12 @@ for the insert flow and errors.
 Tests: unit tests for limits, media types, deduplication and atomic insert (a failing asset write
 leaves no node); Playwright: insert a PNG, it shows, reload keeps it, export `.blanco` and import it
 keeps the image (D-02, A-01).
+
+## Review ruling (after verification)
+
+From `reports/TASK-30-verify-codex.md`: fix RV30-01 to RV30-06, each reproduction first as a failing
+test. Bytes must decode as the declared media type and match their digest and size before staging
+(RV30-01). Asset ids are never reused across boards or imports for different bytes: derive the
+asset identity from the digest or remap ids on import (RV30-02). Read failures become `Result`
+problems shown in the UI, never thrown (RV30-04). Insert image is a real, focusable control with an
+accessible name (RV30-05, Q-01). Revoke every object URL (RV30-06).

@@ -23,6 +23,10 @@ import {
   type ShapeType,
 } from "./chrome-actions";
 import { chromeCss } from "./chrome-styles";
+import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
+import { usePhoneLayout } from "./phone-layout";
+import { phoneCss } from "./phone-styles";
+import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
 interface Chrome {
   readonly editor: Editor;
@@ -73,6 +77,7 @@ const actionNames = Object.keys(tools) as Action[];
 
 interface BoardRootProps {
   readonly editor: Editor;
+  readonly phone: PhoneInteraction;
   readonly role: Role;
   readonly selectTool: string;
   readonly shortcuts: Chrome["shortcuts"];
@@ -83,12 +88,14 @@ interface BoardRootProps {
 /** Provider-owned keyboard dispatch and transient command feedback. [product p5, D-05] */
 export function BoardRoot({
   editor,
+  phone,
   role,
   selectTool,
   shortcuts,
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
+  const phoneLayout = usePhoneLayout();
   const session = editor.session;
   useSyncExternalStore(
     useCallback((listener) => session.subscribeStatus(listener), [session]),
@@ -107,12 +114,23 @@ export function BoardRoot({
   const [problem, setProblem] = useState<Problem | null>(null);
 
   useEffect(() => {
+    if (!phoneLayout) return;
+    const previous = editor.view().tool;
+    editor.execute("core.tool.set", { tool: PHONE_TOOL }, "host");
+    return () => {
+      phone.reset();
+      editor.execute("core.tool.set", { tool: previous }, "host");
+    };
+  }, [editor, phone, phoneLayout]);
+
+  useEffect(() => {
     if (wasWritable.current && !writable) {
-      editor.execute("core.tool.set", { tool: selectTool }, "host");
+      if (phoneLayout) phone.reset();
+      editor.execute("core.tool.set", { tool: phoneLayout ? PHONE_TOOL : selectTool }, "host");
       if (status.kind !== "read-only") setFeedback("Your access changed");
     }
     wasWritable.current = writable;
-  }, [editor, selectTool, status.kind, writable]);
+  }, [editor, phone, phoneLayout, selectTool, status.kind, writable]);
 
   const run = (action: Action, source: CommandSource, chosen: ShapeType = "core.rect"): void => {
     if (!availability({ editor, writable, selectTool }, action, chosen).available) return;
@@ -157,6 +175,7 @@ export function BoardRoot({
       <div
         className="blanco-root"
         data-blanco-board=""
+        data-blanco-phone={phoneLayout ? "" : undefined}
         onCompositionStart={(event) => {
           if (
             event.target instanceof Element &&
@@ -194,6 +213,28 @@ export function BoardRoot({
           const action = actionNames.find((action) =>
             activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
           );
+          if (phoneLayout && action === "escape") {
+            event.preventDefault();
+            if (!phone.back()) {
+              if (editor.view().groupPath.length) {
+                editor.execute("core.group.exit", {}, "keyboard");
+              } else {
+                phone.mode("select");
+              }
+            }
+            return;
+          }
+          if (phoneLayout && (action === "select" || action === "pan")) {
+            event.preventDefault();
+            phone.mode(action);
+            return;
+          }
+          if (phoneLayout && (action === "text" || action === "sticky")) {
+            const stage = event.currentTarget.querySelector<HTMLElement>("[data-blanco-stage]");
+            event.preventDefault();
+            phone.create(action === "text" ? "core.text" : "core.sticky", stage);
+            return;
+          }
           if (
             action === undefined ||
             !availability({ editor, writable, selectTool }, action, "core.rect").available
@@ -203,7 +244,10 @@ export function BoardRoot({
           run(action, "keyboard");
         }}
       >
-        <style>{chromeCss}</style>
+        <style>
+          {chromeCss}
+          {phoneCss}
+        </style>
         {children}
       </div>
     </ChromeContext.Provider>
@@ -323,7 +367,11 @@ function ToolButton({
 }
 
 /** Desktop rail. Every action routes to the same command path as its shortcut. [R-16, Q-02] */
-export function Toolbar({ className }: { readonly className?: string }): ReactNode {
+export function Toolbar(props: PhoneToolbarProps): ReactNode {
+  return usePhoneLayout() ? <PhoneToolbar {...props} /> : <DesktopToolbar {...props} />;
+}
+
+function DesktopToolbar({ className }: { readonly className?: string }): ReactNode {
   const chrome = useChrome();
   const { editor, writable, selectTool, shortcuts, run, problem, feedback } = chrome;
   const [shapeOpen, setShapeOpen] = useState(false);
