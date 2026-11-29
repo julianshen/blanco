@@ -151,6 +151,18 @@ const rejected = [
     "internal",
   ],
   ["server imports theme", "apps/server/src/a.ts", 'import "@blanco/theme";', "internal"],
+  [
+    "react imports the shared test authority",
+    "packages/react/src/a.tsx",
+    'import "@blanco/shared-client/testing";',
+    "internal",
+  ],
+  [
+    "plugin imports the shared test authority",
+    "plugins/kanban/src/a.tsx",
+    'import "@blanco/shared-client/testing";',
+    "internal",
+  ],
 ];
 
 const accepted = [
@@ -182,6 +194,11 @@ const accepted = [
   ["demo imports a plugin", "apps/demo/src/a.tsx", 'import "@blanco/plugin-kanban";'],
   ["demo imports the konva package", "apps/demo/src/a.ts", 'import "@blanco/konva";'],
   ["demo imports plugin rules", "apps/demo/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
+  [
+    "demo e2e page imports the shared test authority",
+    "apps/demo/e2e/a.tsx",
+    'import "@blanco/shared-client/testing";',
+  ],
   ["demo vite config imports a devDependency", "apps/demo/vite.config.mjs", 'import "vite";'],
   ["server imports plugin rules", "apps/server/src/a.ts", 'import "@blanco/plugin-kanban/rules";'],
   ["server imports a Node builtin", "apps/server/src/a.ts", 'import "node:crypto";'],

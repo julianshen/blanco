@@ -18,6 +18,8 @@ const REACT_PKG = "@blanco/react";
 const EXPORT = "@blanco/export";
 const LOCAL = "@blanco/local";
 const SHARED = "@blanco/shared-client";
+// In-memory authority for browser tests of the shared adapter (TASK45-C02). Not a server.
+const SHARED_TESTING = "@blanco/shared-client/testing";
 const PLUGIN = /^@blanco\/plugin-[a-z0-9-]+$/;
 const PLUGIN_RULES = /^@blanco\/plugin-[a-z0-9-]+\/rules$/;
 
@@ -123,6 +125,7 @@ export const policy = [
       SESSION,
       LOCAL,
       SHARED,
+      SHARED_TESTING,
       EXPORT,
       PLUGIN,
       PLUGIN_RULES,
