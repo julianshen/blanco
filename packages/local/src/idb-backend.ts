@@ -9,7 +9,14 @@ import type {
 } from "@blanco/model";
 import type { LeaseOutcome, LoadedBoard, LocalBackend } from "./backend";
 import { problem } from "./json";
-import { boardPrefixRange, databaseAccess, idbRequest, mapErrorCode, runTx } from "./idb";
+import {
+  boardPrefixRange,
+  createDatabaseHandle,
+  idbRequest,
+  mapErrorCode,
+  openProblem,
+  runTx,
+} from "./idb";
 import {
   LEASE,
   REOPEN_ORDER,
@@ -35,26 +42,40 @@ function stripBoardId<T extends { readonly boardId: Id }>(record: T): Omit<T, "b
   >;
 }
 
+// Transaction drafts are shared-client state and aren't read when reopening a local board.
+const reopenStores = REOPEN_ORDER.filter((name) => name !== "txnDrafts");
+
 /**
  * IndexedDB-backed `LocalBackend` using the `store.ts` schema and write groups. [arch p12]
  * [draft] Resolves writes only on `transaction.oncomplete` (hard rule 8).
  */
 export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalBackend {
-  const getDb = databaseAccess(options);
+  const { getDb, onVersionChange } = createDatabaseHandle(options);
 
   return {
+    onVersionChange,
+
+    async prepare(boardId) {
+      try {
+        await getDb();
+        return { ok: true, value: undefined };
+      } catch (error) {
+        return { ok: false, problem: openProblem(error, boardId) };
+      }
+    },
+
     async load(boardId) {
       let db: IDBDatabase;
       try {
         db = await getDb();
-      } catch {
-        return problem("UNAVAILABLE", boardId, "IndexedDB unavailable");
+      } catch (error) {
+        return { ok: false, problem: openProblem(error, boardId) };
       }
 
       try {
-        const loaded = await runTx<LoadedBoard | null>(db, REOPEN_ORDER, "readonly", async (tx) => {
+        const loaded = await runTx<LoadedBoard | null>(db, reopenStores, "readonly", async (tx) => {
           const range = boardPrefixRange(boardId);
-          // Read in REOPEN_ORDER within one readonly transaction.
+          // Read local board state in a single readonly transaction.
           const leaseReq = tx.objectStore("leases").get([boardId]);
           const boardReq = tx.objectStore("boards").get([boardId]);
           const nodesReq = tx.objectStore("nodes").getAll(range);
@@ -135,8 +156,8 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
       let db: IDBDatabase;
       try {
         db = await getDb();
-      } catch {
-        return problem("UNAVAILABLE", write.journal.txnId, "IndexedDB unavailable");
+      } catch (error) {
+        return { ok: false, problem: openProblem(error, write.journal.txnId) };
       }
 
       const stores = write.assets?.length
@@ -280,8 +301,8 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
       let db: IDBDatabase;
       try {
         db = await getDb();
-      } catch {
-        return problem("UNAVAILABLE", boardId, "IndexedDB unavailable");
+      } catch (error) {
+        return { ok: false, problem: openProblem(error, boardId) };
       }
 
       try {
@@ -323,8 +344,8 @@ export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalB
       let db: IDBDatabase;
       try {
         db = await getDb();
-      } catch {
-        return problem("UNAVAILABLE", claim.boardId, "IndexedDB unavailable");
+      } catch (error) {
+        return { ok: false, problem: openProblem(error, claim.boardId) };
       }
 
       try {

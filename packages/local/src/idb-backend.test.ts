@@ -9,10 +9,13 @@ import type { Session } from "@blanco/session";
 import { createLocalAdapter } from "./adapter";
 import type { LocalBackend, LocalClock } from "./backend";
 import { createIndexedDbBackend } from "./idb-backend";
+import { idbRequest } from "./idb";
+import type { TabOwnership } from "./ownership";
 import {
   LEASE,
   LOCAL_DB_NAME,
   LOCAL_DB_VERSION,
+  LOCAL_STORES,
   type BoardRecord,
   type JournalRecord,
   type LeaseRecord,
@@ -152,6 +155,37 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 16; i++) {
     await new Promise((r) => setTimeout(r, 0));
   }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function factoryWithOpen(factory: IDBFactory, open: IDBFactory["open"]): IDBFactory {
+  return {
+    open,
+    cmp: factory.cmp.bind(factory),
+    deleteDatabase: factory.deleteDatabase.bind(factory),
+    databases: factory.databases.bind(factory),
+  };
+}
+
+async function createVersionOne(factory: IDBFactory): Promise<IDBDatabase> {
+  const request = factory.open(LOCAL_DB_NAME, 1);
+  request.onupgradeneeded = () => {
+    for (const [name, definition] of Object.entries(LOCAL_STORES)) {
+      if (name === "txnDrafts") continue;
+      const store = request.result.createObjectStore(name, { keyPath: [...definition.keyPath] });
+      for (const [index, keys] of Object.entries<readonly string[]>(definition.indexes)) {
+        store.createIndex(index, [...keys]);
+      }
+    }
+  };
+  return idbRequest(request);
 }
 
 defineAdapterContract(
@@ -749,38 +783,47 @@ describe("IndexedDB local backend", () => {
   });
 
   it("IDB10-04: blocked open closes late-arriving connection and versionchange invalidates cached db", async () => {
-    const lateClose = vi.fn();
-    const blockedFactory = {
-      open() {
-        const req: {
-          result: unknown;
-          error: DOMException | null;
-          onsuccess: (() => void) | null;
-          onerror: (() => void) | null;
-          onblocked: (() => void) | null;
-          onupgradeneeded: (() => void) | null;
-        } = {
-          result: { close: lateClose, onversionchange: null },
-          error: null,
-          onsuccess: null,
-          onerror: null,
-          onblocked: null,
-          onupgradeneeded: null,
-        };
-        queueMicrotask(() => {
-          req.onblocked?.();
-          req.onsuccess?.();
-        });
-        return req;
-      },
-    } as unknown as IDBFactory;
+    vi.useFakeTimers();
+    let lateClose!: ReturnType<typeof vi.fn<() => void>>;
+    try {
+      lateClose = vi.fn();
+      let openReq!: {
+        result: unknown;
+        error: DOMException | null;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+        onblocked: (() => void) | null;
+        onupgradeneeded: (() => void) | null;
+      };
+      const blockedFactory = {
+        open() {
+          openReq = {
+            result: { close: lateClose, onversionchange: null },
+            error: null,
+            onsuccess: null,
+            onerror: null,
+            onblocked: null,
+            onupgradeneeded: null,
+          };
+          queueMicrotask(() => {
+            openReq.onblocked?.();
+          });
+          return openReq;
+        },
+      } as unknown as IDBFactory;
 
-    const backend = createIndexedDbBackend({ factory: blockedFactory });
-    const loaded = await backend.load("board");
-    expect(loaded.ok).toBe(false);
-    expect(lateClose).toHaveBeenCalledTimes(1);
+      const backend = createIndexedDbBackend({ factory: blockedFactory });
+      const loadPromise = backend.load("board");
+      await vi.advanceTimersByTimeAsync(5_000);
+      openReq.onsuccess?.();
+      const loaded = await loadPromise;
+      expect(loaded.ok).toBe(false);
+      expect(lateClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
 
-    // versionchange closes the cached db and clears the cached open promise
+    // The stale handle must stay fenced even before the higher version has committed.
     const realFactory = new IDBFactory();
     let openCount = 0;
     let firstDbCloseSpy: ReturnType<typeof vi.fn<() => void>> | null = null;
@@ -813,7 +856,340 @@ describe("IndexedDB local backend", () => {
       new Event("versionchange") as IDBVersionChangeEvent,
     );
     expect(firstDbCloseSpy).toHaveBeenCalledTimes(1);
-    expect((await vcBackend.load("board")).ok).toBe(true);
-    expect(openCount).toBe(2);
+    const lateListener = vi.fn();
+    vcBackend.onVersionChange?.(lateListener);
+    expect(lateListener).toHaveBeenCalledTimes(1);
+    expect(await vcBackend.load("board")).toMatchObject({
+      ok: false,
+      problem: { code: "UNAVAILABLE" },
+    });
+    expect(openCount).toBe(1);
+  });
+
+  it("TASK-46: a v1 writer yields its browser lock to v2, which keeps its data", async () => {
+    const factory = new IDBFactory();
+    const legacy = await createVersionOne(factory);
+    expect(legacy.objectStoreNames.contains("txnDrafts")).toBe(false);
+    legacy.close();
+    let locked = false;
+    const ownership: TabOwnership = {
+      claim: () => {
+        if (locked) return Promise.resolve(null);
+        locked = true;
+        return Promise.resolve({
+          release: () => {
+            locked = false;
+          },
+        });
+      },
+    };
+    const options = { ownership, clock: fakeClock().clock, rules: makeRules(), actorId: "owner" };
+    const oldBackend = createIndexedDbBackend({
+      factory: factoryWithOpen(factory, (name) => factory.open(name, 1)),
+    });
+    const old = unwrap(
+      await createLocalAdapter({
+        ...options,
+        backend: oldBackend,
+        tabId: "old",
+      }).open({ boardId: "board" }),
+    );
+    expect(old.status()).toEqual({ kind: "local", durable: true });
+    await initBoard(old);
+    unwrap(await unwrap(old.submit(setN(42))).settled);
+    const before = old.snapshot().scene;
+    const status = vi.fn();
+    old.subscribeStatus(status);
+
+    const newBackend = createIndexedDbBackend({ factory });
+    const next = unwrap(
+      await createLocalAdapter({
+        ...options,
+        backend: newBackend,
+        tabId: "new",
+      }).open({ boardId: "board" }),
+    );
+    const versionStatus = { kind: "read-only", reason: "version" };
+    expect(old.status()).toEqual(versionStatus);
+    expect(status).toHaveBeenCalledWith(versionStatus);
+    expect(next.status()).toEqual({ kind: "local", durable: true });
+    expect(next.snapshot().scene).toEqual(before);
+    const loaded = unwrap(await newBackend.load("board"));
+    expect(loaded?.board).toMatchObject({ head: 2, localSeq: 2 });
+    expect(loaded?.journal).toHaveLength(2);
+    const db = await idbRequest(factory.open(LOCAL_DB_NAME));
+    expect(db.version).toBe(2);
+    expect(db.objectStoreNames.contains("txnDrafts")).toBe(true);
+    db.close();
+    unwrap(await unwrap(next.submit(setN(43))).settled);
+    const apply = vi.spyOn(oldBackend, "applyTransaction");
+    const release = vi.spyOn(oldBackend, "releaseLease");
+    expect(old.submit(setN(99))).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
+    expect(apply).not.toHaveBeenCalled();
+    await old.close();
+    expect(release).not.toHaveBeenCalled();
+    await next.close();
+  });
+
+  it("TASK-46: a stale renewal result cannot replace the version status", async () => {
+    const factory = new IDBFactory();
+    const backend = createIndexedDbBackend({ factory });
+    const timing = fakeClock();
+    const renewal = deferred<Awaited<ReturnType<LocalBackend["renewLease"]>>>();
+    const renew = vi.spyOn(backend, "renewLease").mockReturnValue(renewal.promise);
+    const old = await openIdb(backend, timing);
+    timing.tick();
+    expect(renew).toHaveBeenCalledTimes(1);
+    const upgraded = await idbRequest(factory.open(LOCAL_DB_NAME, LOCAL_DB_VERSION + 1));
+    upgraded.close();
+    expect(old.status()).toEqual({ kind: "read-only", reason: "version" });
+    renewal.resolve({
+      ok: false,
+      problem: {
+        code: "UNAVAILABLE",
+        requestId: "board",
+        message: "Renewal was aborted",
+        retryable: true,
+      },
+    });
+    await flush();
+    expect(old.status()).toEqual({ kind: "read-only", reason: "version" });
+    timing.tick();
+    expect(renew).toHaveBeenCalledTimes(1);
+    await old.close();
+  });
+
+  it.each(["commit", "abort"] as const)(
+    "TASK-46: an in-flight %s settles by its transaction outcome and queued work never starts",
+    async (outcome) => {
+      const factory = new IDBFactory();
+      const opened = deferred<IDBDatabase>();
+      const backend = createIndexedDbBackend({
+        factory: factoryWithOpen(factory, (name, version) => {
+          const request = factory.open(name, version);
+          request.addEventListener("success", () => {
+            opened.resolve(request.result);
+          });
+          return request;
+        }),
+      });
+      const session = await openIdb(backend);
+      await initBoard(session);
+      const db = await opened.promise;
+      const started = deferred<undefined>();
+      let active: IDBTransaction | undefined;
+      let ended: "commit" | "abort" | undefined;
+      let endedAtResolution: typeof ended;
+      const originalTransaction = db.transaction.bind(db);
+      vi.spyOn(db, "transaction").mockImplementation((stores, mode, options) => {
+        const tx = originalTransaction(stores, mode, options);
+        if (mode === "readwrite" && !active) {
+          active = tx;
+          tx.addEventListener("complete", () => {
+            ended = "commit";
+          });
+          tx.addEventListener("abort", () => {
+            ended = "abort";
+          });
+          started.resolve(undefined);
+        }
+        return tx;
+      });
+
+      const applied = deferred<undefined>();
+      const publish = deferred<undefined>();
+      const originalApply = backend.applyTransaction.bind(backend);
+      const apply = vi
+        .spyOn(backend, "applyTransaction")
+        .mockImplementation(async (write, claim) => {
+          const result = await originalApply(write, claim);
+          endedAtResolution = ended;
+          applied.resolve(undefined);
+          await publish.promise;
+          return result;
+        });
+      const first = unwrap(session.submit(setN(7)));
+      const second = unwrap(session.submit(setN(8)));
+      await started.promise;
+      let settled = false;
+      void first.settled.then(() => {
+        settled = true;
+      });
+      if (outcome === "abort") {
+        db.addEventListener(
+          "versionchange",
+          () => {
+            active?.abort();
+          },
+          { once: true },
+        );
+      }
+      const upgraded = await idbRequest(factory.open(LOCAL_DB_NAME, LOCAL_DB_VERSION + 1));
+      await applied.promise;
+      expect(endedAtResolution).toBe(outcome);
+      expect(settled).toBe(false);
+      expect(session.status()).toEqual({ kind: "read-only", reason: "version" });
+      publish.resolve(undefined);
+      if (outcome === "commit") {
+        expect(unwrap(await first.settled).seq).toBe(2);
+      } else {
+        expect(await first.settled).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
+      }
+      expect(await second.settled).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
+      expect(apply).toHaveBeenCalledTimes(1);
+      const stored: unknown = await idbRequest(
+        upgraded.transaction("nodes").objectStore("nodes").get(["board", "a"]),
+      );
+      const props = outcome === "commit" ? { n: 7 } : {};
+      expect(stored).toHaveProperty("props", props);
+      const committedSeq = outcome === "commit" ? 2 : 1;
+      const inspection = upgraded.transaction(["boards", "journal"]);
+      const [boardRecord, journalRecords] = await Promise.all([
+        idbRequest<unknown>(inspection.objectStore("boards").get(["board"])),
+        idbRequest<unknown[]>(inspection.objectStore("journal").getAll()),
+      ]);
+      expect(boardRecord).toMatchObject({ head: committedSeq, localSeq: committedSeq });
+      expect(journalRecords).toHaveLength(committedSeq);
+      expect(session.snapshot().seq).toBe(committedSeq);
+      expect(session.snapshot().scene.nodes.find((node) => node.id === "a")?.props).toEqual(props);
+      upgraded.close();
+      await session.close();
+    },
+  );
+
+  it.each(["released", "timed out"] as const)(
+    "TASK-46: a blocked open is %s without masking the result or leaving a late upgrade",
+    async (outcome) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const factory = new IDBFactory();
+      const legacy = await createVersionOne(factory);
+      try {
+        const blocked = deferred<undefined>();
+        const requestFinished = deferred<undefined>();
+        const backend = createIndexedDbBackend({
+          factory: factoryWithOpen(factory, (name, version) => {
+            const request = factory.open(name, version);
+            request.addEventListener("blocked", () => {
+              blocked.resolve(undefined);
+            });
+            request.addEventListener("success", () => {
+              requestFinished.resolve(undefined);
+            });
+            request.addEventListener("error", () => {
+              requestFinished.resolve(undefined);
+            });
+            return request;
+          }),
+        });
+        const adapter = createLocalAdapter({
+          backend,
+          rules: makeRules(),
+          clock: fakeClock().clock,
+          actorId: "owner",
+          tabId: "new",
+        });
+        const pending = adapter.open({ boardId: "board" });
+        let settled = false;
+        void pending.then(() => {
+          settled = true;
+        });
+        await blocked.promise;
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(settled).toBe(false);
+        if (outcome === "released") {
+          legacy.close();
+          const next = unwrap(await pending);
+          expect(next.status()).toEqual({ kind: "local", durable: true });
+          await next.close();
+        } else {
+          await vi.advanceTimersByTimeAsync(1);
+          const result = await pending;
+          expect(result).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
+          if (!result.ok) expect(result.problem.message).toContain("older version");
+          let retry: Awaited<typeof pending> | undefined;
+          void adapter.open({ boardId: "board" }).then((result) => {
+            retry = result;
+          });
+          await vi.advanceTimersByTimeAsync(5_000);
+          expect(retry).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
+          legacy.close();
+          await requestFinished.promise;
+          const db = await idbRequest(factory.open(LOCAL_DB_NAME));
+          expect(db.version).toBe(1);
+          expect(db.objectStoreNames.contains("txnDrafts")).toBe(false);
+          db.close();
+          expect((await backend.load("board")).ok).toBe(true);
+        }
+      } finally {
+        legacy.close();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("TASK-46: downgrade (database at version > LOCAL_DB_VERSION) fails with INCOMPATIBLE_VERSION and preserves data", async () => {
+    const factory = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const req = factory.open(LOCAL_DB_NAME, LOCAL_DB_VERSION + 2);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore("boards", { keyPath: ["boardId"] });
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["boards"], "readwrite");
+        tx.objectStore("boards").put({
+          boardId: "future-board",
+          title: "Future",
+          localSeq: 1,
+          head: 1,
+          pluginVersions: {},
+        });
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          reject(tx.error ?? new Error("Transaction error"));
+        };
+      };
+      req.onerror = () => {
+        reject(req.error ?? new Error("Open error"));
+      };
+    });
+
+    const backend = createIndexedDbBackend({ factory });
+    const adapter = createLocalAdapter({
+      backend,
+      rules: makeRules(),
+      clock: fakeClock().clock,
+      actorId: "a",
+      tabId: "tab-old-code",
+    });
+    const res = await adapter.open({ boardId: "future-board" });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.problem.code).toBe("INCOMPATIBLE_VERSION");
+
+    // Data is still intact at version + 2
+    const check = await new Promise<BoardRecord | undefined>((resolve, reject) => {
+      const req = factory.open(LOCAL_DB_NAME, LOCAL_DB_VERSION + 2);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction(["boards"], "readonly");
+        const getReq = tx.objectStore("boards").get(["future-board"]);
+        getReq.onsuccess = () => {
+          resolve(getReq.result as BoardRecord | undefined);
+        };
+        tx.oncomplete = () => {
+          db.close();
+        };
+        tx.onerror = () => {
+          reject(tx.error ?? new Error("Transaction error"));
+        };
+      };
+      req.onerror = () => {
+        reject(req.error ?? new Error("Open error"));
+      };
+    });
+    expect(check?.title).toBe("Future");
   });
 });

@@ -1,5 +1,5 @@
 import { applyOps, LIMITS, sha256Utf8 } from "@blanco/model";
-import type { Cleanup, Id, JsonValue, Op, Result, Scene, SceneAsset } from "@blanco/model";
+import type { Cleanup, Id, JsonValue, Op, Problem, Result, Scene, SceneAsset } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
 import type {
@@ -20,6 +20,7 @@ import type {
   LocalClock,
   TransactionWrite,
 } from "./backend";
+import { isVersionOpenFailure, VERSION_CHANGED_MESSAGE } from "./idb";
 import { createMemoryBackend } from "./memory-backend";
 import { LEASE, type JournalRecord } from "./store";
 import { canonicalOps, copy, problem } from "./json";
@@ -86,41 +87,38 @@ export function createLocalAdapter(options: LocalAdapterOptions): Adapter {
           lockHandle = undefined;
         }
       };
+      const canFallBack = (failure: Problem): boolean =>
+        failure.code === "UNAVAILABLE" &&
+        !isVersionOpenFailure(failure) &&
+        !request.signal?.aborted;
       try {
+        const ready = await backend.prepare?.(request.boardId);
+        if (request.signal?.aborted) return problem("UNAVAILABLE", request.boardId, "Open aborted");
+        if (ready && !ready.ok) {
+          return canFallBack(ready.problem) ? await openTabOnly(request.boardId) : ready;
+        }
         if (options.ownership) {
-          let claimed = await options.ownership.claim(request.boardId, { wait: false });
-          if (!claimed && !request.signal?.aborted) {
-            claimed = await options.ownership.claim(request.boardId, { wait: true });
+          lockHandle =
+            (await options.ownership.claim(request.boardId, { wait: false })) ?? undefined;
+          if (!lockHandle && !request.signal?.aborted) {
+            lockHandle =
+              (await options.ownership.claim(request.boardId, { wait: true })) ?? undefined;
           }
           if (request.signal?.aborted) {
-            claimed?.release();
+            await releaseAll();
             return problem("UNAVAILABLE", request.boardId, "Open aborted");
           }
-          if (claimed) {
-            lockHandle = claimed;
-            const lease = await backend.takeLease(
-              request.boardId,
-              options.tabId,
-              clock.now(),
-              true,
-            );
-            if (!lease.ok) {
-              lockHandle.release();
-              lockHandle = undefined;
-              if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
-                return await openTabOnly(request.boardId);
-              }
-              return lease;
-            }
-            if (lease.value.kind === "acquired") claim = lease.value.claim;
-          }
-        } else {
-          const lease = await backend.takeLease(request.boardId, options.tabId, clock.now());
+        }
+        if (lockHandle || !options.ownership) {
+          const lease = await backend.takeLease(
+            request.boardId,
+            options.tabId,
+            clock.now(),
+            lockHandle !== undefined,
+          );
           if (!lease.ok) {
-            if (lease.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
-              return await openTabOnly(request.boardId);
-            }
-            return lease;
+            await releaseAll();
+            return canFallBack(lease.problem) ? await openTabOnly(request.boardId) : lease;
           }
           if (lease.value.kind === "acquired") claim = lease.value.claim;
         }
@@ -131,10 +129,7 @@ export function createLocalAdapter(options: LocalAdapterOptions): Adapter {
         const loaded = await backend.load(request.boardId);
         if (!loaded.ok) {
           await releaseAll();
-          if (loaded.problem.code === "UNAVAILABLE" && !request.signal?.aborted) {
-            return await openTabOnly(request.boardId);
-          }
-          return loaded;
+          return canFallBack(loaded.problem) ? await openTabOnly(request.boardId) : loaded;
         }
         if (request.signal?.aborted) {
           await releaseAll();
@@ -190,7 +185,7 @@ function makeSession(
   const listeners = new Set<(change: Change) => void>(),
     statuses = new Set<(status: SessionStatus) => void>(),
     historyListeners = new Set<() => void>();
-  let readonly = claim === undefined,
+  let readOnlyReason: "lease" | "version" | undefined = claim === undefined ? "lease" : undefined,
     closing = false,
     closed = false;
   let worker: Promise<void> | undefined, closePromise: Promise<void> | undefined;
@@ -198,8 +193,8 @@ function makeSession(
   const status = (): SessionStatus =>
     closed
       ? { kind: "closed" }
-      : readonly
-        ? { kind: "read-only", reason: "lease" }
+      : readOnlyReason
+        ? { kind: "read-only", reason: readOnlyReason }
         : tabOnly
           ? { kind: "local", durable: false, tabOnly: true }
           : { kind: "local", durable: pending.length === 0 };
@@ -302,21 +297,22 @@ function makeSession(
     getSceneAssets: () => scene.assets,
     initialRecords: loaded?.assets ?? [],
   });
+  const loseLease = (): void => {
+    if (closed || readOnlyReason !== undefined) return;
+    readOnlyReason = "lease";
+    stopRenewal();
+    notifyStatus();
+  };
   const checkLease = async (): Promise<void> => {
-    if (!claim || closed || readonly) return;
+    if (!claim || closed || readOnlyReason !== undefined) return;
     try {
       const renewed = await backend.renewLease(claim, clock.now());
-      if (!renewed.ok || renewed.value.kind === "held") {
-        readonly = true;
-        stopRenewal();
-        notifyStatus();
-      }
+      if (!renewed.ok || renewed.value.kind === "held") loseLease();
     } catch {
-      readonly = true;
-      stopRenewal();
-      notifyStatus();
+      loseLease();
     }
   };
+  const versionChanged = (): boolean => readOnlyReason === "version";
   const rollback = (failure: Result<never>): void => {
     const before = scene,
       affected = new Set<Id>();
@@ -347,6 +343,10 @@ function makeSession(
     while (pending.length) {
       const item = pending[0];
       if (!item) break;
+      if (versionChanged()) {
+        rollback(problem("UNAVAILABLE", item.receipt.txnId, VERSION_CHANGED_MESSAGE));
+        return;
+      }
       let result: Result<void>;
       try {
         result = claim
@@ -357,6 +357,10 @@ function makeSession(
       }
       if (!result.ok) {
         if (result.problem.code === "UNAVAILABLE") await checkLease();
+        if (versionChanged()) {
+          rollback(problem("UNAVAILABLE", item.receipt.txnId, VERSION_CHANGED_MESSAGE));
+          return;
+        }
         rollback({
           ok: false,
           problem: { ...result.problem, ...(closing ? { code: "UNAVAILABLE" as const } : {}) },
@@ -390,7 +394,9 @@ function makeSession(
   ): Result<Receipt> {
     if (closing || closed)
       return problem("UNAVAILABLE", settings.txnId ?? boardId, "Session is closed");
-    if (readonly)
+    if (readOnlyReason === "version")
+      return problem("UNAVAILABLE", settings.txnId ?? boardId, VERSION_CHANGED_MESSAGE);
+    if (readOnlyReason === "lease")
       return problem("PERMISSION_DENIED", settings.txnId ?? boardId, "Another tab owns the lease");
     let txnId = settings.txnId;
     if (txnId === undefined)
@@ -577,7 +583,16 @@ function makeSession(
     notifyHistory();
     return result;
   }
-  if (claim)
+  const stopVersionWatch =
+    backend.onVersionChange?.(() => {
+      if (closed || readOnlyReason === "version") return;
+      readOnlyReason = "version";
+      stopRenewal();
+      lockHandle?.release();
+      lockHandle = undefined;
+      notifyStatus();
+    }) ?? (() => undefined);
+  if (claim && readOnlyReason === undefined)
     stopRenewal = clock.every(LEASE.renewEvery, () => {
       void checkLease();
     });
@@ -610,11 +625,13 @@ function makeSession(
         try {
           while (worker) await worker;
         } finally {
+          stopVersionWatch();
           stopRenewal();
           try {
-            if (claim) await backend.releaseLease(claim);
+            if (claim && !versionChanged()) await backend.releaseLease(claim);
           } finally {
             lockHandle?.release();
+            lockHandle = undefined;
             closed = true;
             notifyStatus();
             listeners.clear();

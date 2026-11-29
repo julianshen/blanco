@@ -36,6 +36,8 @@ export type LeaseOutcome =
   | { readonly kind: "held"; readonly lease: LeaseRecord };
 
 export interface LocalBackend {
+  /** Open the layout before acquiring tab ownership, which an old connection may still hold. */
+  prepare?(boardId: Id): Promise<Result<void>>;
   load(boardId: Id): Promise<Result<LoadedBoard | null>>;
   applyTransaction(write: TransactionWrite, lease: LeaseClaim): Promise<Result<void>>;
   takeLease(
@@ -46,6 +48,7 @@ export interface LocalBackend {
   ): Promise<Result<LeaseOutcome>>;
   renewLease(claim: LeaseClaim, now: number): Promise<Result<LeaseOutcome>>;
   releaseLease(claim: LeaseClaim): Promise<void>;
+  onVersionChange?(listener: () => void): Cleanup;
 }
 export interface LocalClock {
   now(): number;
