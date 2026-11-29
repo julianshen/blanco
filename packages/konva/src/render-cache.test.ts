@@ -121,6 +121,24 @@ describe("TASK-41 render cache", () => {
     }
   });
 
+  it("TASK-41: the revision guard rebuilds with the same scene reference", () => {
+    const box = shape("test.box");
+    const lookup = (type: string): ShapeDefinition | undefined =>
+      type === "test.box" ? box : undefined;
+    const cache = createRenderCache({ lookup, painter: () => undefined });
+    const s = scene([node("a")]);
+    try {
+      cache.prepare(s, 1, null);
+      expect(cache.builds()).toBe(1);
+      expect(cache.prepare(s, 2, null).scene).toBe(s);
+      expect(cache.builds()).toBe(2);
+      expect(cache.prepare(s, 2, null).scene).toBe(s);
+      expect(cache.builds()).toBe(2);
+    } finally {
+      cache.dispose();
+    }
+  });
+
   it("TASK-41: edited text that changes a shape's bounds rebuilds the index", () => {
     const textShape = shape("test.text", (n) => ({
       w: n.pose.w,

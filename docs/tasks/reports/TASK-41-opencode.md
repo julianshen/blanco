@@ -151,3 +151,46 @@ unchanged.
   is not profiled; the change only removes it from camera-only frames.
 - The `onIndexBuild` seam is a new draft option; only tests and the perf harness use it.
 - Only Chromium 159 on macOS 27.2.1 was measured. No Safari, Firefox, Edge or physical device.
+
+## Follow-up
+
+Addressed the two test-gap observations in `TASK-41-verify-antigravity.md` without touching
+production code. Only `packages/konva/src/render-cache.test.ts` and
+`packages/konva/src/stage-cache.test.ts` changed.
+
+- **Revision guard.** Added `TASK-41: the revision guard rebuilds with the same scene reference`.
+  It calls `cache.prepare(s, 1, null)` and then `cache.prepare(s, 2, null)` with the identical
+  scene object, asserts the returned model still has `scene === s`, and asserts the build count
+  goes from 1 to 2. A second `prepare(s, 2, null)` keeps the count at 2. The previous
+  `{ ...s }`/`s` sequence could not distinguish the scene-identity and `seq` guards.
+- **Availability scheduling.** Replaced the pan-driven registration test with
+  `TASK-41: subscribeAvailability alone schedules a frame for registration and cleanup`. The test
+  wraps the editor's `subscribeAvailability`, captures the stage's listener, and invokes it
+  directly after registering and after cleaning up `test.box`. No `core.view.pan` or other view,
+  preview or session event occurs. It asserts that registration alone does not rebuild, then that
+  the captured availability callback rebuilds the index and increases the frame count, and the same
+  again after the shape cleanup.
+
+### Mutation confirmation
+
+The updated tests and mutants ran in copies outside the repository:
+
+- `/tmp/blanco-task41-mut1.1urB0o`: removed `nextSeq === seq` from `render-cache.ts`.
+  `npx vitest run packages/konva/src/render-cache.test.ts -t "revision guard"` failed:
+  `AssertionError: expected 1 to be 2` at `render-cache.test.ts:134`.
+- `/tmp/blanco-task41-mut2.Q8hF9D`: removed the `editor.subscribeAvailability(...)` cleanup from
+  `stage.ts`. `npx vitest run packages/konva/src/stage-cache.test.ts -t "subscribeAvailability"`
+  failed: `AssertionError: expected undefined to be defined` at `stage-cache.test.ts:234`.
+- The same tests pass in the repository and in the clean copy with the subscription and `seq`
+  guard intact.
+
+### Done-check output
+
+| Command                                          | Observed output                  |
+| ------------------------------------------------ | -------------------------------- |
+| `npx vitest run packages/konva`                  | 12 files passed, 38 tests passed |
+| `npm run typecheck -w @blanco/konva`             | `tsc --noEmit` exited 0          |
+| `npx eslint packages/konva/src --max-warnings 0` | exit 0, no output                |
+| `npx prettier --check packages/konva/src`        | all matched files use Prettier   |
+
+The pan measurement was not re-run for this follow-up; it changes no production code.

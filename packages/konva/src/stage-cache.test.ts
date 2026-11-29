@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Konva from "konva";
 import type { Scene, SceneNode } from "@blanco/model";
-import type { Plugin, Registry, ShapeDefinition } from "@blanco/editor";
+import type { Editor, Plugin, Registry, ShapeDefinition } from "@blanco/editor";
 import { createEditor } from "@blanco/editor";
 import { createStage } from "./stage";
 
@@ -184,7 +184,7 @@ describe("TASK-41 stage cache", () => {
     }
   });
 
-  it("TASK-41: shape registration and its cleanup reach a live stage", async () => {
+  it("TASK-41: subscribeAvailability alone schedules a frame for registration and cleanup", async () => {
     installCanvas();
     let registry: Registry | undefined;
     const plugin: Plugin = {
@@ -204,9 +204,23 @@ describe("TASK-41 stage cache", () => {
     };
     const fake = fakeSession(scene([node("n")]));
     const editor = createEditor(fake.session, { plugins: [plugin], newId: () => "id" });
+    let notifyAvailability: (() => void) | undefined;
+    const controllable: Editor = {
+      ...editor,
+      subscribeAvailability(listener) {
+        notifyAvailability = listener;
+        return () => {
+          if (notifyAvailability === listener) notifyAvailability = undefined;
+        };
+      },
+    };
     const element = container();
     let builds = 0;
-    const stage = createStage(element, editor, {
+    let frames = 0;
+    const stage = createStage(element, controllable, {
+      onFrame: () => {
+        frames += 1;
+      },
       onIndexBuild: () => {
         builds += 1;
       },
@@ -216,13 +230,20 @@ describe("TASK-41 stage cache", () => {
       expect(builds).toBe(1);
       const registered = registry?.registerShape(boxShape("test.box"));
       expect(registered?.ok).toBe(true);
-      editor.execute("core.view.pan", { dx: 0, dy: 0 }, "host");
+      expect(builds).toBe(1);
+      expect(notifyAvailability).toBeDefined();
+      const beforeRegister = frames;
+      notifyAvailability?.();
       await settle();
       expect(builds).toBe(2);
+      expect(frames).toBeGreaterThan(beforeRegister);
+
       if (registered?.ok) registered.value();
-      editor.execute("core.view.pan", { dx: 0, dy: 0 }, "host");
+      const beforeCleanup = frames;
+      notifyAvailability?.();
       await settle();
       expect(builds).toBe(3);
+      expect(frames).toBeGreaterThan(beforeCleanup);
     } finally {
       stage.dispose();
       editor.dispose();
