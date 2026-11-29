@@ -48,13 +48,13 @@ export interface EditorRegistry {
     plugin: Plugin,
     session: Session,
     onToolRemoved: (toolId: string) => void,
-    onChange?: () => void,
+    onChange?: (removedCommandId?: string) => void,
   ): void;
   activateAll(
     plugins: readonly Plugin[],
     session: Session,
     onToolRemoved: (toolId: string) => void,
-    onChange?: () => void,
+    onChange?: (removedCommandId?: string) => void,
   ): void;
   dispose(): void;
 }
@@ -68,6 +68,7 @@ function createPluginRegistry(
   rules: Map<string, DomainRules>,
   onFailure: (p: Problem) => void,
   onToolRemoved: (toolId: string) => void,
+  onChange?: (removedCommandId?: string) => void,
 ): { readonly registry: Registry; readonly seal: () => void; readonly rollback: () => void } {
   const cleanups: Cleanup[] = [];
   const prefix = `${manifest.id}.`;
@@ -112,12 +113,14 @@ function createPluginRegistry(
       }
       shapes.set(definition.type, definition);
       ownedShapes.add(definition.type);
+      onChange?.();
       return {
         ok: true,
         value: track(() => {
           painterCleanups.get(definition.type)?.();
           ownedShapes.delete(definition.type);
           shapes.delete(definition.type);
+          onChange?.();
         }),
       };
     },
@@ -160,10 +163,12 @@ function createPluginRegistry(
         return fail("CONFLICT", `Duplicate command ${definition.id}`, [definition.id]);
       }
       commands.set(definition.id, definition);
+      onChange?.();
       return {
         ok: true,
         value: track(() => {
           commands.delete(definition.id);
+          onChange?.(definition.id);
         }),
       };
     },
@@ -181,10 +186,12 @@ function createPluginRegistry(
         return fail("CONFLICT", `Duplicate rules ${domainRules.pluginId}`, [domainRules.pluginId]);
       }
       rules.set(domainRules.pluginId, domainRules);
+      onChange?.();
       return {
         ok: true,
         value: track(() => {
           rules.delete(domainRules.pluginId);
+          onChange?.();
         }),
       };
     },
@@ -203,9 +210,11 @@ function createPluginRegistry(
         return fail("VALIDATION", `Register shape ${type} before its painter`, [type]);
       }
       painters.set(type, painter);
+      onChange?.();
       const remove = track(() => {
         painterCleanups.delete(type);
         painters.delete(type);
+        onChange?.();
       });
       painterCleanups.set(type, remove);
       return { ok: true, value: remove };
@@ -238,7 +247,7 @@ export function createEditorRegistry(): EditorRegistry {
     session: Session,
     onToolRemoved: (toolId: string) => void,
     reportStatus: boolean,
-    onChange?: () => void,
+    onChange?: (removedCommandId?: string) => void,
   ): void => {
     const { manifest } = plugin;
     const status = (state: PluginStatus["state"], failure?: Problem): void => {
@@ -268,6 +277,7 @@ export function createEditorRegistry(): EditorRegistry {
         regFailure ??= failure;
       },
       onToolRemoved,
+      onChange,
     );
     let activated: Result<Cleanup>;
     try {

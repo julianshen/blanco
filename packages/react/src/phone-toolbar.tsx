@@ -4,10 +4,13 @@ import { size } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ButtonHTMLAttributes,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -57,6 +60,53 @@ function useVisualArea(): VisualArea {
   return area;
 }
 
+function useAvailabilityVersion(editor: Editor): number {
+  const version = useRef(0);
+  return useSyncExternalStore(
+    useCallback(
+      (listener) =>
+        editor.subscribeAvailability(() => {
+          version.current += 1;
+          listener();
+        }),
+      [editor],
+    ),
+    () => version.current,
+  );
+}
+
+function PhoneActionButton({
+  reason,
+  children,
+  ...props
+}: {
+  readonly reason?: string | undefined;
+  readonly children: ReactNode;
+} & Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "disabled" | "title" | "aria-describedby"
+>): ReactNode {
+  const reasonId = useId();
+  return (
+    <>
+      <button
+        {...props}
+        type="button"
+        disabled={reason !== undefined}
+        title={reason}
+        aria-describedby={reason !== undefined ? reasonId : undefined}
+      >
+        {children}
+      </button>
+      {reason !== undefined && (
+        <span id={reasonId} hidden>
+          {reason}
+        </span>
+      )}
+    </>
+  );
+}
+
 const titles: Readonly<Record<PhoneMenu, string>> = {
   insert: "Insert",
   more: "More",
@@ -72,7 +122,8 @@ function Menu({
   phone,
   scene,
   ids,
-  writable,
+  writeReason,
+  availVersion,
   canvasTools,
   create,
   run,
@@ -85,7 +136,8 @@ function Menu({
   readonly phone: PhoneInteraction;
   readonly scene: Scene;
   readonly ids: Id[];
-  readonly writable: boolean;
+  readonly writeReason: string | undefined;
+  readonly availVersion: number;
   readonly canvasTools: boolean;
   readonly create: (type: string) => void;
   readonly run: (id: string, input: JsonValue) => boolean;
@@ -98,6 +150,22 @@ function Menu({
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [menu]);
+  const { value: moreAvailability } = useMemo(
+    () => ({
+      version: availVersion,
+      value:
+        menu === "more"
+          ? {
+              undo: editor.availability("core.history.undo", {}),
+              redo: editor.availability("core.history.redo", {}),
+              fit: canvasTools
+                ? editor.availability("core.view.fit", { target: "board" })
+                : { available: false as const, reason: "Canvas unavailable" },
+            }
+          : null,
+    }),
+    [availVersion, canvasTools, editor, menu],
+  );
   const openObject = (): void => {
     const id = editor.view().selection[0];
     if (id) phone.inspect(id);
@@ -114,27 +182,25 @@ function Menu({
       entries = (
         <>
           {insertable.map(([type, label]) => (
-            <button
+            <PhoneActionButton
               key={type}
-              type="button"
-              disabled={!writable}
+              reason={writeReason}
               onClick={() => {
                 create(type);
               }}
             >
               {label}
-            </button>
+            </PhoneActionButton>
           ))}
-          <button
-            type="button"
-            disabled={!writable}
+          <PhoneActionButton
+            reason={writeReason}
             onClick={() => {
               phone.mode("connect");
               focusBoard();
             }}
           >
             Connector
-          </button>
+          </PhoneActionButton>
           {insertActions}
         </>
       );
@@ -144,17 +210,18 @@ function Menu({
         <>
           {(["Undo", "Redo"] as const).map((label) => {
             const id = `core.history.${label.toLowerCase()}`;
+            const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
+            const reason = status && !status.available ? status.reason : undefined;
             return (
-              <button
+              <PhoneActionButton
                 key={id}
-                type="button"
-                disabled={!editor.availability(id, {}).available}
+                reason={reason}
                 onClick={() => {
                   if (run(id, {})) phone.update({ menu: null });
                 }}
               >
                 {label}
-              </button>
+              </PhoneActionButton>
             );
           })}
           {canvasTools && (
@@ -186,15 +253,18 @@ function Menu({
           </button>
           {canvasTools && (
             <div className="blanco-phone-camera" role="group" aria-label="Camera">
-              <button
-                type="button"
-                disabled={!editor.availability("core.view.fit", { target: "board" }).available}
+              <PhoneActionButton
+                reason={
+                  moreAvailability?.fit && !moreAvailability.fit.available
+                    ? moreAvailability.fit.reason
+                    : undefined
+                }
                 onClick={() => {
                   if (run("core.view.fit", { target: "board" })) phone.update({ menu: null });
                 }}
               >
                 Fit board
-              </button>
+              </PhoneActionButton>
               {[
                 { label: "Pan left", dx: size["target.min"], dy: 0 },
                 { label: "Pan right", dx: -size["target.min"], dy: 0 },
@@ -356,13 +426,16 @@ function PhoneTools({
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
     useCallback(() => editor.session.snapshot().scene, [editor]),
   );
-  const writable = useSyncExternalStore(
-    useCallback((listener) => editor.subscribeAvailability(listener), [editor]),
-    useCallback(
-      () => editor.availability("core.node.create", { type: "core.sticky" }).available,
-      [editor],
-    ),
+  const availVersion = useAvailabilityVersion(editor);
+  const { value: stickyAvailability } = useMemo(
+    () => ({
+      version: availVersion,
+      value: editor.availability("core.node.create", { type: "core.sticky" }),
+    }),
+    [availVersion, editor],
   );
+  const writable = stickyAvailability.available;
+  const writeReason = stickyAvailability.available ? undefined : stickyAvailability.reason;
   const root = useRef<HTMLDivElement>(null);
   const area = useVisualArea();
   const keyboard = area.bottom > 0 && area.height < window.innerHeight;
@@ -402,6 +475,19 @@ function PhoneTools({
       phone.inspect(selection);
   }, [followSelection, phone, selection, state.mode, state.target, selectionIds.length]);
   const ids = selectionIds.filter((id) => scene.nodes.some((node) => node.id === id));
+  const { value: multipleAvailability } = useMemo(
+    () => ({
+      version: availVersion,
+      value:
+        state.mode === "multiple"
+          ? {
+              duplicate: editor.availability("core.node.duplicate", { ids }),
+              delete: editor.availability("core.node.delete", { ids }),
+            }
+          : null,
+    }),
+    [availVersion, editor, ids, state.mode],
+  );
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
   return (
     <div
@@ -451,24 +537,30 @@ function PhoneTools({
               >
                 Arrange
               </button>
-              <button
-                type="button"
-                disabled={!editor.availability("core.node.duplicate", { ids }).available}
+              <PhoneActionButton
+                reason={
+                  multipleAvailability?.duplicate && !multipleAvailability.duplicate.available
+                    ? multipleAvailability.duplicate.reason
+                    : undefined
+                }
                 onClick={() => {
                   run("core.node.duplicate", { ids });
                 }}
               >
                 Duplicate
-              </button>
-              <button
-                type="button"
-                disabled={!editor.availability("core.node.delete", { ids }).available}
+              </PhoneActionButton>
+              <PhoneActionButton
+                reason={
+                  multipleAvailability?.delete && !multipleAvailability.delete.available
+                    ? multipleAvailability.delete.reason
+                    : undefined
+                }
                 onClick={() => {
                   run("core.node.delete", { ids });
                 }}
               >
                 Delete
-              </button>
+              </PhoneActionButton>
             </>
           )}
         </div>
@@ -548,7 +640,8 @@ function PhoneTools({
           phone={phone}
           scene={scene}
           ids={ids}
-          writable={writable}
+          writeReason={writeReason}
+          availVersion={availVersion}
           canvasTools={!followSelection}
           create={create}
           run={run}

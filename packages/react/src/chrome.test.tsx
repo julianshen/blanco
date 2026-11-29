@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Session, SessionStatus, Settlement } from "@blanco/session";
 import { Board } from "./board";
 import { BoardProvider } from "./board-provider";
@@ -218,4 +218,31 @@ it("D-05: removing one provider leaves the other provider's shortcuts active", (
   fireEvent.keyDown(screen.getByLabelText(second.session.boardId), { key: "n" });
   expect(first.submitted).toHaveLength(1);
   expect(second.submitted).toHaveLength(1);
+});
+
+it("RV43-05: toggling Shapes popup in desktop toolbar does not re-evaluate Sticky/action preflight", () => {
+  const { session } = createFakeSession();
+  let capturedEditor!: ReturnType<typeof useEditor>;
+  function Capture() {
+    capturedEditor = useEditor();
+    return null;
+  }
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  const availSpy = vi.spyOn(capturedEditor, "availability");
+  fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+  const stickyCalls = availSpy.mock.calls.filter(
+    ([id, input]) =>
+      id === "core.node.create" &&
+      typeof input === "object" &&
+      input !== null &&
+      !Array.isArray(input) &&
+      input["type"] === "core.sticky",
+  );
+  expect(stickyCalls).toHaveLength(0);
+  availSpy.mockRestore();
 });
