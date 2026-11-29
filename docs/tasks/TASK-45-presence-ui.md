@@ -53,3 +53,16 @@ line 89 and 99), the avatar stack and presence cursor rows (around line 243); `p
 
 `docs/tasks/reports/TASK-45-codex.md`, Prettier-formatted, with the scoped done-check output. State
 plainly that touch, IME and physical devices are not verified.
+
+## Contract rulings (TASK45-C01 to C03)
+
+- **C01:** `PresenceValue.view?: { center, zoom }` (world point at the centre of the member's
+  canvas, and zoom) in `packages/model/src/wire.ts` and the draft schema. Publish it with the other
+  fields whenever this view's camera changes (the adapter throttles). A follower shows the same
+  centre and zoom in its own viewport.
+- **C02:** add a `./testing` export to `packages/shared-client/package.json` pointing at
+  `src/testing/authority.ts` (the boundary rule accepts declared subpaths), and import it only from
+  `apps/demo/e2e/` pages. Your write scope now includes that `package.json` line and the C03 change
+  below in `packages/shared-client/src`.
+- **C03:** `PresencePort.subscribe` calls the listener once synchronously with the current members,
+  then on every change. Update the shared adapter's presence and its test accordingly.

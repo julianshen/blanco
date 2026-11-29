@@ -113,6 +113,10 @@ export interface AssetPort {
 export interface PresencePort {
   /** `TOO_LARGE` above the presence payload limit (arch p18). Never queued: the latest value wins. */
   set(value: PresenceValue | null): Result<void>;
+  /**
+   * Calls the listener once synchronously with the current members, then on every change, so a
+   * view mounted late sees members that are already present. Never includes this session. [draft]
+   */
   subscribe(
     listener: (
       members: readonly {

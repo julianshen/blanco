@@ -264,6 +264,15 @@ export interface PresenceValue {
   readonly device: "desktop" | "phone" | "tablet";
   readonly selection: readonly Id[];
   readonly cursor?: { readonly x: number; readonly y: number };
+  /**
+   * World point at the centre of the member's canvas, and its zoom. A follower shows the same
+   * centre and zoom in its own viewport, so different screen sizes follow correctly. [product p4
+   * "Follow", E-01; draft]
+   */
+  readonly view?: {
+    readonly center: { readonly x: number; readonly y: number };
+    readonly zoom: number;
+  };
   readonly text?: { readonly at: TextAddress; readonly anchor: string; readonly head?: string };
   readonly following?: Id;
 }

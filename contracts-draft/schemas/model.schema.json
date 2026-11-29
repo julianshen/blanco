@@ -421,6 +421,21 @@
         "cursor": {
           "$ref": "#/$defs/point"
         },
+        "view": {
+          "type": "object",
+          "properties": {
+            "center": {
+              "$ref": "#/$defs/point"
+            },
+            "zoom": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": ["center", "zoom"],
+          "additionalProperties": false,
+          "description": "World point at the centre of the member's canvas and its zoom, for Follow (product p4, E-01). [draft]"
+        },
         "text": {
           "type": "object",
           "properties": {
