@@ -54,3 +54,16 @@ epoch)`. On reopen the adapter restores pending work and drafts for the same act
 
 `docs/tasks/reports/TASK-44-codex.md`, Prettier-formatted, with the scoped done-check output for
 both packages and any contract problems.
+
+## Contract ruling (TASK44-C01)
+
+Coordinator change in `packages/local/src/store.ts` (`LOCAL_DB_VERSION` 2): a new store `txnDrafts`
+keyed `[boardId, actorId, epoch, txnId]` holding `TxnDraftRecord` (problem, description, ops,
+affected ids, submitted texts, `isolatedAt`), and a write group `isolateShared` (`journal`,
+`outbox`, `txnDrafts`, `drafts`). Isolating a pending transaction deletes its journal and outbox
+records and writes its `TxnDraftRecord` plus one field `DraftRecord` per text it wrote, in that one
+group. `discard` deletes the transaction draft and those field drafts in the same group.
+Field-draft reasons map from the problem: `STALE_EPOCH` gives `old-epoch`, `DELETED` gives
+`deleted-target`, anything else gives `rejected`. Reopen reads `txnDrafts` last (`REOPEN_ORDER`)
+and loads only the session actor's records. The upgrade path already creates missing stores; add a
+test that a version 1 database opens at version 2 with its data intact.

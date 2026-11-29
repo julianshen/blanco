@@ -12,6 +12,7 @@ import type {
   Id,
   JsonValue,
   Op,
+  Problem,
   SceneEdge,
   SceneNode,
   Sha256,
@@ -19,7 +20,8 @@ import type {
 } from "@blanco/model";
 
 export const LOCAL_DB_NAME = "blanco";
-export const LOCAL_DB_VERSION = 1;
+/** 2 adds `txnDrafts` (TASK44-C01). The upgrade only creates missing stores. */
+export const LOCAL_DB_VERSION = 2;
 
 export interface StoreDefinition {
   readonly keyPath: readonly string[];
@@ -41,6 +43,11 @@ export const LOCAL_STORES = {
     keyPath: ["boardId", "actorId", "nodeId", "fieldKey"],
     indexes: { byUpdated: ["updatedAt"] },
   },
+  /** Shared work isolated from the pending queue, behind `Session.drafts`. [arch p14, R-18 item 3; draft] */
+  txnDrafts: {
+    keyPath: ["boardId", "actorId", "epoch", "txnId"],
+    indexes: { byIsolated: ["boardId", "actorId", "isolatedAt"] },
+  },
   /** Room-private rule state of a local board. [arch p10 "room-private writes saved atomically with the commit"] */
   privateState: { keyPath: ["boardId", "key"], indexes: {} },
   leases: { keyPath: ["boardId"], indexes: {} },
@@ -57,6 +64,12 @@ export const WRITE_GROUPS = {
   queueShared: ["journal", "outbox"],
   /** Local data and attachments save together. [product p6] */
   attachAsset: ["assets", "nodes", "journal", "boards"],
+  /**
+   * Moving pending shared work to drafts: delete its journal and outbox records, write the
+   * transaction draft and the field drafts of the text it wrote. Discarding a draft deletes the
+   * transaction draft and those field drafts in the same group. [R-18 item 3; draft]
+   */
+  isolateShared: ["journal", "outbox", "txnDrafts", "drafts"],
   /** Fencing token is verified and bumped in one step. [arch p12] */
   takeLease: ["leases"],
 } as const satisfies Readonly<Record<string, readonly LocalStoreName[]>>;
@@ -79,6 +92,7 @@ export const REOPEN_ORDER = [
   "outbox",
   "assets",
   "drafts",
+  "txnDrafts",
 ] as const satisfies readonly LocalStoreName[];
 
 /** [arch p12 "Local checkpoints, projections, document and type versions"] */
@@ -184,6 +198,25 @@ export interface DraftRecord {
   readonly text: string;
   readonly reason: "editing" | "rejected" | "deleted-target" | "old-epoch";
   readonly updatedAt: number;
+}
+
+/**
+ * A durable `Draft` (session contract) of the actor that wrote it. Bound to board, actor and
+ * epoch (arch p22): a session loads only its own actor's records. Text the draft wrote is also kept
+ * as field-level `DraftRecord`s for text recovery; those are written in the same
+ * `isolateShared` group. [TASK44-C01; draft]
+ */
+export interface TxnDraftRecord {
+  readonly boardId: Id;
+  readonly actorId: Id;
+  readonly epoch: number;
+  readonly txnId: string;
+  readonly problem: Problem;
+  readonly description?: string;
+  readonly ops: readonly Op[];
+  readonly affected: readonly Id[];
+  readonly texts: readonly { readonly at: TextAddress; readonly text: string }[];
+  readonly isolatedAt: number;
 }
 
 /**

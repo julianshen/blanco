@@ -134,6 +134,7 @@ R-20. Declared in `packages/local/src/store.ts`.
 | `outbox`       | `boardId, epoch, txnId`              | Transactions awaiting the authority, bound to an actor     |
 | `assets`       | `boardId, assetId`                   | Blob, preview, digest, upload state                        |
 | `drafts`       | `boardId, actorId, nodeId, fieldKey` | Unfinished or isolated text                                |
+| `txnDrafts`    | `boardId, actorId, epoch, txnId`     | Isolated shared transactions behind `Session.drafts`       |
 | `privateState` | `boardId, key`                       | Room-private rule state, written with the transaction      |
 | `leases`       | `boardId`                            | Fencing token, tab id, renewal time                        |
 | `settings`     | `key`                                | Device preferences                                         |
@@ -143,6 +144,8 @@ Atomic write groups:
 - **Apply a transaction:** `boards`, `nodes`, `edges`, `journal`, `privateState`. "Saved locally" is shown after
   this commits (arch p12).
 - **Queue for sharing:** `journal`, `outbox`.
+- **Isolate shared work:** `journal`, `outbox`, `txnDrafts`, `drafts`. Moving a pending transaction
+  to drafts, and discarding one, commit in one transaction (R-18 item 3, draft).
 - **Attach an asset:** `assets`, `nodes`, `journal`, `boards`.
 - **Take a lease:** read and write `leases` in one transaction. Every write group also reads
   `leases` and aborts if the stored token is larger than the writer's.
