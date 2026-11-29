@@ -111,7 +111,8 @@ export interface AssetPort {
 
 /** [arch p8 "Presence is optional and never establishes document authority"] */
 export interface PresencePort {
-  set(value: PresenceValue | null): void;
+  /** `TOO_LARGE` above the presence payload limit (arch p18). Never queued: the latest value wins. */
+  set(value: PresenceValue | null): Result<void>;
   subscribe(
     listener: (
       members: readonly {

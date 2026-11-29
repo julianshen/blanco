@@ -237,7 +237,7 @@ function createFakeSession(initialScene: Scene, faults: FakeFaults = {}): Sessio
   const presence: PresencePort | undefined = faults.omitPresencePort
     ? undefined
     : {
-        set: () => undefined,
+        set: (): Result<void> => ({ ok: true, value: undefined }),
         subscribe: (): Cleanup => () => undefined,
       };
 
