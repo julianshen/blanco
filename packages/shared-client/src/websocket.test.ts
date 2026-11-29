@@ -1,0 +1,64 @@
+import { expect, it } from "vitest";
+import type { ServerFrame } from "@blanco/model";
+import { createWebSocketTransport } from "./index";
+
+class Socket extends EventTarget {
+  readyState: WebSocket["readyState"] = 0;
+  readonly sent: string[] = [];
+
+  send(data: string): void {
+    this.sent.push(data);
+  }
+
+  close(): void {
+    this.readyState = 3;
+    this.dispatchEvent(new Event("close"));
+  }
+
+  open(): void {
+    this.readyState = 1;
+    this.dispatchEvent(new Event("open"));
+  }
+
+  message(data: string): void {
+    this.dispatchEvent(new MessageEvent<string>("message", { data }));
+  }
+}
+
+it("buffers hello until the socket opens and emits parsed frames", () => {
+  const socket = new Socket();
+  const transport = createWebSocketTransport(() => socket);
+  const connection = transport.connect("wss://example.test/sync");
+  const received: ServerFrame[] = [];
+  const stop = connection.onMessage((frame) => {
+    received.push(frame);
+  });
+  const hello = { t: "hello", ticket: "ticket", protocol: 1, epoch: 0, since: 0 } as const;
+  connection.send(hello);
+  expect(socket.sent).toEqual([]);
+  socket.open();
+  expect(socket.sent).toEqual([JSON.stringify(hello)]);
+  socket.message('{"t":"ready","epoch":1,"seq":0}');
+  stop();
+  stop();
+  socket.message('{"t":"ready","epoch":1,"seq":1}');
+  expect(received).toEqual([{ t: "ready", epoch: 1, seq: 0 }]);
+  connection.close();
+});
+
+it.each(["not JSON", '{"t":"ack","epoch":1,"seq":"1"}', '{"t":"ready","epoch":0,"seq":1}'])(
+  "closes exactly once on a malformed wire frame (%s)",
+  (data) => {
+    const socket = new Socket();
+    const conn = createWebSocketTransport(() => socket).connect("wss://example.test/sync");
+    let closed = 0;
+    conn.onClose(() => {
+      closed++;
+    });
+    socket.open();
+    socket.message(data);
+    conn.close();
+    expect(closed).toBe(1);
+    expect(socket.readyState).toBe(3);
+  },
+);

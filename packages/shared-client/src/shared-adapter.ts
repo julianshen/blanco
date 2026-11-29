@@ -1,0 +1,927 @@
+import { applyOps, canonicalDigestSync, LIMITS, sha256Utf8, validateScene } from "@blanco/model";
+import type {
+  AckFrame,
+  Checkpoint,
+  Cleanup,
+  ClientFrame,
+  CommitFrame,
+  Id,
+  JsonValue,
+  Op,
+  Problem,
+  ResetFrame,
+  Result,
+  Role,
+  Scene,
+  ServerFrame,
+  TextAddress,
+  Txn,
+  WelcomeFrame,
+} from "@blanco/model";
+import { runTransaction } from "@blanco/rules";
+import type {
+  Adapter,
+  AssetPort,
+  Change,
+  Draft,
+  DraftPort,
+  OpenRequest,
+  Receipt,
+  Session,
+  SessionStatus,
+  Settlement,
+  Snapshot,
+  SubmitOptions,
+  TextBinding,
+} from "@blanco/session";
+import type { Connection, SharedAdapterOptions } from "./contracts";
+import { bindText, writtenTexts } from "./text";
+import { copy, err, failure, fingerprint, Listeners, ok } from "./values";
+
+const handshakeMs = 15_000;
+const bufferLimit = 1024;
+
+interface KnownReceipt {
+  readonly payload: string;
+  readonly receipt: Receipt;
+  rejected?: Problem;
+}
+
+interface Pending {
+  readonly txn: Txn;
+  readonly receipt: Receipt;
+  readonly description?: string;
+  readonly settle: (result: Result<Settlement>) => void;
+  readonly submittedAt: number;
+  texts: Draft["texts"];
+  sent?: Link;
+  transmitted?: true;
+  ack?: AckFrame;
+  committed?: number;
+  uncertain?: true;
+}
+
+interface Tail {
+  readonly commits: Map<number, CommitFrame>;
+  ready?: number;
+  checkpointSeq?: number;
+}
+
+interface Link {
+  readonly connection: Connection;
+  readonly url: string;
+  readonly stop: Cleanup[];
+  tail: Tail;
+  readonly early: ServerFrame[];
+  welcome?: WelcomeFrame;
+  reset?: { readonly frame: ResetFrame; readonly abort: AbortController };
+  timer?: Cleanup;
+  receiptTimer?: Cleanup;
+  live: boolean;
+}
+
+function editable(role: Role): boolean {
+  return role === "editor" || role === "owner";
+}
+
+function checkpointUrl(socketUrl: string, path: string): string {
+  const base = new URL(socketUrl);
+  if (base.protocol !== "ws:" && base.protocol !== "wss:") throw new Error("Invalid socket URL");
+  base.protocol = base.protocol === "ws:" ? "http:" : "https:";
+  const state = new URL(path, base);
+  if (
+    !path.startsWith("/") ||
+    path.startsWith("//") ||
+    path.includes("\\") ||
+    state.origin !== base.origin ||
+    state.username ||
+    state.password
+  )
+    throw new Error("Invalid checkpoint URL");
+  return state.href;
+}
+
+/** [draft] In-memory shared phase 1, using the host’s transport, clock and HTTP ports. */
+export function createSharedAdapter(options: SharedAdapterOptions): Adapter {
+  return {
+    kind: "shared",
+    async open(request: OpenRequest) {
+      const session = new SharedSession(request.boardId, options);
+      return session.start(request.signal);
+    },
+  };
+}
+
+class SharedSession implements Session {
+  readonly capabilities = Object.freeze(["offlineQueue"] as const);
+  private readonly pending = new Map<string, Pending>();
+  private readonly known = new Map<string, KnownReceipt>();
+  private readonly sceneChanges = new Listeners<Change>();
+  private readonly statusChanges = new Listeners<SessionStatus>();
+  private readonly draftChanges = new Listeners<readonly Draft[]>();
+  private readonly bindings = new Set<Cleanup>();
+  private draftList: readonly Draft[] = Object.freeze([]);
+  private announcedDrafts = this.draftList;
+  private confirmed: Scene;
+  private view: Snapshot;
+  private readonly tombstones = new Set<Id>();
+  private readonly projectedTombstones = new Set<Id>();
+  private readonly privateProjection = new Map<string, JsonValue>();
+  private epoch = 0;
+  private seq = 0;
+  private observedEpoch = 0;
+  private bindingCounter = 0;
+  private roomRole: Role = "viewer";
+  private currentStatus: SessionStatus = { kind: "opening" };
+  private link: Link | undefined;
+  private cancelRetry: Cleanup | undefined;
+  private retryAttempt = 0;
+  private opened = false;
+  private barrier = false;
+  private needBaseline = false;
+  private closed = false;
+
+  readonly drafts: DraftPort = {
+    list: () => this.draftList,
+    subscribe: (listener) => this.draftChanges.add(listener),
+    discard: (id) => {
+      if (!this.draftList.some((draft) => draft.id === id)) return;
+      this.draftList = Object.freeze(this.draftList.filter((draft) => draft.id !== id));
+      this.announceDrafts();
+    },
+  };
+
+  readonly assets: AssetPort = {
+    stage: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
+    retry: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
+    read: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
+    status: () => "unavailable",
+  };
+
+  constructor(
+    readonly boardId: Id,
+    private readonly options: SharedAdapterOptions,
+  ) {
+    this.confirmed = copy({
+      format: "blanco",
+      version: 1,
+      id: boardId,
+      title: "",
+      nodes: [],
+      edges: [],
+      assets: [],
+    });
+    this.view = Object.freeze({
+      scene: this.confirmed,
+      epoch: 0,
+      seq: 0,
+      pendingIds: Object.freeze([]),
+    });
+  }
+
+  get role(): Role {
+    return this.roomRole;
+  }
+
+  snapshot(): Snapshot {
+    return this.view;
+  }
+
+  status(): SessionStatus {
+    return this.currentStatus;
+  }
+
+  subscribe(listener: (change: Change) => void): Cleanup {
+    return this.sceneChanges.add(listener);
+  }
+
+  subscribeStatus(listener: (status: SessionStatus) => void): Cleanup {
+    return this.statusChanges.add(listener);
+  }
+
+  text(at: TextAddress): TextBinding {
+    const id = String(++this.bindingCounter);
+    return bindText(
+      this,
+      at,
+      id,
+      () => this.observedEpoch,
+      (release) => {
+        this.bindings.add(release);
+        return () => {
+          this.bindings.delete(release);
+        };
+      },
+      this.closed,
+    );
+  }
+
+  async start(signal?: AbortSignal): Promise<Result<Session>> {
+    if (signal?.aborted) {
+      this.finish();
+      return err(this.problem("UNAVAILABLE", "Opening the board was cancelled"));
+    }
+    const initial = this.connect();
+    if (!signal) return this.openResult(await initial);
+    return new Promise((resolve) => {
+      const abort = (): void => {
+        this.finish();
+        resolve(err(this.problem("UNAVAILABLE", "Opening the board was cancelled")));
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      void initial.then((problem) => {
+        signal.removeEventListener("abort", abort);
+        resolve(this.openResult(problem));
+      });
+    });
+  }
+
+  private openResult(problem: Problem | undefined): Result<Session> {
+    return problem && !problem.retryable ? err(problem) : ok(this);
+  }
+
+  close(): Promise<void> {
+    this.finish();
+    return Promise.resolve();
+  }
+
+  private finish(problem = this.problem("UNAVAILABLE", "The session is closed")): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.cancelRetry?.();
+    this.detach();
+    for (const entry of this.pending.values()) entry.settle(err(problem));
+    this.pending.clear();
+    this.known.clear();
+    this.replay("correction");
+    for (const release of this.bindings) release();
+    this.sceneChanges.clear();
+    this.statusChanges.clear();
+    this.draftChanges.clear();
+  }
+
+  private problem(code: Problem["code"], message: string, requestId = this.boardId): Problem {
+    return failure(code, requestId, message);
+  }
+
+  submit(ops: readonly Op[], options: SubmitOptions = {}): Result<Receipt> {
+    const id = options.txnId ?? this.options.newId();
+    const reject = (code: Problem["code"], message: string): Result<never> =>
+      err(this.problem(code, message, id));
+    if (this.closed) return reject("UNAVAILABLE", "The session is closed");
+    if (ops.length > LIMITS.opsPerTransaction) return reject("TOO_LARGE", "Too many operations");
+    const dependsOn = options.dependsOn?.length ? options.dependsOn : undefined;
+    const submitted: Txn = {
+      boardId: this.boardId,
+      id,
+      epoch: this.epoch,
+      baseSeq: this.seq,
+      ops,
+      ...(dependsOn === undefined ? {} : { dependsOn }),
+    };
+    let payload: string;
+    try {
+      const bytes = new TextEncoder().encode(
+        JSON.stringify({ t: "submit", txn: submitted }),
+      ).byteLength;
+      if (bytes > LIMITS.frameBytes)
+        return reject("TOO_LARGE", "Transaction frame exceeds 512 KiB");
+      payload = sha256Utf8(fingerprint([ops, dependsOn ?? []]));
+    } catch {
+      return reject("VALIDATION", "Transaction is not JSON serializable");
+    }
+    const previous = this.known.get(id);
+    if (previous)
+      return previous.payload === payload
+        ? ok(previous.receipt)
+        : reject("ID_REUSE", "The transaction id has a different payload");
+    if (this.barrier) return reject("STALE_EPOCH", "The board is being restored");
+    if (!this.opened) return reject("UNAVAILABLE", "The board is still opening");
+    if (!editable(this.role)) return reject("PERMISSION_DENIED", "Role cannot change the document");
+    if (!id || dependsOn?.includes(id))
+      return reject("VALIDATION", "Invalid transaction id or dependency");
+    const failedParent = dependsOn
+      ?.map((key) => this.known.get(key)?.rejected)
+      .find((item) => item !== undefined);
+    if (failedParent) return err(failedParent);
+    if (ops.some((op) => op.op === "asset.attach"))
+      return reject("UNAVAILABLE", "Shared assets are unavailable");
+    const txn = copy(submitted);
+    const now = this.options.clock.now();
+    const before = this.view.scene;
+    const result = this.project(txn, before, now, this.projectedTombstones, this.privateProjection);
+    if (!result.ok) return result;
+    let settle!: Pending["settle"];
+    const settled = new Promise<Result<Settlement>>((resolve) => {
+      settle = resolve;
+    });
+    const receipt = Object.freeze({
+      txnId: id,
+      affected: copy(result.value.applied.affected),
+      local: "volatile" as const,
+      settled,
+    });
+    const entry: Pending = {
+      txn,
+      receipt,
+      settle,
+      submittedAt: now,
+      texts: writtenTexts(result.value.normalized, before, result.value.applied.scene),
+      ...(options.description === undefined ? {} : { description: options.description }),
+    };
+    this.pending.set(id, entry);
+    this.known.set(id, { payload, receipt });
+    this.updateOverlays(result.value);
+    this.publish(
+      result.value.applied.scene,
+      [...this.view.pendingIds, id],
+      "local",
+      receipt.affected,
+    );
+    this.sendPending();
+    return ok(receipt);
+  }
+
+  private project(
+    txn: Txn,
+    scene: Scene,
+    now: number,
+    tombstones: Set<Id>,
+    privateValues: Map<string, JsonValue>,
+  ): ReturnType<typeof runTransaction> {
+    return runTransaction(this.options.rules, {
+      context: {
+        actorId: this.options.actor.id,
+        role: this.role,
+        scene,
+        now,
+        readPrivate: (key) => privateValues.get(key),
+      },
+      ops: txn.ops,
+      env: { requestId: txn.id, isTombstoned: (id) => tombstones.has(id) },
+    });
+  }
+
+  private updateOverlays(
+    result: Extract<ReturnType<typeof runTransaction>, { ok: true }>["value"],
+  ): void {
+    for (const id of result.applied.removed) this.projectedTombstones.add(id);
+    for (const { key, value } of result.privateWrites) {
+      if (value === null) this.privateProjection.delete(key);
+      else this.privateProjection.set(key, value);
+    }
+  }
+
+  private isolate(entry: Pending, problem: Problem): void {
+    this.pending.delete(entry.txn.id);
+    const rejected = copy(problem);
+    const known = this.known.get(entry.txn.id);
+    if (known) known.rejected = rejected;
+    entry.settle(err(rejected));
+    this.draftList = Object.freeze([
+      ...this.draftList,
+      copy({
+        id: entry.txn.id,
+        txnId: entry.txn.id,
+        epoch: entry.txn.epoch,
+        problem: rejected,
+        ops: entry.txn.ops,
+        affected: entry.receipt.affected,
+        texts: entry.texts,
+        ...(entry.description === undefined ? {} : { description: entry.description }),
+      }),
+    ]);
+  }
+
+  private announceDrafts(): void {
+    if (this.draftList === this.announcedDrafts) return;
+    this.announcedDrafts = this.draftList;
+    this.draftChanges.emit(this.draftList);
+  }
+
+  private replay(source: Change["source"], changed: readonly Id[] = []): void {
+    this.projectedTombstones.clear();
+    for (const id of this.tombstones) this.projectedTombstones.add(id);
+    this.privateProjection.clear();
+    const affected = new Set(changed);
+    const layers: string[] = [];
+    const blocked = new Set<string>();
+    let scene = this.confirmed;
+    for (const entry of this.pending.values()) {
+      const { txn, ack } = entry;
+      if (ack && ack.seq <= this.seq && ack.epoch === this.epoch) {
+        this.pending.delete(txn.id);
+        this.retryAttempt = 0;
+        entry.settle(
+          ok(
+            copy({
+              seq: ack.seq,
+              epoch: ack.epoch,
+              outcome: ack.outcome,
+              skipped: ack.skipped ?? [],
+            }),
+          ),
+        );
+        continue;
+      }
+      if (entry.committed !== undefined) continue;
+      const parentProblem = txn.dependsOn
+        ?.map((id) => this.known.get(id)?.rejected)
+        .find((problem) => problem !== undefined);
+      if (parentProblem) {
+        this.isolate(
+          entry,
+          this.problem(parentProblem.code, "A required transaction was rejected", txn.id),
+        );
+        continue;
+      }
+      if (entry.uncertain || txn.dependsOn?.some((id) => blocked.has(id))) {
+        blocked.add(txn.id);
+        continue;
+      }
+      const result = this.project(
+        txn,
+        scene,
+        entry.submittedAt,
+        this.projectedTombstones,
+        this.privateProjection,
+      );
+      if (!result.ok) {
+        // An accepted ACK ahead of the stream is already authoritative.
+        if (ack) blocked.add(txn.id);
+        else this.isolate(entry, result.problem);
+        continue;
+      }
+      entry.texts = writtenTexts(result.value.normalized, scene, result.value.applied.scene);
+      scene = result.value.applied.scene;
+      layers.push(txn.id);
+      this.updateOverlays(result.value);
+      for (const id of result.value.applied.affected) affected.add(id);
+    }
+    for (const id of this.view.pendingIds) {
+      if (!layers.includes(id)) {
+        for (const affectedId of this.known.get(id)?.receipt.affected ?? [])
+          affected.add(affectedId);
+      }
+    }
+    this.publish(scene, layers, source, [...affected]);
+  }
+
+  private publish(
+    scene: Scene,
+    layers: readonly string[],
+    source: Change["source"],
+    affected: readonly Id[],
+  ): void {
+    const changed =
+      scene !== this.view.scene ||
+      this.epoch !== this.view.epoch ||
+      this.seq !== this.view.seq ||
+      layers.length !== this.view.pendingIds.length ||
+      layers.some((id, index) => id !== this.view.pendingIds[index]);
+    if (changed) {
+      this.view = Object.freeze({
+        scene: scene === this.confirmed ? scene : copy(scene),
+        epoch: this.epoch,
+        seq: this.seq,
+        pendingIds: Object.freeze(layers),
+      });
+    }
+    this.refreshStatus();
+    if (changed) this.sceneChanges.emit({ source, affected: copy(affected), snapshot: this.view });
+    this.announceDrafts();
+    if (this.link) this.watchReceipts(this.link);
+  }
+
+  private refreshStatus(): void {
+    let status: SessionStatus;
+    if (this.closed) status = { kind: "closed" };
+    else if (this.barrier) status = { kind: "read-only", reason: "epoch" };
+    else if (!this.opened) status = { kind: "opening" };
+    else if (!editable(this.role)) status = { kind: "read-only", reason: "role" };
+    else status = { kind: this.link?.live ? "online" : "offline", pending: this.pending.size };
+    const prior = this.currentStatus;
+    if (
+      status.kind === prior.kind &&
+      (!("pending" in status) || ("pending" in prior && status.pending === prior.pending)) &&
+      (!("reason" in status) || ("reason" in prior && status.reason === prior.reason))
+    )
+      return;
+    this.currentStatus = Object.freeze(status);
+    this.statusChanges.emit(this.currentStatus);
+  }
+
+  private async connect(): Promise<Problem | undefined> {
+    let ticket: Awaited<ReturnType<SharedAdapterOptions["issueTicket"]>>;
+    try {
+      ticket = await this.options.issueTicket(this.boardId);
+    } catch {
+      ticket = err(this.problem("UNAVAILABLE", "Could not request a room ticket"));
+    }
+    if (this.closed) return this.problem("UNAVAILABLE", "The session is closed");
+    if (!ticket.ok) {
+      this.connectionProblem(ticket.problem);
+      return ticket.problem;
+    }
+    const { url, ticket: token } = ticket.value;
+    let connection: Connection;
+    try {
+      connection = this.options.transport.connect(url);
+    } catch {
+      const problem = this.problem("UNAVAILABLE", "Could not open the room connection");
+      this.connectionProblem(problem);
+      return problem;
+    }
+    const helloEpoch = this.needBaseline ? 0 : this.epoch;
+    const link: Link = {
+      connection,
+      url,
+      stop: [],
+      tail: { commits: new Map() },
+      early: [],
+      live: false,
+    };
+    this.link = link;
+    link.stop.push(
+      connection.onMessage((frame) => {
+        if (this.link === link) this.receive(link, frame);
+      }),
+    );
+    link.stop.push(
+      connection.onClose(() => {
+        if (this.link === link) this.retry();
+      }),
+    );
+    this.watch(link);
+    this.send(link, {
+      t: "hello",
+      ticket: token,
+      protocol: 1,
+      epoch: helloEpoch,
+      since: helloEpoch ? this.seq : 0,
+    });
+    return undefined;
+  }
+
+  private detach(): void {
+    const link = this.link;
+    this.link = undefined;
+    if (!link) return;
+    link.timer?.();
+    link.receiptTimer?.();
+    link.reset?.abort.abort();
+    for (const stop of link.stop) stop();
+    link.connection.close();
+    for (const entry of this.pending.values()) {
+      if (entry.sent === link) {
+        delete entry.sent;
+      }
+    }
+  }
+
+  private connectionProblem(problem: Problem): void {
+    if (problem.retryable) this.retry();
+    else this.finish(problem);
+  }
+
+  private retryFromCheckpoint(): void {
+    this.needBaseline = true;
+    this.retry();
+  }
+
+  private retry(): void {
+    if (this.closed) return;
+    this.detach();
+    if (!this.cancelRetry) {
+      const ceiling = Math.min(30_000, 500 * 2 ** Math.min(this.retryAttempt++, 6));
+      const delay = Math.floor(Math.min(1, Math.max(0, this.options.random())) * ceiling);
+      this.cancelRetry = this.options.clock.schedule(delay, () => {
+        this.cancelRetry = undefined;
+        void this.connect();
+      });
+    }
+    this.refreshStatus();
+  }
+
+  private watch(link: Link): void {
+    link.timer?.();
+    link.timer = this.options.clock.schedule(handshakeMs, () => {
+      if (this.link === link) this.retry();
+    });
+  }
+
+  private send(link: Link, frame: ClientFrame): void {
+    try {
+      link.connection.send(frame);
+    } catch {
+      if (this.link === link) this.retry();
+    }
+  }
+
+  private isLive(link: Link): boolean {
+    return this.link === link && link.live;
+  }
+
+  private sendPending(): void {
+    const link = this.link;
+    if (!link?.live || !editable(this.role)) return;
+    for (const entry of this.pending.values()) {
+      if (!this.isLive(link)) return;
+      if (entry.sent === link || entry.ack || entry.txn.epoch !== this.epoch) continue;
+      if (
+        entry.txn.dependsOn?.some((id) => {
+          const parent = this.pending.get(id);
+          return (
+            parent !== undefined &&
+            parent.committed === undefined &&
+            (parent.uncertain === true || parent.sent !== link)
+          );
+        })
+      )
+        continue;
+      entry.sent = link;
+      entry.transmitted = true;
+      this.send(link, { t: "submit", txn: entry.txn });
+    }
+    if (this.link === link) this.watchReceipts(link);
+  }
+
+  private watchReceipts(link: Link): void {
+    if (!link.live || !editable(this.role) || this.pending.size === 0) {
+      link.receiptTimer?.();
+      delete link.receiptTimer;
+    } else {
+      link.receiptTimer ??= this.options.clock.schedule(handshakeMs, () => {
+        if (this.link === link) this.retry();
+      });
+    }
+  }
+
+  private observe(link: Link, epoch: number): void {
+    if (epoch <= this.observedEpoch) return;
+    const previous = this.observedEpoch;
+    this.observedEpoch = epoch;
+    link.tail = { commits: new Map() };
+    link.reset?.abort.abort();
+    delete link.reset;
+    link.live = false;
+    this.watch(link);
+    if (previous === 0) return;
+    this.barrier = true;
+    for (const entry of this.pending.values()) {
+      this.isolate(entry, this.problem("STALE_EPOCH", "The board was restored", entry.txn.id));
+    }
+    this.replay("correction");
+  }
+
+  private receive(link: Link, frame: ServerFrame): void {
+    if (frame.t === "error") {
+      this.connectionProblem(frame.problem);
+      return;
+    }
+    if (frame.t === "role.changed" && frame.role === null) {
+      this.finish(this.problem("PERMISSION_DENIED", "Board access was revoked"));
+      return;
+    }
+    if (frame.t === "welcome") {
+      if (link.welcome) return;
+      if (frame.actor.id !== this.options.actor.id) {
+        this.finish(this.problem("UNAUTHENTICATED", "The ticket belongs to another actor"));
+        return;
+      }
+      if (frame.epoch < this.observedEpoch) {
+        this.retry();
+        return;
+      }
+      link.welcome = frame;
+      this.roomRole = frame.role;
+      this.observe(link, frame.epoch);
+      for (const item of link.early.splice(0)) {
+        if (this.link !== link) return;
+        this.receive(link, item);
+      }
+      return;
+    }
+    if (!link.welcome) {
+      link.early.push(frame);
+      if (link.early.length > bufferLimit) this.retryFromCheckpoint();
+      return;
+    }
+    switch (frame.t) {
+      case "reset":
+        if (frame.epoch >= this.observedEpoch) this.reset(link, frame);
+        break;
+      case "ready":
+      case "commit": {
+        if (frame.epoch < this.observedEpoch) return;
+        if (frame.t === "commit" && frame.epoch === this.epoch && frame.seq <= this.seq) return;
+        if (frame.t === "ready" && frame.epoch === this.epoch && link.live) return;
+        this.observe(link, frame.epoch);
+        const tail = link.tail;
+        if (frame.t === "ready") tail.ready = Math.max(tail.ready ?? 0, frame.seq);
+        else if (!tail.commits.has(frame.seq)) tail.commits.set(frame.seq, frame);
+        if (tail.commits.size > bufferLimit) this.retryFromCheckpoint();
+        else this.drain(link);
+        break;
+      }
+      case "ack": {
+        const entry = this.pending.get(frame.txnId);
+        if (entry?.txn.epoch !== frame.epoch || this.observedEpoch !== frame.epoch) return;
+        entry.ack = copy(frame);
+        if (link.live && this.epoch === frame.epoch && this.seq >= frame.seq) {
+          this.replay("correction");
+          this.sendPending();
+        }
+        break;
+      }
+      case "reject": {
+        const entry = this.pending.get(frame.txnId);
+        if (!entry || entry.ack || entry.committed !== undefined) return;
+        if (frame.problem.retryable) this.retry();
+        else {
+          this.isolate(entry, frame.problem);
+          this.replay("correction", entry.receipt.affected);
+        }
+        break;
+      }
+      case "role.changed":
+        if (frame.role !== null) {
+          this.roomRole = frame.role;
+          if (!editable(this.role)) {
+            // Confirmed/acknowledged entries still wait for their other signal.
+            for (const entry of this.pending.values()) {
+              if (!entry.ack && entry.committed === undefined)
+                this.isolate(
+                  entry,
+                  this.problem(
+                    "PERMISSION_DENIED",
+                    "Role cannot change the document",
+                    entry.txn.id,
+                  ),
+                );
+            }
+          }
+          this.replay("correction");
+          this.sendPending();
+        }
+        break;
+      case "pong":
+      case "presence.set":
+      case "resource.changed":
+        break;
+    }
+  }
+
+  private reset(link: Link, frame: ResetFrame): void {
+    if (frame.epoch === this.epoch && frame.seq < this.seq) return;
+    const last = link.reset;
+    if (last?.frame.epoch === frame.epoch && last.frame.seq >= frame.seq) return;
+    if (link.live && frame.epoch === this.epoch && frame.seq === this.seq) return;
+    this.observe(link, frame.epoch);
+    if (this.link !== link) return;
+    let url: string;
+    try {
+      url = checkpointUrl(link.url, frame.stateUrl);
+    } catch {
+      this.connectionProblem(this.problem("VALIDATION", "Invalid checkpoint URL"));
+      return;
+    }
+    link.live = false;
+    const tail = link.tail;
+    tail.checkpointSeq = frame.seq;
+    link.reset?.abort.abort();
+    const reset = { frame, abort: new AbortController() };
+    link.reset = reset;
+    this.watch(link);
+    this.refreshStatus();
+    this.watchReceipts(link);
+    void this.installCheckpoint(link, reset, url);
+  }
+
+  private async installCheckpoint(
+    link: Link,
+    reset: NonNullable<Link["reset"]>,
+    url: string,
+  ): Promise<void> {
+    let result: Result<Checkpoint>;
+    try {
+      result = await this.options.fetchState(url, reset.abort.signal);
+    } catch {
+      result = err(this.problem("UNAVAILABLE", "Could not fetch the room checkpoint"));
+    }
+    if (this.link !== link || link.reset !== reset) return;
+    if (!result.ok) {
+      this.connectionProblem(result.problem);
+      return;
+    }
+    const checkpoint = result.value;
+    const { frame } = reset;
+    let valid: boolean;
+    try {
+      const header: { format: string; version: number } = checkpoint;
+      valid =
+        header.format === "blanco-checkpoint" &&
+        header.version === 1 &&
+        checkpoint.boardId === this.boardId &&
+        checkpoint.scene.id === this.boardId &&
+        checkpoint.epoch === frame.epoch &&
+        checkpoint.seq === frame.seq &&
+        Array.isArray(checkpoint.tombstones) &&
+        checkpoint.tombstones.every((id) => typeof id === "string") &&
+        (link.welcome?.epoch !== checkpoint.epoch ||
+          (checkpoint.engine === link.welcome.engine &&
+            checkpoint.rulesVersion === link.welcome.rulesVersion)) &&
+        validateScene(checkpoint.scene).length === 0 &&
+        checkpoint.digest === canonicalDigestSync(checkpoint.scene);
+    } catch {
+      valid = false;
+    }
+    if (!valid) {
+      this.retry();
+      return;
+    }
+    delete link.reset;
+    if (this.epoch === frame.epoch && frame.seq > this.seq) {
+      for (const entry of this.pending.values()) {
+        if (!entry.ack && entry.committed === undefined && entry.transmitted)
+          entry.uncertain = true;
+      }
+    }
+    const oldScene = this.confirmed;
+    this.confirmed = copy(checkpoint.scene);
+    this.tombstones.clear();
+    for (const id of checkpoint.tombstones) this.tombstones.add(id);
+    this.epoch = frame.epoch;
+    this.seq = frame.seq;
+    this.needBaseline = false;
+    const tail = link.tail;
+    for (const seq of tail.commits.keys()) {
+      if (seq <= this.seq) tail.commits.delete(seq);
+    }
+    const affected = [oldScene, this.confirmed].flatMap((scene) =>
+      [...scene.nodes, ...scene.edges].map(({ id }) => id),
+    );
+    this.drain(link, affected);
+  }
+
+  private drain(link: Link, checkpointAffected?: readonly Id[]): void {
+    if (this.link !== link || link.reset || this.epoch !== this.observedEpoch || this.needBaseline)
+      return;
+    const tail = link.tail;
+    if (!link.live && !this.prefixReady(link, tail)) {
+      if (checkpointAffected) this.replay("correction", checkpointAffected);
+      return;
+    }
+    const affected = new Set(checkpointAffected);
+    let source: Change["source"] = checkpointAffected ? "correction" : "remote";
+    let commit = tail.commits.get(this.seq + 1);
+    while (commit) {
+      tail.commits.delete(commit.seq);
+      if (!this.installCommit(commit, affected)) {
+        this.retryFromCheckpoint();
+        this.replay(source, [...affected]);
+        return;
+      }
+      if (commit.actor.id === this.options.actor.id && this.known.has(commit.txnId))
+        source = "correction";
+      commit = tail.commits.get(this.seq + 1);
+    }
+    if (!link.live) {
+      this.barrier = false;
+      this.opened = true;
+      if (this.pending.size === 0) this.retryAttempt = 0;
+      link.live = true;
+      link.timer?.();
+      delete link.timer;
+    }
+    if (tail.commits.size) this.retry();
+    this.replay(source, [...affected]);
+    this.sendPending();
+  }
+
+  private prefixReady(link: Link, tail: Tail): boolean {
+    const welcomeHead = link.welcome?.epoch === this.epoch ? link.welcome.head : 0;
+    const ready = tail.ready;
+    if (ready === undefined || ready < Math.max(welcomeHead, tail.checkpointSeq ?? 0)) return false;
+    if (ready - this.seq > tail.commits.size) return false;
+    for (let seq = this.seq + 1; seq <= ready; seq++) {
+      if (!tail.commits.has(seq)) return false;
+    }
+    return true;
+  }
+
+  private installCommit(commit: CommitFrame, affected: Set<Id>): boolean {
+    const result = applyOps(this.confirmed, commit.ops, {
+      requestId: commit.txnId,
+      isTombstoned: (id) => this.tombstones.has(id),
+    });
+    if (!result.ok) return false;
+    this.confirmed = copy(result.value.scene);
+    this.seq = commit.seq;
+    for (const id of result.value.removed) this.tombstones.add(id);
+    for (const id of result.value.affected) affected.add(id);
+    const entry = this.pending.get(commit.txnId);
+    if (entry && commit.actor.id === this.options.actor.id) entry.committed = commit.seq;
+    return true;
+  }
+}
