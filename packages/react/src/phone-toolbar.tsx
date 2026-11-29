@@ -348,9 +348,9 @@ function PhoneTools({
 }: PhoneToolbarProps): ReactNode {
   const { editor, phone } = useBoardContext();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
-  const view = useSyncExternalStore(
+  const selectionIds = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
-    useCallback(() => editor.view(), [editor]),
+    useCallback(() => editor.view().selection, [editor]),
   );
   const scene = useSyncExternalStore(
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
@@ -358,7 +358,10 @@ function PhoneTools({
   );
   const writable = useSyncExternalStore(
     useCallback((listener) => editor.subscribeAvailability(listener), [editor]),
-    () => editor.availability("core.node.create", { type: "core.sticky" }).available,
+    useCallback(
+      () => editor.availability("core.node.create", { type: "core.sticky" }).available,
+      [editor],
+    ),
   );
   const root = useRef<HTMLDivElement>(null);
   const area = useVisualArea();
@@ -387,18 +390,18 @@ function PhoneTools({
   const create = (type: string): void => {
     phone.create(type, stage());
   };
-  const selection = view.selection[0];
+  const selection = selectionIds[0];
   useEffect(() => {
     if (
       followSelection &&
       state.mode === "select" &&
-      view.selection.length === 1 &&
+      selectionIds.length === 1 &&
       selection &&
       selection !== state.target
     )
       phone.inspect(selection);
-  }, [followSelection, phone, selection, state.mode, state.target, view.selection.length]);
-  const ids = view.selection.filter((id) => scene.nodes.some((node) => node.id === id));
+  }, [followSelection, phone, selection, state.mode, state.target, selectionIds.length]);
+  const ids = selectionIds.filter((id) => scene.nodes.some((node) => node.id === id));
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
   return (
     <div
@@ -427,7 +430,7 @@ function PhoneTools({
         </div>
       ) : state.mode === "multiple" ? (
         <div className="blanco-phone-bar" role="toolbar" aria-label="Selection tools">
-          <span>{String(view.selection.length)} selected</span>
+          <span>{String(selectionIds.length)} selected</span>
           <button
             type="button"
             onClick={() => {

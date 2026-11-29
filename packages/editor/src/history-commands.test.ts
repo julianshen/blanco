@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Receipt, Session, SessionStatus } from "@blanco/session";
+import type { Plugin } from "./contracts";
 import { createEditor } from "./create-editor";
 import { createFakeSession, createTestId } from "./test-fake-session";
 
@@ -184,4 +185,78 @@ it("TASK-20 ruling: subscribeAvailability notifies on view, session, status, his
 
   unsub();
   unsub(); // safe twice
+});
+
+it("TASK-43: camera-only setView does not notify availability listeners; selection, scene, and viewport (when read) do", async () => {
+  const fake = createFakeSession();
+  const editor = createEditor(fake.session, { plugins: [], newId: createTestId() });
+  await Promise.resolve();
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  // Pure translation (pan) must not notify availability listeners
+  editor.execute("core.view.pan", { dx: 120, dy: 80 }, "touch");
+  await Promise.resolve();
+  expect(calls).toBe(0);
+
+  // Selection change notifies
+  editor.execute("core.select.set", { ids: ["n1"] }, "toolbar");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+
+  // Scene change notifies
+  fake.emitScene({ ...fake.session.snapshot().scene, nodes: [] });
+  await Promise.resolve();
+  expect(calls).toBe(2);
+
+  // Viewport change notifies once a command has read viewport geometry
+  expect(editor.availability("core.view.fit", { target: "board" }).available).toBe(false);
+  editor.setViewport({ width: 800, height: 600 });
+  await Promise.resolve();
+  expect(calls).toBe(3);
+});
+
+it("TASK-43: a command whose availability reads view geometry still updates when the view changes", async () => {
+  const fake = createFakeSession();
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.view.avail",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: ["test.view.avail.zoomed"],
+      requires: [],
+      optional: [],
+    },
+    activate: (host) => {
+      host.registerCommand({
+        id: "test.view.avail.zoomed",
+        describe: () => "Zoomed only",
+        availability: (context) =>
+          context.view.camera.zoom > 1
+            ? { available: true }
+            : { available: false, reason: "Zoom in first" },
+        run: () => ({ ok: true, value: { affected: [] } }),
+      });
+      return { ok: true as const, value: () => undefined };
+    },
+  };
+  const editor = createEditor(fake.session, { plugins: [plugin], newId: createTestId() });
+  await Promise.resolve();
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  expect(editor.availability("test.view.avail.zoomed", {})).toEqual({
+    available: false,
+    reason: "Zoom in first",
+  });
+
+  editor.execute("core.view.zoom", { factor: 2, at: { x: 0, y: 0 } }, "toolbar");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+  expect(editor.availability("test.view.avail.zoomed", {})).toEqual({ available: true });
 });

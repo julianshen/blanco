@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ToolPointer } from "@blanco/editor";
 import { Board } from "./board";
@@ -67,4 +68,72 @@ it("product p8: phone toggle, object sheet, one-level swipe and Back", () => {
   expect(screen.getByRole("toolbar", { name: "Selection tools" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(screen.getByRole("toolbar", { name: "Phone tools" })).toBeTruthy();
+});
+
+it("TASK-43: phone toolbar does not re-render on pan, and viewer/lease-loss disable write tools", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const node = makeNode("sticky", { type: "core.sticky", texts: { body: "Hi" } });
+  const fake = createFakeSession({ scene: makeScene([node]) });
+  let currentStatus: ReturnType<typeof fake.session.status> = { kind: "local", durable: true };
+  const statusListeners = new Set<(status: typeof currentStatus) => void>();
+  const session: typeof fake.session = {
+    ...fake.session,
+    status: () => currentStatus,
+    subscribeStatus: (listener) => {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
+    },
+  };
+  let panEditor!: ReturnType<typeof useBoardContext>["editor"];
+  function Capture() {
+    panEditor = useBoardContext().editor;
+    return null;
+  }
+  let renders = 0;
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Profiler
+        id="phone-toolbar"
+        onRender={() => {
+          renders += 1;
+        }}
+      >
+        <Board.Toolbar />
+      </Profiler>
+      <Capture />
+    </BoardProvider>,
+  );
+  expect(screen.getByRole("button", { name: "Sticky" })).toBeTruthy();
+  const initialRenders = renders;
+
+  await act(async () => {
+    panEditor.execute("core.view.pan", { dx: 50, dy: 40 }, "touch");
+    panEditor.execute("core.view.pan", { dx: 50, dy: 40 }, "touch");
+    await Promise.resolve();
+  });
+  expect(renders).toBe(initialRenders);
+
+  // Lease loss disables write tools
+  await act(async () => {
+    currentStatus = { kind: "read-only", reason: "lease" };
+    for (const listener of [...statusListeners]) listener(currentStatus);
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("button", { name: "Sticky" })).toBeNull();
+
+  // Viewer role also disables write tools
+  cleanup();
+  const viewer = createFakeSession({ scene: makeScene([node]), role: "viewer" });
+  render(
+    <BoardProvider session={viewer.session} plugins={[]}>
+      <Board.Toolbar />
+    </BoardProvider>,
+  );
+  expect(screen.queryByRole("button", { name: "Sticky" })).toBeNull();
 });

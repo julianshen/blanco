@@ -50,6 +50,10 @@ function isReadOnlyView(session: Session, narrowed?: Role): boolean {
   return role === "viewer" || role === "commenter" || session.status().kind === "read-only";
 }
 
+function sameIds(a: readonly Id[], b: readonly Id[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
+}
+
 /**
  * Creates an isolated `Editor` for one mounted view on `session` (arch p4, D-05).
  * Never stores module-level mutable state and never closes `session` on `dispose`. [draft]
@@ -75,6 +79,8 @@ export const createEditor: CreateEditor = (
   const availabilityListeners = new Set<() => void>();
   const registry = createEditorRegistry();
   let availabilityPending = false;
+  let readsCamera = false;
+  let readsViewport = false;
 
   const notifyAvailability = (): void => {
     if (disposed || availabilityPending) return;
@@ -88,11 +94,20 @@ export const createEditor: CreateEditor = (
     });
   };
 
-  const notifyView = (): void => {
-    notifyAvailability();
-    for (const listener of [...viewListeners]) {
-      listener(viewState);
+  const viewAffectsAvailability = (prev: ViewState, next: ViewState): boolean => {
+    if (
+      !sameIds(prev.selection, next.selection) ||
+      !sameIds(prev.groupPath, next.groupPath) ||
+      prev.tool !== next.tool
+    ) {
+      return true;
     }
+    if (!readsCamera) return false;
+    return (
+      prev.camera.zoom !== next.camera.zoom ||
+      prev.camera.offsetX !== next.camera.offsetX ||
+      prev.camera.offsetY !== next.camera.offsetY
+    );
   };
 
   const setPreview = (preview: Preview | null): void => {
@@ -105,8 +120,14 @@ export const createEditor: CreateEditor = (
 
   const setView = (patch: Partial<ViewState>): void => {
     if (disposed) return;
+    const prev = viewState;
     viewState = { ...viewState, ...patch };
-    notifyView();
+    if (viewAffectsAvailability(prev, viewState)) {
+      notifyAvailability();
+    }
+    for (const listener of [...viewListeners]) {
+      listener(viewState);
+    }
   };
 
   const commandContext = (): CommandContext => ({
@@ -222,6 +243,30 @@ export const createEditor: CreateEditor = (
     notifyAvailability();
   });
 
+  const availabilityContext = (): CommandContext => {
+    const base = commandContext();
+    const baseView = base.view;
+    const trackedView: ViewState = {
+      get camera() {
+        readsCamera = true;
+        return baseView.camera;
+      },
+      selection: baseView.selection,
+      focus: baseView.focus,
+      tool: baseView.tool,
+      groupPath: baseView.groupPath,
+      following: baseView.following,
+    };
+    return {
+      ...base,
+      view: trackedView,
+      get viewport() {
+        readsViewport = true;
+        return base.viewport;
+      },
+    };
+  };
+
   const checkAvailability = (commandId: string, input: JsonValue): Availability => {
     const def = registry.commands.get(commandId);
     if (def === undefined) {
@@ -230,7 +275,7 @@ export const createEditor: CreateEditor = (
     if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlyView(session, options.role)) {
       return { available: false, reason: "Session is read-only" };
     }
-    return def.availability(commandContext(), input);
+    return def.availability(availabilityContext(), input);
   };
 
   return {
@@ -250,7 +295,9 @@ export const createEditor: CreateEditor = (
     },
     pluginStatus: () => [...registry.statuses],
     setViewport(size) {
+      const changed = viewport?.width !== size.width || viewport.height !== size.height;
       viewport = size;
+      if (changed && readsViewport) notifyAvailability();
     },
     preview: () => currentPreview,
     subscribePreview(listener): Cleanup {
