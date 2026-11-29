@@ -94,7 +94,41 @@ export function createRackRules(): DomainRules {
     version: "1.0.0",
     authorizeAndExpand(context, command, input: JsonValue): Result<RulePlan> {
       if (context.role === "viewer" || context.role === "commenter") {
-        return failure("PERMISSION_DENIED", "Role cannot mount equipment");
+        return failure("PERMISSION_DENIED", "Role cannot edit rack layout");
+      }
+      if (command === "blanco.rack.move") {
+        // [draft] Plan placement edits only the rack's position in its parent's coordinates.
+        if (!record(input) || Object.keys(input).length !== 3) {
+          return failure("VALIDATION", "Invalid rack position");
+        }
+        const { rackId, x, y } = input;
+        if (
+          typeof rackId !== "string" ||
+          typeof x !== "number" ||
+          typeof y !== "number" ||
+          !Number.isFinite(x) ||
+          !Number.isFinite(y)
+        ) {
+          return failure("VALIDATION", "Invalid rack position");
+        }
+        const rack = context.scene.nodes.find((node) => node.id === rackId);
+        if (rack?.type !== "blanco.rack.rack") return failure("NOT_FOUND", "Unknown rack");
+        return {
+          ok: true,
+          value: {
+            ops: [
+              {
+                op: "node.place",
+                id: rack.id,
+                parentId: rack.parentId,
+                order: rack.order,
+                pose: { ...rack.pose, x, y },
+              },
+            ],
+            privateWrites: [],
+            warnings: [],
+          },
+        };
       }
       if (command !== "blanco.rack.mount") return failure("NOT_FOUND", "Unknown rack command");
       if (

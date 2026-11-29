@@ -1,0 +1,240 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { collectRuleSet, createEditor } from "@blanco/editor";
+import type { Op, Scene, SceneNode } from "@blanco/model";
+import { runTransaction } from "@blanco/rules";
+import type { PresentationPlugin } from "@blanco/react";
+import { FabInspector, createFabPlugin } from "./index";
+
+afterEach(cleanup);
+
+type TestSession = Parameters<typeof createEditor>[0];
+type TestChange = Parameters<Parameters<TestSession["subscribe"]>[0]>[0];
+
+function makeNodes(): readonly SceneNode[] {
+  return [
+    {
+      id: "plan-a",
+      type: "blanco.fab.plan",
+      v: 1,
+      parentId: null,
+      order: "a1",
+      pose: { x: 0, y: 0, w: 900, h: 600, r: 0 },
+      props: { unit: "mm", scale: 1, planVersion: "1", sourcePlanId: null },
+      texts: { name: "Plan A" },
+      assetIds: [],
+    },
+    {
+      id: "eq-l07-a",
+      type: "blanco.fab.equipment",
+      v: 1,
+      parentId: null,
+      order: "a2",
+      pose: { x: 400, y: 120, w: 120, h: 70, r: 0 },
+      props: { planId: "plan-a", unit: "mm", clearance: 60, sourceId: null },
+      texts: { name: "EQ-L07" },
+      assetIds: [],
+    },
+    {
+      id: "plan-b",
+      type: "blanco.fab.plan",
+      v: 1,
+      parentId: null,
+      order: "b1",
+      pose: { x: 0, y: 0, w: 900, h: 600, r: 0 },
+      props: { unit: "mm", scale: 1, planVersion: "2", sourcePlanId: "plan-a" },
+      texts: { name: "Plan B" },
+      assetIds: [],
+    },
+    {
+      id: "eq-l07-b",
+      type: "blanco.fab.equipment",
+      v: 1,
+      parentId: null,
+      order: "b2",
+      pose: { x: 400, y: 120, w: 120, h: 70, r: 0 },
+      props: { planId: "plan-b", unit: "mm", clearance: 60, sourceId: "eq-l07-a" },
+      texts: { name: "EQ-L07" },
+      assetIds: [],
+    },
+    {
+      id: "route-b",
+      type: "blanco.fab.path",
+      v: 1,
+      parentId: null,
+      order: "b3",
+      pose: { x: 380, y: 230, w: 220, h: 40, r: 0 },
+      props: { planId: "plan-b", unit: "mm", sourceId: null },
+      texts: { name: "Main Wafer Route" },
+      assetIds: [],
+    },
+  ];
+}
+
+function openFabFixture() {
+  const plugin = createFabPlugin({ defaultClearanceMm: 0 });
+  const rules = collectRuleSet([plugin]);
+  if (!rules.ok) throw new Error("Rule collection failed");
+  let seq = 1;
+  let scene: Scene = {
+    format: "blanco",
+    version: 1,
+    id: "fab-scene-1",
+    title: "Fab Layout Alternatives",
+    nodes: [...makeNodes()],
+    edges: [],
+    assets: [],
+  };
+  let currentSnapshot = { seq: 1, epoch: 0, pendingIds: [] as const, scene };
+  const listeners = new Set<(change: TestChange) => void>();
+
+  const textContent = (nodeId: string, field: string) =>
+    scene.nodes.find((n) => n.id === nodeId)?.texts[field] ?? "";
+
+  const session: TestSession = {
+    boardId: "fab-1",
+    role: "editor",
+    capabilities: ["assets"],
+    status: () => ({ kind: "local", durable: false, tabOnly: true }),
+    snapshot: () => currentSnapshot,
+    submit(ops: readonly Op[]) {
+      const outcome = runTransaction(rules.value, {
+        context: { actorId: "tester", role: "editor", scene, now: 100, readPrivate: () => null },
+        ops,
+        env: { requestId: "t" },
+      });
+      if (!outcome.ok) return outcome;
+      seq += 1;
+      scene = outcome.value.applied.scene;
+      currentSnapshot = { seq, epoch: 0, pendingIds: [] as const, scene };
+      const change: TestChange = {
+        source: "local",
+        affected: outcome.value.applied.affected,
+        snapshot: currentSnapshot,
+      };
+      for (const listener of listeners) listener(change);
+      return {
+        ok: true as const,
+        value: {
+          txnId: `tx-${String(seq)}`,
+          affected: outcome.value.applied.affected,
+          local: "persisted" as const,
+          settled: Promise.resolve({
+            ok: true as const,
+            value: { seq, epoch: 0, outcome: "applied" as const, skipped: [] },
+          }),
+        },
+      };
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    subscribeStatus: () => () => undefined,
+    text({ nodeId, field }: { readonly nodeId: string; readonly field: string }) {
+      return {
+        at: { nodeId, field },
+        read: () => textContent(nodeId, field),
+        anchorAt: (index: number) => String(index),
+        indexOf: (anchor: string) => Number(anchor),
+        replace(from: string, to: string, insert: string) {
+          const cur = textContent(nodeId, field);
+          const next = `${cur.slice(0, Number(from))}${insert}${cur.slice(Number(to))}`;
+          return session.submit([
+            { op: "field.set", target: "node", id: nodeId, path: ["texts", field], value: next },
+          ]);
+        },
+        subscribe: () => () => undefined,
+        release: () => undefined,
+      };
+    },
+    assets: {
+      stage: (_file, name) => Promise.resolve({ ok: true, value: { assetId: `asset-${name}` } }),
+      status: () => "ready",
+      retry: (assetId) => Promise.resolve({ ok: true, value: { assetId } }),
+      read: () => Promise.reject(new Error("unused")),
+    },
+    close: () => Promise.resolve(),
+  };
+
+  const editor = createEditor(session, { plugins: [plugin], newId: () => "new-fab" });
+  return { plugin, session, editor };
+}
+
+describe("TASK-34 U-08 Semiconductor fab layout UI", () => {
+  it("registers PaintPort painters, rotates EQ-L07 in Plan B with clearance confirmation, and preserves Plan A", async () => {
+    const { plugin, session, editor } = openFabFixture();
+    expect(editor.painter("blanco.fab.plan")).toBeTypeOf("function");
+    expect(editor.painter("blanco.fab.area")).toBeTypeOf("function");
+    expect(editor.painter("blanco.fab.equipment")).toBeTypeOf("function");
+    expect(editor.painter("blanco.fab.obstacle")).toBeTypeOf("function");
+    expect(editor.painter("blanco.fab.path")).toBeTypeOf("function");
+
+    const panels: string[] = [];
+    const registry: Parameters<PresentationPlugin["present"]>[0] = {
+      registerView: () => ({ ok: true, value: () => undefined }),
+      registerPanel: (id) => {
+        panels.push(id);
+        return { ok: true, value: () => undefined };
+      },
+    };
+    expect(plugin.present(registry).ok).toBe(true);
+    expect(panels).toContain("blanco.fab.details");
+
+    const { rerender } = render(
+      <FabInspector editor={editor} selection={["eq-l07-b"]} surface="sheet" />,
+    );
+
+    // Compare with Plan A shows original placement
+    expect(screen.getByText("Plan A: (400, 120) mm · 0°")).toBeTruthy();
+
+    // Rotate 90° triggers clearance review for affected Main Wafer Route
+    fireEvent.click(screen.getByRole("button", { name: "Rotate 90°" }));
+    const confirmGroup = screen.getByRole("group", { name: "Confirm clearance review" });
+    expect(confirmGroup.textContent).toContain("EQ-L07");
+    expect(screen.getByRole("group", { name: "Clearance and routes" }).textContent).toContain(
+      "Main Wafer Route",
+    );
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirm placement" }));
+    });
+
+    await waitFor(() => {
+      const b = session.snapshot().scene.nodes.find((n) => n.id === "eq-l07-b");
+      expect(b?.pose.r).toBeCloseTo(Math.PI / 2, 5);
+    });
+
+    // Plan A retains its original 0° placement
+    const a = session.snapshot().scene.nodes.find((n) => n.id === "eq-l07-a");
+    expect(a?.pose.r).toBe(0);
+    expect(a?.pose.x).toBe(400);
+
+    // Leave a location comment
+    fireEvent.change(screen.getByLabelText("Location comment"), {
+      target: { value: "Verify wafer path clearance" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Leave comment" }));
+    expect(screen.getByText("Verify wafer path clearance")).toBeTruthy();
+
+    // Switch to Plan B details and search equipment
+    rerender(<FabInspector editor={editor} selection={["plan-b"]} surface="sidebar" />);
+    expect(screen.getByLabelText<HTMLInputElement>("Plan").value).toBe("Plan B");
+    fireEvent.change(screen.getByLabelText("Find equipment"), { target: { value: "L07" } });
+    expect(screen.getByRole("button", { name: /EQ-L07.*90°/ })).toBeTruthy();
+  });
+});
+
+it("independent model-size probe: 60mm clearance extends each edge 60mm", () => {
+  const { editor, session } = openFabFixture();
+  const node = session.snapshot().scene.nodes.find((n) => n.id === "eq-l07-b");
+  if (!node) throw Error("no equipment");
+  const testNode = { ...node, props: { ...node.props, clearance: 60, unit: "mm" } };
+  const dashed = editor
+    .painter(node.type)?.(testNode, "full")
+    .find((item) => item.kind === "rect" && item.dash);
+  expect(dashed).toMatchObject({ x: -60, y: -60, w: node.pose.w + 120, h: node.pose.h + 120 });
+});

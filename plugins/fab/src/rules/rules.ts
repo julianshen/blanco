@@ -46,9 +46,16 @@ function failure(
   };
 }
 
-function nodeUnit(node: SceneNode, fallback: FabUnit): FabUnit {
+export function nodeUnit(node: SceneNode, fallback: FabUnit = "mm"): FabUnit {
   const u = node.props["unit"];
   return isUnit(u) ? u : fallback;
+}
+
+export function nodeClearance(node: SceneNode, options: FabRulesOptions = {}): number {
+  const clearance = node.props["clearance"];
+  return isFiniteNum(clearance)
+    ? clearance
+    : (options.defaultClearanceMm ?? 0) / UNIT_TO_MM[nodeUnit(node, options.defaultUnit)];
 }
 
 function toMmPose(pose: Pose, unit: FabUnit, padUnits = 0): Pose {
@@ -148,11 +155,119 @@ function namespaceIssues(before: Scene, next: Scene): FieldIssue[] {
   return issues;
 }
 
+interface FabLayoutIssue extends FieldIssue {
+  readonly pairIds?: readonly [Id, Id];
+}
+
+/** Classify Fab layout with the same units, envelopes and severity for UI review and authority. */
+export function validateFabLayout(
+  beforeScene: Scene,
+  next: Scene,
+  options: FabRulesOptions,
+): readonly FabLayoutIssue[] {
+  const issues: FabLayoutIssue[] = namespaceIssues(beforeScene, next);
+  const plans = new Set(next.nodes.filter((n) => n.type === "blanco.fab.plan").map((n) => n.id));
+  const originalPlans = new Set(
+    beforeScene.nodes.filter((n) => n.type === "blanco.fab.plan").map((n) => n.id),
+  );
+  interface Layout {
+    node: SceneNode;
+    footprint: Pose;
+    envelope: Pose;
+  }
+  const byPlan = new Map<Id, Layout[]>();
+  const previous = new Map(beforeScene.nodes.map((n) => [n.id, n]));
+  for (const node of next.nodes) {
+    const spatial = isSpatialFabNode(node);
+    if (!spatial && node.type !== "blanco.fab.area") continue;
+    const planId = node.props["planId"];
+    if (typeof planId !== "string" || !plans.has(planId)) {
+      issues.push({
+        path: ["nodes", node.id, "props", "planId"],
+        message: "Fab object must belong to an existing plan",
+      });
+      continue;
+    }
+    const before = previous.get(node.id);
+    // [draft] A valid existing membership is immutable; creation chooses a plan.
+    const previousPlan = before?.props["planId"];
+    if (
+      typeof previousPlan === "string" &&
+      originalPlans.has(previousPlan) &&
+      previousPlan !== planId
+    ) {
+      issues.push({
+        path: ["nodes", node.id, "props", "planId"],
+        message: "Fab object cannot change plans",
+      });
+    }
+    if (!spatial) continue;
+    // [draft] Footprints are top-level in plan coordinates. A generic parent could move
+    // the footprint without invoking Fab validation.
+    if (node.parentId !== null) {
+      issues.push({
+        path: ["nodes", node.id, "parentId"],
+        message: "Fab footprints must use top-level plan coordinates",
+      });
+      continue;
+    }
+    const unit = nodeUnit(node, options.defaultUnit);
+    const clearance = node.type === "blanco.fab.equipment" ? nodeClearance(node, options) : 0;
+    const footprint = toMmPose(node.pose, unit);
+    const envelope = toMmPose(node.pose, unit, clearance);
+    // Leave headroom for corner construction and two-term axis projection.
+    if (
+      clearance < 0 ||
+      [footprint, envelope].some((pose) =>
+        Object.values(pose).some(
+          (n: number) => !Number.isFinite(n) || Math.abs(n) > Number.MAX_VALUE / 16,
+        ),
+      )
+    ) {
+      issues.push({
+        path: ["nodes", node.id, "pose"],
+        message: "Fab footprint or clearance exceeds the supported numeric range",
+      });
+      continue;
+    }
+    const items = byPlan.get(planId) ?? [];
+    items.push({ node, footprint, envelope });
+    byPlan.set(planId, items);
+  }
+
+  for (const items of byPlan.values()) {
+    for (const [i, a] of items.entries()) {
+      for (const b of items.slice(i + 1)) {
+        // [draft] Routes may intersect one another. Existing hard footprint checks
+        // still apply to pairs involving equipment or obstacles.
+        if (a.node.type === "blanco.fab.path" && b.node.type === "blanco.fab.path") continue;
+        const path = ["nodes", a.node.id, "pose"];
+        const pair = `${a.node.id} and ${b.node.id}`;
+        if (obbIntersects(a.footprint, b.footprint)) {
+          issues.push({
+            path,
+            pairIds: [a.node.id, b.node.id],
+            message: `Hard overlap between ${pair}`,
+          });
+        } else if (obbIntersects(a.envelope, b.envelope)) {
+          issues.push({
+            path,
+            pairIds: [a.node.id, b.node.id],
+            message: `Clearance intrusion between ${pair}`,
+            severity: "warning",
+          });
+        }
+      }
+    }
+  }
+
+  return issues;
+}
+
 /** U-08 product p21 / arch p21. [draft] Pure semiconductor fab layout rules. */
 export function createFabRules(options: FabRulesOptions = {}): DomainRules {
   const ruleVersion = options.ruleVersion ?? "1.0.0";
   const defaultUnit = options.defaultUnit ?? "mm";
-  const defaultClearanceMm = options.defaultClearanceMm ?? 0;
 
   return {
     pluginId: PLUGIN_ID,
@@ -220,108 +335,12 @@ export function createFabRules(options: FabRulesOptions = {}): DomainRules {
       return { ok: true, value: { ops, privateWrites: [], warnings: [] } };
     },
 
-    validateFinal(context: RuleContext, next: Scene): readonly FieldIssue[] {
-      const issues = namespaceIssues(context.scene, next);
-      const plans = new Set(
-        next.nodes.filter((n) => n.type === "blanco.fab.plan").map((n) => n.id),
-      );
-      const originalPlans = new Set(
-        context.scene.nodes.filter((n) => n.type === "blanco.fab.plan").map((n) => n.id),
-      );
-      interface Layout {
-        node: SceneNode;
-        footprint: Pose;
-        envelope: Pose;
-      }
-      const byPlan = new Map<Id, Layout[]>();
-      const previous = new Map(context.scene.nodes.map((n) => [n.id, n]));
-      for (const node of next.nodes) {
-        const spatial = isSpatialFabNode(node);
-        if (!spatial && node.type !== "blanco.fab.area") continue;
-        const planId = node.props["planId"];
-        if (typeof planId !== "string" || !plans.has(planId)) {
-          issues.push({
-            path: ["nodes", node.id, "props", "planId"],
-            message: "Fab object must belong to an existing plan",
-          });
-          continue;
-        }
-        const before = previous.get(node.id);
-        // [draft] A valid existing membership is immutable; creation chooses a plan.
-        const previousPlan = before?.props["planId"];
-        if (
-          typeof previousPlan === "string" &&
-          originalPlans.has(previousPlan) &&
-          previousPlan !== planId
-        ) {
-          issues.push({
-            path: ["nodes", node.id, "props", "planId"],
-            message: "Fab object cannot change plans",
-          });
-        }
-        if (!spatial) continue;
-        // [draft] Footprints are top-level in plan coordinates. A generic parent could move
-        // the footprint without invoking Fab validation.
-        if (node.parentId !== null) {
-          issues.push({
-            path: ["nodes", node.id, "parentId"],
-            message: "Fab footprints must use top-level plan coordinates",
-          });
-          continue;
-        }
-        const unit = nodeUnit(node, defaultUnit);
-        const rawClearance = node.props["clearance"];
-        // [draft] Missing equipment clearance uses the host default; explicit zero stays zero.
-        const clearance =
-          node.type === "blanco.fab.equipment"
-            ? isFiniteNum(rawClearance)
-              ? rawClearance
-              : defaultClearanceMm / UNIT_TO_MM[unit]
-            : 0;
-        const footprint = toMmPose(node.pose, unit);
-        const envelope = toMmPose(node.pose, unit, clearance);
-        // Leave headroom for corner construction and two-term axis projection.
-        if (
-          clearance < 0 ||
-          [footprint, envelope].some((pose) =>
-            Object.values(pose).some(
-              (n: number) => !Number.isFinite(n) || Math.abs(n) > Number.MAX_VALUE / 16,
-            ),
-          )
-        ) {
-          issues.push({
-            path: ["nodes", node.id, "pose"],
-            message: "Fab footprint or clearance exceeds the supported numeric range",
-          });
-          continue;
-        }
-        const items = byPlan.get(planId) ?? [];
-        items.push({ node, footprint, envelope });
-        byPlan.set(planId, items);
-      }
-
-      for (const items of byPlan.values()) {
-        for (const [i, a] of items.entries()) {
-          for (const b of items.slice(i + 1)) {
-            // [draft] Routes may intersect one another. Existing hard footprint checks
-            // still apply to pairs involving equipment or obstacles.
-            if (a.node.type === "blanco.fab.path" && b.node.type === "blanco.fab.path") continue;
-            const path = ["nodes", a.node.id, "pose"];
-            const pair = `${a.node.id} and ${b.node.id}`;
-            if (obbIntersects(a.footprint, b.footprint)) {
-              issues.push({ path, message: `Hard overlap between ${pair}` });
-            } else if (obbIntersects(a.envelope, b.envelope)) {
-              issues.push({
-                path,
-                message: `Clearance intrusion between ${pair}`,
-                severity: "warning",
-              });
-            }
-          }
-        }
-      }
-
-      return issues;
+    validateFinal(context, next) {
+      return validateFabLayout(context.scene, next, options).map((issue) => ({
+        path: issue.path,
+        message: issue.message,
+        ...(issue.severity ? { severity: issue.severity } : {}),
+      }));
     },
 
     onTargetRemoved() {

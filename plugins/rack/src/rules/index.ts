@@ -6,7 +6,7 @@ export const RACK_MANIFEST = {
   version: "1.0.0",
   sdkMajor: 1,
   shapeTypes: ["blanco.rack.room", "blanco.rack.rack", "blanco.rack.equipment"],
-  commands: ["blanco.rack.mount"],
+  commands: ["blanco.rack.mount", "blanco.rack.move"],
   requires: [],
   optional: ["assets"],
 } as const;
