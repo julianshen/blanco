@@ -102,9 +102,10 @@
 }
 .gallery-import input {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  min-height: var(--gallery-target);
   opacity: 0;
   cursor: pointer;
 }

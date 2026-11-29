@@ -1,8 +1,8 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
-import { useGesture } from "@blanco/react";
+import { useFocusTargets, useGesture } from "@blanco/react";
 import type { Id, SceneNode } from "@blanco/model";
-import { color, size } from "@blanco/theme";
+import { color, size, type as typography } from "@blanco/theme";
 import {
   BOARD,
   CARD,
@@ -17,7 +17,8 @@ import {
 } from "./kanban-data";
 import { useScene, useView } from "./scene-hooks";
 import { controlsCss } from "./styles";
-import { ColumnHeader, KanbanBoardView, KanbanCardView } from "./views";
+import { createCardFocusRegistry, useKanbanFocus, type CardFocusRegistry } from "./focus-targets";
+import { ColumnHeader, KanbanBoardView, KanbanCardMeta } from "./views";
 
 function insertion(
   root: HTMLElement,
@@ -60,13 +61,23 @@ function InsertionLine(): ReactNode {
 export function KanbanBoardSurface({
   editor,
   boardId,
+  focusRegistry,
 }: {
   readonly editor: Editor;
   readonly boardId: Id;
+  readonly focusRegistry?: CardFocusRegistry;
 }): ReactNode {
   const scene = useScene(editor);
   const { selection } = useView(editor);
   const root = useRef<HTMLDivElement>(null);
+  const contextRegistry = useKanbanFocus();
+  const focusTargets = useFocusTargets();
+  const ownRegistry = useMemo(() => createCardFocusRegistry(), []);
+  const activeRegistry = focusRegistry ?? contextRegistry ?? ownRegistry;
+  useEffect(() => {
+    if (focusRegistry || contextRegistry) return;
+    return focusTargets?.register(editor, ownRegistry.focus);
+  }, [contextRegistry, editor, focusRegistry, focusTargets, ownRegistry]);
   const [problem, setProblem] = useState("");
   const board = scene.nodes.find((node) => node.id === boardId && node.type === BOARD);
   const select = (id: Id): void => {
@@ -140,20 +151,32 @@ export function KanbanBoardSurface({
               >
                 {cards.map((card) => {
                   const selected = selection.includes(card.id);
-                  const task = stringProp(card, "taskId");
+                  const task = stringProp(card, "taskId").trim();
+                  const title = (card.texts["title"] ?? "").trim();
+                  const fallbackTitle = !task && !title ? "Untitled card" : title;
                   return (
                     <div
                       key={card.id}
                       role="listitem"
                       data-kanban-card={card.id}
-                      style={{ position: "relative" }}
+                      style={{
+                        position: "relative",
+                        borderRadius: size.radius.sm,
+                        padding: size.space["2"],
+                        border: `${String(size.space["1"] / 4)}px solid ${selected ? color["focus.ring"] : color["border.default"]}`,
+                        background: color["surface.panel"],
+                        display: "grid",
+                        gap: size.space["1"],
+                      }}
                     >
                       {drop?.at === "before" && "id" in drop && drop.id === card.id && (
                         <InsertionLine />
                       )}
                       <button
+                        ref={(button) =>
+                          button ? activeRegistry.register(card.id, button) : undefined
+                        }
                         type="button"
-                        aria-label={[task, card.texts["title"]].filter(Boolean).join(" ")}
                         aria-pressed={selected}
                         onPointerDown={(event) => {
                           onDown(event, card);
@@ -165,18 +188,31 @@ export function KanbanBoardSurface({
                           textAlign: "start",
                           width: "100%",
                           minHeight: size["target.min"],
-                          borderRadius: size.radius.sm,
-                          padding: size.space["2"],
-                          border: `${String(size.space["1"] / 4)}px solid ${selected ? color["focus.ring"] : color["border.default"]}`,
+                          padding: 0,
+                          border: 0,
                           color: color["text.primary"],
-                          background: color["surface.panel"],
+                          background: "transparent",
                           font: "inherit",
                           userSelect: "none",
                           cursor: "grab",
+                          display: "grid",
+                          gap: size.space["1"],
+                          overflowWrap: "anywhere",
                         }}
                       >
-                        <KanbanCardView node={card} selected={selected} editing={false} zoom={1} />
+                        {task && (
+                          <span
+                            style={{
+                              color: color["text.secondary"],
+                              fontSize: typography.caption.size,
+                            }}
+                          >
+                            {task}{" "}
+                          </span>
+                        )}
+                        <strong>{fallbackTitle}</strong>
                       </button>
+                      <KanbanCardMeta node={card} />
                     </div>
                   );
                 })}

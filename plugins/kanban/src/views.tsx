@@ -58,19 +58,13 @@ export function KanbanColumnView({ node }: ShapeViewProps): ReactNode {
   return <ColumnHeader node={node} count={children(scene, node.id, CARD).length} />;
 }
 
-export function KanbanCardView({ node }: ShapeViewProps): ReactNode {
-  const task = stringProp(node, "taskId");
+export function KanbanCardMeta({ node }: { readonly node: SceneNode }): ReactNode {
   const assignee = stringProp(node, "assignee");
   const deadline = stringProp(node, "deadline");
   const tags = tagsOf(node);
+  if (!assignee && !deadline && tags.length === 0) return null;
   return (
     <span style={{ display: "grid", gap: size.space["1"], overflowWrap: "anywhere" }}>
-      {task && (
-        <span style={{ color: color["text.secondary"], fontSize: typography.caption.size }}>
-          {task}
-        </span>
-      )}
-      <strong>{node.texts["title"]}</strong>
       {(assignee || deadline) && (
         <span
           style={{
@@ -103,6 +97,23 @@ export function KanbanCardView({ node }: ShapeViewProps): ReactNode {
           ))}
         </span>
       )}
+    </span>
+  );
+}
+
+export function KanbanCardView({ node }: ShapeViewProps): ReactNode {
+  const task = stringProp(node, "taskId").trim();
+  const title = (node.texts["title"] ?? "").trim();
+  const fallbackTitle = !task && !title ? "Untitled card" : title;
+  return (
+    <span style={{ display: "grid", gap: size.space["1"], overflowWrap: "anywhere" }}>
+      {task && (
+        <span style={{ color: color["text.secondary"], fontSize: typography.caption.size }}>
+          {task}{" "}
+        </span>
+      )}
+      <strong>{fallbackTitle}</strong>
+      <KanbanCardMeta node={node} />
     </span>
   );
 }

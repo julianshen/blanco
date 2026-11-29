@@ -8,6 +8,7 @@ import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, PresentationPlugin } from "./contracts";
 import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
+import type { FocusTargets } from "./focus-targets";
 
 export interface ShapeStore {
   get(id: Id): SceneNode | undefined;
@@ -15,7 +16,7 @@ export interface ShapeStore {
   dispose(): void;
 }
 
-export interface BoardContextValue {
+interface BoardContextValue {
   readonly editor: Editor;
   readonly shapeStore: ShapeStore;
   readonly panelStore: PanelStore;
@@ -23,6 +24,7 @@ export interface BoardContextValue {
   readonly role: Role | undefined;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
+  readonly focusTargets: FocusTargets;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -111,6 +113,8 @@ interface Instance {
   shapeStore: ShapeStore;
   panelStore: PanelStore;
   clearTextFocus: () => void;
+  focusTargets: FocusTargets;
+  disposeFocusTargets: Cleanup;
   disposePresentation: () => void;
 }
 
@@ -122,6 +126,8 @@ function createInstance(
 ): Instance {
   const panelStore = createPanelStore();
   const presentationCleanups: (() => void)[] = [];
+  const targets = new Set<{ readonly focus: (id: Id) => boolean }>();
+  let focusTargetsDisposed = false;
   const writable = (): boolean => {
     const status = session.status().kind;
     return (
@@ -163,6 +169,27 @@ function createInstance(
     clearTextFocus: () => {
       editing.clear();
     },
+    focusTargets: {
+      register(requestedEditor, focus) {
+        if (focusTargetsDisposed || requestedEditor !== editor) return () => undefined;
+        const target = { focus };
+        targets.add(target);
+        return () => {
+          targets.delete(target);
+        };
+      },
+      focus(requestedEditor, id) {
+        if (focusTargetsDisposed || requestedEditor !== editor) return false;
+        for (const target of [...targets]) {
+          if (targets.has(target) && target.focus(id)) return true;
+        }
+        return false;
+      },
+    },
+    disposeFocusTargets() {
+      focusTargetsDisposed = true;
+      targets.clear();
+    },
     disposePresentation: () => {
       for (const c of presentationCleanups.splice(0)) {
         try {
@@ -176,6 +203,7 @@ function createInstance(
 }
 
 function disposeInstance(instance: Instance): void {
+  instance.disposeFocusTargets();
   try {
     instance.disposePresentation();
   } finally {
@@ -234,6 +262,7 @@ export function BoardProvider(
             shapeStore: active.shapeStore,
             panelStore: active.panelStore,
             clearTextFocus: active.clearTextFocus,
+            focusTargets: active.focusTargets,
             onProblem,
             role,
           }
@@ -258,8 +287,12 @@ export function BoardProvider(
   );
 }
 
+export function useOptionalBoardContext(): BoardContextValue | null {
+  return useContext(BoardContext);
+}
+
 export function useBoardContext(): BoardContextValue {
-  const ctx = useContext(BoardContext);
+  const ctx = useOptionalBoardContext();
   if (!ctx) throw new Error("BoardProvider is missing");
   return ctx;
 }

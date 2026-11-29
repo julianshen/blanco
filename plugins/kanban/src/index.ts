@@ -9,6 +9,7 @@ import { paintKanbanBoard, paintKanbanCard, paintKanbanColumn } from "./painters
 
 export { KanbanBoardSurface } from "./board-surface";
 export { KanbanCardInspector } from "./inspector";
+export { createCardFocusRegistry, KanbanFocusProvider } from "./focus-targets";
 
 function register(operations: readonly (() => Result<Cleanup>)[]): Result<Cleanup> {
   const cleanups: Cleanup[] = [];

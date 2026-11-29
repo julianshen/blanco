@@ -487,7 +487,6 @@ function PhoneTools({
             <>
               <button
                 type="button"
-                aria-label="Sticky"
                 onClick={() => {
                   create("core.sticky");
                 }}
@@ -496,7 +495,6 @@ function PhoneTools({
               </button>
               <button
                 type="button"
-                aria-label="Text"
                 onClick={() => {
                   create("core.text");
                 }}

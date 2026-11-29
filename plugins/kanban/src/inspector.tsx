@@ -1,9 +1,17 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { Editor } from "@blanco/editor";
 import { type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
 import {
   useBoundField,
   useBoundConfirmation,
+  useFocusTargets,
   resolveBoundTarget,
   type PanelProps,
 } from "@blanco/react";
@@ -19,6 +27,7 @@ import {
   moveInput,
   unchangedPlacement,
 } from "./kanban-data";
+import { useKanbanFocus } from "./focus-targets";
 import { controlsCss } from "./styles";
 import { useScene, useStatus } from "./scene-hooks";
 
@@ -49,19 +58,56 @@ function MoveTo({
   editor,
   scene,
   card,
+  surface,
+  focusCard,
   report,
 }: {
   readonly editor: Editor;
   readonly scene: Scene;
   readonly card: SceneNode;
+  readonly surface: PanelProps["surface"];
+  readonly focusCard: (cardId: Id) => boolean;
   readonly report: (message: string) => void;
 }): ReactNode {
   const confirmation = useBoundConfirmation(editor, card.id);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const pendingFocusRef = useRef<{
+    readonly cardId: Id;
+    readonly targetColumnId: Id;
+    readonly expectedActive: Element | null;
+  } | null>(null);
   const open = confirmation.pending;
   const [columnId, choose] = useState<Id>("");
   const boardId = scene.nodes.find((node) => node.id === card.parentId)?.parentId;
   const columns = boardId ? children(scene, boardId, COLUMN) : [];
   const selected = columns.some((column) => column.id === columnId) ? columnId : "";
+  useLayoutEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    if (surface === "sheet") {
+      pendingFocusRef.current = null;
+      return;
+    }
+    if (card.id !== pending.cardId || card.parentId !== pending.targetColumnId) return;
+    const restoreIfUnchanged = (): boolean => {
+      const active = document.activeElement;
+      if (active !== pending.expectedActive && active !== document.body && active !== null) {
+        return true;
+      }
+      return focusCard(pending.cardId);
+    };
+    if (restoreIfUnchanged()) {
+      pendingFocusRef.current = null;
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      pendingFocusRef.current = null;
+      if (!restoreIfUnchanged()) triggerRef.current?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [card.id, card.parentId, focusCard, surface]);
   const relocate = (at: "first" | "last"): void => {
     if (!selected) return;
     const current = editor.session.snapshot().scene;
@@ -83,13 +129,22 @@ function MoveTo({
     const destination = { columnId: selected, position: { at } };
     if (unchangedPlacement(editor.session.snapshot().scene, card, destination)) {
       confirmation.cancel();
+      triggerRef.current?.focus();
       return;
     }
     const result = editor.execute(MOVE, moveInput(card.id, destination), "toolbar");
     if (!result.ok) report(result.problem.message);
     else {
       report("");
+      triggerRef.current?.focus();
       confirmation.cancel();
+      if (surface !== "sheet") {
+        pendingFocusRef.current = {
+          cardId: card.id,
+          targetColumnId: selected,
+          expectedActive: document.activeElement,
+        };
+      }
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) {
           confirmation.open();
@@ -109,11 +164,14 @@ function MoveTo({
   return (
     <div>
       <button
+        ref={triggerRef}
         type="button"
         aria-expanded={open}
         onClick={() => {
-          if (open) confirmation.cancel();
-          else confirmation.open();
+          if (open) {
+            confirmation.cancel();
+            triggerRef.current?.focus();
+          } else confirmation.open();
         }}
       >
         Move to
@@ -153,6 +211,15 @@ function MoveTo({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              confirmation.cancel();
+              triggerRef.current?.focus();
+            }}
+          >
+            Cancel
+          </button>
         </div>
       )}
     </div>
@@ -195,11 +262,13 @@ function CardFields({
   scene,
   card,
   surface,
+  focusCard,
 }: {
   readonly editor: Editor;
   readonly scene: Scene;
   readonly card: SceneNode;
   readonly surface: PanelProps["surface"];
+  readonly focusCard: (cardId: Id) => boolean;
 }): ReactNode {
   const [problem, report] = useState("");
   useStatus(editor);
@@ -283,7 +352,16 @@ function CardFields({
           </label>
         ))}
       </fieldset>
-      {writable && <MoveTo editor={editor} scene={scene} card={card} report={report} />}
+      {writable && (
+        <MoveTo
+          editor={editor}
+          scene={scene}
+          card={card}
+          surface={surface}
+          focusCard={focusCard}
+          report={report}
+        />
+      )}
       {problem && (
         <div role="alert" style={{ color: color["text.danger"] }}>
           {problem}
@@ -293,13 +371,32 @@ function CardFields({
   );
 }
 
-export function KanbanCardInspector({ editor, selection, surface }: PanelProps): ReactNode {
+export function KanbanCardInspector({
+  editor,
+  selection,
+  surface,
+  focusCard,
+}: PanelProps & { readonly focusCard?: (cardId: Id) => boolean }): ReactNode {
   const scene = useScene(editor);
+  const kanbanFocus = useKanbanFocus();
+  const focusTargets = useFocusTargets();
+  const focusInBoard = useCallback(
+    (id: Id) => focusTargets?.focus(editor, id) ?? false,
+    [editor, focusTargets],
+  );
+  const resolvedFocusCard = focusCard ?? kanbanFocus?.focus ?? focusInBoard;
   const card =
     selection.length === 1
       ? scene.nodes.find((node) => node.id === selection[0] && node.type === CARD)
       : undefined;
   return card ? (
-    <CardFields key={card.id} editor={editor} scene={scene} card={card} surface={surface} />
+    <CardFields
+      key={card.id}
+      editor={editor}
+      scene={scene}
+      card={card}
+      surface={surface}
+      focusCard={resolvedFocusCard}
+    />
   ) : null;
 }

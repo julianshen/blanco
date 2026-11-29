@@ -15,30 +15,31 @@
     "e2e:offline": "playwright test -c playwright.offline.config.mjs"
   },
   "dependencies": {
-    "@blanco/model": "*",
     "@blanco/editor": "*",
+    "@blanco/export": "*",
+    "@blanco/konva": "*",
+    "@blanco/local": "*",
+    "@blanco/model": "*",
+    "@blanco/plugin-architecture": "*",
+    "@blanco/plugin-fab": "*",
+    "@blanco/plugin-flow": "*",
+    "@blanco/plugin-kanban": "*",
+    "@blanco/plugin-org": "*",
+    "@blanco/plugin-rack": "*",
+    "@blanco/plugin-sequence": "*",
+    "@blanco/plugin-workshop": "*",
     "@blanco/react": "*",
     "@blanco/session": "*",
-    "@blanco/local": "*",
     "@blanco/shared-client": "*",
-    "@blanco/export": "*",
-    "@blanco/plugin-kanban": "*",
     "@blanco/theme": "*",
-    "@blanco/konva": "*",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@blanco/plugin-org": "*",
-    "@blanco/plugin-workshop": "*",
-    "@blanco/plugin-architecture": "*",
-    "@blanco/plugin-flow": "*",
-    "@blanco/plugin-sequence": "*",
-    "@blanco/plugin-rack": "*",
-    "@blanco/plugin-fab": "*"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "vite": "*",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "*",
     "@types/react-dom": "^19.3.0",
+    "vite": "*",
     "vite-plugin-pwa": "2.0.0"
   }
 }
