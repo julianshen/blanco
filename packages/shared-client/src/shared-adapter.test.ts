@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalJson,
   LIMITS,
+  type ClientFrame,
+  type JsonValue,
+  type PresenceValue,
   type Op,
   type Result,
   type Scene,
@@ -10,7 +13,7 @@ import {
 } from "@blanco/model";
 import { coreRules, coreShapes, createRuleSet } from "@blanco/rules";
 import { defineAdapterContract, type Receipt, type Session } from "@blanco/session";
-import { createSharedAdapter } from "./index";
+import { createMemoryPendingStore, createSharedAdapter } from "./index";
 import { createAuthority, type Authority } from "./testing/authority";
 
 function must<T>(result: Result<T>): T {
@@ -314,7 +317,7 @@ it("arch p18: op and UTF-8 frame limits reject before sending", async () => {
   await a.close();
 });
 
-it("R-18: 500 deterministic two-client schedules end at the authority's canonical scene", async () => {
+it("R-18: 500 deterministic two-client schedules with reopen end at the authority's canonical scene", async () => {
   let rng = 0x42a09;
   const next = (max: number): number => {
     rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
@@ -322,18 +325,26 @@ it("R-18: 500 deterministic two-client schedules end at the authority's canonica
   };
   for (let schedule = 0; schedule < 500; schedule++) {
     const h = setup();
-    const clients = await pair(h);
-    const observers = clients.map((client, i) =>
+    const store = createMemoryPendingStore();
+    const reopen = async (actor: string): Promise<Session> =>
+      must(
+        await createSharedAdapter({ ...h.options(actor), pendingStore: store }).open({
+          boardId: "room",
+        }),
+      );
+    const observe = (client: Session, actor: string) =>
       client.drafts?.subscribe((drafts) => {
-        for (const draft of drafts) h.recordDraft(i === 0 ? "a" : "b", draft.txnId);
-      }),
-    );
+        for (const draft of drafts) h.recordDraft(actor, draft.txnId);
+      });
+    const clients: [Session, Session] = [await reopen("a"), await reopen("b")];
+    const observers = [observe(clients[0], "a"), observe(clients[1], "b")];
+    await h.flush();
     for (let step = 0; step < 18; step++) {
-      const side = next(2),
-        a = clients[side] ?? clients[0],
+      const side = next(2) === 0 ? 0 : 1,
+        a = clients[side],
         who = side === 0 ? "a" : "b";
       const id = `s${String(schedule)}-${String(step)}`;
-      switch (next(11)) {
+      switch (next(12)) {
         case 0:
         case 1:
         case 2:
@@ -362,6 +373,12 @@ it("R-18: 500 deterministic two-client schedules end at the authority's canonica
           break;
         case 10:
           h.forceReset();
+          break;
+        case 11:
+          observers[side]?.();
+          await a.close();
+          clients[side] = await reopen(who);
+          observers[side] = observe(clients[side], who);
           break;
       }
     }
@@ -609,13 +626,11 @@ it("TASK42-C01: the epoch barrier exposes only this actor's submitted text befor
   await b.close();
 });
 
-it("TASK-42: phase 1 asset port returns unavailable and omitted features have no capability", async () => {
+it("TASK-42: shared asset port returns unavailable and omitted features have no capability", async () => {
   const h = setup();
   const a = await open(h);
   await h.flush();
-  expect(a.capabilities).toEqual(["offlineQueue"]);
-  expect(a.presence).toBeUndefined();
-  expect(a.resources).toBeUndefined();
+  expect(a.capabilities).not.toContain("assets");
   expect(a.history).toBeUndefined();
   expect(a.assets.status("asset")).toBe("unavailable");
   const calls = [
@@ -626,5 +641,310 @@ it("TASK-42: phase 1 asset port returns unavailable and omitted features have no
   for (const result of await Promise.all(calls)) {
     expect(result).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
   }
+  await a.close();
+});
+
+it("C-07: latest presence wins, oversized updates are rejected, and reconnect resends after ready", async () => {
+  const h = setup();
+  const frames: ClientFrame[] = [];
+  const options = h.options("a");
+  const session = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            send(frame) {
+              frames.push(frame);
+              link.send(frame);
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const presence = session.presence;
+  expect(session.capabilities).toContain("presence");
+  presence.set({ device: "phone", selection: ["first"] });
+  presence.set({ device: "phone", selection: ["discard"] });
+  presence.set({ device: "phone", selection: ["latest"] });
+  const sent = () => frames.filter((frame) => frame.t === "presence.set");
+  expect(sent().map((frame) => frame.value?.selection)).toEqual([["first"]]);
+  expect(presence.set({ device: "phone", selection: ["界".repeat(1500)] })).toMatchObject({
+    ok: false,
+    problem: { code: "TOO_LARGE" },
+  });
+  await h.advance(66);
+  expect(sent()).toHaveLength(1);
+  await h.advance(1);
+  expect(sent().map((frame) => frame.value?.selection)).toEqual([["first"], ["latest"]]);
+  h.disconnect("a");
+  await h.reconnect((frame) => frame.t !== "ready");
+  expect(sent()).toHaveLength(2);
+  await h.flush();
+  expect(sent().at(-1)?.value?.selection).toEqual(["latest"]);
+  expect(sent()).toHaveLength(3);
+  expect(session.snapshot().seq).toBe(0);
+  await session.close();
+});
+
+it("C-07: incoming presence handles expiry, explicit clears, and own actor filtering", async () => {
+  const h = setup();
+  const callbacks: ((frame: ServerFrame) => void)[] = [];
+  const options = h.options("a");
+  const session = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              callbacks.push(listener);
+              return link.onMessage(listener);
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const members: string[][] = [];
+  const presence = session.presence;
+  const off = presence.subscribe((items) => {
+    members.push(items.map(({ actorId }) => actorId));
+  });
+  const send = (id: string, value: PresenceValue | null): void => {
+    callbacks.at(-1)?.({ t: "presence.set", actor: { id, name: id }, sessionId: id, value });
+  };
+  const value = { device: "desktop", selection: [] } as const;
+  send("a", value);
+  send("b", value);
+  send("b", null);
+  send("c", value);
+  await h.advance(29_999);
+  expect(members).toEqual([["b"], [], ["c"]]);
+  await h.advance(1);
+  expect(members).toEqual([["b"], [], ["c"], []]);
+  off();
+  expect(session.snapshot().seq).toBe(0);
+  await session.close();
+});
+
+it("arch p18: resources pass through HTTP failures, identify changed resources, and requery after reconnect", async () => {
+  const h = setup();
+  const callbacks: ((frame: ServerFrame) => void)[] = [];
+  const received: unknown[] = [];
+  const denied = {
+    ok: false,
+    problem: { code: "RATE_LIMITED", requestId: "request", retryable: true, message: "Slow down" },
+  } as const;
+  const options = h.options("a");
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      http(operationId: string, input: JsonValue) {
+        received.push([operationId, input]);
+        return Promise.resolve(denied);
+      },
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              callbacks.push(listener);
+              return link.onMessage(listener);
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  const notices: string[][] = [];
+  const resources = a.resources;
+  const off = resources.subscribe((kind, id) => {
+    notices.push([kind, id]);
+  });
+  await h.flush();
+  expect(await resources.call("comments.list", { board: "room" })).toBe(denied);
+  callbacks.at(-1)?.({ t: "resource.changed", kind: "thread", id: "one" });
+  h.disconnect("a");
+  await h.reconnect();
+  expect(received).toEqual([["comments.list", { board: "room" }]]);
+  expect(notices).toEqual([
+    ["thread", "one"],
+    ["*", ""],
+  ]);
+  off();
+  off();
+  await a.close();
+});
+
+it("TR-46 failure 2: close and reopen keeps original offline work private and resends only after ready", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const reopen = async (actor: string): Promise<Session> =>
+    must(
+      await createSharedAdapter({ ...h.options(actor), pendingStore: store }).open({
+        boardId: "room",
+      }),
+    );
+  const a = await reopen("a");
+  await h.flush();
+  h.disconnect("a");
+  must(a.submit([add("offline")], { txnId: "original" }));
+  await a.close();
+  const b = await reopen("b");
+  await h.flush();
+  expect(has(b, "offline")).toBe(false);
+  expect(h.sent).toHaveLength(0);
+  const recovered = await reopen("a");
+  const ready = h.take((frame) => frame.t === "ready");
+  await h.flush();
+  expect(h.sent).toHaveLength(0);
+  ready.deliver();
+  await h.flush();
+  expect(has(recovered, "offline")).toBe(true);
+  expect(h.sent.map(({ txn }) => txn.id)).toEqual(["original"]);
+  expect(h.accepted).toHaveLength(1);
+  await recovered.close();
+  await b.close();
+});
+
+it("R-18: reopened old-epoch pending text becomes a durable actor-bound draft", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const reopen = async (actor: string): Promise<Session> =>
+    must(
+      await createSharedAdapter({ ...h.options(actor), pendingStore: store }).open({
+        boardId: "room",
+      }),
+    );
+  const a = await reopen("a");
+  await h.flush();
+  h.disconnect("a");
+  const binding = a.text(at);
+  const start = binding.anchorAt(0);
+  const receipt = must(binding.replace(start, start, "durable copy"));
+  await a.close();
+  h.restore(seed());
+  const restored = await reopen("a");
+  await h.flush();
+  expect(restored.drafts?.list()).toMatchObject([
+    {
+      id: receipt.txnId,
+      epoch: 1,
+      problem: { code: "STALE_EPOCH" },
+      texts: [{ at, text: "durable copy" }],
+    },
+  ]);
+  expect(h.sent).toEqual([]);
+  await restored.close();
+  const again = await reopen("a");
+  await h.flush();
+  expect(again.drafts?.list()).toHaveLength(1);
+  again.drafts?.discard(receipt.txnId);
+  await again.close();
+  const discarded = await reopen("a");
+  await h.flush();
+  expect(discarded.drafts?.list()).toEqual([]);
+  await discarded.close();
+});
+
+it("hard rule 8: failed queue writes never transmit and later dependent writes do not persist", async () => {
+  const h = setup();
+  const stored = createMemoryPendingStore();
+  const calls: string[] = [];
+  const quota = {
+    ok: false,
+    problem: { code: "QUOTA", message: "Could not save", requestId: "first", retryable: false },
+  } as const;
+  const a = must(
+    await createSharedAdapter({
+      ...h.options("a"),
+      pendingStore: {
+        ...stored,
+        queue(scope, entry) {
+          calls.push(entry.txn.id);
+          return entry.txn.id === "first" ? Promise.resolve(quota) : stored.queue(scope, entry);
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const first = must(a.submit([add("one")], { txnId: "first" }));
+  const second = must(a.submit([add("two")], { txnId: "second", dependsOn: ["first"] }));
+  expect(await outcome(first)).toBe("QUOTA");
+  await a.close();
+  expect(await outcome(second)).toBe("QUOTA");
+  expect(h.sent).toEqual([]);
+  expect(calls).toEqual(["first"]);
+  expect(must(await stored.load({ boardId: "room", actorId: "a" })).pending).toEqual([]);
+});
+
+it("R-18: a sent record reopens through a covering checkpoint and learns a lost receipt", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const adapter = createSharedAdapter({ ...h.options("a"), pendingStore: store });
+  const a = must(await adapter.open({ boardId: "room" }));
+  await h.flush();
+  must(a.submit([add("once")], { txnId: "once" }));
+  await h.flush((frame) => frame.t !== "ack");
+  expect(h.accepted).toHaveLength(1);
+  await a.close();
+  const b = must(await adapter.open({ boardId: "room" }));
+  await h.flush();
+  expect(h.sent.map(({ txn }) => txn)).toEqual([h.sent[0]?.txn, h.sent[0]?.txn]);
+  expect(h.accepted).toHaveLength(1);
+  expect(b.drafts?.list()).toEqual([]);
+  expect(b.status()).toEqual({ kind: "online", pending: 0 });
+  expect(canonicalJson(b.snapshot().scene)).toBe(canonicalJson(h.scene()));
+  await b.close();
+});
+
+it("hard rule 8: the authority sees no frame until both queue and sent marker are durable", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  let releaseQueue!: () => void;
+  let releaseSent!: () => void;
+  const queueGate = new Promise<void>((resolve) => {
+    releaseQueue = resolve;
+  });
+  const sentGate = new Promise<void>((resolve) => {
+    releaseSent = resolve;
+  });
+  const a = must(
+    await createSharedAdapter({
+      ...h.options("a"),
+      pendingStore: {
+        ...store,
+        async queue(scope, entry) {
+          await queueGate;
+          return store.queue(scope, entry);
+        },
+        async markSent(scope, txn) {
+          await sentGate;
+          return store.markSent(scope, txn);
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const receipt = must(a.submit([add("new")], { txnId: "held" }));
+  expect(receipt.local).toBe("volatile");
+  await h.flush();
+  expect(h.sent).toHaveLength(0);
+  releaseQueue();
+  await h.flush();
+  expect(h.sent).toHaveLength(0);
+  releaseSent();
+  await h.flush();
+  expect(h.sent).toHaveLength(1);
+  expect(await outcome(receipt)).toBe("applied");
   await a.close();
 });

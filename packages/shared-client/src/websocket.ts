@@ -48,6 +48,44 @@ function problem(value: unknown): boolean {
   );
 }
 
+function presence(value: unknown): boolean {
+  if (value === null) return true;
+  if (
+    !record(value) ||
+    !oneOf(value["device"], ["desktop", "phone", "tablet"]) ||
+    !Array.isArray(value["selection"]) ||
+    !value["selection"].every((id: unknown) => typeof id === "string")
+  )
+    return false;
+  const cursor = value["cursor"];
+  if (
+    cursor !== undefined &&
+    (!record(cursor) || !Number.isFinite(cursor["x"]) || !Number.isFinite(cursor["y"]))
+  )
+    return false;
+  const text = value["text"];
+  if (text !== undefined) {
+    if (
+      !record(text) ||
+      !stringFields(text, "anchor") ||
+      (text["head"] !== undefined && !stringFields(text, "head"))
+    )
+      return false;
+    const at = text["at"];
+    if (!record(at) || !stringFields(at, "field")) return false;
+    if (typeof at["nodeId"] === "string") {
+      if (at["edgeId"] !== undefined || (at["partId"] !== undefined && !stringFields(at, "partId")))
+        return false;
+    } else if (
+      !stringFields(at, "edgeId") ||
+      at["nodeId"] !== undefined ||
+      at["partId"] !== undefined
+    )
+      return false;
+  }
+  return value["following"] === undefined || stringFields(value, "following");
+}
+
 /** Validates envelope fields before the state machine can use them. applyOps checks op bodies. */
 function validFrame(value: unknown): value is ServerFrame {
   if (!record(value)) return false;
@@ -98,6 +136,8 @@ function validFrame(value: unknown): value is ServerFrame {
       return value["role"] === null || oneOf(value["role"], ROLES);
     case "pong":
       return stringFields(value, "nonce");
+    case "presence.set":
+      return actor(value["actor"]) && stringFields(value, "sessionId") && presence(value["value"]);
     case "resource.changed":
       return oneOf(value["kind"], RESOURCE_KINDS) && stringFields(value, "id");
     default:
@@ -105,7 +145,7 @@ function validFrame(value: unknown): value is ServerFrame {
   }
 }
 
-/** [draft] Browser JSON transport. Presence broadcasts are ignored in phase 1. */
+/** [draft] Browser JSON transport. */
 export function createWebSocketTransport(
   makeSocket: (url: string) => Socket = (url) => new WebSocket(url),
 ): Transport {
@@ -154,9 +194,8 @@ export function createWebSocketTransport(
           stop();
           return;
         }
-        if (record(frame) && frame["t"] === "presence.set") return;
         if (validFrame(frame)) messages.emit(frame);
-        else stop();
+        else if (!(record(frame) && frame["t"] === "presence.set")) stop();
       }
 
       socket.addEventListener("open", onOpen);

@@ -1,41 +1,64 @@
 # TASK-44 shared client phase 2
 
-Stopped at the storage contract review, as the brief directs when a required field is missing. TR-46 failure path 2 requires recovery of pending work and drafts after reopen. The declared IndexedDB layout cannot round-trip a transaction draft exposed through `Session.drafts`. [Task brief](../TASK-44-shared-client-phase2.md) · [TR-46](../../specs/sync-and-server.md#tr-46)
+Implemented live presence, HTTP resource delegation, and opt-in durable pending work. The IndexedDB port uses the coordinator's version 2 layout. It writes the outbox and journal atomically, persists the send marker before transmission, and waits for transaction completion before reporting a storage transition. Reopen restores only the requesting actor's entries, catches up through Ready, then retries the original wire transaction. Older-epoch work becomes copyable drafts. A covering checkpoint and a lost ACK still produce one authority-side effect.
+
+Presence coalesces outgoing updates to the latest value, validates the UTF-8 payload before sending, expires other members, and refreshes the local value on Ready after reconnect. Resource calls forward the injected HTTP result unchanged. Resource subscribers receive the specific changed resource and one invalidation after reconnect.
 
 ## Files
 
+- `packages/shared-client/src/index.ts`
+- `packages/shared-client/src/phase2-contracts.ts`
+- `packages/shared-client/src/pending-store.ts`
+- `packages/shared-client/src/presence.ts`
+- `packages/shared-client/src/shared-adapter.ts`
+- `packages/shared-client/src/shared-adapter.test.ts`
+- `packages/shared-client/src/testing/authority.ts`
+- `packages/shared-client/src/text.ts`
+- `packages/shared-client/src/websocket.ts`
+- `packages/shared-client/src/websocket.test.ts`
+- `packages/local/src/idb.ts`
+- `packages/local/src/idb-backend.ts`
+- `packages/local/src/index.ts`
+- `packages/local/src/pending-store.ts`
+- `packages/local/src/pending-store.test.ts`
+- `apps/demo/src/pending-store-compat.ts`
 - `docs/tasks/reports/TASK-44-codex.md`
 
 ## Exports
 
-No exports added. The addendum's dependency boundary is compatible with declaring the two ports independently from public model and session types and checking assignability in the demo. The compatibility check awaits the storage contract ruling.
+- Shared `PendingStore`, `PendingScope`, `PendingRecord`, and `PendingSnapshot` describe load, queue, transmission, settlement, isolation, and discard in terms of public model and session types.
+- `createMemoryPendingStore()` provides a host-owned in-memory implementation that can be retained across adapter opens.
+- The root shared `SharedAdapterOptions` extends the existing connection options with injected HTTP and pending-store ports. `SharedClientAdapter` and `SharedClientSession` describe the shared adapter's definite presence and resource ports and the typed presence validation result.
+- Local `createIndexedDbPendingStore()` implements the same structural port using the existing store declarations. Neither package imports the other.
+- Demo `CompatibleIndexedDbPendingStore` is a type-only assignability check at the permitted cross-package boundary.
+- Internal local IndexedDB helpers are shared with the existing local backend. Internal shared helpers handle timer-bound presence and recover submitted text literals from the normalized journal.
 
 ## Commands
 
-- `npx prettier --write docs/tasks/reports/TASK-44-codex.md` formatted this report.
-- `npx prettier --check docs/tasks/reports/TASK-44-codex.md` reported that all matched files use Prettier code style.
-- No package done-checks ran because implementation stopped before adding tests or changing code.
+| Command                                                                                                   | Observed result                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial focused Vitest run for presence, resources, reopen and version 2 storage                          | Seven failures before implementation.                                                                                                                                                                                 |
+| `npx vitest run packages/shared-client/src packages/local/src`                                            | 8 files passed, 121 tests passed. Includes the adapter contract and 500 seeded two-client schedules with close and reopen.                                                                                            |
+| `npm run typecheck -w @blanco/shared-client -w @blanco/local -w @blanco/demo`                             | All three TypeScript checks exited 0, including the demo compatibility assignment.                                                                                                                                    |
+| `npx eslint packages/shared-client packages/local apps/demo/src/pending-store-compat.ts --max-warnings 0` | Exit 0, no output.                                                                                                                                                                                                    |
+| `npx prettier --check packages/shared-client packages/local apps/demo/src/pending-store-compat.ts`        | All matched files use Prettier code style.                                                                                                                                                                            |
+| `npx vitest run apps/demo/src/task44-idb-integration.test.ts` in the temporary composition copy           | 1 file passed, 2 tests passed. The shared adapter and fake authority reopen against fake IndexedDB, check that the original ID sends once after Ready, and check a restored old-epoch text draft and actor isolation. |
+
+The IndexedDB tests cover version 1 to 2 upgrade without data loss, scope validation, old-epoch and deleted-target reason mapping, two transaction drafts sharing a field, and a quota abort after the transaction-draft write. The abort leaves the outbox and journal intact.
 
 ## Guesses
 
-None.
+- **[draft] Store lifetime and recovery.** The durable and host-owned in-memory stores are injected. Omitting the store preserves phase 1 session-scoped memory behavior. An open with saved pending work obtains its confirmed baseline from the authority before replay. This port persists pending journals and drafts.
+- **[draft] Timers and notifications.** Presence uses the requested 30-second expiry, 67 ms minimum spacing, and the newest live session's value for each actor. The reconnect invalidation sent to resource listeners is `("*", "")`. An HTTP port is optional for existing hosts and an unavailable port returns `UNAVAILABLE`.
+- **[draft] Field drafts.** The field table retains one row per actor and field. Discard removes the field row written by that transaction draft and restores a surviving draft for the same field when applicable. The transaction-draft store remains the complete source for `Session.drafts`.
+- **[draft] Storage failures.** Failed persistence settles the affected session's outstanding receipts with the storage problem and stops queued writes. A later open can recover earlier committed storage. The write-ahead sent marker can cause an extra idempotent retry if the process stops before actually sending.
 
 ## Contract problems
 
-### TASK44-C01 — DraftRecord cannot persist a transaction draft
-
-`DraftRecord` stores one addressed field's text, a timestamp, and a coarse reason. Its key is `[boardId, actorId, nodeId, fieldKey]`. A session `Draft` needs the original transaction ID and epoch, submitted operations, affected IDs, full problem, optional description, and zero or more submitted text fields. An isolated offline `node.place` has zero text fields, so there is no valid field row for it. Two transactions from different epochs writing the same field also have the same field-draft key. After reopen the adapter could neither reconstruct both transaction drafts nor discard one by its transaction ID. Retaining the journal supplies submitted ops and epoch, but the current journal and outbox records do not carry the draft's problem or associate field-draft rows with a transaction. [IndexedDB records and keys](../../../packages/local/src/store.ts) · [Session draft declaration](../../../packages/session/src/contracts.ts)
-
-**Ruling needed.** Define a durable transaction-draft record keyed by board, actor, epoch and transaction ID. Keep the field-level `DraftRecord` for text recovery, and define how its writes, the transaction draft and outbox removal commit atomically. The schema and migration are outside this task's current write scope.
-
-### TASK44-C02 — PresencePort has no declared failure result
-
-The brief requires local rejection with `TOO_LARGE` for an oversized presence payload. `PresencePort.set(value)` returns `void`, and the port has no error channel. A caller cannot receive a typed failure through the existing contract. Decide whether to return `Result<void>` or specify another error surface. [PresencePort](../../../packages/session/src/contracts.ts) · [Reference limits](../../specs/sync-and-server.md#reference-limits-p18)
-
-### TASK44-C03 — Actor binding and the existing shared outbox key need an explicit interpretation
-
-`OutboxRecord` and `JournalRecord` carry `actorId`, which supports actor-filtered recovery, but both primary keys are `[boardId, epoch, txnId]`. Two actors using the same caller-supplied transaction ID in a board epoch address the same rows. Confirm whether the phase 2 store must preserve both queues independently, which requires actor-qualified storage keys, or should preserve the existing keys and reject a cross-actor collision atomically without replacing the original record. The latter is consistent with authority-wide transaction deduplication by board and transaction ID. [Local keys](../../../packages/local/src/store.ts) · [Submission and deduplication](../../specs/sync-and-server.md#submission-p14)
+- **TASK44-C01 resolved by `6d573cb`.** IndexedDB version 2 persists typed transaction drafts and field-draft copies in `isolateShared`. `store.ts` was used as declared.
+- **TASK44-C02 remains on the generic session type.** The concrete shared session returns `Result<void>` from presence `set`, including `TOO_LARGE` for oversized payloads. The existing generic `PresencePort.set` is typed as returning `void`. Code that only knows `Session` cannot observe the typed result without a session contract ruling.
+- **TASK44-C03 uses the existing outbox and journal keys.** Actor-filtered reads and an atomic `ID_REUSE` on a same-board, same-epoch, same-ID cross-actor collision prevent another actor from reading or replacing that pending work. This follows the authority's shared transaction-ID namespace and preserves the current schema.
 
 ## Not verified
 
-Phase 2 behavior, the IndexedDB reopen tests, and structural port compatibility were not verified. The shared client, local adapter, demo compatibility file, and uncommitted TASK-38 files were left untouched.
+The persistence runs use fake IndexedDB, and the transport tests use a fake authority and a socket double. No production HTTP service or browser IndexedDB shutdown was exercised. The working-tree integration probe lived outside the repository so it could compose both packages without adding a cross-package test dependency.

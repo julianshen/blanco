@@ -20,22 +20,28 @@ import type {
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type {
-  Adapter,
   AssetPort,
   Change,
   Draft,
   DraftPort,
   OpenRequest,
   Receipt,
-  Session,
+  ResourcePort,
   SessionStatus,
   Settlement,
   Snapshot,
   SubmitOptions,
   TextBinding,
 } from "@blanco/session";
-import type { Connection, SharedAdapterOptions } from "./contracts";
-import { bindText, writtenTexts } from "./text";
+import type { Connection } from "./contracts";
+import type {
+  SharedAdapterOptions,
+  SharedClientAdapter,
+  SharedClientSession,
+} from "./phase2-contracts";
+import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
+import { SharedPresence } from "./presence";
+import { bindText, journalTexts, writtenTexts } from "./text";
 import { copy, err, failure, fingerprint, Listeners, ok } from "./values";
 
 const handshakeMs = 15_000;
@@ -55,6 +61,8 @@ interface Pending {
   readonly submittedAt: number;
   texts: Draft["texts"];
   sent?: Link;
+  saving?: true;
+  marking?: true;
   transmitted?: true;
   ack?: AckFrame;
   committed?: number;
@@ -78,6 +86,7 @@ interface Link {
   timer?: Cleanup;
   receiptTimer?: Cleanup;
   live: boolean;
+  announcedReady?: true;
 }
 
 function editable(role: Role): boolean {
@@ -101,8 +110,8 @@ function checkpointUrl(socketUrl: string, path: string): string {
   return state.href;
 }
 
-/** [draft] In-memory shared phase 1, using the host’s transport, clock and HTTP ports. */
-export function createSharedAdapter(options: SharedAdapterOptions): Adapter {
+/** [draft] Shared adapter using the host’s transport, clock, HTTP and pending-work ports. */
+export function createSharedAdapter(options: SharedAdapterOptions): SharedClientAdapter {
   return {
     kind: "shared",
     async open(request: OpenRequest) {
@@ -112,12 +121,18 @@ export function createSharedAdapter(options: SharedAdapterOptions): Adapter {
   };
 }
 
-class SharedSession implements Session {
-  readonly capabilities = Object.freeze(["offlineQueue"] as const);
+class SharedSession implements SharedClientSession {
+  readonly capabilities = Object.freeze(["offlineQueue", "presence"] as const);
+  private readonly scope: PendingScope;
+  private storage = Promise.resolve();
+  private storageFailed = false;
+  private readonly finalizing = new Set<Pending>();
   private readonly pending = new Map<string, Pending>();
   private readonly known = new Map<string, KnownReceipt>();
   private readonly sceneChanges = new Listeners<Change>();
   private readonly statusChanges = new Listeners<SessionStatus>();
+  private readonly resourceChanges = new Listeners<{ kind: string; id: Id }>();
+  readonly presence: SharedPresence;
   private readonly draftChanges = new Listeners<readonly Draft[]>();
   private readonly bindings = new Set<Cleanup>();
   private draftList: readonly Draft[] = Object.freeze([]);
@@ -137,6 +152,7 @@ class SharedSession implements Session {
   private cancelRetry: Cleanup | undefined;
   private retryAttempt = 0;
   private opened = false;
+  private hadReady = false;
   private barrier = false;
   private needBaseline = false;
   private closed = false;
@@ -145,10 +161,32 @@ class SharedSession implements Session {
     list: () => this.draftList,
     subscribe: (listener) => this.draftChanges.add(listener),
     discard: (id) => {
-      if (!this.draftList.some((draft) => draft.id === id)) return;
-      this.draftList = Object.freeze(this.draftList.filter((draft) => draft.id !== id));
-      this.announceDrafts();
+      const draft = this.draftList.find((draft) => draft.id === id);
+      if (!draft || this.closed) return;
+      this.persist(
+        (store) => store.discard(this.scope, draft),
+        () => {
+          if (this.closed) return;
+          this.draftList = Object.freeze(this.draftList.filter((item) => item !== draft));
+          this.announceDrafts();
+        },
+      );
     },
+  };
+
+  readonly resources: ResourcePort = {
+    call: (operationId, input) => {
+      const http = this.options.http;
+      if (!http || this.closed)
+        return Promise.resolve(
+          err(this.problem("UNAVAILABLE", "Shared resources are unavailable")),
+        );
+      return http(operationId, input);
+    },
+    subscribe: (listener) =>
+      this.resourceChanges.add(({ kind, id }) => {
+        listener(kind, id);
+      }),
   };
 
   readonly assets: AssetPort = {
@@ -162,6 +200,8 @@ class SharedSession implements Session {
     readonly boardId: Id,
     private readonly options: SharedAdapterOptions,
   ) {
+    this.scope = { boardId, actorId: options.actor.id };
+    this.presence = new SharedPresence(options.clock, options.actor.id);
     this.confirmed = copy({
       format: "blanco",
       version: 1,
@@ -216,12 +256,12 @@ class SharedSession implements Session {
     );
   }
 
-  async start(signal?: AbortSignal): Promise<Result<Session>> {
+  async start(signal?: AbortSignal): Promise<Result<SharedClientSession>> {
     if (signal?.aborted) {
       this.finish();
       return err(this.problem("UNAVAILABLE", "Opening the board was cancelled"));
     }
-    const initial = this.connect();
+    const initial = this.recoverAndConnect();
     if (!signal) return this.openResult(await initial);
     return new Promise((resolve) => {
       const abort = (): void => {
@@ -236,13 +276,75 @@ class SharedSession implements Session {
     });
   }
 
-  private openResult(problem: Problem | undefined): Result<Session> {
-    return problem && !problem.retryable ? err(problem) : ok(this);
+  private async recoverAndConnect(): Promise<Problem | undefined> {
+    const store = this.options.pendingStore;
+    if (store) {
+      let result: Result<PendingSnapshot>;
+      try {
+        result = await store.load(this.scope);
+      } catch {
+        result = err(this.problem("UNAVAILABLE", "Could not read pending work"));
+      }
+      if (this.closed) return this.problem("UNAVAILABLE", "The session is closed");
+      if (!result.ok) {
+        this.finish(result.problem);
+        return result.problem;
+      }
+      this.restorePending(result.value);
+    }
+    return this.connect();
+  }
+
+  private restorePending(snapshot: PendingSnapshot): void {
+    this.draftList = copy(snapshot.drafts);
+    this.announcedDrafts = this.draftList;
+    for (const draft of this.draftList) {
+      this.known.set(draft.txnId, {
+        payload: sha256Utf8(fingerprint([draft.ops, []])),
+        rejected: draft.problem,
+        receipt: Object.freeze({
+          txnId: draft.txnId,
+          affected: draft.affected,
+          local: "volatile" as const,
+          settled: Promise.resolve(err(draft.problem)),
+        }),
+      });
+    }
+    for (const record of snapshot.pending) {
+      const txn = copy(record.txn);
+      if (txn.boardId !== this.boardId) continue;
+      const affected = new Set<Id>();
+      for (const op of record.normalized) {
+        if (op.op === "node.add") affected.add(op.node.id);
+        else if ("id" in op) affected.add(op.id);
+        else if ("at" in op) affected.add("nodeId" in op.at ? op.at.nodeId : op.at.edgeId);
+      }
+      const entry = this.makePending(
+        txn,
+        [...affected],
+        record.submittedAt,
+        record.description,
+        journalTexts(record.normalized, record.inverse),
+      );
+      if (record.sent) {
+        entry.transmitted = true;
+        entry.uncertain = true;
+      }
+      this.pending.set(txn.id, entry);
+      this.known.set(txn.id, {
+        payload: sha256Utf8(fingerprint([txn.ops, txn.dependsOn ?? []])),
+        receipt: entry.receipt,
+      });
+    }
+  }
+
+  private openResult(problem: Problem | undefined): Result<SharedClientSession> {
+    return problem && (this.closed || !problem.retryable) ? err(problem) : ok(this);
   }
 
   close(): Promise<void> {
     this.finish();
-    return Promise.resolve();
+    return this.storage;
   }
 
   private finish(problem = this.problem("UNAVAILABLE", "The session is closed")): void {
@@ -252,12 +354,16 @@ class SharedSession implements Session {
     this.detach();
     for (const entry of this.pending.values()) entry.settle(err(problem));
     this.pending.clear();
+    for (const entry of this.finalizing) entry.settle(err(problem));
+    this.finalizing.clear();
     this.known.clear();
     this.replay("correction");
     for (const release of this.bindings) release();
     this.sceneChanges.clear();
     this.statusChanges.clear();
     this.draftChanges.clear();
+    this.presence.close();
+    this.resourceChanges.clear();
   }
 
   private problem(code: Problem["code"], message: string, requestId = this.boardId): Problem {
@@ -311,26 +417,35 @@ class SharedSession implements Session {
     const before = this.view.scene;
     const result = this.project(txn, before, now, this.projectedTombstones, this.privateProjection);
     if (!result.ok) return result;
-    let settle!: Pending["settle"];
-    const settled = new Promise<Result<Settlement>>((resolve) => {
-      settle = resolve;
-    });
-    const receipt = Object.freeze({
-      txnId: id,
-      affected: copy(result.value.applied.affected),
-      local: "volatile" as const,
-      settled,
-    });
-    const entry: Pending = {
+    const { applied, normalized } = result.value;
+    const entry = this.makePending(
       txn,
-      receipt,
-      settle,
-      submittedAt: now,
-      texts: writtenTexts(result.value.normalized, before, result.value.applied.scene),
-      ...(options.description === undefined ? {} : { description: options.description }),
-    };
+      applied.affected,
+      now,
+      options.description,
+      writtenTexts(normalized, before, applied.scene),
+    );
+    const { receipt } = entry;
     this.pending.set(id, entry);
     this.known.set(id, { payload, receipt });
+    if (this.options.pendingStore) {
+      entry.saving = true;
+      const record: PendingRecord = {
+        txn,
+        normalized,
+        inverse: applied.inverse,
+        submittedAt: now,
+        sent: false,
+        ...(entry.description === undefined ? {} : { description: entry.description }),
+      };
+      this.persist(
+        (store) => store.queue(this.scope, record),
+        () => {
+          delete entry.saving;
+          this.sendPending();
+        },
+      );
+    }
     this.updateOverlays(result.value);
     this.publish(
       result.value.applied.scene,
@@ -340,6 +455,59 @@ class SharedSession implements Session {
     );
     this.sendPending();
     return ok(receipt);
+  }
+
+  private makePending(
+    txn: Txn,
+    affected: readonly Id[],
+    submittedAt: number,
+    description: string | undefined,
+    texts: Draft["texts"],
+  ): Pending {
+    let settle!: Pending["settle"];
+    const settled = new Promise<Result<Settlement>>((resolve) => {
+      settle = resolve;
+    });
+    const receipt = Object.freeze({
+      txnId: txn.id,
+      affected: copy(affected),
+      local: "volatile" as const,
+      settled,
+    });
+    return {
+      txn,
+      receipt,
+      settle,
+      submittedAt,
+      texts,
+      ...(description === undefined ? {} : { description }),
+    };
+  }
+
+  private persist(
+    write: (store: PendingStore) => Promise<Result<void>>,
+    completed: () => void,
+  ): void {
+    const store = this.options.pendingStore;
+    if (!store) {
+      completed();
+      return;
+    }
+    this.storage = this.storage.then(async () => {
+      if (this.storageFailed) return;
+      let result: Result<void>;
+      try {
+        result = await write(store);
+      } catch {
+        result = err(this.problem("UNAVAILABLE", "Could not write pending work"));
+      }
+      if (!result.ok) {
+        this.storageFailed = true;
+        this.finish(result.problem);
+        return;
+      }
+      completed();
+    });
   }
 
   private project(
@@ -377,20 +545,43 @@ class SharedSession implements Session {
     const rejected = copy(problem);
     const known = this.known.get(entry.txn.id);
     if (known) known.rejected = rejected;
-    entry.settle(err(rejected));
-    this.draftList = Object.freeze([
-      ...this.draftList,
-      copy({
-        id: entry.txn.id,
-        txnId: entry.txn.id,
-        epoch: entry.txn.epoch,
-        problem: rejected,
-        ops: entry.txn.ops,
-        affected: entry.receipt.affected,
-        texts: entry.texts,
-        ...(entry.description === undefined ? {} : { description: entry.description }),
-      }),
-    ]);
+    const draft: Draft = copy({
+      id: entry.txn.id,
+      txnId: entry.txn.id,
+      epoch: entry.txn.epoch,
+      problem: rejected,
+      ops: entry.txn.ops,
+      affected: entry.receipt.affected,
+      texts: entry.texts,
+      ...(entry.description === undefined ? {} : { description: entry.description }),
+    });
+    const now = this.options.clock.now();
+    this.finalize(
+      entry,
+      (store) => store.isolate(this.scope, draft, now),
+      () => {
+        entry.settle(err(rejected));
+        this.draftList = Object.freeze([...this.draftList, draft]);
+      },
+    );
+  }
+
+  private finalize(
+    entry: Pending,
+    write: (store: PendingStore) => Promise<Result<void>>,
+    completed: () => void,
+  ): void {
+    this.finalizing.add(entry);
+    this.persist(write, () => {
+      this.finalizing.delete(entry);
+      if (this.closed) return;
+      completed();
+      if (this.options.pendingStore) {
+        this.refreshStatus();
+        this.announceDrafts();
+        if (this.link) this.watchReceipts(this.link);
+      }
+    });
   }
 
   private announceDrafts(): void {
@@ -409,18 +600,25 @@ class SharedSession implements Session {
     let scene = this.confirmed;
     for (const entry of this.pending.values()) {
       const { txn, ack } = entry;
+      if (txn.epoch !== this.epoch || (!this.opened && !this.link?.live)) continue;
       if (ack && ack.seq <= this.seq && ack.epoch === this.epoch) {
         this.pending.delete(txn.id);
         this.retryAttempt = 0;
-        entry.settle(
-          ok(
-            copy({
-              seq: ack.seq,
-              epoch: ack.epoch,
-              outcome: ack.outcome,
-              skipped: ack.skipped ?? [],
-            }),
-          ),
+        this.finalize(
+          entry,
+          (store) => store.complete(this.scope, txn),
+          () => {
+            entry.settle(
+              ok(
+                copy({
+                  seq: ack.seq,
+                  epoch: ack.epoch,
+                  outcome: ack.outcome,
+                  skipped: ack.skipped ?? [],
+                }),
+              ),
+            );
+          },
         );
         continue;
       }
@@ -499,7 +697,11 @@ class SharedSession implements Session {
     else if (this.barrier) status = { kind: "read-only", reason: "epoch" };
     else if (!this.opened) status = { kind: "opening" };
     else if (!editable(this.role)) status = { kind: "read-only", reason: "role" };
-    else status = { kind: this.link?.live ? "online" : "offline", pending: this.pending.size };
+    else
+      status = {
+        kind: this.link?.live ? "online" : "offline",
+        pending: this.pending.size + this.finalizing.size,
+      };
     const prior = this.currentStatus;
     if (
       status.kind === prior.kind &&
@@ -566,6 +768,7 @@ class SharedSession implements Session {
   private detach(): void {
     const link = this.link;
     this.link = undefined;
+    this.presence.pause();
     if (!link) return;
     link.timer?.();
     link.receiptTimer?.();
@@ -627,7 +830,14 @@ class SharedSession implements Session {
     if (!link?.live || !editable(this.role)) return;
     for (const entry of this.pending.values()) {
       if (!this.isLive(link)) return;
-      if (entry.sent === link || entry.ack || entry.txn.epoch !== this.epoch) continue;
+      if (
+        entry.sent === link ||
+        entry.saving ||
+        entry.marking ||
+        entry.ack ||
+        entry.txn.epoch !== this.epoch
+      )
+        continue;
       if (
         entry.txn.dependsOn?.some((id) => {
           const parent = this.pending.get(id);
@@ -639,11 +849,31 @@ class SharedSession implements Session {
         })
       )
         continue;
-      entry.sent = link;
-      entry.transmitted = true;
-      this.send(link, { t: "submit", txn: entry.txn });
+      this.transmit(link, entry);
     }
     if (this.link === link) this.watchReceipts(link);
+  }
+
+  private transmit(link: Link, entry: Pending): void {
+    entry.marking = true;
+    this.persist(
+      (store) => store.markSent(this.scope, entry.txn),
+      () => {
+        delete entry.marking;
+        if (this.pending.get(entry.txn.id) !== entry) return;
+        entry.transmitted = true;
+        if (
+          this.isLive(link) &&
+          editable(this.role) &&
+          entry.txn.epoch === this.epoch &&
+          !entry.ack
+        ) {
+          entry.sent = link;
+          this.send(link, { t: "submit", txn: entry.txn });
+        }
+        if (this.options.pendingStore) this.sendPending();
+      },
+    );
   }
 
   private watchReceipts(link: Link): void {
@@ -665,13 +895,14 @@ class SharedSession implements Session {
     link.reset?.abort.abort();
     delete link.reset;
     link.live = false;
+    this.presence.pause();
     this.watch(link);
-    if (previous === 0) return;
-    this.barrier = true;
+    this.barrier = previous !== 0;
     for (const entry of this.pending.values()) {
-      this.isolate(entry, this.problem("STALE_EPOCH", "The board was restored", entry.txn.id));
+      if (entry.txn.epoch < epoch)
+        this.isolate(entry, this.problem("STALE_EPOCH", "The board was restored", entry.txn.id));
     }
-    this.replay("correction");
+    if (this.barrier) this.replay("correction");
   }
 
   private receive(link: Link, frame: ServerFrame): void {
@@ -765,9 +996,13 @@ class SharedSession implements Session {
           this.sendPending();
         }
         break;
-      case "pong":
       case "presence.set":
+        this.presence.receive(frame);
+        break;
       case "resource.changed":
+        this.resourceChanges.emit({ kind: frame.kind, id: frame.id });
+        break;
+      case "pong":
         break;
     }
   }
@@ -787,6 +1022,7 @@ class SharedSession implements Session {
       return;
     }
     link.live = false;
+    this.presence.pause();
     const tail = link.tail;
     tail.checkpointSeq = frame.seq;
     link.reset?.abort.abort();
@@ -886,7 +1122,8 @@ class SharedSession implements Session {
         source = "correction";
       commit = tail.commits.get(this.seq + 1);
     }
-    if (!link.live) {
+    const becameLive = !link.live;
+    if (becameLive) {
       this.barrier = false;
       this.opened = true;
       if (this.pending.size === 0) this.retryAttempt = 0;
@@ -896,6 +1133,16 @@ class SharedSession implements Session {
     }
     if (tail.commits.size) this.retry();
     this.replay(source, [...affected]);
+    if (becameLive && this.isLive(link)) {
+      this.presence.ready((frame) => {
+        this.send(link, frame);
+      });
+      if (!link.announcedReady && this.isLive(link)) {
+        link.announcedReady = true;
+        if (this.hadReady) this.resourceChanges.emit({ kind: "*", id: "" });
+        this.hadReady = true;
+      }
+    }
     this.sendPending();
   }
 

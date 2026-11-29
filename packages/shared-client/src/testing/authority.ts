@@ -41,6 +41,7 @@ export interface Authority {
   epoch(): number;
   readonly queued: number;
   flush(deliver?: (frame: ServerFrame) => boolean): Promise<void>;
+  advance(ms: number, deliver?: (frame: ServerFrame) => boolean): Promise<void>;
   reconnect(deliver?: (frame: ServerFrame) => boolean): Promise<void>;
   take(predicate: (frame: ServerFrame) => boolean): Delivery;
   deliverAt(index: number, count: number): void;
@@ -249,8 +250,8 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
     throw new Error("Fake authority failed to drain");
   }
 
-  async function reconnect(deliver?: (frame: ServerFrame) => boolean): Promise<void> {
-    now += 30_000;
+  async function advance(ms: number, deliver?: (frame: ServerFrame) => boolean): Promise<void> {
+    now += ms;
     for (const [id, timer] of timers) {
       if (timer.at > now) continue;
       timers.delete(id);
@@ -325,7 +326,8 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
     resentDrafts,
     scheduled,
     flush,
-    reconnect,
+    advance,
+    reconnect: (deliver) => advance(30_000, deliver),
     scene: () => scene,
     epoch: () => epoch,
     get queued(): number {
@@ -388,7 +390,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
     async quiesce(): Promise<void> {
       await flush();
       for (const peer of peers) close(peer);
-      for (let i = 0; i < 4; i++) await reconnect();
+      for (let i = 0; i < 4; i++) await advance(30_000);
     },
   };
 }

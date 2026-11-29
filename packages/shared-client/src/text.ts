@@ -15,11 +15,27 @@ export function readText(scene: Scene, at: TextAddress): string | undefined {
 }
 
 export function writtenTexts(ops: readonly Op[], before: Scene, after: Scene): Draft["texts"] {
+  return capturedTexts(ops, new Set(before.edges.map(({ id }) => id)), (at) => readText(after, at));
+}
+
+/** Recovers submitted text literals from the journal's normalized operations. */
+export function journalTexts(ops: readonly Op[], inverse: readonly Op[]): Draft["texts"] {
+  const added = new Set(inverse.flatMap((op) => (op.op === "edge.remove" ? [op.id] : [])));
+  const existing = new Set(
+    ops.flatMap((op) => (op.op === "edge.put" && !added.has(op.id) ? [op.id] : [])),
+  );
+  return capturedTexts(ops, existing, () => undefined);
+}
+
+function capturedTexts(
+  ops: readonly Op[],
+  edgeIds: Set<string>,
+  read: (at: TextAddress) => string | undefined,
+): Draft["texts"] {
   const fields = new Map<string, Draft["texts"][number]>();
-  const edgeIds = new Set(before.edges.map(({ id }) => id));
   const remember = (at: TextAddress, submitted: string): void => {
     const key = JSON.stringify(["nodeId" in at, ownerId(at), textKey(at)]);
-    fields.set(key, { at, text: readText(after, at) ?? submitted });
+    fields.set(key, { at, text: read(at) ?? submitted });
   };
   for (const op of ops) {
     if (op.op === "text.replaceIf") remember(op.at, op.text);

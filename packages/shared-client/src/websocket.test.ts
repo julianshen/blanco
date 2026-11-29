@@ -62,3 +62,25 @@ it.each(["not JSON", '{"t":"ack","epoch":1,"seq":"1"}', '{"t":"ready","epoch":0,
     expect(socket.readyState).toBe(3);
   },
 );
+
+it("arch p18: delivers valid presence envelopes and drops a malformed advisory frame without closing", () => {
+  const socket = new Socket();
+  const connection = createWebSocketTransport(() => socket).connect("wss://example.test/sync");
+  const received: ServerFrame[] = [];
+  connection.onMessage((frame) => {
+    received.push(frame);
+  });
+  socket.open();
+  const member = {
+    t: "presence.set",
+    actor: { id: "a", name: "Actor" },
+    sessionId: "one",
+    value: { device: "phone", selection: ["card"], cursor: { x: 10, y: 15 } },
+  };
+  socket.message(JSON.stringify({ ...member, value: { device: "wrong", selection: [] } }));
+  socket.message(JSON.stringify(member));
+  socket.message(JSON.stringify({ ...member, value: null }));
+  expect(received).toEqual([member, { ...member, value: null }]);
+  expect(socket.readyState).toBe(1);
+  connection.close();
+});

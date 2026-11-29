@@ -1,3 +1,15 @@
 export { createSharedAdapter } from "./shared-adapter";
-export type { Connection, SharedAdapterOptions, Transport } from "./contracts";
+export type { Connection, Transport } from "./contracts";
+export type {
+  SharedAdapterOptions,
+  SharedClientAdapter,
+  SharedClientSession,
+} from "./phase2-contracts";
 export { createWebSocketTransport } from "./websocket";
+export {
+  createMemoryPendingStore,
+  type PendingRecord,
+  type PendingScope,
+  type PendingSnapshot,
+  type PendingStore,
+} from "./pending-store";
