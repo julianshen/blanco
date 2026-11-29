@@ -15,6 +15,7 @@ import type {
   JsonValue,
   Op,
   PresenceValue,
+  Problem,
   Result,
   Role,
   Scene,
@@ -143,6 +144,41 @@ export interface HistoryPort {
   subscribe(listener: () => void): Cleanup;
 }
 
+/**
+ * Work the authority will not take as it is: pending transactions isolated by an epoch change,
+ * rejected, or aimed at a deleted object. Kept for the user to copy, never resent automatically.
+ * [arch p14 "keep copyable drafts", p12 "Drafts are isolated by board, user, object and field";
+ * product C-05; R-18 item 3; draft]
+ */
+export interface Draft {
+  /** Stable for the life of the draft. Equal to `txnId` for a transaction draft. */
+  readonly id: string;
+  readonly txnId: string;
+  /** The epoch the work was written against. */
+  readonly epoch: number;
+  /** Why it was isolated: `STALE_EPOCH`, `DELETED`, `RULE_VIOLATION` and so on. */
+  readonly problem: Problem;
+  readonly description?: string;
+  /** The operations as submitted, for inspection. Hosts never resubmit them blindly. */
+  readonly ops: readonly Op[];
+  /** Objects the draft touched, for "Deleted" and "copy" affordances. */
+  readonly affected: readonly Id[];
+  /**
+   * Each text field the draft wrote, with the text as the user last saw it. Only submitted text:
+   * an unconfirmed IME composition stays in the input layer and never reaches the adapter
+   * (hard rule 7).
+   */
+  readonly texts: readonly { readonly at: TextAddress; readonly text: string }[];
+}
+
+/** Isolated drafts of this session's actor. [draft] */
+export interface DraftPort {
+  list(): readonly Draft[];
+  subscribe(listener: (drafts: readonly Draft[]) => void): Cleanup;
+  /** The user dismissed it. Unknown ids are ignored. */
+  discard(id: string): void;
+}
+
 /** One open document. Several editors may share it. [arch p4, p8] */
 export interface Session {
   readonly boardId: Id;
@@ -168,6 +204,8 @@ export interface Session {
   readonly presence?: PresencePort;
   /** Absent for the local adapter. */
   readonly resources?: ResourcePort;
+  /** Absent when the adapter never isolates work (the local adapter has one writer). */
+  readonly drafts?: DraftPort;
   /** Protects pending local state and closes the connection. Safe to repeat. [arch p4, p8] */
   close(): Promise<void>;
 }

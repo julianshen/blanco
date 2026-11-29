@@ -83,3 +83,14 @@ frames, sever the connection and change the epoch. It is a test double, not the 
 
 `docs/tasks/reports/TASK-42-codex.md`, Prettier-formatted, with the scoped done-check output
 (vitest, typecheck, eslint, prettier for `packages/shared-client`) and any contract problems.
+
+## Contract ruling (TASK42-C01)
+
+New coordinator declarations in `packages/session/src/contracts.ts`: `Draft`, `DraftPort` and
+`Session.drafts?`. The shared adapter declares `drafts`. A transaction isolated by an epoch change,
+a final rejection or a deletion becomes one `Draft` with its `problem`, the ops as submitted, the
+affected ids, and the text of each field it wrote. `subscribe` fires whenever the list changes;
+`discard` removes one. Phase 1 captures only submitted text: an unconfirmed IME composition stays in
+the input layer (hard rule 7) and is that layer's to keep when its binding is invalidated. Drafts
+live in memory in phase 1; durable drafts come with durable pending storage. The local adapter does
+not declare `drafts`.
