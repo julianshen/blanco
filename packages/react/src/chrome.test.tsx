@@ -235,14 +235,7 @@ it("RV43-05: toggling Shapes popup in desktop toolbar does not re-evaluate Stick
   );
   const availSpy = vi.spyOn(capturedEditor, "availability");
   fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
-  const stickyCalls = availSpy.mock.calls.filter(
-    ([id, input]) =>
-      id === "core.node.create" &&
-      typeof input === "object" &&
-      input !== null &&
-      !Array.isArray(input) &&
-      input["type"] === "core.sticky",
-  );
-  expect(stickyCalls).toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Rectangle" })).toBeTruthy();
+  expect(availSpy).not.toHaveBeenCalled();
   availSpy.mockRestore();
 });

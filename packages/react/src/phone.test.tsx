@@ -196,6 +196,7 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
   });
   const stickyCalls = availSpy.mock.calls.filter(([id]) => id === "core.node.create").length;
   expect(stickyCalls).toBeLessThanOrEqual(1);
+  expect(availSpy.mock.calls.some(([id]) => id === "core.view.fit")).toBe(false);
   availSpy.mockRestore();
 
   // RV43-01: open More while Undo and Fit board are disabled, then update history & viewport
@@ -236,4 +237,89 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
     await Promise.resolve();
   });
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(false);
+});
+
+function renderMultiplePhone() {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const a = makeNode("a", { type: "core.sticky", locked: true });
+  const b = makeNode("b", { type: "core.sticky", locked: true });
+  const fake = createFakeSession({ scene: makeScene([a, b]) });
+  let editor!: ReturnType<typeof useBoardContext>["editor"];
+  function Capture() {
+    editor = useBoardContext().editor;
+    return null;
+  }
+  render(
+    <BoardProvider session={fake.session} plugins={[]}>
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select multiple" }));
+  return { editor, fake, a, b };
+}
+
+it("RV43-05: opening and closing Arrange does no availability work for the current selection", async () => {
+  const { editor } = renderMultiplePhone();
+  const spy = vi.spyOn(editor, "availability");
+  await act(async () => {
+    editor.execute("core.select.set", { ids: ["a", "b"] }, "host");
+    await Promise.resolve();
+  });
+  const selectionCommands = [
+    "core.arrange.align",
+    "core.group.create",
+    "core.node.duplicate",
+    "core.node.delete",
+  ];
+  const selectionCalls = () => spy.mock.calls.filter(([id]) => selectionCommands.includes(id));
+  expect(selectionCalls().length).toBeGreaterThan(0);
+  spy.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Arrange" }));
+  expect(selectionCalls()).toEqual([]);
+  expect(spy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(spy).not.toHaveBeenCalled();
+  spy.mockRestore();
+});
+
+it("RV43-06: Arrange explains unavailable writes and updates them when locks change", async () => {
+  const { editor, fake, a, b } = renderMultiplePhone();
+  const entry = screen.getByRole<HTMLButtonElement>("button", { name: "Arrange" });
+  expect(entry.disabled).toBe(true);
+  expect(entry.title).toBe("Select at least two objects");
+  await act(async () => {
+    editor.execute("core.select.set", { ids: ["a", "b"] }, "host");
+    await Promise.resolve();
+  });
+  fireEvent.click(entry);
+  const buttons = ["Align left", "Group"].map((name) =>
+    screen.getByRole<HTMLButtonElement>("button", { name }),
+  );
+  for (const button of buttons) {
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe("Locked objects: a, b");
+    expect(
+      document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toBe("Locked objects: a, b");
+  }
+  await act(async () => {
+    fake.emitScene(
+      makeScene([
+        { ...a, locked: false },
+        { ...b, locked: false },
+      ]),
+    );
+    await Promise.resolve();
+  });
+  for (const button of buttons) {
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe("");
+    expect(button.hasAttribute("aria-describedby")).toBe(false);
+  }
 });

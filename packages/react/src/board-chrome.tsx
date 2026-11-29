@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,6 +13,7 @@ import {
 import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Role } from "@blanco/model";
 import type { SessionStatus, Settlement } from "@blanco/session";
+import { useAvailabilitySnapshot } from "./availability";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import {
   actionCommand,
@@ -379,45 +379,28 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
   const trigger = useRef<HTMLButtonElement>(null);
   const firstShape = useRef<HTMLButtonElement>(null);
   const popup = useId();
-  const availVersionRef = useRef(0);
-  const availVersion = useSyncExternalStore(
-    useCallback(
-      (listener) =>
-        editor.subscribeAvailability(() => {
-          availVersionRef.current += 1;
-          listener();
-        }),
-      [editor],
-    ),
-    () => availVersionRef.current,
-  );
   const selected = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     useCallback(() => editor.view().tool, [editor]),
   );
-  const { items: actionStates } = useMemo(() => {
+  const readAvailability = useCallback(() => {
+    const context = { editor, writable, selectTool };
     const actions = writable ? actionNames : (["select", "pan"] as const);
     return {
-      version: availVersion,
-      items: actions.map((action) => ({
+      actions: actions.map((action) => ({
         action,
-        current: availability({ editor, writable, selectTool }, action, "core.rect"),
+        current: action === "shape" ? undefined : availability(context, action, "core.rect"),
       })),
-    };
-  }, [availVersion, editor, selectTool, writable]);
-  const { items: shapeStates } = useMemo(
-    () => ({
-      version: availVersion,
-      items: shapeOpen
+      shapes: writable
         ? shapes.map(([type, name]) => ({
             type,
             name,
-            available: availability({ editor, writable, selectTool }, "shape", type),
+            available: availability(context, "shape", type),
           }))
         : [],
-    }),
-    [availVersion, editor, selectTool, shapeOpen, writable],
-  );
+    };
+  }, [editor, selectTool, writable]);
+  const snapshot = useAvailabilitySnapshot(editor, readAvailability);
   useEffect(() => {
     if (shapeOpen) firstShape.current?.focus();
   }, [shapeOpen]);
@@ -428,9 +411,9 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
   return (
     <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
       <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
-        {actionStates.map(({ action, current }) => {
+        {snapshot?.actions.map(({ action, current }) => {
           const tool = tools[action];
-          const reason = current.available ? undefined : current.reason;
+          const reason = current?.available === false ? current.reason : undefined;
           if (action === "shape")
             return (
               <div
@@ -478,7 +461,7 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
                       }
                     }}
                   >
-                    {shapeStates.map(({ type, name, available }, i) => (
+                    {snapshot.shapes.map(({ type, name, available }, i) => (
                       <ToolButton
                         key={type}
                         name={name}

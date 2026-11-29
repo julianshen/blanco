@@ -58,3 +58,30 @@ Command: `npx playwright test -c tools/perf/playwright.config.ts pan.perf.ts`
   - `npm run typecheck -w @blanco/editor -w @blanco/react`: **exited 0**.
   - `npx eslint packages/editor/src packages/react/src --max-warnings 0`: **exited 0, zero warnings**.
   - `npx playwright test -c tools/perf/playwright.config.ts pan.perf.ts`: **1 passed (5.1m)** — Desktop (`1440x900`, 1× CPU): **p95 `33.30 ms`** (`p50 16.70 ms`, `min 16.50 ms`, `max 50.10 ms`); Phone proxy (`390x844`, 4× CPU): **p95 `66.70 ms`** (`p50 50.00 ms`, `min 33.20 ms`, `max 100.10 ms`, down from `83.30 ms` at `5ca40d0` and `100.00 ms` at `a431f36`).
+
+## Fixes (Codex)
+
+- **RV43-05.** Phone and desktop toolbars read availability snapshots populated after render and refreshed by the editor's availability subscription. The phone snapshot reads the current selection before evaluating Duplicate, Delete, Align left, and Group. Opening or closing Arrange does no preflight, and opening desktop Shapes reads the existing snapshot. Phone More subscribes while open, so its Fit board command does no bounds scan while the menu is closed. The editor's invalidation rules and command validation stayed in place.
+- **RV43-06.** Align left and Group use the phone action button and expose each command's disabled reason in both `title` and `aria-describedby`. The Arrange entry explains its two-object minimum. The open menu updates as the selected objects' locks change.
+- **Failing tests first.** At `7e0cb85`, the phone Arrange test recorded calls to Duplicate, Delete, Align, and Group on opening. The reason test found an empty title on the disabled Arrange entry. The inherited Arrange probe also reproduced missing reasons on Align and Group. The extended desktop test recorded three preflights on opening Shapes. The final tests pass, including the existing camera-only render-count and viewer/lease-loss checks.
+
+### Scoped done-check
+
+| Command                                                                                                 | Output                                    |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `npx vitest run packages/editor/src packages/react/src`                                                 | 14 files passed, 132 tests passed         |
+| `npm run typecheck -w @blanco/editor -w @blanco/react`                                                  | Both projects exited 0                    |
+| `npx eslint packages/editor/src packages/react/src --max-warnings 0`                                    | Exit 0, no diagnostics                    |
+| `npx prettier --check packages/editor/src packages/react/src docs/tasks/reports/TASK-43-antigravity.md` | All matched files use Prettier code style |
+| `git diff --check`                                                                                      | Exit 0, no diagnostics                    |
+
+### Pan measurement
+
+Port 4273 was free before binding. `npx playwright test -c tools/perf/playwright.config.ts pan.perf.ts` ran against a temporary copy of the final code and passed in 5.1 minutes. The harness panned the 10,000-object board for five 30-second runs per viewport.
+
+| Viewport                      | Previous p95 (OpenCode at `7e0cb85`) | Final p50 | Final p95 | Final per-run p95 (ms)       |
+| ----------------------------- | ------------------------------------ | --------- | --------- | ---------------------------- |
+| Desktop 1440 × 900, 1× CPU    | 33.3 ms                              | 16.7 ms   | 33.3 ms   | 33.3, 33.3, 33.3, 33.3, 33.4 |
+| Phone proxy 390 × 844, 4× CPU | 83.3 ms                              | 50.0 ms   | 66.7 ms   | 66.7, 66.7, 66.7, 66.7, 66.7 |
+
+The baseline and final run used different host loads. The readings establish the observed frame intervals. Both p95 values still exceed the A-09 targets.
