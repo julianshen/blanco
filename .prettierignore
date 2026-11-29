@@ -7,3 +7,5 @@ contracts
 docs/reviews
 test-results/
 playwright-report/
+tools/perf/fixtures/
+tools/perf/results/

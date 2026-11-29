@@ -8,3 +8,7 @@ coverage/
 !.env.example
 .claude/evidence/
 .claude/settings.local.json
+test-results/
+playwright-report/
+tools/perf/fixtures/
+tools/perf/results/
