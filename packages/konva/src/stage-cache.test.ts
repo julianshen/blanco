@@ -1,0 +1,279 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import Konva from "konva";
+import type { Scene, SceneNode } from "@blanco/model";
+import type { Plugin, Registry, ShapeDefinition } from "@blanco/editor";
+import { createEditor } from "@blanco/editor";
+import { createStage } from "./stage";
+
+type SessionLike = Parameters<typeof createEditor>[0];
+type ChangeLike = Parameters<Parameters<SessionLike["subscribe"]>[0]>[0];
+type StatusLike = ReturnType<SessionLike["status"]>;
+type TextBindingLike = ReturnType<SessionLike["text"]>;
+
+function boxShape(type: string): ShapeDefinition {
+  return {
+    type,
+    v: 1,
+    defaults: () => ({ pose: { x: 0, y: 0, w: 1, h: 1, r: 0 }, props: {}, texts: {} }),
+    validate: () => [],
+    migrateOne: (n) => ({ ok: true, value: n }),
+    geometry: {
+      bounds: (n) => ({ x: 0, y: 0, w: n.pose.w, h: n.pose.h, r: 0 }),
+      hitTest: () => true,
+      ports: () => [],
+    },
+    accessibleName: (n) => n.id,
+    fieldAccess: () => "writable",
+  };
+}
+
+function node(id: string, patch: Partial<SceneNode> = {}): SceneNode {
+  return {
+    id,
+    type: "test.box",
+    v: 1,
+    parentId: null,
+    order: id,
+    pose: { x: 0, y: 0, w: 10, h: 10, r: 0 },
+    props: {},
+    texts: {},
+    assetIds: [],
+    ...patch,
+  };
+}
+
+function scene(nodes: readonly SceneNode[]): Scene {
+  return { format: "blanco", version: 1, id: "s", title: "", nodes, edges: [], assets: [] };
+}
+
+function fakeSession(initial: Scene): {
+  readonly session: SessionLike;
+  emit(next: Scene): void;
+} {
+  let current = initial;
+  let seq = 1;
+  const listeners = new Set<(change: ChangeLike) => void>();
+  const statusListeners = new Set<(status: StatusLike) => void>();
+  const session: SessionLike = {
+    boardId: initial.id,
+    role: "owner",
+    capabilities: [],
+    snapshot: () => ({ scene: current, epoch: 0, seq, pendingIds: [] }),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    status: () => ({ kind: "local", durable: true }),
+    subscribeStatus(listener) {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
+    },
+    submit: () => ({
+      ok: false,
+      problem: {
+        code: "UNAVAILABLE",
+        message: "unused",
+        requestId: "test",
+        retryable: false,
+      },
+    }),
+    text: (): TextBindingLike => {
+      throw new Error("unused");
+    },
+    assets: {
+      stage: () => Promise.reject(new Error("unused")),
+      status: () => "unavailable",
+      retry: () => Promise.reject(new Error("unused")),
+      read: () => Promise.reject(new Error("unused")),
+    },
+    close: () => Promise.resolve(),
+  };
+  return {
+    session,
+    emit(next) {
+      current = next;
+      seq += 1;
+      const change: ChangeLike = { source: "remote", affected: [], snapshot: session.snapshot() };
+      for (const listener of [...listeners]) listener(change);
+      for (const listener of [...statusListeners]) listener(session.status());
+    },
+  };
+}
+
+function container(width = 400, height = 300): HTMLElement {
+  const element = document.createElement("div");
+  Object.defineProperty(element, "clientWidth", { value: width });
+  Object.defineProperty(element, "clientHeight", { value: height });
+  document.body.append(element);
+  return element;
+}
+
+function installCanvas(): void {
+  const noop = new Proxy(
+    {
+      canvas: null as unknown as HTMLCanvasElement,
+      measureText: () => ({ width: 0 }),
+      createImageData: () => ({ data: new Uint8ClampedArray(4) }),
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    } as unknown as CanvasRenderingContext2D,
+    {
+      get(target, property) {
+        if (property in target) return Reflect.get(target, property) as unknown;
+        return () => undefined;
+      },
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(noop);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = (): void => undefined;
+      unobserve = (): void => undefined;
+      disconnect = (): void => undefined;
+    },
+  );
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 80);
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+  for (const stage of [...Konva.stages]) stage.destroy();
+});
+
+describe("TASK-41 stage cache", () => {
+  it("TASK-41: a camera-only pan draws but does not rebuild the index", async () => {
+    installCanvas();
+    const fake = fakeSession(
+      scene([node("a"), node("b", { pose: { x: 40, y: 0, w: 10, h: 10, r: 0 } })]),
+    );
+    const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+    const element = container();
+    let builds = 0;
+    let frames = 0;
+    const stage = createStage(element, editor, {
+      onFrame: () => {
+        frames += 1;
+      },
+      onIndexBuild: () => {
+        builds += 1;
+      },
+    });
+    try {
+      await settle();
+      expect(builds).toBe(1);
+      const before = frames;
+      editor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
+      await settle();
+      expect(frames).toBeGreaterThan(before);
+      expect(builds).toBe(1);
+    } finally {
+      stage.dispose();
+      editor.dispose();
+    }
+  });
+
+  it("TASK-41: shape registration and its cleanup reach a live stage", async () => {
+    installCanvas();
+    let registry: Registry | undefined;
+    const plugin: Plugin = {
+      manifest: {
+        id: "test",
+        version: "1.0.0",
+        sdkMajor: 1,
+        shapeTypes: ["test.box"],
+        commands: [],
+        requires: [],
+        optional: [],
+      },
+      activate(value) {
+        registry = value;
+        return { ok: true, value: () => undefined };
+      },
+    };
+    const fake = fakeSession(scene([node("n")]));
+    const editor = createEditor(fake.session, { plugins: [plugin], newId: () => "id" });
+    const element = container();
+    let builds = 0;
+    const stage = createStage(element, editor, {
+      onIndexBuild: () => {
+        builds += 1;
+      },
+    });
+    try {
+      await settle();
+      expect(builds).toBe(1);
+      const registered = registry?.registerShape(boxShape("test.box"));
+      expect(registered?.ok).toBe(true);
+      editor.execute("core.view.pan", { dx: 0, dy: 0 }, "host");
+      await settle();
+      expect(builds).toBe(2);
+      if (registered?.ok) registered.value();
+      editor.execute("core.view.pan", { dx: 0, dy: 0 }, "host");
+      await settle();
+      expect(builds).toBe(3);
+    } finally {
+      stage.dispose();
+      editor.dispose();
+    }
+  });
+
+  it("D-05: two stages on one page keep separate caches after one is disposed", async () => {
+    installCanvas();
+    const first = fakeSession(scene([node("a")]));
+    const second = fakeSession(scene([node("b")]));
+    const firstEditor = createEditor(first.session, { plugins: [], newId: () => "first" });
+    const secondEditor = createEditor(second.session, { plugins: [], newId: () => "second" });
+    const firstElement = container();
+    const secondElement = container();
+    let firstBuilds = 0;
+    let secondBuilds = 0;
+    let secondFrames = 0;
+    const firstStage = createStage(firstElement, firstEditor, {
+      onIndexBuild: () => {
+        firstBuilds += 1;
+      },
+    });
+    const secondStage = createStage(secondElement, secondEditor, {
+      onFrame: () => {
+        secondFrames += 1;
+      },
+      onIndexBuild: () => {
+        secondBuilds += 1;
+      },
+    });
+    try {
+      await settle();
+      expect([firstBuilds, secondBuilds]).toEqual([1, 1]);
+      firstEditor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
+      await settle();
+      expect([firstBuilds, secondBuilds]).toEqual([1, 1]);
+      first.emit(scene([node("a2")]));
+      await settle();
+      expect([firstBuilds, secondBuilds]).toEqual([2, 1]);
+
+      firstStage.dispose();
+      firstEditor.dispose();
+      firstElement.remove();
+      const before = secondFrames;
+      secondEditor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
+      await settle();
+      expect(secondFrames).toBeGreaterThan(before);
+      expect(secondBuilds).toBe(1);
+    } finally {
+      secondStage.dispose();
+      secondEditor.dispose();
+    }
+  });
+});

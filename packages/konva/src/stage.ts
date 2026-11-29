@@ -1,10 +1,9 @@
 import Konva from "konva";
 import type { Editor, ToolPointer } from "@blanco/editor";
 import { clientToWorld } from "@blanco/geometry";
-import type { Scene } from "@blanco/model";
 import { color, size } from "@blanco/theme";
-import { createSceneIndex } from "./scene-index";
-import { renderPlan } from "./render-plan";
+import { createRenderCache } from "./render-cache";
+import type { RenderModel } from "./render-plan";
 import { hitTest } from "./hit-test";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
@@ -13,6 +12,8 @@ import { createFrameLoop } from "./frame-loop";
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 export interface StageOptions {
   readonly onFrame?: () => void;
+  /** Fires once per rebuild of the scene-derived index, order and transforms. [TASK-41] */
+  readonly onIndexBuild?: () => void;
   readonly onProblem?: (nodeId: string, error: unknown) => void;
 }
 export interface StageBinding {
@@ -79,7 +80,13 @@ export function createStage(
   const shapes = new ScheduledLayer({ listening: false }),
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
-  const index = createSceneIndex((type) => editor.shape(type));
+  const lookup = (type: string): ReturnType<Editor["shape"]> => editor.shape(type);
+  const renderCache = createRenderCache({
+    lookup,
+    painter: (type) => editor.painter(type),
+    ...(options.onIndexBuild ? { onBuild: options.onIndexBuild } : {}),
+  });
+  const index = renderCache.index;
   type CachedAsset =
     | { readonly status: "loading" }
     | { readonly status: "missing"; readonly seq: number }
@@ -172,15 +179,9 @@ export function createStage(
       });
     return loading;
   };
-  const effectiveScene = (): Scene => {
-    const scene = editor.session.snapshot().scene,
-      preview = editor.preview();
-    if (!preview) return scene;
-    const nodes = new Map(scene.nodes.map((n) => [n.id, n])),
-      edges = new Map(scene.edges.map((e) => [e.id, e]));
-    for (const n of preview.nodes) nodes.set(n.id, n);
-    for (const e of preview.edges) edges.set(e.id, e);
-    return { ...scene, nodes: [...nodes.values()], edges: [...edges.values()] };
+  const updateIndex = (): RenderModel => {
+    const snapshot = editor.session.snapshot();
+    return renderCache.prepare(snapshot.scene, snapshot.seq, editor.preview());
   };
   const draw = (): void => {
     if (disposed) return;
@@ -189,23 +190,19 @@ export function createStage(
       pendingMove = null;
       editor.pointer("move", pointer);
     }
-    const scene = effectiveScene(),
-      view = editor.view(),
-      preview = editor.preview();
-    index.update(scene);
+    const view = editor.view();
+    const model = updateIndex();
+    const preview = model.preview;
     const captured = new Set(activePointer === undefined ? [] : view.selection);
     const editing = new Set(
       view.focus ? ("nodeId" in view.focus ? [view.focus.nodeId] : [view.focus.edgeId]) : [],
     );
-    const plan = renderPlan({
-      scene,
-      preview,
+    const plan = renderCache.plan({
       camera: view.camera,
       viewport,
-      index,
-      captured,
       editing,
-      lookup: (type) => editor.shape(type),
+      captured,
+      lookup,
     });
     shapes.destroyChildren();
     overlay.destroyChildren();
@@ -217,19 +214,7 @@ export function createStage(
     };
     shapes.setAttrs(camera);
     overlay.setAttrs(camera);
-    const previewIds = new Set(
-      [...(preview?.nodes ?? []), ...(preview?.edges ?? [])].map((n) => n.id),
-    );
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const node of scene.nodes) {
-        if (node.parentId !== null && previewIds.has(node.parentId) && !previewIds.has(node.id)) {
-          previewIds.add(node.id);
-          grew = true;
-        }
-      }
-    }
+    const previewIds = new Set([...model.previewDirtyNodes, ...model.previewEdgeIds]);
     const paintFailures: { readonly id: string; readonly error: unknown }[] = [];
     for (const item of plan) {
       const record = index.get(item.id);
@@ -359,9 +344,6 @@ export function createStage(
   requestDrawImpl = () => {
     frames.request();
   };
-  const updateIndex = (): void => {
-    index.update(effectiveScene());
-  };
   const pointer = (event: PointerEvent): ToolPointer | null => {
     const rect = container.getBoundingClientRect(),
       camera = editor.view().camera;
@@ -371,7 +353,7 @@ export function createStage(
       { x: rect.left, y: rect.top },
     );
     if (!result.ok) return null;
-    updateIndex();
+    const model = updateIndex();
     return {
       world: result.value,
       pointerType:
@@ -379,9 +361,9 @@ export function createStage(
       buttons: event.buttons,
       modifiers: { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey },
       targets: hitTest({
-        scene: effectiveScene(),
+        scene: model.scene,
         index,
-        lookup: (type) => editor.shape(type),
+        lookup,
         world: result.value,
         toleranceCss:
           event.pointerType === "mouse" ? size["hitTolerance.mouse"] : size["hitTolerance.touch"],
@@ -489,6 +471,12 @@ export function createStage(
     editor.subscribePreview(() => {
       frames.request();
     }),
+    editor.subscribeAvailability(() => {
+      const before = renderCache.builds();
+      const snapshot = editor.session.snapshot();
+      renderCache.prepare(snapshot.scene, snapshot.seq, editor.preview());
+      if (renderCache.builds() !== before) frames.request();
+    }),
   ];
   frames.request();
   return {
@@ -505,7 +493,7 @@ export function createStage(
       container.removeEventListener("pointercancel", cancel);
       container.removeEventListener("lostpointercapture", cancel);
       container.removeEventListener("wheel", wheel);
-      index.dispose();
+      renderCache.dispose();
       for (const cancelDecode of pendingDecodes) cancelDecode();
       for (const entry of assetCache.values()) {
         if (entry.status === "ready") {
