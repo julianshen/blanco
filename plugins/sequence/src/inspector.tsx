@@ -1,6 +1,7 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
-import type { Id } from "@blanco/model";
+import type { Id, Scene } from "@blanco/model";
+import { stepLifeline, type LifelineDirection } from "./lifeline-placement";
 import { useBoundConfirmation, useBoundText, type PanelProps } from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
 import {
@@ -54,6 +55,59 @@ function SequenceTextInput({
           {text.problem}
         </span>
       )}
+    </div>
+  );
+}
+
+function LifelineMoveButton({
+  editor,
+  scene,
+  id,
+  direction,
+  writable,
+  report,
+}: {
+  readonly editor: Editor;
+  readonly scene: Scene;
+  readonly id: Id;
+  readonly direction: LifelineDirection;
+  readonly writable: boolean;
+  readonly report: (message: string | null) => void;
+}): ReactNode {
+  const reasonId = useId();
+  const placement = stepLifeline(scene, id, direction);
+  const reason = !placement.available
+    ? placement.reason
+    : writable
+      ? undefined
+      : "Session is read-only";
+
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={reason !== undefined}
+        aria-describedby={reason === undefined ? undefined : reasonId}
+        style={{ minWidth: size["target.min"] }}
+        onClick={() => {
+          if (!canEdit(editor, id)) return;
+          const next = stepLifeline(editor.session.snapshot().scene, id, direction);
+          if (!next.available) {
+            report(next.reason);
+            return;
+          }
+          const result = editor.session.submit(next.ops, { description: "Move participant" });
+          report(result.ok ? null : result.problem.message);
+          if (result.ok) {
+            void result.value.settled.then((settled) => {
+              if (!settled.ok) report(settled.problem.message);
+            });
+          }
+        }}
+      >
+        {direction === "left" ? "Move left" : "Move right"}
+      </button>
+      {reason && <div id={reasonId}>{reason}</div>}
     </div>
   );
 }
@@ -130,14 +184,31 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
     >
       <style>{controlsCss}</style>
       {node.type === PARTICIPANT && (
-        <SequenceTextInput
-          key={`${node.id}:name`}
-          editor={editor}
-          nodeId={node.id}
-          field="name"
-          label="Participant"
-          writable={writable}
-        />
+        <>
+          <SequenceTextInput
+            key={`${node.id}:name`}
+            editor={editor}
+            nodeId={node.id}
+            field="name"
+            label="Participant"
+            writable={writable}
+          />
+          <div style={{ display: "flex", gap: size.space["2"] }}>
+            {(["left", "right"] as const).map((direction) => (
+              <LifelineMoveButton
+                key={direction}
+                editor={editor}
+                scene={scene}
+                id={node.id}
+                direction={direction}
+                writable={writable}
+                report={(message) => {
+                  setActionError(message === null ? null : { id: node.id, message });
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
       {node.type === FRAGMENT && (
         <SequenceTextInput

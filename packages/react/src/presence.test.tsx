@@ -483,3 +483,111 @@ it("TASK45-02: removing a followed Canvas retracts its advertised view with the 
     view: { center: { x: 90, y: 35 }, zoom: 2 },
   });
 });
+
+it("hard rule 4: removing one Follow listener twice leaves the other subscribed", () => {
+  const f = fixture();
+  let presence: ReturnType<typeof useBoardContext>["presence"];
+  function Capture() {
+    const context = useBoardContext();
+    useEffect(() => {
+      presence = context.presence;
+    }, [context.presence]);
+    return null;
+  }
+
+  render(
+    <BoardProvider session={f.session} plugins={[]}>
+      <Capture />
+    </BoardProvider>,
+  );
+  const follow = presence;
+  if (!follow) throw new Error("Missing view presence");
+  const first = vi.fn();
+  const second = vi.fn();
+  const stopFirst = follow.subscribeFollow(first);
+  const stopSecond = follow.subscribeFollow(second);
+  try {
+    act(() => {
+      follow.viewport({ width: 500, height: 400 });
+      f.emit([
+        {
+          actorId: "alice",
+          name: "Alice",
+          value: { device: "desktop", selection: [], view: { center: { x: 9, y: 8 }, zoom: 1 } },
+        },
+      ]);
+      follow.follow("alice");
+    });
+    expect(follow.readFollow()?.actorId).toBe("alice");
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    stopFirst();
+    stopFirst();
+    act(() => {
+      follow.stopFollowing();
+    });
+    expect(follow.readFollow()).toBeUndefined();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+  } finally {
+    stopSecond();
+  }
+});
+
+it("TASK52-13: Follow skips a listener removed during the same dispatch", () => {
+  const f = fixture();
+  let presence: ReturnType<typeof useBoardContext>["presence"];
+  function Capture() {
+    const context = useBoardContext();
+    useEffect(() => {
+      presence = context.presence;
+    }, [context.presence]);
+    return null;
+  }
+
+  render(
+    <BoardProvider session={f.session} plugins={[]}>
+      <Capture />
+    </BoardProvider>,
+  );
+  const follow = presence;
+  if (!follow) throw new Error("Missing view presence");
+
+  const removed = vi.fn();
+  const remaining = vi.fn();
+  const first = vi.fn(() => {
+    stopRemoved();
+  });
+  const stopFirst = follow.subscribeFollow(first);
+  const stopRemoved = follow.subscribeFollow(removed);
+  const stopRemaining = follow.subscribeFollow(remaining);
+  try {
+    act(() => {
+      follow.viewport({ width: 500, height: 400 });
+      f.emit([
+        {
+          actorId: "alice",
+          name: "Alice",
+          value: { device: "desktop", selection: [], view: { center: { x: 9, y: 8 }, zoom: 1 } },
+        },
+      ]);
+      follow.follow("alice");
+    });
+    expect(follow.readFollow()?.actorId).toBe("alice");
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+    expect(remaining).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      follow.stopFollowing();
+    });
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(removed).not.toHaveBeenCalled();
+    expect(remaining).toHaveBeenCalledTimes(2);
+  } finally {
+    stopFirst();
+    stopRemoved();
+    stopRemaining();
+  }
+});

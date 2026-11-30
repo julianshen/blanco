@@ -216,6 +216,7 @@ async function mount(): Promise<void> {
             <Surface />
             <Board.Inspector />
           </main>
+          <Board.Phone followSelection />
         </BoardProvider>
       </div>
     </StrictMode>,

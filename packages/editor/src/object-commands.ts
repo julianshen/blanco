@@ -191,6 +191,9 @@ function copyPlan(
       emitted.add(n.id);
     }
   }
+  const placeholder = ordered.find((node) => !context.shape(node.type));
+  if (placeholder) throw new CommandError(`${placeholder.type} is not installed`, "RULE_VIOLATION");
+
   const edges = source.edges
     .filter(
       (e) =>

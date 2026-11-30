@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
-import type { Op, Scene, SceneNode } from "@blanco/model";
+import { compareOrder, type Op, type Scene, type SceneNode } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import { SequenceInspector, createSequencePlugin } from "./index";
 import { layoutSequence } from "./timeline";
@@ -84,7 +84,7 @@ function makeNodes(): readonly SceneNode[] {
   ];
 }
 
-function openSequenceFixture() {
+function openSequenceFixture(nodes = makeNodes()) {
   const plugin = createSequencePlugin();
   const rules = collectRuleSet([plugin]);
   if (!rules.ok) throw new Error(rules.problem.message);
@@ -94,7 +94,7 @@ function openSequenceFixture() {
     version: 1,
     id: "seq-1",
     title: "Saved Routes",
-    nodes: [...makeNodes()],
+    nodes,
     edges: [],
     assets: [],
   };
@@ -270,4 +270,107 @@ describe("Sequence display geometry", () => {
     });
     editor.dispose();
   });
+});
+
+it.each(["sheet", "sidebar"] as const)(
+  "TASK52-02: %s moves a lifeline left and back in one write per action",
+  async (surface) => {
+    const { session, editor } = openSequenceFixture();
+    const snapshot = () => session.snapshot();
+    const initial = snapshot();
+    const node = (id: string) => snapshot().scene.nodes.find((candidate) => candidate.id === id);
+    const x = (id: string) => node(id)?.pose.x;
+    render(<SequenceInspector editor={editor} selection={["p-api"]} surface={surface} />);
+
+    const left = screen.getByRole<HTMLButtonElement>("button", { name: "Move left" });
+    const right = screen.getByRole<HTMLButtonElement>("button", { name: "Move right" });
+    expect(right.disabled).toBe(true);
+    expect(screen.getByText("Already the rightmost lifeline")).toBeTruthy();
+    fireEvent.click(right);
+    expect(snapshot().seq).toBe(initial.seq);
+
+    fireEvent.click(left);
+    expect(snapshot().seq).toBe(initial.seq + 1);
+    expect([x("p-api"), x("p-app")]).toEqual([40, 240]);
+    expect(node("ev-call")).toEqual(initial.scene.nodes.find((n) => n.id === "ev-call"));
+    expect(left.disabled).toBe(true);
+    expect(screen.getByText("Already the leftmost lifeline")).toBeTruthy();
+
+    fireEvent.click(right);
+    expect(snapshot().seq).toBe(initial.seq + 2);
+    expect(snapshot().scene).toEqual(initial.scene);
+    editor.dispose();
+    await session.close();
+  },
+);
+
+it("TASK52-02: crossing a neighbour snaps the drag to the same two lifeline slots", async () => {
+  const { session, editor } = openSequenceFixture();
+  const before = session.snapshot();
+  editor.execute("core.tool.set", { tool: "blanco.sequence.timeline" }, "host");
+  function pointer(x: number, buttons: number) {
+    return {
+      world: { x, y: 44 },
+      pointerType: "mouse" as const,
+      buttons,
+      modifiers: { shift: false, alt: false, meta: false },
+      targets: ["p-api"],
+    };
+  }
+  editor.pointer("down", pointer(300, 1));
+  editor.pointer("move", pointer(90, 1));
+  expect(session.snapshot()).toEqual(before);
+  expect(editor.preview()?.nodes.map(({ id, pose }) => [id, pose.x])).toEqual([
+    ["p-api", 40],
+    ["p-app", 240],
+  ]);
+  editor.pointer("up", pointer(90, 0));
+  expect(editor.preview()).toBeNull();
+  expect(session.snapshot().seq).toBe(before.seq + 1);
+  const participants = session.snapshot().scene.nodes.filter((n) => n.id.startsWith("p-"));
+  expect(participants.map(({ id, pose }) => [id, pose.x])).toEqual([
+    ["p-app", 240],
+    ["p-api", 40],
+  ]);
+  expect(session.snapshot().scene.nodes.filter((n) => n.id.startsWith("ev-"))).toEqual(
+    before.scene.nodes.filter((n) => n.id.startsWith("ev-")),
+  );
+  editor.dispose();
+  await session.close();
+});
+
+it("TASK52-02: tied lifelines reorder by stable ID without changing their X slots", async () => {
+  const nodes = makeNodes().map((node) =>
+    node.id === "p-api" ? { ...node, order: "a1", pose: { ...node.pose, x: 40 } } : node,
+  );
+  const { session, editor } = openSequenceFixture(nodes);
+  render(<SequenceInspector editor={editor} selection={["p-app"]} surface="sheet" />);
+  const left = screen.getByRole<HTMLButtonElement>("button", { name: "Move left" });
+  expect(left.disabled).toBe(false);
+  fireEvent.click(left);
+  const participants = session
+    .snapshot()
+    .scene.nodes.filter((n) => n.id.startsWith("p-"))
+    .sort(compareOrder);
+  expect(participants.map(({ id, pose }) => [id, pose.x])).toEqual([
+    ["p-app", 40],
+    ["p-api", 40],
+  ]);
+  expect(left.disabled).toBe(true);
+  editor.dispose();
+  await session.close();
+});
+
+it("TASK52-02: a locked neighbour disables movement before submit", async () => {
+  const nodes = makeNodes().map((node) => (node.id === "p-app" ? { ...node, locked: true } : node));
+  const { session, editor } = openSequenceFixture(nodes);
+  const before = session.snapshot();
+  render(<SequenceInspector editor={editor} selection={["p-api"]} surface="sheet" />);
+  const left = screen.getByRole<HTMLButtonElement>("button", { name: "Move left" });
+  expect(left.disabled).toBe(true);
+  expect(screen.getByText("A lifeline in the move is locked")).toBeTruthy();
+  fireEvent.click(left);
+  expect(session.snapshot()).toEqual(before);
+  editor.dispose();
+  await session.close();
 });

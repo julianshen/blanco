@@ -314,3 +314,58 @@ test("RV34-SEQ-04: Move down requires review and cancel leaves the branch unchan
   expect((await node(page, "ev-200"))?.props["branchId"]).toBe("b2");
   expect(await page.evaluate(() => window.__sequence?.submitted())).toEqual([]);
 });
+
+test("TASK52-02: phone lifeline placement matches a timeline drag and explains the ends", async ({
+  browser,
+  page,
+}) => {
+  await page.goto("/e2e/sequence.html");
+  await drag(page, { x: 580, y: 54 }, { x: 310, y: 54 });
+  expect(await page.evaluate(() => window.__sequence?.submitted())).toEqual([]);
+  await page.mouse.up();
+
+  const snapshot = (view: Page) => view.evaluate(() => window.__sequence?.scene().scene);
+  const x = async (view: Page, id: string) =>
+    (await snapshot(view))?.nodes.find((n) => n.id === id)?.pose.x;
+  await expect.poll(() => x(page, "p-db")).toBe(290);
+  const dragged = await snapshot(page);
+  const submissions = (view: Page) => view.evaluate(() => window.__sequence?.submitted());
+  expect(await submissions(page)).toHaveLength(1);
+
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const mobile = await phone.newPage();
+    await mobile.goto("/e2e/sequence.html");
+    await select(mobile, "p-db");
+    const sheet = mobile.getByRole("dialog");
+    await expect(sheet.getByRole("textbox", { name: "Participant" })).toHaveValue("DB");
+    const left = sheet.getByRole("button", { name: "Move left", exact: true });
+    const right = sheet.getByRole("button", { name: "Move right", exact: true });
+    await expect(right).toBeDisabled();
+    await expect(right).toHaveAccessibleDescription("Already the rightmost lifeline");
+    for (const target of [left, right]) {
+      const bounds = await target.boundingBox();
+      if (!bounds) throw new Error("Missing lifeline movement button");
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+    await left.tap();
+    await expect.poll(() => snapshot(mobile)).toEqual(dragged);
+    expect(await submissions(mobile)).toEqual(await submissions(page));
+
+    await left.tap();
+    await expect.poll(() => x(mobile, "p-db")).toBe(60);
+    await expect(left).toBeDisabled();
+    await expect(left).toHaveAccessibleDescription("Already the leftmost lifeline");
+
+    await right.tap();
+    await expect.poll(() => snapshot(mobile)).toEqual(dragged);
+    expect(await submissions(mobile)).toHaveLength(3);
+  } finally {
+    await phone.close();
+  }
+});

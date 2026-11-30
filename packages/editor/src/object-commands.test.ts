@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compareOrder } from "@blanco/model";
 import type { JsonValue, SceneNode, Scene, Role } from "@blanco/model";
 import { coreShapes, coreRules, createRuleSet, runTransaction } from "@blanco/rules";
@@ -783,4 +783,57 @@ it("R-24, arch p24: a locked copy can end at the batch limit before an independe
   expect(s.submitted.map(({ ops }) => ops.length)).toEqual([100, 1]);
   expect(s.submitted[0]?.ops.at(-1)).toMatchObject({ op: "node.lock", locked: true });
   expect(s.submitted[1]?.ops[0]).toMatchObject({ op: "node.add", node: { parentId: null } });
+});
+
+it("TASK52-01: Duplicate preflights unknown, mixed and descendant placeholders", () => {
+  const group = node("group", { type: "core.group", props: {} });
+  const placeholder = node("placeholder", {
+    type: "outside.widget",
+    parentId: group.id,
+    props: { opaque: { labels: ["keep"] } },
+  });
+  const known = node("known");
+  const s = setup(makeScene([group, placeholder, known]));
+  const original = s.scene();
+  const submit = vi.spyOn(s.session, "submit");
+  const reason = "outside.widget is not installed";
+  for (const ids of [[placeholder.id], [known.id, placeholder.id], [group.id]]) {
+    expect(s.editor.availability("core.node.duplicate", { ids })).toEqual({
+      available: false,
+      reason,
+    });
+    expect(s.editor.execute("core.node.duplicate", { ids }, "host")).toMatchObject({
+      ok: false,
+      problem: { message: reason },
+    });
+  }
+  expect(submit).not.toHaveBeenCalled();
+  expect(s.scene()).toEqual(original);
+  expect(s.editor.availability("core.node.duplicate", { ids: [known.id] })).toEqual({
+    available: true,
+  });
+  s.execute("node.duplicate", { ids: [known.id] });
+  expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it("TASK52-01: a pasted fragment cannot create unregistered node shapes", () => {
+  const s = setup();
+  const source = node("source", { type: "outside.widget" });
+  const fragment = {
+    nodes: [{ ...source, pose: { ...source.pose }, assetIds: [...source.assetIds] }],
+    edges: [],
+  };
+  const input = { fragment, position: { x: 20, y: 30 } };
+  const submit = vi.spyOn(s.session, "submit");
+  const reason = "outside.widget is not installed";
+  expect(s.editor.availability("core.template.insert", input)).toEqual({
+    available: false,
+    reason,
+  });
+  expect(s.editor.execute("core.template.insert", input, "host")).toMatchObject({
+    ok: false,
+    problem: { message: reason },
+  });
+  expect(submit).not.toHaveBeenCalled();
+  expect(s.scene().nodes).toEqual([]);
 });

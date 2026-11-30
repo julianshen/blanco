@@ -89,3 +89,37 @@ describe("scene-index", () => {
     }
   });
 });
+
+it("hard rule 5: reordering a shape's ports preserves its bound edge ID and endpoint", () => {
+  const west = { id: "west", at: { x: 0, y: 3 }, accepts: "both" } as const;
+  const east = { id: "east", at: { x: 10, y: 7 }, accepts: "both" } as const;
+  const base = rectShape("test.rect");
+  let ports: readonly [typeof west, typeof east] | readonly [typeof east, typeof west] = [
+    west,
+    east,
+  ];
+  const index = createSceneIndex(() => ({
+    ...base,
+    geometry: { ...base.geometry, ports: () => ports },
+  }));
+  const target = node("target", { pose: { x: 20, y: 30, w: 10, h: 10, r: 0 } });
+  const edge: Scene["edges"][number] = {
+    id: "relationship",
+    type: "core.connector",
+    v: 1,
+    order: "h",
+    a: { kind: "bound", target: target.id, portId: east.id, fallback: { x: -1, y: -1 } },
+    b: { kind: "point", x: 80, y: 50 },
+    props: {},
+    texts: {},
+  };
+  const board = scene([target], [edge]);
+  index.update(board);
+  const before = index.get(edge.id);
+  expect(before).toMatchObject({ kind: "edge", edge, a: { x: 30, y: 37 }, b: { x: 80, y: 50 } });
+
+  ports = [east, west];
+  index.update(board, [target.id]);
+  expect(index.edgeIds()).toEqual([edge.id]);
+  expect(index.get(edge.id)).toEqual(before);
+});

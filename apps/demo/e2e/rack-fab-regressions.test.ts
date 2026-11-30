@@ -492,3 +492,66 @@ test("RV34-FAB-02: editing the draft invalidates the opened placement review", a
   await expect(confirm).toHaveCount(0);
   expect(await submissions(page, "fab")).toEqual([]);
 });
+
+test("hard rule 12: Fab phone placement matches a drag and has 44px form targets", async ({
+  browser,
+  page,
+}) => {
+  const id = "eq-l07-b";
+  await open(page, "fab", id);
+  const initial = (await record(page, "fab", id))?.pose;
+  if (!initial) throw new Error("Missing equipment");
+  const canvas = await page.locator("canvas").first().boundingBox();
+  if (!canvas) throw new Error("Missing canvas for baseline drag");
+  const left = canvas.x + initial.x + initial.w / 2;
+  const top = canvas.y + initial.y + initial.h / 2;
+  await page.mouse.move(left, top);
+  await page.mouse.down();
+  await page.mouse.move(left + 67, top, { steps: 6 });
+  await page.mouse.up();
+  await panel(page).getByRole("button", { name: "Confirm placement" }).click();
+  await expect.poll(async () => (await record(page, "fab", id))?.pose.x).toBe(450);
+  const dragged = (await record(page, "fab", id))?.pose;
+
+  const phone = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const mobile = await phone.newPage();
+    await open(mobile, "fab", id);
+    const sheet = mobile.getByRole("dialog");
+    const x = sheet.getByLabel("X (mm)", { exact: true });
+    const apply = sheet.getByRole("button", { name: "Apply placement", exact: true });
+    await expect(x).toHaveValue("380");
+    await x.fill("450");
+    await apply.tap();
+
+    const review = sheet.getByRole("group", { name: "Confirm clearance review" });
+    const confirm = review.getByRole("button", { name: "Confirm placement" });
+    const cancel = review.getByRole("button", { name: "Cancel" });
+    await expect(review).toBeVisible();
+    expect(await submissions(mobile, "fab")).toEqual([]);
+    for (const [name, target] of [
+      ["X (mm)", x],
+      ["Y (mm)", sheet.getByLabel("Y (mm)", { exact: true })],
+      ["Rotation (degrees)", sheet.getByLabel("Rotation (degrees)")],
+      ["Snap to 10 mm grid", sheet.getByRole("checkbox", { name: "Snap to 10 mm grid" })],
+      ["Rotate 90°", sheet.getByRole("button", { name: "Rotate 90°" })],
+      ["Apply placement", apply],
+      ["Confirm placement", confirm],
+      ["Cancel", cancel],
+    ] as const) {
+      const bounds = await target.boundingBox();
+      if (!bounds) throw new Error(`Missing phone target: ${name}`);
+      expect(bounds.width, `${name} width in CSS px`).toBeGreaterThanOrEqual(44);
+      expect(bounds.height, `${name} height in CSS px`).toBeGreaterThanOrEqual(44);
+    }
+    await confirm.tap();
+    await expect.poll(async () => (await record(mobile, "fab", id))?.pose).toEqual(dragged);
+    expect(await submissions(mobile, "fab")).toHaveLength(1);
+  } finally {
+    await phone.close();
+  }
+});

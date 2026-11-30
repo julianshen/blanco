@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Download } from "@playwright/test";
-import { canonicalJson, sha256Hex } from "@blanco/model";
+import { canonicalJson, sha256Hex, type JsonValue } from "@blanco/model";
 import { readNativeFile, writeNativeFile } from "@blanco/export";
 import type {} from "../src/index";
 
@@ -279,4 +279,99 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
   if (!decoded.ok) throw new Error(decoded.problem.message);
   expect(canonicalJson(decoded.value.scene)).toBe(canonicalJson(restored));
   expect(Buffer.from(decoded.value.assets.get(digest) ?? [])).toEqual(bytes);
+});
+
+test("TASK52-01: native copy keeps opaque records and Duplicate explains why it is unavailable", async ({
+  page,
+}) => {
+  const detail: JsonValue = [true, null, { width: 7 }];
+  const scene = {
+    format: "blanco",
+    version: 1,
+    id: "unknown-copy",
+    title: "Unknown plugin copy",
+    plugins: [{ id: "outside", version: "1.0.0" }],
+    assets: [],
+    nodes: [
+      {
+        id: "plugin-node",
+        type: "outside.widget",
+        v: 3,
+        parentId: null,
+        order: "a2",
+        pose: { x: 200, y: 100, w: 80, h: 60, r: 0 },
+        props: {
+          unknown: { label: "preserve", weight: 7 },
+          parts: { "part-a": { partId: "part-a", detail } },
+        },
+        assetIds: [],
+        texts: { "part-a/title": "  Opaque part · 部品  " },
+        boardId: "portable-node-extra",
+      },
+    ],
+    edges: [
+      {
+        id: "plugin-edge",
+        type: "outside.link",
+        v: 4,
+        order: "a3",
+        a: {
+          kind: "bound",
+          target: "plugin-node",
+          portId: "plugin-port",
+          fallback: { x: 240, y: 130 },
+        },
+        b: { kind: "point", x: 360, y: 130 },
+        props: { unknown: { style: "curved", weight: 3 } },
+        texts: { label: "  opaque relationship  " },
+        portableEdge: { source: "foreign", keep: [4, 8] },
+      },
+    ],
+  } as const;
+  const archive = writeNativeFile(scene, new Map());
+  if (!archive.ok) throw new Error(archive.problem.message);
+  await page.goto("/");
+  await page.getByLabel("Import file").setInputFiles({
+    name: "unknown-copy.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from(archive.value),
+  });
+  await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();
+  const snapshot = () => page.evaluate(() => window.__blancoTest!.snapshot());
+  expect((await snapshot()).nodes).toEqual(scene.nodes);
+  expect((await snapshot()).edges).toEqual(scene.edges);
+
+  const original = await snapshot();
+  const exported = await downloadAs(page, "Editable file (.blanco)");
+  const decoded = readNativeFile(await readDownload(exported));
+  if (!decoded.ok) throw new Error(decoded.problem.message);
+  expect(canonicalJson(decoded.value.scene)).toBe(canonicalJson(original));
+  await page.getByLabel("Import .blanco").setInputFiles(await exported.path());
+  await expect.poll(async () => (await snapshot()).id).not.toBe(original.id);
+  const copied = await snapshot();
+  expect(canonicalJson({ ...copied, id: original.id })).toBe(canonicalJson(original));
+  await page.reload();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  expect(canonicalJson(await snapshot())).toBe(canonicalJson(copied));
+  const reexport = readNativeFile(
+    await readDownload(await downloadAs(page, "Editable file (.blanco)")),
+  );
+  if (!reexport.ok) throw new Error(reexport.problem.message);
+  expect(canonicalJson(reexport.value.scene)).toBe(canonicalJson(copied));
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("toolbar", { name: "Phone tools" })
+    .getByRole("button", { name: "More" })
+    .click();
+  await page.getByRole("button", { name: "Select multiple" }).click();
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.select.set", { ids: ["plugin-node"] });
+  });
+  const duplicate = page
+    .getByRole("toolbar", { name: "Selection tools" })
+    .getByRole("button", { name: "Duplicate" });
+  await expect(duplicate).toBeDisabled();
+  await expect(duplicate).toHaveAccessibleDescription("outside.widget is not installed");
+  expect(canonicalJson(await snapshot())).toBe(canonicalJson(copied));
 });

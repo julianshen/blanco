@@ -1,3 +1,4 @@
+import { dragLifeline } from "./lifeline-placement";
 import type { ToolContext, ToolDefinition, ToolPointer } from "@blanco/editor";
 import type { Point, SceneNode } from "@blanco/model";
 import { EVENT, PARTICIPANT, REORDER, reorderInput, timelineChildren } from "./seq-data";
@@ -26,7 +27,7 @@ export function createTimelineTool(): ToolDefinition {
       if (ancestor.locked) return;
       ancestor = ancestor.parentId === null ? undefined : byId.get(ancestor.parentId);
     }
-    return { node, point: start.point, scene };
+    return { node, point: start.point, scene, byId };
   }
 
   function preview(context: ToolContext, pointer: ToolPointer): void {
@@ -35,16 +36,22 @@ export function createTimelineTool(): ToolDefinition {
       context.setPreview(null);
       return;
     }
-    const { node, point } = live;
-    const dx = node.type === PARTICIPANT ? pointer.world.x - point.x : 0;
-    const dy = node.type === EVENT ? pointer.world.y - point.y : 0;
+    const { node, point, scene, byId } = live;
+    if (node.type === PARTICIPANT) {
+      const placement = dragLifeline(scene, node.id, node.pose.x + (pointer.world.x - point.x));
+      const moving = placement.available
+        ? placement.ops.flatMap((op) => {
+            const original = byId.get(op.id);
+            return original ? [{ ...original, pose: op.pose, order: op.order }] : [];
+          })
+        : [];
+      context.setPreview(moving.length ? { nodes: moving, edges: [] } : null);
+      return;
+    }
+
+    const dy = pointer.world.y - point.y;
     context.setPreview(
-      dx || dy
-        ? {
-            nodes: [{ ...node, pose: { ...node.pose, x: node.pose.x + dx, y: node.pose.y + dy } }],
-            edges: [],
-          }
-        : null,
+      dy ? { nodes: [{ ...node, pose: { ...node.pose, y: node.pose.y + dy } }], edges: [] } : null,
     );
   }
 
@@ -67,21 +74,9 @@ export function createTimelineTool(): ToolDefinition {
       if (!live) return;
       const { node, point, scene } = live;
       if (node.type === PARTICIPANT) {
-        const dx = pointer.world.x - point.x;
-        if (dx) {
-          context.commit(
-            [
-              {
-                op: "node.place",
-                id: node.id,
-                parentId: node.parentId,
-                order: node.order,
-                pose: { ...node.pose, x: node.pose.x + dx },
-              },
-            ],
-            "Move participant",
-          );
-        }
+        const placement = dragLifeline(scene, node.id, node.pose.x + (pointer.world.x - point.x));
+        if (placement.available && placement.ops.length)
+          context.commit(placement.ops, "Move participant");
         return;
       }
 
