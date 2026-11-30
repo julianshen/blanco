@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Actor, Capability, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
+import type { Actor, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
 import type { Config } from "./config.ts";
 import type { Auth } from "./auth.ts";
 import { bearerToken, DEMO_IDENTITIES } from "./auth.ts";
 import type { BoardRecord, StoragePort } from "./storage.ts";
 import type { Validators } from "./validation.ts";
+import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import { problem, statusFor } from "./problems.ts";
 
 export const API_PREFIX = "/api/v1";
@@ -20,7 +21,6 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const BOARD_WS_PATH = /^\/api\/v1\/boards\/([^/]+)\/ws$/;
 const BOARD_PATH = /^\/api\/v1\/boards\/([^/]+)$/;
 const SESSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/sessions$/;
-const S1_CAPABILITIES: readonly Capability[] = [];
 
 export interface Clock {
   now(): number;
@@ -79,7 +79,7 @@ function boardResponse(board: BoardRecord, role: Role): HttpBodies["board"] {
     epoch: board.epoch,
     head: board.head,
     role,
-    capabilities: [...S1_CAPABILITIES],
+    capabilities: [...SERVER_CAPABILITIES],
     exportPolicy: board.exportPolicy,
     assets: [],
   };

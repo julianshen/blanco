@@ -4,21 +4,15 @@ import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { LIMITS } from "@blanco/model";
 import type { ClientFrame, Problem, ProblemCode, ServerFrame } from "@blanco/model";
+import { DEMO_IDENTITIES } from "./auth.ts";
+import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import type { Config } from "./config.ts";
 import type { StoragePort } from "./storage.ts";
 import type { Validators } from "./validation.ts";
 import type { Clock } from "./http.ts";
 import { BOARD_WS_PATH } from "./http.ts";
 import { problem } from "./problems.ts";
-
-/** Test-only injection point. Production starts the gateway without hooks. */
-export interface WebSocketTestHooks {
-  readonly onRejectedSubmit?: (event: {
-    readonly senderBoardId: string;
-    readonly frame: ServerFrame;
-    readonly deliverToOtherRooms: (frame: ServerFrame) => void;
-  }) => void;
-}
+import type { SubmitService } from "./submit.ts";
 
 export interface WsDeps {
   readonly config: Config;
@@ -26,13 +20,19 @@ export interface WsDeps {
   readonly validators: Validators;
   readonly clock: Clock;
   readonly newId: () => string;
-  readonly hooks?: WebSocketTestHooks;
+  readonly submit: SubmitService;
 }
 
 interface SessionState {
   readonly boardId: string;
   actorId?: string;
+  actorName?: string;
   phase: "new" | "handshaking" | "ready";
+  queue: Promise<void>;
+}
+
+function actorName(id: string): string {
+  return DEMO_IDENTITIES.find((identity) => identity.id === id)?.name ?? id;
 }
 
 function originAllowed(request: IncomingMessage, config: Config): boolean {
@@ -142,39 +142,68 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
           closeWithProblem(socket, "UNAUTHENTICATED", "Invalid or expired ticket", requestId);
           return;
         }
-        const member = await deps.storage.getMember(state.boardId, consumed.actorId);
-        const board = await deps.storage.getBoard(state.boardId);
-        if (!member || !board) {
-          closeWithProblem(socket, "PERMISSION_DENIED", "The actor is not a member", requestId);
-          return;
-        }
-        if (socket.readyState !== WebSocket.OPEN) return;
-        state.actorId = consumed.actorId;
-        state.phase = "ready";
-        join(state, socket);
-        sendFrame(socket, { t: "ready", epoch: board.epoch, seq: board.head });
+        // Catch-up and live publication use the same room lock.
+        await deps.submit.withRoomLock(state.boardId, async () => {
+          const member = await deps.storage.getMember(state.boardId, consumed.actorId);
+          const board = await deps.storage.getBoard(state.boardId);
+          if (!member || !board) {
+            closeWithProblem(socket, "PERMISSION_DENIED", "The actor is not a member", requestId);
+            return;
+          }
+          const commits = await deps.storage.loadCommits(state.boardId, board.epoch);
+          if (socket.readyState !== WebSocket.OPEN) return;
+          state.actorId = consumed.actorId;
+          state.actorName = actorName(consumed.actorId);
+          sendFrame(socket, {
+            t: "welcome",
+            epoch: board.epoch,
+            head: board.head,
+            role: member.role,
+            capabilities: [...SERVER_CAPABILITIES],
+            engine: board.engine,
+            rulesVersion: board.rulesVersion,
+            actor: { id: consumed.actorId, name: state.actorName },
+            sessionId: deps.newId(),
+          });
+          const since = typed.epoch === board.epoch ? typed.since : 0;
+          for (const commit of commits) {
+            if (commit.seq <= since) continue;
+            sendFrame(socket, {
+              t: "commit",
+              epoch: commit.epoch,
+              seq: commit.seq,
+              txnId: commit.txnId,
+              actor: { id: commit.actorId, name: actorName(commit.actorId) },
+              at: commit.at,
+              ops: commit.ops,
+            });
+          }
+          sendFrame(socket, { t: "ready", epoch: board.epoch, seq: board.head });
+          state.phase = "ready";
+          join(state, socket);
+        });
         return;
       }
       case "ping":
         sendFrame(socket, { t: "pong", nonce: typed.nonce });
         return;
       case "submit": {
-        const reject: ServerFrame = {
-          t: "reject",
-          txnId: typed.txn.id,
-          problem: problem("UNAVAILABLE", "submit is not implemented in the skeleton", requestId),
-        };
-        sendFrame(socket, reject);
-        deps.hooks?.onRejectedSubmit?.({
-          senderBoardId: state.boardId,
-          frame: reject,
-          deliverToOtherRooms: (frame) => {
-            for (const [boardId, clients] of rooms) {
-              if (boardId === state.boardId) continue;
-              for (const client of clients) sendFrame(client, frame);
-            }
+        if (state.actorId === undefined) {
+          closeWithProblem(socket, "UNAUTHENTICATED", "hello must complete first", requestId);
+          return;
+        }
+        const outcome = await deps.submit.submit(
+          {
+            boardId: state.boardId,
+            actor: { id: state.actorId, name: state.actorName ?? state.actorId },
+            txn: typed.txn,
+            requestId,
           },
-        });
+          (commit) => {
+            for (const client of rooms.get(state.boardId) ?? []) sendFrame(client, commit);
+          },
+        );
+        sendFrame(socket, "ack" in outcome ? outcome.ack : outcome.reject);
         return;
       }
       case "presence.set":
@@ -204,21 +233,23 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
       return;
     }
     wss.handleUpgrade(request, socket, head, (webSocket) => {
-      const state: SessionState = { boardId, phase: "new" };
+      const state: SessionState = { boardId, phase: "new", queue: Promise.resolve() };
       states.set(webSocket, state);
       webSocket.on("message", (data: Buffer, isBinary: boolean) => {
-        void onMessage(webSocket, state, data, isBinary).catch(() => {
-          try {
-            closeWithProblem(
-              webSocket,
-              "UNAVAILABLE",
-              "The request could not be completed",
-              deps.newId(),
-            );
-          } catch {
-            webSocket.terminate();
-          }
-        });
+        state.queue = state.queue
+          .then(() => onMessage(webSocket, state, data, isBinary))
+          .catch(() => {
+            try {
+              closeWithProblem(
+                webSocket,
+                "UNAVAILABLE",
+                "The request could not be completed",
+                deps.newId(),
+              );
+            } catch {
+              webSocket.terminate();
+            }
+          });
       });
       webSocket.on("close", () => {
         leave(webSocket);

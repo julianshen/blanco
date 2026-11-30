@@ -11,7 +11,10 @@ import type { StoragePort } from "./storage.ts";
 import { PgliteStorage } from "./storage.ts";
 import type { Validators } from "./validation.ts";
 import { createValidators } from "./validation.ts";
-import type { WebSocketGateway, WebSocketTestHooks } from "./ws.ts";
+import type { RuleSet } from "@blanco/rules";
+import { createServerRuleSet } from "./rules.ts";
+import { createSubmitService } from "./submit.ts";
+import type { WebSocketGateway } from "./ws.ts";
 import { attachWebSocket } from "./ws.ts";
 
 export interface ServerOptions {
@@ -21,8 +24,7 @@ export interface ServerOptions {
   readonly storage?: StoragePort;
   readonly validators?: Validators;
   readonly auth?: Auth;
-  /** Test-only gateway hooks; production callers leave this undefined. */
-  readonly wsHooks?: WebSocketTestHooks;
+  readonly rules?: RuleSet;
 }
 
 export interface RunningServer {
@@ -34,6 +36,7 @@ export interface RunningServer {
   readonly validators: Validators;
   readonly clock: Clock;
   readonly auth: Auth;
+  readonly rules: RuleSet;
   /** Test and diagnostic accessor for the sockets currently joined to a room. */
   roomSize(boardId: string): number;
   close(): Promise<void>;
@@ -62,6 +65,12 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   await storage.init();
   const validators = options.validators ?? (await createValidators());
   const auth = options.auth ?? createAuth();
+  const rules = options.rules ?? createServerRuleSet();
+  const submit = createSubmitService({
+    storage,
+    rules,
+    clock,
+  });
 
   const handler = createHttpHandler({ config, storage, validators, auth, clock, newId });
   const server = createServer(handler);
@@ -71,7 +80,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     validators,
     clock,
     newId,
-    ...(options.wsHooks ? { hooks: options.wsHooks } : {}),
+    submit,
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -101,6 +110,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     validators,
     clock,
     auth,
+    rules,
     roomSize: (boardId) => gateway.roomSize(boardId),
     close() {
       closing ??= (async () => {

@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rm } from "node:fs/promises";
+import { WebSocket } from "ws";
 import type { ClientFrame, Problem, ServerFrame, SubmitFrame } from "@blanco/model";
 import type { RunningServer } from "./server.ts";
 import {
@@ -9,7 +10,6 @@ import {
   collectUntil,
   connect,
   createBoard,
-  deferredRoomLeak,
   demoSession,
   expectProblem,
   expectReady,
@@ -334,18 +334,41 @@ describe("TASK-49 demo server skeleton", () => {
   });
 
   it("B-02: catches a timer-deferred cross-room rejection", async () => {
-    const leak = deferredRoomLeak(10);
-    const leakServer = await startTestServer({ wsHooks: leak.hooks });
+    const send = Reflect.get<WebSocket, "send">(WebSocket.prototype, "send");
+    let rejectFrame: string | undefined;
+    let delivered!: () => void;
+    const leaked = new Promise<void>((resolve) => {
+      delivered = resolve;
+    });
+    const transport = vi.spyOn(WebSocket.prototype, "send").mockImplementation(function (
+      this: WebSocket,
+      data,
+      options,
+      callback,
+    ) {
+      send.call(this, data, options, callback);
+      if (typeof data !== "string") return;
+      const frame = JSON.parse(data) as { t?: string; nonce?: string };
+      if (frame.t === "reject") rejectFrame = data;
+      if (frame.t === "pong" && frame.nonce === "b-2" && rejectFrame !== undefined) {
+        const deferred = rejectFrame;
+        setTimeout(() => {
+          send.call(this, deferred, {}, () => {
+            delivered();
+          });
+        }, 10);
+      }
+    });
     try {
-      const frames = await runIsolation(leakServer, () => leak.leaked);
+      const frames = await runIsolation(server, () => leaked);
       expect(frames.a2).toEqual(["pong", "pong"]);
-      expect(frames.b).toContain("reject");
+      expect(frames.b).toEqual(["pong", "pong", "reject"]);
     } finally {
-      await leakServer.close();
+      transport.mockRestore();
     }
   });
 
-  it("S2 placeholder: submit is rejected and never acknowledged", async () => {
+  it("S2: an invalid submit is rejected and never acknowledged", async () => {
     const session = await demoSession(server, "ian");
     const { board } = await createBoard(server, session.token);
     const ticket = await issueTicket(server, session.token, board.boardId);
@@ -363,7 +386,7 @@ describe("TASK-49 demo server skeleton", () => {
       expect(frames.map((frame) => frame.t)).toEqual(["reject", "pong"]);
       const reject = frames[0] as { readonly txnId: string; readonly problem: Problem };
       expect(reject.txnId).toBe("txn-1");
-      expect(reject.problem.code).toBe("UNAVAILABLE");
+      expect(reject.problem.code).toBe("NOT_FOUND");
     } finally {
       await closeSocket(socket);
     }

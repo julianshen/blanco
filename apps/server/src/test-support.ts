@@ -11,7 +11,7 @@ import type { Clock } from "./http.ts";
 import type { RunningServer } from "./server.ts";
 import { startServer } from "./server.ts";
 import type { StoragePort } from "./storage.ts";
-import type { WebSocketTestHooks } from "./ws.ts";
+import type { RuleSet } from "@blanco/rules";
 import type { BodyName } from "./validation.ts";
 
 export const ALLOWED_ORIGIN = "http://allowed.example";
@@ -44,7 +44,7 @@ export async function startTestServer(
     readonly config?: Partial<Config>;
     readonly clock?: Clock;
     readonly storage?: StoragePort;
-    readonly wsHooks?: WebSocketTestHooks;
+    readonly rules?: RuleSet;
   } = {},
 ): Promise<RunningServer> {
   return await startServer({
@@ -61,7 +61,7 @@ export async function startTestServer(
     },
     ...(options.clock ? { clock: options.clock } : {}),
     ...(options.storage ? { storage: options.storage } : {}),
-    ...(options.wsHooks ? { wsHooks: options.wsHooks } : {}),
+    ...(options.rules ? { rules: options.rules } : {}),
   });
 }
 
@@ -78,6 +78,11 @@ function delegate(base: StoragePort): StoragePort {
     upsertMember: (boardId, actorId, role) => base.upsertMember(boardId, actorId, role),
     issueTicket: (input) => base.issueTicket(input),
     consumeTicket: (ticketHash, boardId, now) => base.consumeTicket(ticketHash, boardId, now),
+    getReceipt: (boardId, txnId) => base.getReceipt(boardId, txnId),
+    loadCommits: (boardId, epoch) => base.loadCommits(boardId, epoch),
+    loadPrivateState: (boardId, epoch) => base.loadPrivateState(boardId, epoch),
+    commit: (input) => base.commit(input),
+    storeRejectedReceipt: (input) => base.storeRejectedReceipt(input),
   };
 }
 
@@ -97,6 +102,10 @@ export function withConsumeTicket(
 
 export function withGetBoard(base: StoragePort, getBoard: StoragePort["getBoard"]): StoragePort {
   return { ...delegate(base), getBoard };
+}
+
+export function withCommit(base: StoragePort, commit: StoragePort["commit"]): StoragePort {
+  return { ...delegate(base), commit };
 }
 
 export async function tempDatabase(): Promise<string> {
@@ -276,8 +285,9 @@ export async function nextFrame(server: RunningServer, socket: WebSocket): Promi
 }
 
 export async function expectReady(server: RunningServer, socket: WebSocket): Promise<ReadyFrame> {
-  const frame = await nextFrame(server, socket);
-  assert.equal(frame.t, "ready");
+  const frames = await collectUntil(server, socket, (frame) => frame.t === "ready");
+  const frame = frames.find((candidate) => candidate.t === "ready");
+  if (!frame) throw new Error("No ready frame received");
   return frame;
 }
 
@@ -428,32 +438,4 @@ export function attemptUpgrade(
       reject(error);
     });
   });
-}
-
-export interface DeferredRoomLeak {
-  readonly hooks: WebSocketTestHooks;
-  /** Resolves after the delayed leak has been delivered to the other room. */
-  readonly leaked: Promise<void>;
-}
-
-/** Test-only: deliver a copy of a rejected submit to other rooms after a timer. */
-export function deferredRoomLeak(delayMs = 10): DeferredRoomLeak {
-  let resolveLeaked!: () => void;
-  const leaked = new Promise<void>((resolve) => {
-    resolveLeaked = resolve;
-  });
-  let scheduled = false;
-  return {
-    hooks: {
-      onRejectedSubmit({ frame, deliverToOtherRooms }) {
-        if (scheduled) return;
-        scheduled = true;
-        setTimeout(() => {
-          deliverToOtherRooms(frame);
-          resolveLeaked();
-        }, delayMs);
-      },
-    },
-    leaked,
-  };
 }

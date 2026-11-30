@@ -91,16 +91,61 @@ it("TASK49-01: concurrent creates with different bodies return one board and ID_
   }
 });
 
-it("TASK49-02: two hellos do not produce two ready frames", async () => {
+it("TASK49-02: a second hello never produces a second ready", async () => {
   const base = new PgliteStorage("memory://");
   let calls = 0;
   let firstEntered!: () => void;
-  let secondEntered!: () => void;
   const first = new Promise<void>((resolve) => {
     firstEntered = resolve;
   });
-  const second = new Promise<void>((resolve) => {
-    secondEntered = resolve;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const gated = withConsumeTicket(base, async (hash, boardId, now) => {
+    calls += 1;
+    if (calls === 1) firstEntered();
+    await gate;
+    return base.consumeTicket(hash, boardId, now);
+  });
+  const server = await startTestServer({ storage: gated });
+  try {
+    const session = await demoSession(server);
+    const { board } = await createBoard(server, session.token);
+    const firstTicket = await issueTicket(server, session.token, board.boardId);
+    const secondTicket = await issueTicket(server, session.token, board.boardId);
+    const socket = connect(server, board.boardId);
+    await waitOpen(socket);
+    const recorder = recordFrames(server, socket);
+    sendClientFrame(server, socket, hello(firstTicket.ticket));
+    await first;
+    sendClientFrame(server, socket, hello(secondTicket.ticket));
+    release();
+    await recorder.waitFor((frames) => frames.some((frame) => frame.t === "error"));
+    await waitClosed(socket);
+    const ready = recorder.frames.filter((frame) => frame.t === "ready");
+    const errors = recorder.frames.filter((frame) => frame.t === "error");
+    expect(ready).toHaveLength(1);
+    expect(errors).toHaveLength(1);
+    expect((errors[0] as { problem: Problem }).problem.code).toBe("VALIDATION");
+    recorder.stop();
+    await closeSocket(socket);
+
+    const reused = connect(server, board.boardId);
+    await waitOpen(reused);
+    sendClientFrame(server, reused, hello(secondTicket.ticket));
+    await expectReady(server, reused);
+    await closeSocket(reused);
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK49-09: a socket closed during the gated handshake leaves no room entry", async () => {
+  const base = new PgliteStorage("memory://");
+  let firstEntered!: () => void;
+  const first = new Promise<void>((resolve) => {
+    firstEntered = resolve;
   });
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -112,9 +157,7 @@ it("TASK49-02: two hellos do not produce two ready frames", async () => {
   });
   const gated = withGetBoard(
     withConsumeTicket(base, async (hash, boardId, now) => {
-      calls += 1;
-      if (calls === 1) firstEntered();
-      if (calls === 2) secondEntered();
+      firstEntered();
       await gate;
       return base.consumeTicket(hash, boardId, now);
     }),
@@ -128,36 +171,18 @@ it("TASK49-02: two hellos do not produce two ready frames", async () => {
   try {
     const session = await demoSession(server);
     const { board } = await createBoard(server, session.token);
-    const firstTicket = await issueTicket(server, session.token, board.boardId);
-    const secondTicket = await issueTicket(server, session.token, board.boardId);
+    const ticket = await issueTicket(server, session.token, board.boardId);
     const socket = connect(server, board.boardId);
     await waitOpen(socket);
-    const recorder = recordFrames(server, socket);
-    sendClientFrame(server, socket, hello(firstTicket.ticket));
+    sendClientFrame(server, socket, hello(ticket.ticket));
     await first;
-    sendClientFrame(server, socket, hello(secondTicket.ticket));
-    await Promise.race([
-      second,
-      recorder.waitFor((frames) => frames.some((frame) => frame.t === "error")),
-    ]);
+    socket.close();
     await waitClosed(socket);
     release();
     await boardDone;
     await new Promise((resolve) => setImmediate(resolve));
     expect(server.roomSize(board.boardId)).toBe(0);
-    const ready = recorder.frames.filter((frame) => frame.t === "ready");
-    const errors = recorder.frames.filter((frame) => frame.t === "error");
-    expect(ready.length).toBeLessThanOrEqual(1);
-    expect(errors).toHaveLength(1);
-    expect((errors[0] as { problem: Problem }).problem.code).toBe("VALIDATION");
-    recorder.stop();
     await closeSocket(socket);
-
-    const reused = connect(server, board.boardId);
-    await waitOpen(reused);
-    sendClientFrame(server, reused, hello(secondTicket.ticket));
-    await expectReady(server, reused);
-    await closeSocket(reused);
   } finally {
     await server.close();
   }
@@ -288,7 +313,7 @@ it("TASK49-06: the WebSocket frame limit follows LIMITS.frameBytes", async () =>
   }
 });
 
-it("TASK49-08: a board advertises only the capabilities S1 implements", async () => {
+it("TASK49-08: a board advertises only the capabilities S2 implements", async () => {
   const server = await startTestServer();
   try {
     const session = await demoSession(server);
@@ -298,7 +323,9 @@ it("TASK49-08: a board advertises only the capabilities S1 implements", async ()
     });
     expect(result.status).toBe(200);
     expectSchema(server, "board", result.body);
-    expect((result.body as { capabilities: readonly string[] }).capabilities).toEqual([]);
+    expect((result.body as { capabilities: readonly string[] }).capabilities).toEqual([
+      "offlineQueue",
+    ]);
   } finally {
     await server.close();
   }

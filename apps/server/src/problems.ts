@@ -6,10 +6,11 @@ export function problem(
   message: string,
   requestId: string,
   affected?: readonly string[],
+  retryable = false,
 ): Problem {
   return affected === undefined
-    ? { code, message, requestId, retryable: false }
-    : { code, message, requestId, retryable: false, affected };
+    ? { code, message, requestId, retryable }
+    : { code, message, requestId, retryable, affected };
 }
 
 export function statusFor(code: ProblemCode): number {
