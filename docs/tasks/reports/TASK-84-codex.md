@@ -82,6 +82,9 @@ The existing D-05/C-04 keyboard test expected Export to have focus on the second
 
 $ npm run e2e -w apps/demo -- stage.test.ts -g 'keyboard toolbar creates' --output /tmp/blanco-task84-tab-confirm
 1 passed (1.2s) after inserting the approved Search stop.
+
+$ npm run e2e -w apps/demo -- --output /tmp/blanco-task84-demo-green
+180 passed (1.7m)
 ```
 
 The checkpoint diagnostic came from the recovery tests. The Search browser test confirms that
@@ -126,3 +129,5 @@ Browser runs used `npm run e2e -w apps/demo -- search.test.ts -g <case>` on a se
 | Unbind the slash shortcut                | The Search board input never opened.                   |
 | Put Search before the title              | The header order assertion failed.                     |
 | Drop keyboard option highlighting        | ArrowDown left the option unselected.                  |
+
+The screenshots were retained and the disposable copies were deleted.
