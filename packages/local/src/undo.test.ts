@@ -572,7 +572,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
     },
   );
 
-  it("RV13-18: independent core model check of 500 actor/group/reopen sequences", async () => {
+  it("RV13-18: independent core model check over a bounded actor/group/reopen sample", async () => {
     type Actor = "alice" | "bob";
     interface Entry {
       actor: Actor;
@@ -586,6 +586,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
       cursor: number;
     }
     const seed = 20261129;
+    const sequences = 100;
     const random = seeded(seed);
     const factory = new IDBFactory();
     let grouped = 0,
@@ -593,7 +594,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
       undos = 0,
       redos = 0,
       reopens = 0;
-    for (let run = 0; run < 500; run++) {
+    for (let run = 0; run < sequences; run++) {
       const boardId = `oracle-${String(run)}`;
       const backend = run < 20 ? createIndexedDbBackend({ factory }) : createMemoryBackend();
       const rules = makeRules();

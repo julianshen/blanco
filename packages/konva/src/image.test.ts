@@ -141,13 +141,18 @@ describe("TASK-30 Konva image painter", () => {
     document.body.append(container);
 
     let frames = 0;
+    let resolveSecondFrame!: () => void;
+    const secondFrame = new Promise<void>((resolve) => {
+      resolveSecondFrame = resolve;
+    });
     const binding = createStage(container, editor, {
       onFrame: () => {
         frames += 1;
+        if (frames >= 2) resolveSecondFrame();
       },
     });
 
-    await new Promise((r) => setTimeout(r, 50));
+    await secondFrame;
     expect(frames).toBeGreaterThanOrEqual(2);
     expect(readSpy).toHaveBeenCalledWith("a1", "original");
     expect(decodeSpy).toHaveBeenCalledTimes(1);
