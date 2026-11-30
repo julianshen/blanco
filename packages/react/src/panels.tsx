@@ -2,6 +2,7 @@ import {
   createElement,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,6 +24,7 @@ import {
 } from "@blanco/model";
 import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
+import { CopyDraftText, rejectedOutline } from "./drafts";
 import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
@@ -166,11 +168,16 @@ function writableView(
   );
 }
 
+function nodeExists(editor: Editor, id: Id): boolean {
+  return editor.session.snapshot().scene.nodes.some((node) => node.id === id);
+}
+
 function PoseField({
   node,
   field,
   label,
   writable,
+  deletedLabel,
   editor,
   readOnlyReason,
 }: {
@@ -178,9 +185,12 @@ function PoseField({
   field: "x" | "y" | "w" | "h" | "r";
   label: string;
   writable: boolean;
+  deletedLabel: string | undefined;
   editor: Editor;
   readOnlyReason?: string | undefined;
 }) {
+  const deleted = deletedLabel !== undefined;
+  const input = useRef<HTMLInputElement>(null);
   const source =
     field === "r"
       ? String(Number(((node.pose.r * 180) / Math.PI).toFixed(6)))
@@ -190,12 +200,12 @@ function PoseField({
   const [focused, setFocused] = useState(false);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
-    if (!focused) {
+    if (!focused && !deleted) {
       setDraft(source);
       setDirty(false);
       if (!error) setError(null);
     }
-  }, [source, focused, error]);
+  }, [source, focused, error, deleted]);
 
   const submitPose = (nextPose: SceneNode["pose"]) => {
     // [draft] TASK-27 will add core.node.setPose; keep pose write path behind one function.
@@ -220,7 +230,7 @@ function PoseField({
     });
   };
 
-  if (!writable)
+  if (!writable && !deleted)
     return (
       <div style={labelStyle}>
         <span>{label}</span>
@@ -233,68 +243,80 @@ function PoseField({
       </div>
     );
   return (
-    <label style={labelStyle}>
-      <span>{label}</span>
-      <input
-        aria-label={label}
-        type="number"
-        value={draft}
-        style={fieldStyle}
-        onFocus={() => {
-          setFocused(true);
-        }}
-        onChange={(e) => {
-          setDraft(e.currentTarget.value);
-          setDirty(true);
-        }}
-        onBlur={() => {
-          setFocused(false);
-          if (!dirty) return;
-          if (draft.trim() === "") {
-            setError("Invalid number");
-            return;
-          }
-          const n = Number(draft);
-          if (
-            !Number.isFinite(n) ||
-            (field === "r" ? false : n <= 0 && (field === "w" || field === "h"))
-          ) {
-            setError("Invalid number");
-            return;
-          }
-          const pose = { ...node.pose, [field]: field === "r" ? (n * Math.PI) / 180 : n };
-          if (
-            pose.w <= 0 ||
-            pose.h <= 0 ||
-            !Number.isFinite(pose.x) ||
-            !Number.isFinite(pose.y) ||
-            !Number.isFinite(pose.r)
-          ) {
-            setError("Invalid number");
-            return;
-          }
-          if (
-            pose.x === node.pose.x &&
-            pose.y === node.pose.y &&
-            pose.w === node.pose.w &&
-            pose.h === node.pose.h &&
-            pose.r === node.pose.r
-          ) {
+    <>
+      <label style={labelStyle}>
+        <span>{label}</span>
+        <input
+          ref={input}
+          data-blanco-inspector-field={`pose:${field}`}
+          readOnly={deleted}
+          aria-describedby={deletedLabel}
+          aria-label={label}
+          type="number"
+          value={draft}
+          style={fieldStyle}
+          onFocus={() => {
+            setFocused(true);
+          }}
+          onChange={(e) => {
+            setDraft(e.currentTarget.value);
+            setDirty(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            if (!dirty || deleted || !nodeExists(editor, node.id)) return;
+            if (draft.trim() === "") {
+              setError("Invalid number");
+              return;
+            }
+            const n = Number(draft);
+            if (
+              !Number.isFinite(n) ||
+              (field === "r" ? false : n <= 0 && (field === "w" || field === "h"))
+            ) {
+              setError("Invalid number");
+              return;
+            }
+            const pose = { ...node.pose, [field]: field === "r" ? (n * Math.PI) / 180 : n };
+            if (
+              pose.w <= 0 ||
+              pose.h <= 0 ||
+              !Number.isFinite(pose.x) ||
+              !Number.isFinite(pose.y) ||
+              !Number.isFinite(pose.r)
+            ) {
+              setError("Invalid number");
+              return;
+            }
+            if (
+              pose.x === node.pose.x &&
+              pose.y === node.pose.y &&
+              pose.w === node.pose.w &&
+              pose.h === node.pose.h &&
+              pose.r === node.pose.r
+            ) {
+              setError(null);
+              setDirty(false);
+              return;
+            }
             setError(null);
             setDirty(false);
-            return;
-          }
-          setError(null);
-          setDirty(false);
-          submitPose(pose);
-        }}
-      />
-      {error ? (
-        <span role="status" style={{ color: color["text.danger"] }}>
-          {error}
-        </span>
-      ) : null}
-    </label>
+            submitPose(pose);
+          }}
+        />
+        {error ? (
+          <span role="status" style={{ color: color["text.danger"] }}>
+            {error}
+          </span>
+        ) : null}
+      </label>
+      {deleted && (
+        <CopyDraftText
+          read={() => input.current?.value ?? ""}
+          select={() => input.current?.select()}
+        />
+      )}
+    </>
   );
 }
 
@@ -304,13 +326,16 @@ function TextField({
   textKeyName,
   label,
   writable,
+  deletedLabel,
 }: {
   editor: Editor;
   node: SceneNode;
   textKeyName: string;
   label: string;
   writable: boolean;
+  deletedLabel: string | undefined;
 }) {
+  const deleted = deletedLabel !== undefined;
   const value = node.texts[textKeyName] ?? "";
   const { presence } = useBoardContext();
   const readonlyField = useRef<HTMLDivElement>(null);
@@ -331,7 +356,7 @@ function TextField({
   }, [address, focused, value, writable]);
   useLayoutEffect(() => {
     const el = input.current;
-    if (!address) return;
+    if (!address || deleted) return;
     if (!writable) {
       const target = readonlyField.current;
       return target && presence ? bindRemoteField(target, address, presence) : undefined;
@@ -345,11 +370,15 @@ function TextField({
         setFocused(false);
       },
       () => undefined,
-      { autofocus: false, ...(presence ? { presence } : {}) },
+      {
+        autofocus: false,
+        ...(presence ? { presence } : {}),
+        isDeleted: () => !!editor.session.drafts && !nodeExists(editor, node.id),
+      },
     );
-  }, [address, editor, presence, writable]);
+  }, [address, deleted, editor, node.id, presence, writable]);
 
-  if (!writable)
+  if (!writable && !deleted)
     return (
       <div style={labelStyle}>
         <span>{label}</span>
@@ -364,21 +393,32 @@ function TextField({
       </div>
     );
   return (
-    <label style={labelStyle}>
-      <span>{label}</span>
-      <textarea
-        ref={input as React.RefObject<HTMLTextAreaElement>}
-        aria-label={label}
-        defaultValue={value}
-        style={{ ...fieldStyle, minHeight: size["header.height"] }}
-        onFocus={() => {
-          setFocused(true);
-        }}
-        onBlur={() => {
-          setFocused(false);
-        }}
-      />
-    </label>
+    <>
+      <label style={labelStyle}>
+        <span>{label}</span>
+        <textarea
+          ref={input as React.RefObject<HTMLTextAreaElement>}
+          aria-label={label}
+          data-blanco-inspector-field={`text:${textKeyName}`}
+          readOnly={deleted}
+          aria-describedby={deletedLabel}
+          defaultValue={value}
+          style={{ ...fieldStyle, minHeight: size["header.height"] }}
+          onFocus={() => {
+            setFocused(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+          }}
+        />
+      </label>
+      {deleted && (
+        <CopyDraftText
+          read={() => input.current?.value ?? ""}
+          select={() => input.current?.select()}
+        />
+      )}
+    </>
   );
 }
 
@@ -402,16 +442,20 @@ function ScalarPropField({
   propKey,
   value,
   writable,
+  deletedLabel,
 }: {
   editor: Editor;
   node: SceneNode;
   propKey: string;
   value: string | number | boolean | null;
   writable: boolean;
+  deletedLabel: string | undefined;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const deleted = deletedLabel !== undefined;
+  const input = useRef<HTMLInputElement>(null);
   const source = value === null ? "" : String(value);
-  if (!writable)
+  if (!writable && !deleted)
     return (
       <div style={labelStyle}>
         <span>{propKey}</span>
@@ -419,63 +463,76 @@ function ScalarPropField({
       </div>
     );
   return (
-    <label style={labelStyle}>
-      <span>{propKey}</span>
-      <input
-        aria-label={propKey}
-        style={fieldStyle}
-        defaultValue={source}
-        onChange={() => {
-          if (error) setError(null);
-        }}
-        onBlur={(e) => {
-          const raw = e.currentTarget.value;
-          let next: JsonValue;
-          if (typeof value === "number") {
-            if (raw.trim() === "" || !Number.isFinite(Number(raw))) {
-              setError("Invalid number");
+    <>
+      <label style={labelStyle}>
+        <span>{propKey}</span>
+        <input
+          ref={input}
+          data-blanco-inspector-field={`prop:${propKey}`}
+          readOnly={deleted}
+          aria-describedby={deletedLabel}
+          aria-label={propKey}
+          style={fieldStyle}
+          defaultValue={source}
+          onChange={() => {
+            if (error) setError(null);
+          }}
+          onBlur={(e) => {
+            if (deleted || !nodeExists(editor, node.id)) return;
+            const raw = e.currentTarget.value;
+            let next: JsonValue;
+            if (typeof value === "number") {
+              if (raw.trim() === "" || !Number.isFinite(Number(raw))) {
+                setError("Invalid number");
+                return;
+              }
+              next = Number(raw);
+            } else if (typeof value === "boolean") {
+              if (raw !== "true" && raw !== "false") {
+                setError("Invalid value");
+                return;
+              }
+              next = raw === "true";
+            } else if (value === null) {
+              next = raw === "" ? null : raw;
+            } else {
+              next = raw;
+            }
+            if (Object.is(next, value)) {
+              setError(null);
               return;
             }
-            next = Number(raw);
-          } else if (typeof value === "boolean") {
-            if (raw !== "true" && raw !== "false") {
-              setError("Invalid value");
+            const result = editor.execute(
+              "core.field.set",
+              { target: "node", id: node.id, path: [propKey], value: next },
+              "host",
+            );
+            if (!result.ok) {
+              setError(problemMessage(result.problem));
               return;
             }
-            next = raw === "true";
-          } else if (value === null) {
-            next = raw === "" ? null : raw;
-          } else {
-            next = raw;
-          }
-          if (Object.is(next, value)) {
+            const receipt = result.value.receipt;
+            if (receipt) {
+              void receipt.settled.then((settled) => {
+                if (!settled.ok) setError(problemMessage(settled.problem));
+              });
+            }
             setError(null);
-            return;
-          }
-          const result = editor.execute(
-            "core.field.set",
-            { target: "node", id: node.id, path: [propKey], value: next },
-            "host",
-          );
-          if (!result.ok) {
-            setError(problemMessage(result.problem));
-            return;
-          }
-          const receipt = result.value.receipt;
-          if (receipt) {
-            void receipt.settled.then((settled) => {
-              if (!settled.ok) setError(problemMessage(settled.problem));
-            });
-          }
-          setError(null);
-        }}
-      />
-      {error ? (
-        <span role="status" style={{ color: color["text.danger"] }}>
-          {error}
-        </span>
-      ) : null}
-    </label>
+          }}
+        />
+        {error ? (
+          <span role="status" style={{ color: color["text.danger"] }}>
+            {error}
+          </span>
+        ) : null}
+      </label>
+      {deleted && (
+        <CopyDraftText
+          read={() => input.current?.value ?? ""}
+          select={() => input.current?.select()}
+        />
+      )}
+    </>
   );
 }
 
@@ -483,16 +540,23 @@ function DefaultInspector({
   editor,
   selection,
   role,
+  retained,
+  dismissDeleted,
 }: {
   editor: Editor;
   selection: readonly Id[];
   role: "owner" | "editor" | "commenter" | "viewer" | undefined;
+  retained: { readonly node: SceneNode; readonly field: string } | undefined;
+  dismissDeleted: (() => void) | undefined;
 }) {
   const scene = useScene(editor);
+  const deletedLabel = useId();
   const canWrite = writableView(editor, role);
-  const nodes = selection
-    .map((id) => scene.nodes.find((n) => n.id === id))
-    .filter((n): n is SceneNode => n !== undefined);
+  const nodes = retained
+    ? [retained.node]
+    : selection
+        .map((id) => scene.nodes.find((n) => n.id === id))
+        .filter((n): n is SceneNode => n !== undefined);
   if (nodes.length === 0)
     return (
       <div style={{ padding: size.space["4"], color: color["text.secondary"] }}>
@@ -505,10 +569,16 @@ function DefaultInspector({
         const shape = editor.shape(node.type);
         const title = shape ? shape.accessibleName(node) : node.type;
         const lockedAncestor = hasLockedAncestor(scene, node);
-        const nodeWritable = canWrite && !lockedAncestor;
+        const nodeWritable = canWrite && !lockedAncestor && !retained;
         return (
-          <section key={node.id} aria-label={`Inspector ${node.id}`} style={sectionStyle}>
+          <section
+            key={node.id}
+            aria-label={`Inspector ${node.id}`}
+            data-blanco-inspector-node={node.id}
+            style={retained ? { ...sectionStyle, outline: rejectedOutline } : sectionStyle}
+          >
             <div style={{ fontWeight: typography.heading.weight }}>{title}</div>
+            {retained && <p id={deletedLabel}>Deleted</p>}
             {!shape ? (
               <UnknownPlaceholder node={node} />
             ) : (
@@ -522,6 +592,7 @@ function DefaultInspector({
                     field="x"
                     label="X"
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === "pose:x" ? deletedLabel : undefined}
                     {...(lockedAncestor
                       ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
                       : {})}
@@ -532,6 +603,7 @@ function DefaultInspector({
                     field="y"
                     label="Y"
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === "pose:y" ? deletedLabel : undefined}
                     {...(lockedAncestor
                       ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
                       : {})}
@@ -542,6 +614,7 @@ function DefaultInspector({
                     field="w"
                     label="W"
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === "pose:w" ? deletedLabel : undefined}
                     {...(lockedAncestor
                       ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
                       : {})}
@@ -552,6 +625,7 @@ function DefaultInspector({
                     field="h"
                     label="H"
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === "pose:h" ? deletedLabel : undefined}
                     {...(lockedAncestor
                       ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
                       : {})}
@@ -562,6 +636,7 @@ function DefaultInspector({
                     field="r"
                     label="Rotation"
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === "pose:r" ? deletedLabel : undefined}
                     {...(lockedAncestor
                       ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
                       : {})}
@@ -575,6 +650,7 @@ function DefaultInspector({
                     textKeyName={tk}
                     label={tk}
                     writable={nodeWritable}
+                    deletedLabel={retained?.field === `text:${tk}` ? deletedLabel : undefined}
                   />
                 ))}
                 {Object.entries(node.props).map(([k, v]) => {
@@ -593,6 +669,7 @@ function DefaultInspector({
                         propKey={k}
                         value={v}
                         writable={nodeWritable && access === "writable"}
+                        deletedLabel={retained?.field === `prop:${k}` ? deletedLabel : undefined}
                       />
                     );
                   }
@@ -605,7 +682,7 @@ function DefaultInspector({
                     </div>
                   );
                 })}
-                {canWrite ? (
+                {canWrite && !retained ? (
                   <button
                     type="button"
                     style={{ ...fieldStyle, cursor: "pointer" }}
@@ -627,6 +704,11 @@ function DefaultInspector({
                 )}
               </>
             )}
+            {retained && dismissDeleted && (
+              <button type="button" onClick={dismissDeleted}>
+                Done
+              </button>
+            )}
           </section>
         );
       })}
@@ -638,9 +720,11 @@ function DefaultInspector({
 export function InspectorContent({
   selection,
   surface,
+  missingContent,
 }: {
   readonly selection: readonly Id[];
   readonly surface: PanelProps["surface"];
+  readonly missingContent?: ReactNode;
 }): ReactNode {
   const { editor, role, panelStore } = useBoardContext();
   const scene = useScene(editor);
@@ -648,13 +732,56 @@ export function InspectorContent({
   const selectedNodes = selection
     .map((id) => scene.nodes.find((n) => n.id === id))
     .filter((n): n is SceneNode => n !== undefined);
+  const [focused, setFocused] = useState<{ readonly node: SceneNode; readonly field: string }>();
+  const retained =
+    focused && !scene.nodes.some(({ id }) => id === focused.node.id) ? focused : undefined;
   const canWrite = writableView(editor, role);
-  const match = canWrite ? panels.find((p) => p.appliesTo(selectedNodes)) : undefined;
+  const match =
+    canWrite && !retained && !missingContent
+      ? panels.find((p) => p.appliesTo(selectedNodes))
+      : undefined;
   const Panel = match?.[surface];
-  return Panel ? (
-    <Panel editor={editor} selection={selection} surface={surface} />
-  ) : (
-    <DefaultInspector editor={editor} selection={selection} role={role} />
+  return (
+    <div
+      onFocusCapture={(event) => {
+        const input = event.target;
+        if (
+          !editor.session.drafts ||
+          retained ||
+          !(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement)
+        )
+          return;
+        const field = input.dataset["blancoInspectorField"];
+        const id = input.closest<HTMLElement>("[data-blanco-inspector-node]")?.dataset[
+          "blancoInspectorNode"
+        ];
+        const node = selectedNodes.find((n) => n.id === id);
+        if (node && field !== undefined) setFocused({ node, field });
+      }}
+      onBlurCapture={() => {
+        if (focused && nodeExists(editor, focused.node.id)) setFocused(undefined);
+      }}
+    >
+      {Panel ? (
+        <Panel editor={editor} selection={selection} surface={surface} />
+      ) : missingContent && !retained ? (
+        missingContent
+      ) : (
+        <DefaultInspector
+          editor={editor}
+          selection={selection}
+          role={role}
+          retained={retained}
+          dismissDeleted={
+            surface === "sidebar"
+              ? () => {
+                  setFocused(undefined);
+                }
+              : undefined
+          }
+        />
+      )}
+    </div>
   );
 }
 

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf } from "@blanco/geometry";
@@ -7,6 +15,7 @@ import { textKey } from "@blanco/model";
 import type { NodeTextAddress, Pose, Problem, Scene, SceneNode } from "@blanco/model";
 import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
+import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar } from "./board-chrome";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import { Inspector, ObjectList } from "./panels";
@@ -108,16 +117,19 @@ function FieldEditor({
   editor,
   address,
   style,
+  deleted,
   close,
   onProblem,
 }: {
   readonly editor: Editor;
   readonly address: NodeTextAddress;
   readonly style: CSSProperties;
+  readonly deleted: boolean;
   readonly close: (restoreFocus: boolean) => void;
   readonly onProblem: ((problem: Problem) => void) | undefined;
 }): ReactNode {
   const input = useRef<HTMLTextAreaElement>(null);
+  const deletedLabel = useId();
   const { presence } = useBoardContext();
   const callbacks = useRef({ close, onProblem });
   useLayoutEffect(() => {
@@ -126,7 +138,7 @@ function FieldEditor({
   const { nodeId, partId, field } = address;
   useLayoutEffect(() => {
     const element = input.current;
-    if (!element) return;
+    if (!element || deleted) return;
     const binding = editor.session.text({
       nodeId,
       field,
@@ -141,10 +153,133 @@ function FieldEditor({
       (problem) => {
         callbacks.current.onProblem?.(problem);
       },
-      presence ? { presence, decoratePresence: false } : {},
+      {
+        ...(presence ? { presence, decoratePresence: false } : {}),
+        isDeleted: () =>
+          !!editor.session.drafts &&
+          !editor.session.snapshot().scene.nodes.some((node) => node.id === nodeId),
+      },
     );
-  }, [editor, nodeId, partId, field, presence]);
-  return <textarea ref={input} aria-label="Edit text" style={style} />;
+  }, [editor, nodeId, partId, field, presence, deleted]);
+  return (
+    <>
+      <textarea
+        ref={input}
+        aria-label="Edit text"
+        style={style}
+        readOnly={deleted}
+        aria-describedby={deleted ? deletedLabel : undefined}
+      />
+      {deleted && (
+        <div
+          style={{
+            position: "absolute",
+            insetBlockEnd: size.space["2"],
+            insetInlineEnd: size.space["2"],
+            background: color["surface.panel"],
+            outline: rejectedOutline,
+            padding: size.space["2"],
+          }}
+        >
+          <strong id={deletedLabel}>Deleted</strong>
+          <CopyDraftText
+            read={() => input.current?.value ?? ""}
+            select={() => input.current?.select()}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              close(true);
+            }}
+          >
+            Done
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function DraftMarks({
+  editor,
+  scene,
+  camera,
+}: {
+  readonly editor: Editor;
+  readonly scene: Scene;
+  readonly camera: ReturnType<Editor["view"]>["camera"];
+}): ReactNode {
+  const drafts = useDrafts(editor.session.drafts);
+  const reasons = useMemo(() => {
+    const affected = new Map<string, string>();
+    for (const draft of drafts)
+      for (const id of draft.affected) affected.set(id, draftReason(draft));
+    return affected;
+  }, [drafts]);
+
+  const edgeBounds = useMemo(() => {
+    const edges = scene.edges.filter(({ id }) => reasons.has(id));
+    if (!edges.length) return [];
+    const index = createSceneIndex((type) => editor.shape(type));
+    try {
+      index.update(scene);
+      return edges.flatMap(({ id }) => {
+        const record = index.get(id);
+        return record ? [{ id, bounds: record.worldBounds }] : [];
+      });
+    } finally {
+      index.dispose();
+    }
+  }, [editor, reasons, scene]);
+
+  if (!reasons.size) return null;
+  const props = { pointerEvents: "none", outline: rejectedOutline, position: "absolute" } as const;
+  const tag = (reason: string | undefined): ReactNode => (
+    <span style={{ background: color["surface.panel"], color: color["text.danger"] }}>
+      {reason}
+    </span>
+  );
+  return (
+    <>
+      {scene.nodes
+        .filter(({ id }) => reasons.has(id))
+        .map((node) => {
+          const { transform, width, height } = worldStyle(scene, node, camera);
+          return (
+            <div
+              key={node.id}
+              data-blanco-rejected={node.id}
+              style={{
+                ...props,
+                left: 0,
+                top: 0,
+                transformOrigin: "0 0",
+                transform,
+                width,
+                height,
+              }}
+            >
+              {tag(reasons.get(node.id))}
+            </div>
+          );
+        })}
+      {edgeBounds.map(({ id, bounds }) => (
+        <div
+          key={id}
+          data-blanco-rejected={id}
+          style={{
+            ...props,
+            left: bounds.minX * camera.zoom + camera.offsetX,
+            top: bounds.minY * camera.zoom + camera.offsetY,
+            width: (bounds.maxX - bounds.minX) * camera.zoom,
+            height: (bounds.maxY - bounds.minY) * camera.zoom,
+          }}
+        >
+          {tag(reasons.get(id))}
+        </div>
+      ))}
+    </>
+  );
 }
 
 /** [draft] Canvas hosts one stage and a node's primary text field in a DOM overlay. */
@@ -209,9 +344,23 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
 
   const focus = view.focus && "nodeId" in view.focus ? view.focus : null;
   const node = focus && writable ? editableNode(scene.nodes, focus.nodeId) : undefined;
+  const fieldKey = focus ? JSON.stringify([focus.nodeId, textKey(focus)]) : null;
+  const liveStyle = node ? worldStyle(scene, node, view.camera) : undefined;
+  const lastStyle = useRef<{ readonly key: string; readonly style: CSSProperties } | undefined>(
+    undefined,
+  );
+  useLayoutEffect(() => {
+    if (fieldKey && liveStyle) lastStyle.current = { key: fieldKey, style: liveStyle };
+    else if (!fieldKey) lastStyle.current = undefined;
+  }, [fieldKey, liveStyle]);
+  const gone =
+    focus !== null && !!session.drafts && !scene.nodes.some(({ id }) => id === focus.nodeId);
+  const previousStyle = lastStyle.current;
+  const retainedStyle = gone && previousStyle?.key === fieldKey ? previousStyle.style : undefined;
+  const fieldStyle = liveStyle ?? retainedStyle;
   useEffect(() => {
-    if (focus && !node) clearTextFocus();
-  }, [focus, node, clearTextFocus]);
+    if (focus && !node && !retainedStyle) clearTextFocus();
+  }, [focus, node, retainedStyle, clearTextFocus]);
 
   const close = useCallback(
     (restoreFocus: boolean): void => {
@@ -305,12 +454,14 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
         }}
       />
       <FollowingFrame />
-      {!phoneLayout && focus && node && (
+      {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}
+      {!phoneLayout && focus && fieldStyle && (
         <FieldEditor
-          key={JSON.stringify([focus.nodeId, textKey(focus)])}
+          key={fieldKey}
           editor={editor}
           address={focus}
-          style={worldStyle(scene, node, view.camera)}
+          style={fieldStyle}
+          deleted={gone}
           close={close}
           onProblem={onProblem}
         />

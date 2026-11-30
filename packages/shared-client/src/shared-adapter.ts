@@ -89,6 +89,10 @@ interface Link {
   announcedReady?: true;
 }
 
+function compareDrafts(a: Draft, b: Draft): number {
+  return b.isolatedAt - a.isolatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 function editable(role: Role): boolean {
   return role === "editor" || role === "owner";
 }
@@ -296,7 +300,7 @@ class SharedSession implements SharedClientSession {
   }
 
   private restorePending(snapshot: PendingSnapshot): void {
-    this.draftList = copy(snapshot.drafts);
+    this.draftList = Object.freeze(copy(snapshot.drafts).toSorted(compareDrafts));
     this.announcedDrafts = this.draftList;
     for (const draft of this.draftList) {
       this.known.set(draft.txnId, {
@@ -549,19 +553,19 @@ class SharedSession implements SharedClientSession {
       id: entry.txn.id,
       txnId: entry.txn.id,
       epoch: entry.txn.epoch,
+      isolatedAt: this.options.clock.now(),
       problem: rejected,
       ops: entry.txn.ops,
       affected: entry.receipt.affected,
       texts: entry.texts,
       ...(entry.description === undefined ? {} : { description: entry.description }),
     });
-    const now = this.options.clock.now();
     this.finalize(
       entry,
-      (store) => store.isolate(this.scope, draft, now),
+      (store) => store.isolate(this.scope, draft),
       () => {
         entry.settle(err(rejected));
-        this.draftList = Object.freeze([...this.draftList, draft]);
+        this.draftList = Object.freeze([...this.draftList, draft].sort(compareDrafts));
       },
     );
   }

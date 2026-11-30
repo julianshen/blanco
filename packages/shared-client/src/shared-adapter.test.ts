@@ -183,8 +183,8 @@ it("arch p14: a final reject drafts its chain and preserves unrelated work", asy
   expect(await outcome(dependent)).toBe("RULE_VIOLATION");
   expect(await outcome(last)).toBe("applied");
   expect(drafts.list()).toMatchObject([
-    { id: "first", affected: ["first-node"], description: "First" },
     { id: "dependent" },
+    { id: "first", affected: ["first-node"], description: "First" },
   ]);
   expect(has(a, "unrelated")).toBe(true);
   expect(has(a, "dependent-node")).toBe(false);
@@ -972,4 +972,48 @@ it("TASK45-C03: a late subscriber synchronously receives one current member snap
   cleanup();
   stopOwn();
   await b.close();
+});
+
+it("TASK48-C01: isolation records the clock time and lists drafts newest first, including after reopen", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const start = Date.parse("2026-11-30T12:00:00Z");
+  let now = start;
+  const options = h.options("a");
+  const adapter = createSharedAdapter({
+    ...options,
+    clock: { ...options.clock, now: () => now },
+    pendingStore: store,
+  });
+  const a = must(await adapter.open({ boardId: "room" }));
+  await h.flush();
+  const port = a.drafts;
+  if (!port) throw new Error("Missing draft port");
+  const changed = vi.fn();
+  const stop = port.subscribe(changed);
+  const isolate = async (id: string, time: number): Promise<void> => {
+    h.deny(id);
+    const receipt = must(a.submit([add(`node-${id}`)], { txnId: id }));
+    now = time;
+    await h.flush();
+    expect(await outcome(receipt)).toBe("RULE_VIOLATION");
+  };
+  await isolate("old", start + 1_000);
+  await isolate("alpha", start + 3_000);
+  await isolate("zeta", start + 3_000);
+  const expected = [
+    { id: "alpha", isolatedAt: start + 3_000 },
+    { id: "zeta", isolatedAt: start + 3_000 },
+    { id: "old", isolatedAt: start + 1_000 },
+  ];
+  expect(port.list()).toMatchObject(expected);
+  expect(changed).toHaveBeenLastCalledWith(port.list());
+  stop();
+  await a.close();
+
+  now += 60_000;
+  const reopened = must(await adapter.open({ boardId: "room" }));
+  await h.flush();
+  expect(reopened.drafts?.list()).toMatchObject(expected);
+  await reopened.close();
 });

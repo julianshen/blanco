@@ -161,6 +161,8 @@ export interface Draft {
   readonly txnId: string;
   /** The epoch the work was written against. */
   readonly epoch: number;
+  /** When the adapter isolated it, in epoch milliseconds. Survives reload with the draft. */
+  readonly isolatedAt: number;
   /** Why it was isolated: `STALE_EPOCH`, `DELETED`, `RULE_VIOLATION` and so on. */
   readonly problem: Problem;
   readonly description?: string;
@@ -178,6 +180,7 @@ export interface Draft {
 
 /** Isolated drafts of this session's actor. [draft] */
 export interface DraftPort {
+  /** Newest first by `isolatedAt`, ties by `id`. */
   list(): readonly Draft[];
   subscribe(listener: (drafts: readonly Draft[]) => void): Cleanup;
   /** The user dismissed it. Unknown ids are ignored. */

@@ -25,6 +25,7 @@ import {
   type Action,
   type ShapeType,
 } from "./chrome-actions";
+import { DraftsReview } from "./drafts";
 import { chromeCss } from "./chrome-styles";
 import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
@@ -109,6 +110,7 @@ export function BoardRoot({
   const status = session.status();
   const writable =
     (role === "owner" || role === "editor") &&
+    (session.role === "owner" || session.role === "editor") &&
     status.kind !== "read-only" &&
     status.kind !== "closed" &&
     status.kind !== "opening";
@@ -267,6 +269,14 @@ export function BoardRoot({
           {phoneCss}
         </style>
         {children}
+        {session.drafts && (
+          <DraftsReview
+            editor={editor}
+            port={session.drafts}
+            writable={writable}
+            phone={phoneLayout}
+          />
+        )}
       </div>
     </ChromeContext.Provider>
   );

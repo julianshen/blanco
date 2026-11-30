@@ -17,6 +17,7 @@ const draft: Draft = {
   id: "id",
   txnId: "id",
   epoch: 1,
+  isolatedAt: 8,
   ops: txn.ops,
   affected: ["card"],
   texts: [{ at: { nodeId: "card", field: "title" }, text: "Copy" }],
@@ -61,15 +62,19 @@ it("TR-46 failure 2: IndexedDB restores original pending state and isolates it a
     ok: true,
     value: { pending: [], drafts: [] },
   });
-  expect(await reopened.isolate(scope, draft, 8)).toMatchObject({ ok: true });
+  expect(await reopened.isolate(scope, draft)).toMatchObject({ ok: true });
   expect(await writer.load(scope)).toMatchObject({
     ok: true,
     value: { pending: [], drafts: [draft] },
+  });
+  expect(await inspect(factory, "txnDrafts", ["room", "a", 1, "id"])).toMatchObject({
+    isolatedAt: draft.isolatedAt,
   });
   expect(await inspect(factory, "journal", ["room", 1, "id"])).toBeUndefined();
   expect(await inspect(factory, "outbox", ["room", 1, "id"])).toBeUndefined();
   expect(await inspect(factory, "drafts", ["room", "a", "card", "title"])).toMatchObject({
     text: "Copy",
+    updatedAt: draft.isolatedAt,
     reason: "deleted-target",
   });
   expect(await writer.discard(scope, draft)).toMatchObject({ ok: true });
@@ -111,7 +116,7 @@ it("arch p22: another actor cannot overwrite or mutate a colliding outbox row", 
     await store.queue(other, entry),
     await store.markSent(other, txn),
     await store.complete(other, txn),
-    await store.isolate(other, draft, 2),
+    await store.isolate(other, draft),
   ])
     expect(result).toMatchObject({ ok: false, problem: { code: "ID_REUSE" } });
   expect(await store.load(scope)).toMatchObject({
@@ -125,18 +130,19 @@ it("TASK44-C01: discarding one of two drafts for the same field preserves the su
   const factory = new IDBFactory();
   const store = createIndexedDbPendingStore({ factory, name: "test" });
   expect(await store.queue(scope, entry)).toMatchObject({ ok: true });
-  expect(await store.isolate(scope, draft, 8)).toMatchObject({ ok: true });
+  expect(await store.isolate(scope, draft)).toMatchObject({ ok: true });
   const secondTxn = { ...txn, id: "new", epoch: 2 };
   const second: Draft = {
     ...draft,
     id: "new",
     txnId: "new",
     epoch: 2,
+    isolatedAt: 9,
     problem: { ...draft.problem, code: "STALE_EPOCH" },
     texts: [{ at: { nodeId: "card", field: "title" }, text: "Newer" }],
   };
   expect(await store.queue(scope, { ...entry, txn: secondTxn })).toMatchObject({ ok: true });
-  expect(await store.isolate(scope, second, 9)).toMatchObject({ ok: true });
+  expect(await store.isolate(scope, second)).toMatchObject({ ok: true });
   expect(await inspect(factory, "drafts", ["room", "a", "card", "title"])).toMatchObject({
     text: "Newer",
     reason: "old-epoch",
@@ -166,7 +172,7 @@ it("TASK44-C01: an aborted field write leaves the outbox and journal intact", as
     return Reflect.apply(basePut, this, [value, key]);
   });
   try {
-    expect(await store.isolate(scope, draft, 8)).toMatchObject({
+    expect(await store.isolate(scope, draft)).toMatchObject({
       ok: false,
       problem: { code: "QUOTA" },
     });

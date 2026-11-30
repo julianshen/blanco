@@ -27,7 +27,7 @@ export interface PendingStore {
   queue(scope: PendingScope, entry: PendingRecord): Promise<Result<void>>;
   markSent(scope: PendingScope, txn: Txn): Promise<Result<void>>;
   complete(scope: PendingScope, txn: Txn): Promise<Result<void>>;
-  isolate(scope: PendingScope, draft: Draft, now: number): Promise<Result<void>>;
+  isolate(scope: PendingScope, draft: Draft): Promise<Result<void>>;
   discard(scope: PendingScope, draft: Draft): Promise<Result<void>>;
 }
 

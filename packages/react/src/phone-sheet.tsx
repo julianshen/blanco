@@ -3,6 +3,7 @@ import { applyTransform, worldToScreen } from "@blanco/geometry";
 import type { Id, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { CopyDraftText } from "./drafts";
 import { InspectorContent } from "./panels";
 import { nodeTransform } from "./phone-geometry";
 import type { PhoneInteraction } from "./phone-interaction";
@@ -48,6 +49,7 @@ export function PhoneSheet({
   const titleId = useId();
   const previousName = useRef(target);
   const draft = useRef<string | null>(null);
+  const preview = useRef<HTMLTextAreaElement>(null);
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
   const { sheet, focusText } = phone.read();
@@ -149,30 +151,31 @@ export function PhoneSheet({
         </h2>
       </header>
       <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>
-        {node ? (
-          <InspectorContent selection={[target]} surface="sheet" />
-        ) : (
-          <div className="blanco-phone-menu">
-            <strong>Deleted</strong>
-            {draft.current !== null && (
-              <>
-                <textarea aria-label="Draft text" readOnly value={draft.current} />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const text = draft.current;
-                    if (text !== null)
-                      void navigator.clipboard.writeText(text).catch(() => {
-                        dialog.current?.querySelector("textarea")?.select();
-                      });
-                  }}
-                >
-                  Copy
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        <InspectorContent
+          selection={[target]}
+          surface="sheet"
+          missingContent={
+            node ? undefined : (
+              <div className="blanco-phone-menu">
+                <strong>Deleted</strong>
+                {draft.current !== null && (
+                  <>
+                    <textarea
+                      ref={preview}
+                      aria-label="Draft text"
+                      readOnly
+                      value={draft.current}
+                    />
+                    <CopyDraftText
+                      read={() => draft.current ?? ""}
+                      select={() => preview.current?.select()}
+                    />
+                  </>
+                )}
+              </div>
+            )
+          }
+        />
       </div>
       <footer>
         <button

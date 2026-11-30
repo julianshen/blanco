@@ -42,6 +42,7 @@ export function bindTextInput(
     readonly retainFocus?: boolean;
     readonly presence?: ViewPresence;
     readonly decoratePresence?: boolean;
+    readonly isDeleted?: () => boolean;
   } = {},
 ): Cleanup {
   let base = binding.read();
@@ -173,7 +174,7 @@ export function bindTextInput(
   };
   const flush = (): void => {
     clearTimeout(timer);
-    if (composing || !draft) return;
+    if (options.isDeleted?.() || composing || !draft) return;
     const edit = draft;
     draft = null;
     // Preserve the selection for a normal idle commit that leaves the displayed text unchanged.
@@ -193,7 +194,7 @@ export function bindTextInput(
     if (!composing) inputRange = { start: selectionStart(), end: selectionEnd() };
   };
   const onInput = (event: Event): void => {
-    if (composing) return;
+    if (options.isDeleted?.() || composing) return;
     const preferred = inputRange;
     inputRange = null;
     const tail = compositionTail;
@@ -268,7 +269,7 @@ export function bindTextInput(
     composing = anchored({ start: selectionStart(), end: selectionEnd(), insert: "" });
   };
   const onEnd = (event: Event): void => {
-    if (!(event instanceof CompositionEvent)) return;
+    if (options.isDeleted?.() || !(event instanceof CompositionEvent)) return;
     const selected = composing;
     if (!selected) return;
     composing = null;
@@ -290,6 +291,7 @@ export function bindTextInput(
   };
   const onBlur = (): void => {
     clearPresence();
+    if (options.isDeleted?.()) return;
     if (composing) blurDuringComposition = true;
     else {
       flush();
@@ -307,7 +309,8 @@ export function bindTextInput(
     }
   };
   const unsubscribe = binding.subscribe((text) => {
-    if (writing || composing || (draft && options.conflict === "field")) return;
+    if (options.isDeleted?.() || writing || composing || (draft && options.conflict === "field"))
+      return;
     if (draft && options.conflict === "range") {
       const live = range(draft);
       if (!live || text.slice(live.start, live.end) !== draft.original) {

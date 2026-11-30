@@ -32,7 +32,7 @@ export interface IndexedDbPendingStore {
   queue(scope: Scope, entry: PendingRecord): Promise<Result<void>>;
   markSent(scope: Scope, txn: Txn): Promise<Result<void>>;
   complete(scope: Scope, txn: Txn): Promise<Result<void>>;
-  isolate(scope: Scope, draft: Draft, now: number): Promise<Result<void>>;
+  isolate(scope: Scope, draft: Draft): Promise<Result<void>>;
   discard(scope: Scope, draft: Draft): Promise<Result<void>>;
 }
 
@@ -160,16 +160,19 @@ export function createIndexedDbPendingStore(
         const drafts = ownDrafts(
           (await idbRequest(db.objectStore("txnDrafts").getAll(range))) as TxnDraftRecord[],
           scope,
-        ).map(({ txnId, epoch, problem: detail, ops, affected, texts, description }) => ({
-          id: txnId,
-          txnId,
-          epoch,
-          problem: detail,
-          ops,
-          affected,
-          texts,
-          ...(description === undefined ? {} : { description }),
-        }));
+        ).map(
+          ({ txnId, epoch, isolatedAt, problem: detail, ops, affected, texts, description }) => ({
+            id: txnId,
+            txnId,
+            epoch,
+            isolatedAt,
+            problem: detail,
+            ops,
+            affected,
+            texts,
+            ...(description === undefined ? {} : { description }),
+          }),
+        );
         return ok({ pending, drafts });
       });
     },
@@ -246,8 +249,7 @@ export function createIndexedDbPendingStore(
     },
     isolate(
       scope,
-      { epoch, txnId, problem: detail, ops, affected, texts, description },
-      isolatedAt,
+      { epoch, txnId, problem: detail, ops, affected, texts, description, isolatedAt },
     ) {
       return transact(scope, WRITE_GROUPS.isolateShared, "readwrite", async (db) => {
         const key = transactionKey(scope.boardId, epoch, txnId);
