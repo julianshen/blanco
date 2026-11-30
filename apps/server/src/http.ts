@@ -1,13 +1,20 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { canonicalDigestSync } from "@blanco/model";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Actor, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
 import type { Config } from "./config.ts";
 import type { Auth } from "./auth.ts";
 import { bearerToken, DEMO_IDENTITIES } from "./auth.ts";
-import type { BoardRecord, CheckpointInput, StoragePort, VersionRecord } from "./storage.ts";
+import type {
+  BoardRecord,
+  CheckpointInput,
+  IdempotencyInput,
+  InviteRecord,
+  StoragePort,
+  VersionRecord,
+} from "./storage.ts";
 import type { SubmitService } from "./submit.ts";
-import type { ResetBus } from "./events.ts";
+import type { AclBus, ResetBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
 import {
   versionSummary,
@@ -38,6 +45,17 @@ const VERSION_PREVIEW_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/pr
 const VERSION_RESTORE_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/restore$/;
 const VERSION_CREATE_ROUTE = "POST /boards/{boardId}/versions";
 const VERSION_RESTORE_ROUTE = "POST /boards/{boardId}/versions/{versionId}/restore";
+const INVITES_PATH = /^\/api\/v1\/boards\/([^/]+)\/invites$/;
+const INVITE_PATH = /^\/api\/v1\/boards\/([^/]+)\/invites\/([^/]+)$/;
+const REDEEM_PATH = /^\/api\/v1\/invites\/redeem$/;
+const MEMBERS_PATH = /^\/api\/v1\/boards\/([^/]+)\/members$/;
+const MEMBER_PATH = /^\/api\/v1\/boards\/([^/]+)\/members\/([^/]+)$/;
+const INVITE_CREATE_ROUTE = "POST /boards/{boardId}/invites";
+const INVITE_REDEEM_ROUTE = "POST /invites/redeem";
+const MEMBER_ROLE_ROUTE = "PATCH /boards/{boardId}/members/{memberId}";
+const MEMBER_REMOVE_ROUTE = "DELETE /boards/{boardId}/members/{memberId}";
+const CORS_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
+const CORS_HEADERS = "authorization, content-type, idempotency-key";
 
 export interface Clock {
   now(): number;
@@ -52,6 +70,7 @@ export interface HttpDeps {
   readonly newId: () => string;
   readonly submit: SubmitService;
   readonly resetBus: ResetBus;
+  readonly aclBus: AclBus;
 }
 
 type BodyResult =
@@ -184,6 +203,21 @@ async function requireBoard(
   if (!board) return undefined;
   const member = await deps.storage.getMember(boardId, actor.id);
   return member ? { board, role: member.role } : undefined;
+}
+
+type OwnerAuthorization = "ok" | "not-found" | "denied";
+
+/** Re-read the caller's membership and role at the authorization boundary. */
+async function authorizeOwner(
+  deps: HttpDeps,
+  boardId: string,
+  actor: Actor,
+): Promise<OwnerAuthorization> {
+  const board = await deps.storage.getBoard(boardId);
+  if (!board) return "not-found";
+  const member = await deps.storage.getMember(boardId, actor.id);
+  if (!member) return "not-found";
+  return roleAtLeast(member.role, "owner") ? "ok" : "denied";
 }
 
 async function health(deps: HttpDeps, response: ServerResponse): Promise<void> {
@@ -370,6 +404,54 @@ function bodyDigest(value: unknown): Uint8Array {
   return createHash("sha256")
     .update(JSON.stringify(value ?? {}))
     .digest();
+}
+
+function sameDigest(left: Uint8Array, right: Uint8Array): boolean {
+  return Buffer.from(left).equals(Buffer.from(right));
+}
+
+function storedInviteId(value: unknown): string | undefined {
+  if (!record(value)) return undefined;
+  const id = value["inviteId"];
+  return typeof id === "string" ? id : undefined;
+}
+
+function inviteDescription(invite: InviteRecord) {
+  return {
+    inviteId: invite.id,
+    role: invite.role,
+    expiresAt: invite.expiresAt,
+    maxUses: invite.maxUses,
+    useCount: invite.useCount,
+    revokedAt: invite.revokedAt,
+  };
+}
+
+function inviteSecret(config: Config, id: string): string {
+  return createHmac("sha256", config.inviteSecretKey).update(id).digest("base64url");
+}
+
+function inviteSecretHash(secret: string): Uint8Array {
+  return createHash("sha256").update(secret).digest();
+}
+
+function idempotency(
+  actor: Actor,
+  route: string,
+  key: string,
+  digest: Uint8Array,
+  status: number,
+  response: unknown,
+): IdempotencyInput {
+  return {
+    tenantId: TENANT_ID,
+    actorId: actor.id,
+    route,
+    requestKey: key,
+    payloadDigest: digest,
+    status,
+    response,
+  };
 }
 
 async function state(
@@ -713,6 +795,424 @@ async function restoreVersion(
   } satisfies VersionRestore);
 }
 
+async function listInvites(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "owner")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can list invites", id));
+    return;
+  }
+  const invites = await deps.storage.listInvites(boardId);
+  sendJson(response, 200, {
+    invites: invites.map(inviteDescription),
+  } satisfies HttpBodies["listInvitesResponse"]);
+}
+
+async function createInvite(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  if (!key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", id));
+    return;
+  }
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const valid = deps.validators.validate("createInviteRequest", body.value);
+  if (
+    !valid.ok ||
+    !record(body.value) ||
+    typeof body.value["role"] !== "string" ||
+    typeof body.value["expiresAt"] !== "number"
+  ) {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const role = body.value["role"] as HttpBodies["createInviteRequest"]["role"];
+  const expiresAt = body.value["expiresAt"];
+  const maxUses = body.value["maxUses"] ?? 1;
+  if (typeof maxUses !== "number" || !Number.isSafeInteger(maxUses) || maxUses < 1) {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const digest = bodyDigest(body.value);
+  const route = INVITE_CREATE_ROUTE.replace("{boardId}", boardId);
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const authorization = await authorizeOwner(deps, boardId, actor);
+    if (authorization !== "ok") return { kind: "auth" as const, reason: authorization };
+    const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+    if (prior) {
+      if (!sameDigest(prior.payloadDigest, digest)) return { kind: "reuse" as const };
+      const inviteId = storedInviteId(prior.response);
+      const invite =
+        inviteId === undefined ? undefined : await deps.storage.getInvite(boardId, inviteId);
+      return invite ? { kind: "replay" as const, invite } : { kind: "not-found" as const };
+    }
+    const now = deps.clock.now();
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= now)
+      return { kind: "validation" as const, message: "Expiry must be in the future" };
+    const inviteId = deps.newId();
+    const secret = inviteSecret(deps.config, inviteId);
+    const created = await deps.storage.createInvite({
+      invite: {
+        id: inviteId,
+        boardId,
+        role,
+        secretHash: inviteSecretHash(secret),
+        maxUses,
+        expiresAt,
+        createdBy: actor.id,
+        createdAt: now,
+      },
+      idempotency: idempotency(actor, route, key, digest, 201, { inviteId }),
+    });
+    if (created.kind === "conflict") return { kind: "reuse" as const };
+    return { kind: "created" as const, invite: created.invite, secret };
+  });
+  if (result.kind === "auth") {
+    if (result.reason === "not-found") sendProblem(response, notFound(id));
+    else
+      sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can create invites", id));
+    return;
+  }
+  if (result.kind === "validation") {
+    sendProblem(response, problem("VALIDATION", result.message, id));
+    return;
+  }
+  if (result.kind === "reuse") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  if (result.kind === "not-found") {
+    sendProblem(response, problem("NOT_FOUND", "Invite not found", id));
+    return;
+  }
+  const secret = "secret" in result ? result.secret : inviteSecret(deps.config, result.invite.id);
+  sendJson(response, 201, {
+    invite: inviteDescription(result.invite),
+    secret,
+  } satisfies HttpBodies["createInviteResponse"]);
+}
+
+async function revokeInvite(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  inviteId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const authorization = await authorizeOwner(deps, boardId, actor);
+    if (authorization !== "ok") return { kind: "auth" as const, reason: authorization };
+    return await deps.storage.revokeInvite(boardId, inviteId, deps.clock.now());
+  });
+  if (result.kind === "auth") {
+    if (result.reason === "not-found") sendProblem(response, notFound(id));
+    else
+      sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can revoke invites", id));
+    return;
+  }
+  if (result.kind === "not-found") {
+    sendProblem(response, problem("NOT_FOUND", "Invite not found", id));
+    return;
+  }
+  sendJson(response, 200, {
+    inviteId,
+    revokedAt: result.revokedAt,
+  } satisfies HttpBodies["revokeInviteResponse"]);
+}
+
+async function redeemInvite(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  if (!key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", id));
+    return;
+  }
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const valid = deps.validators.validate("redeemInviteRequest", body.value);
+  if (!valid.ok || !record(body.value) || typeof body.value["secret"] !== "string") {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const digest = bodyDigest(body.value);
+  const route = INVITE_REDEEM_ROUTE;
+  const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+  if (prior) {
+    if (!sameDigest(prior.payloadDigest, digest)) {
+      sendProblem(
+        response,
+        problem("ID_REUSE", "The idempotency key was used with another body", id),
+      );
+      return;
+    }
+    sendJson(response, 200, prior.response);
+    return;
+  }
+  const secretHash = inviteSecretHash(body.value["secret"]);
+  const preliminary = await deps.storage.findInviteBySecretHash(secretHash);
+  if (!preliminary) {
+    sendProblem(response, problem("NOT_FOUND", "Invite not found", id));
+    return;
+  }
+  const boardId = preliminary.boardId;
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const inLock = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+    if (inLock) {
+      if (!sameDigest(inLock.payloadDigest, digest)) return { kind: "reuse" as const };
+      return { kind: "replayed" as const, response: inLock.response };
+    }
+    return await deps.storage.redeemInvite({
+      boardId,
+      secretHash,
+      actorId: actor.id,
+      now: deps.clock.now(),
+      idempotency: idempotency(actor, route, key, digest, 200, {
+        boardId,
+        role: preliminary.role,
+      }),
+    });
+  });
+  if (result.kind === "reuse" || result.kind === "id-reuse") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  if (result.kind === "invalid") {
+    sendProblem(response, problem("NOT_FOUND", "Invite not found", id));
+    return;
+  }
+  if (result.kind === "existing-member") {
+    sendProblem(response, problem("CONFLICT", "Already a member of this board", id));
+    return;
+  }
+  if (result.kind === "replayed") {
+    sendJson(response, 200, result.response);
+    return;
+  }
+  sendJson(response, 200, {
+    boardId: result.boardId,
+    role: result.role,
+  } satisfies HttpBodies["redeemInviteResponse"]);
+}
+
+async function listMembers(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  const members = await deps.storage.listMembers(boardId);
+  sendJson(response, 200, {
+    members: members.map(({ actorId, role }) => ({ memberId: actorId, role })),
+  } satisfies HttpBodies["listMembersResponse"]);
+}
+
+async function setMemberRole(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  memberId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const valid = deps.validators.validate("setMemberRoleRequest", body.value);
+  if (!valid.ok || !record(body.value) || typeof body.value["role"] !== "string") {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const role = body.value["role"] as Role;
+  const digest = bodyDigest(body.value);
+  const route = MEMBER_ROLE_ROUTE.replace("{boardId}", boardId).replace("{memberId}", memberId);
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const authorization = await authorizeOwner(deps, boardId, actor);
+    if (authorization !== "ok") return { kind: "auth" as const, reason: authorization };
+    if (key) {
+      const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+      if (prior) {
+        if (!sameDigest(prior.payloadDigest, digest)) return { kind: "reuse" as const };
+        return { kind: "replayed" as const, response: prior.response };
+      }
+    }
+    const updated = await deps.storage.setMemberRole({
+      boardId,
+      memberId,
+      role,
+      ...(key
+        ? {
+            idempotency: idempotency(actor, route, key, digest, 200, {
+              member: { memberId, role },
+            }),
+          }
+        : {}),
+    });
+    if (updated.kind === "updated" && updated.changed)
+      deps.aclBus.publish({ boardId, actorId: memberId, role });
+    return updated;
+  });
+  if (result.kind === "auth") {
+    if (result.reason === "not-found") sendProblem(response, notFound(id));
+    else sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can change roles", id));
+    return;
+  }
+  if (result.kind === "reuse" || result.kind === "id-reuse") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  if (result.kind === "not-found") {
+    sendProblem(response, problem("NOT_FOUND", "Member not found", id));
+    return;
+  }
+  if (result.kind === "last-owner") {
+    sendProblem(response, problem("RULE_VIOLATION", "At least one owner is required", id));
+    return;
+  }
+  if (result.kind === "replayed") {
+    sendJson(response, 200, result.response);
+    return;
+  }
+  sendJson(response, 200, {
+    member: { memberId, role },
+  } satisfies HttpBodies["setMemberRoleResponse"]);
+}
+
+async function removeMember(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  memberId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  const route = MEMBER_REMOVE_ROUTE.replace("{boardId}", boardId).replace("{memberId}", memberId);
+  const digest = bodyDigest(undefined);
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const authorization = await authorizeOwner(deps, boardId, actor);
+    if (authorization !== "ok") return { kind: "auth" as const, reason: authorization };
+    if (key) {
+      const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+      if (prior) {
+        if (!sameDigest(prior.payloadDigest, digest)) return { kind: "reuse" as const };
+        return { kind: "replayed" as const, response: prior.response };
+      }
+    }
+    const removed = await deps.storage.removeMember({
+      boardId,
+      memberId,
+      ...(key ? { idempotency: idempotency(actor, route, key, digest, 200, { memberId }) } : {}),
+    });
+    if (removed.kind === "removed") deps.aclBus.publish({ boardId, actorId: memberId, role: null });
+    return removed;
+  });
+  if (result.kind === "auth") {
+    if (result.reason === "not-found") sendProblem(response, notFound(id));
+    else
+      sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can remove members", id));
+    return;
+  }
+  if (result.kind === "reuse" || result.kind === "id-reuse") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  if (result.kind === "not-found") {
+    sendProblem(response, problem("NOT_FOUND", "Member not found", id));
+    return;
+  }
+  if (result.kind === "last-owner") {
+    sendProblem(response, problem("RULE_VIOLATION", "At least one owner is required", id));
+    return;
+  }
+  if (result.kind === "replayed") {
+    sendJson(response, 200, result.response);
+    return;
+  }
+  sendJson(response, 200, { memberId } satisfies HttpBodies["removeMemberResponse"]);
+}
+
 async function handle(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -785,6 +1285,53 @@ async function handle(
     );
     return;
   }
+  const redeemRoute = REDEEM_PATH.exec(path);
+  if (redeemRoute && method === "POST") {
+    await redeemInvite(deps, request, response, id);
+    return;
+  }
+  const invitesRoute = INVITES_PATH.exec(path);
+  if (invitesRoute) {
+    const boardId = decodeURIComponent(invitesRoute[1] ?? "");
+    if (method === "GET") {
+      await listInvites(deps, request, response, id, boardId);
+      return;
+    }
+    if (method === "POST") {
+      await createInvite(deps, request, response, id, boardId);
+      return;
+    }
+  }
+  const inviteRoute = INVITE_PATH.exec(path);
+  if (inviteRoute && method === "DELETE") {
+    await revokeInvite(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(inviteRoute[1] ?? ""),
+      decodeURIComponent(inviteRoute[2] ?? ""),
+    );
+    return;
+  }
+  const membersRoute = MEMBERS_PATH.exec(path);
+  if (membersRoute && method === "GET") {
+    await listMembers(deps, request, response, id, decodeURIComponent(membersRoute[1] ?? ""));
+    return;
+  }
+  const memberRoute = MEMBER_PATH.exec(path);
+  if (memberRoute) {
+    const boardId = decodeURIComponent(memberRoute[1] ?? "");
+    const memberId = decodeURIComponent(memberRoute[2] ?? "");
+    if (method === "PATCH") {
+      await setMemberRole(deps, request, response, id, boardId, memberId);
+      return;
+    }
+    if (method === "DELETE") {
+      await removeMember(deps, request, response, id, boardId, memberId);
+      return;
+    }
+  }
   const board = BOARD_PATH.exec(path);
   if (board && method === "GET") {
     await getBoard(deps, request, response, id, decodeURIComponent(board[1] ?? ""));
@@ -797,6 +1344,28 @@ export function createHttpHandler(
   deps: HttpDeps,
 ): (request: IncomingMessage, response: ServerResponse) => void {
   return (request, response) => {
+    const id = requestId(deps.newId);
+    const origin = request.headers.origin;
+    const allowed = origin !== undefined && deps.config.allowedOrigins.includes(origin);
+    if (allowed) {
+      response.setHeader("Access-Control-Allow-Origin", origin);
+      response.setHeader("Vary", "Origin");
+    }
+    if (request.method === "OPTIONS" && origin !== undefined) {
+      if (!allowed) {
+        sendProblem(response, problem("PERMISSION_DENIED", "Origin is not allowed", id));
+        return;
+      }
+      response.writeHead(204, {
+        "access-control-allow-origin": origin,
+        "access-control-allow-methods": CORS_METHODS,
+        "access-control-allow-headers": CORS_HEADERS,
+        "access-control-max-age": "600",
+        vary: "Origin",
+      });
+      response.end();
+      return;
+    }
     void handle(deps, request, response).catch(() => {
       if (!response.headersSent) {
         sendProblem(

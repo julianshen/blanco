@@ -10,7 +10,7 @@ From the repository root:
 
 ```sh
 npm install
-DATABASE_URL=memory:// DEMO_IDENTITY_ENABLED=1 npm start -w @blanco/server
+INVITE_SECRET_KEY=<long random value> DATABASE_URL=memory:// DEMO_IDENTITY_ENABLED=1 npm start -w @blanco/server
 ```
 
 The server listens on `http://127.0.0.1:8787` by default. The `start`, `dev` and `reset` scripts
@@ -23,11 +23,68 @@ curl http://127.0.0.1:8787/api/v1/health
 For a durable demo database, omit `DATABASE_URL` (default `.data/pglite`) or point it at a directory:
 
 ```sh
-DATABASE_URL=.data/pglite DEMO_IDENTITY_ENABLED=1 npm start -w @blanco/server
+INVITE_SECRET_KEY=<long random value> DATABASE_URL=.data/pglite DEMO_IDENTITY_ENABLED=1 npm start -w @blanco/server
 ```
 
-`ALLOWED_ORIGINS` is a comma-separated allowlist used for HTTP and WebSocket upgrades. Requests
-without an `Origin` header (curl, tests) are allowed; browser origins must match.
+`ALLOWED_ORIGINS` is a comma-separated allowlist used for HTTP CORS and WebSocket upgrades.
+Requests without an `Origin` header (curl, tests) are allowed; browser origins must match. The HTTP
+handler answers `OPTIONS` preflight for an allowed origin with that exact origin (never `*`), the
+allowed methods and headers. `INVITE_SECRET_KEY` is required at startup; it signs invite secrets
+and must be a long random value kept out of logs.
+
+## Open a shared board in two desktop browsers
+
+Use a disposable on-disk database so membership and edits survive restart. From the repository
+root, start the service in one terminal and Vite in another.
+
+```sh
+INVITE_SECRET_KEY=<long random value> DATABASE_URL=/tmp/blanco-shared-demo-db DEMO_IDENTITY_ENABLED=1 \
+  ALLOWED_ORIGINS=http://127.0.0.1:5173 npm start -w @blanco/server
+```
+
+```sh
+npm run dev -w @blanco/demo -- --port 5173 --strictPort
+```
+
+1. Open `http://127.0.0.1:5173`. Choose **Shared board**, select **Ian**, enter a title, and
+   create the board. Keep this tab open. Copy the `room` value from the URL.
+2. The reference service creates only Ian's owner membership. In this disposable database, add
+   the other demo members as an operator. Stop the server with Ctrl-C first, then run the command
+   below from the repository root. Use the copied room ID as `BOARD_ID`.
+3. Restart the server with the same command and database path. Open **Board links → Open as
+   Yuki** in a second browser or separate profile. Insert a sticky note in Ian's browser and
+   check that Yuki sees it. Edit the note in Yuki's browser and check that Ian sees the new
+   text. The **Open as viewer** and **Open as commenter** links open the same board read-only.
+   These links select a demo identity. The membership stored on the server determines its role.
+
+```sh
+BOARD_ID='<room value from the URL>' node --input-type=module <<'JS'
+import { PGlite } from "@electric-sql/pglite";
+
+const db = new PGlite("/tmp/blanco-shared-demo-db");
+try {
+  await db.query(
+    `INSERT INTO members (board_id, actor_id, role)
+     VALUES ($1, 'yuki', 'editor'), ($1, 'viewer', 'viewer'), ($1, 'commenter', 'commenter')
+     ON CONFLICT (board_id, actor_id) DO NOTHING`,
+    [process.env.BOARD_ID],
+  );
+} finally {
+  await db.close();
+}
+JS
+```
+
+Vite proxies HTTP and WebSocket traffic under `/api/v1` to `http://127.0.0.1:8787`.
+Set `BLANCO_SHARED_SERVER` when starting Vite to choose another upstream on that same-origin
+path. A direct `?server=https%3A%2F%2Fservice.example` URL can reach another compatible origin
+that serves CORS and admits the demo origin for WebSocket upgrades. This reference service answers
+CORS preflight and response headers for origins in `ALLOWED_ORIGINS`, and the same list admits the
+WebSocket upgrade. The Vite proxy remains the default for local development.
+
+To repeat the desktop tests with a real server process, isolated browser contexts and a temporary
+database, run `npm run e2e:shared -w @blanco/demo` from the root. The fixture provisions the demo
+members and Kanban cards automatically.
 
 ## Reset
 
@@ -54,13 +111,15 @@ existing database: the schema is applied only when `boards` is absent.
 | `TOKEN_TTL_MS`          | `43200000`     | Demo bearer token lifetime (12 hours).                          |
 | `CHECKPOINT_COMMITS`    | `500`          | Checkpoint after this many commits [arch p19].                  |
 | `CHECKPOINT_BYTES`      | `5242880`      | Checkpoint after this many submitted operation bytes.           |
+| `INVITE_SECRET_KEY`     | required       | HMAC key for invite secrets; use a long random value.           |
 
 ## Demo identities
 
 `POST /api/v1/demo/sessions` with `{"identity":"ian"}` returns a bearer token. The seed identities
 are `ian` (Ian, editor), `yuki` (Yuki, editor), `viewer` (Vera, viewer) and `commenter` (Cora,
-commenter). Board roles come from membership; S1 creates the owner membership only, and invite
-routes are later phases. Use the bearer token on board routes.
+commenter). Board roles come from membership. Board creation adds only the owner membership;
+owners create invites and manage members through the routes below. The invite secret appears only in
+the creation response, and redemption takes it in the JSON body.
 
 ## Routes
 
@@ -76,6 +135,13 @@ routes are later phases. Use the bearer token on board routes.
 | `POST /api/v1/boards/{id}/versions`   | Editor or owner; pins the current checkpoint; needs `Idempotency-Key`. |
 | `GET …/versions/{versionId}/preview`  | Owner only; returns the live baseline and the frozen state URL.        |
 | `POST …/versions/{versionId}/restore` | Owner only, against `expectedEpoch` and `expectedSeq`.                 |
+| `GET /api/v1/boards/{id}/invites`     | Owner only; non-secret invite descriptions.                            |
+| `POST /api/v1/boards/{id}/invites`    | Owner plus `Idempotency-Key`; the response alone carries the secret.   |
+| `DELETE …/invites/{inviteId}`         | Owner only; repeats keep the original revocation time.                 |
+| `POST /api/v1/invites/redeem`         | Any identity plus `Idempotency-Key`; secret in the body only.          |
+| `GET /api/v1/boards/{id}/members`     | Any member; member IDs and roles.                                      |
+| `PATCH …/members/{memberId}`          | Owner only; keeps at least one owner and notifies open sockets.        |
+| `DELETE …/members/{memberId}`         | Owner only; keeps at least one owner and disconnects the member.       |
 
 The ticket response advertises the WebSocket path in `channels.ws` as
 `/api/v1/boards/{id}/ws`. Send `hello` first; a `hello` with `epoch=0` or another epoch gets

@@ -239,3 +239,52 @@ it("RV43-05: toggling Shapes popup in desktop toolbar does not re-evaluate Stick
   expect(availSpy).not.toHaveBeenCalled();
   availSpy.mockRestore();
 });
+
+it.each(["status", "scene"] as const)(
+  "TASK65-05: a role notification on %s updates chrome with an unchanged scene and status",
+  (channel) => {
+    const fake = createFakeSession();
+    let role: Session["role"] = "viewer";
+    const status: SessionStatus = { kind: "online", pending: 0 };
+    const snapshot = fake.session.snapshot();
+    const statusListeners = new Set<(value: SessionStatus) => void>();
+    const session: Session = {
+      ...fake.session,
+      get role() {
+        return role;
+      },
+      snapshot: () => snapshot,
+      status: () => status,
+      subscribeStatus(listener) {
+        statusListeners.add(listener);
+        return () => {
+          statusListeners.delete(listener);
+        };
+      },
+    };
+    function update(next: Session["role"]): void {
+      act(() => {
+        role = next;
+        if (channel === "status") {
+          for (const listener of statusListeners) listener(status);
+        } else fake.emitScene(snapshot.scene);
+      });
+    }
+
+    const rendered = render(mount(session));
+    expect(screen.getByText("View only")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sticky note" })).toBeNull();
+
+    update("owner");
+    expect(screen.queryByText("View only")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sticky note" }));
+    expect(fake.submitted).toHaveLength(1);
+
+    update("commenter");
+    expect(screen.getByText("Comment only")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sticky note" })).toBeNull();
+    expect(fake.submitted).toHaveLength(1);
+    rendered.unmount();
+    expect(statusListeners.size).toBe(0);
+  },
+);

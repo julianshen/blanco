@@ -84,6 +84,17 @@ async function mount(): Promise<void> {
   const rules = collectRuleSet(plugins);
   if (!rules.ok) throw new Error(rules.problem.message);
 
+  const entryUrl = new URL(location.href);
+  if (entryUrl.searchParams.has("shared") || entryUrl.searchParams.has("server")) {
+    const { SharedBoard } = await import("./shared-board");
+    root.render(
+      <StrictMode>
+        <SharedBoard url={entryUrl} rules={rules.value} plugins={plugins} />
+      </StrictMode>,
+    );
+    return;
+  }
+
   const backend = createIndexedDbBackend({ factory: indexedDB });
   const catalog = createBoardCatalog(indexedDB, backend);
   const temporary = new Map<

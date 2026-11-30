@@ -1,4 +1,4 @@
-import type { JsonValue, PresenceValue, Result } from "@blanco/model";
+import type { ExportPolicy, JsonValue, PresenceValue, Result } from "@blanco/model";
 import type { Adapter, OpenRequest, PresencePort, ResourcePort, Session } from "@blanco/session";
 import type { SharedAdapterOptions as ConnectionOptions } from "./contracts";
 import type { PendingStore } from "./pending-store";
@@ -7,6 +7,7 @@ import type { PendingStore } from "./pending-store";
 export interface SharedAdapterOptions extends ConnectionOptions {
   readonly http?: (operationId: string, input: JsonValue) => Promise<Result<JsonValue>>;
   readonly pendingStore?: PendingStore;
+  readonly exportPolicy?: ExportPolicy;
 }
 
 interface ValidatingPresencePort extends PresencePort {

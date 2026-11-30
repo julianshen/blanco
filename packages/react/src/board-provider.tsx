@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createEditor, type CommandOutcome, type Editor, type Plugin } from "@blanco/editor";
 import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@blanco/model";
 import type { Session } from "@blanco/session";
@@ -24,7 +33,7 @@ interface BoardContextValue {
   readonly shapeStore: ShapeStore;
   readonly panelStore: PanelStore;
   readonly onProblem: ((problem: Problem) => void) | undefined;
-  readonly role: Role | undefined;
+  readonly role: Role;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
   readonly focusTargets: FocusTargets;
@@ -151,9 +160,12 @@ function createInstance(
     plugins: [
       phone.plugin,
       editing.plugin,
-      chromeTools((id, input, source) => {
-        editor.execute(id, input, source);
-      }),
+      chromeTools(
+        (id, input, source) => {
+          editor.execute(id, input, source);
+        },
+        () => editor,
+      ),
       ...plugins,
     ],
     newId,
@@ -247,6 +259,25 @@ export function BoardProvider(
     children,
   } = props;
   const [active, setActive] = useState<ActiveInstance | null>(null);
+  const subscribeSession = useCallback(
+    (listener: () => void): Cleanup => {
+      const stopStatus = session.subscribeStatus(listener);
+      const stopScene = session.subscribe(listener);
+      return () => {
+        stopStatus();
+        stopScene();
+      };
+    },
+    [session],
+  );
+  const liveRole = useSyncExternalStore(
+    subscribeSession,
+    useCallback(() => effectiveRole(session.role, role), [session, role]),
+  );
+  const presenceAvailable = useSyncExternalStore(
+    subscribeSession,
+    useCallback(() => session.capabilities.includes("presence"), [session]),
+  );
 
   useEffect(() => {
     const created = createInstance(session, plugins, newId, role);
@@ -274,12 +305,12 @@ export function BoardProvider(
             panelStore: active.panelStore,
             clearTextFocus: active.clearTextFocus,
             focusTargets: active.focusTargets,
-            presence: active.presence,
+            presence: presenceAvailable ? active.presence : undefined,
             onProblem,
-            role,
+            role: liveRole,
           }
         : null,
-    [ready, active, onProblem, role],
+    [ready, active, onProblem, liveRole, presenceAvailable],
   );
 
   if (!value) return null;
@@ -290,7 +321,7 @@ export function BoardProvider(
         attribution={value.attribution}
         phone={value.phone}
         presence={value.presence}
-        role={effectiveRole(session.role, role)}
+        role={value.role}
         selectTool={selectTool}
         shortcuts={shortcuts}
         onProblem={onProblem}

@@ -25,6 +25,7 @@ import {
 } from "@blanco/model";
 import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
+import { ConnectionInspector } from "./connection-inspector";
 import { CopyDraftText, rejectedOutline } from "./drafts";
 import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
@@ -156,13 +157,10 @@ function useView(editor: Editor) {
     useCallback(() => editor.view(), [editor]),
   );
 }
-function writableView(
-  editor: Editor,
-  role: "owner" | "editor" | "commenter" | "viewer" | undefined,
-): boolean {
+function writableView(editor: Editor, role: "owner" | "editor" | "commenter" | "viewer"): boolean {
   const status = editor.session.status().kind;
   return (
-    canWriteWithRole(editor.session.role, role) &&
+    canWriteWithRole(role, undefined) &&
     status !== "read-only" &&
     status !== "opening" &&
     status !== "closed"
@@ -173,151 +171,160 @@ function nodeExists(editor: Editor, id: Id): boolean {
   return editor.session.snapshot().scene.nodes.some((node) => node.id === id);
 }
 
-function PoseField({
-  node,
+const poseFields = [
+  ["x", "X"],
+  ["y", "Y"],
+  ["w", "W"],
+  ["h", "H"],
+  ["r", "Rotation"],
+] as const;
+type PoseKey = (typeof poseFields)[number][0];
+
+function PoseInput({
   field,
   label,
+  value,
   writable,
   deletedLabel,
+  edit,
+}: {
+  readonly field: PoseKey;
+  readonly label: string;
+  readonly value: string;
+  readonly writable: boolean;
+  readonly deletedLabel: string | undefined;
+  readonly edit: (value: string) => void;
+}): ReactNode {
+  const input = useRef<HTMLInputElement>(null);
+  if (!writable && deletedLabel === undefined)
+    return (
+      <div style={labelStyle}>
+        <span>{label}</span>
+        <div>{value}</div>
+      </div>
+    );
+  return (
+    <label style={labelStyle}>
+      <span>{label}</span>
+      <input
+        ref={input}
+        data-blanco-inspector-field={`pose:${field}`}
+        readOnly={deletedLabel !== undefined}
+        aria-describedby={deletedLabel}
+        aria-label={label}
+        type="number"
+        step="any"
+        value={value}
+        style={fieldStyle}
+        onChange={(event) => {
+          edit(event.currentTarget.value);
+        }}
+      />
+      {deletedLabel !== undefined && (
+        <CopyDraftText read={() => value} select={() => input.current?.select()} />
+      )}
+    </label>
+  );
+}
+
+function PoseEditor({
   editor,
+  node,
+  writable,
+  deletedField,
+  deletedLabel,
   readOnlyReason,
 }: {
-  node: SceneNode;
-  field: "x" | "y" | "w" | "h" | "r";
-  label: string;
-  writable: boolean;
-  deletedLabel: string | undefined;
-  editor: Editor;
-  readOnlyReason?: string | undefined;
-}) {
-  const deleted = deletedLabel !== undefined;
-  const input = useRef<HTMLInputElement>(null);
-  const source =
-    field === "r"
-      ? String(Number(((node.pose.r * 180) / Math.PI).toFixed(6)))
-      : String(node.pose[field]);
-  const [draft, setDraft] = useState(source);
+  readonly editor: Editor;
+  readonly node: SceneNode;
+  readonly writable: boolean;
+  readonly deletedField: string | undefined;
+  readonly deletedLabel: string;
+  readonly readOnlyReason: string | undefined;
+}): ReactNode {
+  const [draft, setDraft] = useState<Partial<Record<PoseKey, string>>>({});
   const [error, setError] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    if (!focused && !deleted) {
-      setDraft(source);
-      setDirty(false);
-      if (!error) setError(null);
-    }
-  }, [source, focused, error, deleted]);
+  const dirty = Object.keys(draft).length > 0;
+  const valueOf = (key: PoseKey): string =>
+    draft[key] ??
+    (key === "r"
+      ? String(Number(((node.pose.r * 180) / Math.PI).toFixed(6)))
+      : String(node.pose[key]));
 
-  const submitPose = (nextPose: SceneNode["pose"]) => {
-    // [draft] TASK-27 will add core.node.setPose; keep pose write path behind one function.
-    const result = editor.session.submit(
-      [
-        {
-          op: "node.place",
-          id: node.id,
-          parentId: node.parentId,
-          order: node.order,
-          pose: nextPose,
-        },
-      ],
-      { description: "Inspector pose" },
-    );
+  const apply = (): void => {
+    if (!writable || !dirty) return;
+    const current = editor.session.snapshot().scene.nodes.find(({ id }) => id === node.id);
+    if (!current) return;
+    const pose = { ...current.pose };
+    for (const [key] of poseFields) {
+      const raw = draft[key];
+      if (raw === undefined) continue;
+      const number = Number(raw);
+      const value = key === "r" ? (number * Math.PI) / 180 : number;
+      if (
+        raw.trim() === "" ||
+        !Number.isFinite(value) ||
+        ((key === "w" || key === "h") && value <= 0)
+      ) {
+        setError("Invalid number");
+        return;
+      }
+      pose[key] = value;
+    }
+    if (poseFields.every(([key]) => pose[key] === current.pose[key])) {
+      setDraft({});
+      setError(null);
+      return;
+    }
+    const result = editor.execute("core.node.setPose", { id: current.id, pose }, "host");
     if (!result.ok) {
       setError(problemMessage(result.problem));
       return;
     }
-    void result.value.settled.then((settled) => {
+    setDraft({});
+    setError(null);
+    void result.value.receipt?.settled.then((settled) => {
       if (!settled.ok) setError(problemMessage(settled.problem));
     });
   };
 
-  if (!writable && !deleted)
-    return (
-      <div style={labelStyle}>
-        <span>{label}</span>
-        <div>{source}</div>
-        {readOnlyReason ? (
-          <span role="status" style={{ color: color["text.secondary"] }}>
-            {readOnlyReason}
-          </span>
-        ) : null}
-      </div>
-    );
   return (
-    <>
-      <label style={labelStyle}>
-        <span>{label}</span>
-        <input
-          ref={input}
-          data-blanco-inspector-field={`pose:${field}`}
-          readOnly={deleted}
-          aria-describedby={deletedLabel}
-          aria-label={label}
-          type="number"
-          value={draft}
-          style={fieldStyle}
-          onFocus={() => {
-            setFocused(true);
-          }}
-          onChange={(e) => {
-            setDraft(e.currentTarget.value);
-            setDirty(true);
-          }}
-          onBlur={() => {
-            setFocused(false);
-            if (!dirty || deleted || !nodeExists(editor, node.id)) return;
-            if (draft.trim() === "") {
-              setError("Invalid number");
-              return;
-            }
-            const n = Number(draft);
-            if (
-              !Number.isFinite(n) ||
-              (field === "r" ? false : n <= 0 && (field === "w" || field === "h"))
-            ) {
-              setError("Invalid number");
-              return;
-            }
-            const pose = { ...node.pose, [field]: field === "r" ? (n * Math.PI) / 180 : n };
-            if (
-              pose.w <= 0 ||
-              pose.h <= 0 ||
-              !Number.isFinite(pose.x) ||
-              !Number.isFinite(pose.y) ||
-              !Number.isFinite(pose.r)
-            ) {
-              setError("Invalid number");
-              return;
-            }
-            if (
-              pose.x === node.pose.x &&
-              pose.y === node.pose.y &&
-              pose.w === node.pose.w &&
-              pose.h === node.pose.h &&
-              pose.r === node.pose.r
-            ) {
+    <form
+      aria-label="Object pose"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        apply();
+      }}
+    >
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
+        {poseFields.map(([field, label]) => (
+          <PoseInput
+            key={field}
+            field={field}
+            label={label}
+            value={valueOf(field)}
+            writable={writable}
+            deletedLabel={deletedField === `pose:${field}` ? deletedLabel : undefined}
+            edit={(value) => {
+              setDraft((previous) => ({ ...previous, [field]: value }));
               setError(null);
-              setDirty(false);
-              return;
-            }
-            setError(null);
-            setDirty(false);
-            submitPose(pose);
-          }}
-        />
-        {error ? (
-          <span role="status" style={{ color: color["text.danger"] }}>
-            {error}
-          </span>
-        ) : null}
-      </label>
-      {deleted && (
-        <CopyDraftText
-          read={() => input.current?.value ?? ""}
-          select={() => input.current?.select()}
-        />
+            }}
+          />
+        ))}
+      </div>
+      {readOnlyReason && <span role="status">{readOnlyReason}</span>}
+      {writable && (
+        <button type="submit" style={fieldStyle} disabled={!dirty}>
+          Apply
+        </button>
       )}
-    </>
+      {error && (
+        <span role="status" style={{ color: color["text.danger"] }}>
+          {error}
+        </span>
+      )}
+    </form>
   );
 }
 
@@ -546,7 +553,7 @@ function DefaultInspector({
 }: {
   editor: Editor;
   selection: readonly Id[];
-  role: "owner" | "editor" | "commenter" | "viewer" | undefined;
+  role: "owner" | "editor" | "commenter" | "viewer";
   retained: { readonly node: SceneNode; readonly field: string } | undefined;
   dismissDeleted: (() => void) | undefined;
 }) {
@@ -558,6 +565,19 @@ function DefaultInspector({
     : selection
         .map((id) => scene.nodes.find((n) => n.id === id))
         .filter((n): n is SceneNode => n !== undefined);
+  if (nodes.length === 0 && selection.length === 1) {
+    const edge = scene.edges.find(({ id }) => id === selection[0]);
+    if (edge)
+      return (
+        <ConnectionInspector
+          key={edge.id}
+          editor={editor}
+          scene={scene}
+          edge={edge}
+          writable={canWrite}
+        />
+      );
+  }
   if (nodes.length === 0)
     return (
       <div style={{ padding: size.space["4"], color: color["text.secondary"] }}>
@@ -584,65 +604,16 @@ function DefaultInspector({
               <UnknownPlaceholder node={node} />
             ) : (
               <>
-                <div
-                  style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}
-                >
-                  <PoseField
-                    editor={editor}
-                    node={node}
-                    field="x"
-                    label="X"
-                    writable={nodeWritable}
-                    deletedLabel={retained?.field === "pose:x" ? deletedLabel : undefined}
-                    {...(lockedAncestor
-                      ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
-                      : {})}
-                  />
-                  <PoseField
-                    editor={editor}
-                    node={node}
-                    field="y"
-                    label="Y"
-                    writable={nodeWritable}
-                    deletedLabel={retained?.field === "pose:y" ? deletedLabel : undefined}
-                    {...(lockedAncestor
-                      ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
-                      : {})}
-                  />
-                  <PoseField
-                    editor={editor}
-                    node={node}
-                    field="w"
-                    label="W"
-                    writable={nodeWritable}
-                    deletedLabel={retained?.field === "pose:w" ? deletedLabel : undefined}
-                    {...(lockedAncestor
-                      ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
-                      : {})}
-                  />
-                  <PoseField
-                    editor={editor}
-                    node={node}
-                    field="h"
-                    label="H"
-                    writable={nodeWritable}
-                    deletedLabel={retained?.field === "pose:h" ? deletedLabel : undefined}
-                    {...(lockedAncestor
-                      ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
-                      : {})}
-                  />
-                  <PoseField
-                    editor={editor}
-                    node={node}
-                    field="r"
-                    label="Rotation"
-                    writable={nodeWritable}
-                    deletedLabel={retained?.field === "pose:r" ? deletedLabel : undefined}
-                    {...(lockedAncestor
-                      ? { readOnlyReason: "Locked by ancestor; unlock ancestor to edit pose." }
-                      : {})}
-                  />
-                </div>
+                <PoseEditor
+                  editor={editor}
+                  node={node}
+                  writable={nodeWritable}
+                  deletedField={retained?.field}
+                  deletedLabel={deletedLabel}
+                  readOnlyReason={
+                    lockedAncestor ? "Locked by ancestor; unlock ancestor to edit pose." : undefined
+                  }
+                />
                 {Object.keys(node.texts).map((tk) => (
                   <TextField
                     key={tk}

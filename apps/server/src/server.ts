@@ -16,7 +16,7 @@ import { createServerRuleSet } from "./rules.ts";
 import { createSubmitService } from "./submit.ts";
 import type { WebSocketGateway } from "./ws.ts";
 import { attachWebSocket } from "./ws.ts";
-import { ResetBus } from "./events.ts";
+import { AclBus, ResetBus } from "./events.ts";
 
 export interface ServerOptions {
   readonly config?: Partial<Config>;
@@ -57,11 +57,14 @@ function mergeConfig(overrides: Partial<Config> | undefined): Config {
     tokenTtlMs: overrides.tokenTtlMs ?? base.tokenTtlMs,
     checkpointCommits: overrides.checkpointCommits ?? base.checkpointCommits,
     checkpointBytes: overrides.checkpointBytes ?? base.checkpointBytes,
+    inviteSecretKey: overrides.inviteSecretKey ?? base.inviteSecretKey,
   };
 }
 
 export async function startServer(options: ServerOptions = {}): Promise<RunningServer> {
   const config = mergeConfig(options.config);
+  if (!config.inviteSecretKey.trim())
+    throw new Error("INVITE_SECRET_KEY is required to start the server");
   const clock: Clock = options.clock ?? { now: () => Date.now() };
   const newId = options.newId ?? (() => randomUUID());
   const storage = options.storage ?? new PgliteStorage(config.databaseUrl);
@@ -70,6 +73,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const auth = options.auth ?? createAuth();
   const rules = options.rules ?? createServerRuleSet();
   const resetBus = new ResetBus();
+  const aclBus = new AclBus();
   const submit = createSubmitService({
     storage,
     rules,
@@ -90,6 +94,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     newId,
     submit,
     resetBus,
+    aclBus,
   });
   const server = createServer(handler);
   const gateway: WebSocketGateway = attachWebSocket(server, {
@@ -100,6 +105,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     newId,
     submit,
     resetBus,
+    aclBus,
   });
 
   await new Promise<void>((resolve, reject) => {

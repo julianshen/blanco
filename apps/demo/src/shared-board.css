@@ -1,0 +1,68 @@
+.demo-shared {
+  height: 100%;
+  background: var(--shared-bg);
+  color: var(--shared-text);
+  font: inherit;
+}
+
+.demo-shared-launch,
+.demo-shared-launch form,
+.demo-shared-launch label {
+  display: grid;
+  justify-items: start;
+  gap: var(--shared-gap);
+}
+
+.demo-shared-launch {
+  align-content: start;
+  padding: var(--shared-gap);
+}
+
+.demo-shared-launch :is(button, input, select),
+.demo-shared-header :is(summary, a) {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--shared-target);
+  padding-inline: var(--shared-gap);
+  font: inherit;
+}
+
+.demo-shared-launch [role="alert"] {
+  color: var(--shared-danger);
+}
+
+.demo-shared-header {
+  display: flex;
+  position: relative;
+  z-index: 3;
+  background: var(--shared-panel);
+}
+
+.demo-shared-header header {
+  flex: 1;
+  min-width: 0;
+}
+
+.demo-shared-header > output {
+  margin-inline: var(--shared-gap);
+  align-self: center;
+}
+
+.demo-shared-header details {
+  position: relative;
+  align-self: center;
+}
+
+.demo-shared-header nav {
+  display: grid;
+  position: absolute;
+  inset-inline-end: 0;
+  min-width: max-content;
+  background: var(--shared-panel);
+  border: 1px solid var(--shared-border);
+}
+
+.demo-shared .demo-diagram {
+  padding-block-start: var(--shared-gap);
+}

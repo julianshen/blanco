@@ -25,6 +25,8 @@ import {
   children,
   fieldInput,
   moveInput,
+  stringProp,
+  type Position,
   unchangedPlacement,
 } from "./kanban-data";
 import { useKanbanFocus } from "./focus-targets";
@@ -108,7 +110,7 @@ function MoveTo({
       cancelAnimationFrame(frame);
     };
   }, [card.id, card.parentId, focusCard, surface]);
-  const relocate = (at: "first" | "last"): void => {
+  const relocate = (position: Position): void => {
     if (!selected) return;
     const current = editor.session.snapshot().scene;
     if (
@@ -121,12 +123,23 @@ function MoveTo({
       report("The chosen column is unavailable. Choose it again.");
       return;
     }
+    if (
+      "id" in position &&
+      !resolveBoundTarget(
+        current,
+        position.id,
+        (node) => node.type === CARD && node.parentId === selected,
+      )
+    ) {
+      report("The chosen card is unavailable. Choose it again.");
+      return;
+    }
     confirmation.confirm(() => {
-      move(at);
+      move(position);
     });
   };
-  const move = (at: "first" | "last"): void => {
-    const destination = { columnId: selected, position: { at } };
+  const move = (position: Position): void => {
+    const destination = { columnId: selected, position };
     if (unchangedPlacement(editor.session.snapshot().scene, card, destination)) {
       confirmation.cancel();
       triggerRef.current?.focus();
@@ -153,14 +166,26 @@ function MoveTo({
       });
     }
   };
-  const reason = (at: "first" | "last"): string | undefined => {
+  const reason = (position: Position): string | undefined => {
     if (!selected) return "Choose a column first";
-    const result = editor.availability(
-      MOVE,
-      moveInput(card.id, { columnId: selected, position: { at } }),
-    );
+    const result = editor.availability(MOVE, moveInput(card.id, { columnId: selected, position }));
     return result.available ? undefined : result.reason;
   };
+  const destinations: {
+    readonly key: string;
+    readonly position: Position;
+    readonly label: string;
+  }[] = children(scene, selected, CARD)
+    .filter(({ id }) => id !== card.id)
+    .map((target) => {
+      const title = (target.texts["title"] ?? "").trim();
+      return {
+        key: `before:${target.id}`,
+        position: { at: "before", id: target.id },
+        label: `Before ${[stringProp(target, "taskId"), title === "" ? target.id : title].filter(Boolean).join(" ")}`,
+      };
+    });
+  destinations.push({ key: "last", position: { at: "last" }, label: "Last" });
   return (
     <div>
       <button
@@ -195,19 +220,19 @@ function MoveTo({
               ))}
             </select>
           </label>
-          {(["first", "last"] as const).map((at) => {
-            const blocked = reason(at);
+          {destinations.map(({ key, position, label }) => {
+            const blocked = reason(position);
             return (
               <button
-                key={at}
+                key={key}
                 type="button"
                 disabled={blocked !== undefined}
                 title={blocked}
                 onClick={() => {
-                  relocate(at);
+                  relocate(position);
                 }}
               >
-                {at === "first" ? "First" : "Last"}
+                {label}
               </button>
             );
           })}
@@ -296,6 +321,16 @@ function CardFields({
       <style>{controlsCss}</style>
       <h3 style={{ margin: 0, fontSize: typography.heading.size }}>Card properties</h3>
       {column && <div>Column · {column.texts["title"]}</div>}
+      {writable && (
+        <MoveTo
+          editor={editor}
+          scene={scene}
+          card={card}
+          surface={surface}
+          focusCard={focusCard}
+          report={report}
+        />
+      )}
       <CardText editor={editor} cardId={card.id} field="title" label="Title" writable={writable} />
       <CardText
         editor={editor}
@@ -352,16 +387,6 @@ function CardFields({
           </label>
         ))}
       </fieldset>
-      {writable && (
-        <MoveTo
-          editor={editor}
-          scene={scene}
-          card={card}
-          surface={surface}
-          focusCard={focusCard}
-          report={report}
-        />
-      )}
       {problem && (
         <div role="alert" style={{ color: color["text.danger"] }}>
           {problem}

@@ -51,6 +51,7 @@ const DESCRIPTIONS = {
   "core.arrange.order": "Reorder objects",
   "core.lock.set": "Set object locks",
   "core.edge.connect": "Connect objects",
+  "core.edge.reattach": "Reattach connection endpoints",
   "core.edge.delete": "Delete connections",
   "core.field.set": "Set property",
   "core.field.unset": "Unset property",
@@ -642,6 +643,27 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           order: key([...scene.edges].sort(compareOrder).at(-1)?.order ?? null),
           props,
           texts,
+        },
+      ];
+      break;
+    }
+    case "core.edge.reattach": {
+      const id = string(input["id"]);
+      const edge = scene.edges.find((item) => item.id === id);
+      if (!edge) throw new CommandError(`Missing edge ${id}`, "NOT_FOUND");
+      const a = endpoint(input["a"]);
+      const b = endpoint(input["b"]);
+      plan.ops = [
+        {
+          op: "edge.put",
+          id,
+          type: edge.type,
+          v: edge.v,
+          a,
+          b,
+          order: edge.order,
+          props: edge.props,
+          texts: edge.texts,
         },
       ];
       break;

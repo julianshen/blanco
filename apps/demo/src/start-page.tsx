@@ -272,6 +272,9 @@ export function StartPage(props: StartPageProps): ReactNode {
               }}
             />
           </label>
+          <a className="gallery-shared-link" href="?shared=1">
+            Shared board
+          </a>
         </div>
         {(problem || props.message) && (
           <p className="gallery-alert" role="alert">

@@ -78,9 +78,10 @@ export function validateCoreInput(
       if (
         !isFiniteNumber(input["factor"]) ||
         input["factor"] <= 0 ||
-        !isRecord(input["at"]) ||
-        !isFiniteNumber(input["at"]["x"]) ||
-        !isFiniteNumber(input["at"]["y"])
+        (input["at"] !== undefined &&
+          (!isRecord(input["at"]) ||
+            !isFiniteNumber(input["at"]["x"]) ||
+            !isFiniteNumber(input["at"]["y"])))
       )
         return invalid();
       break;
@@ -268,19 +269,18 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
       describe: () => "Zoom view",
       availability: (): Availability => ({ available: true }),
       run(context, input) {
-        if (
-          !isRecord(input) ||
-          !isFiniteNumber(input["factor"]) ||
-          input["factor"] <= 0 ||
-          !isRecord(input["at"]) ||
-          !isFiniteNumber(input["at"]["x"]) ||
-          !isFiniteNumber(input["at"]["y"])
-        ) {
-          return validationError("core.view.zoom requires positive factor and finite at { x, y }");
+        if (!isRecord(input) || !isFiniteNumber(input["factor"]) || input["factor"] <= 0)
+          return validationError("core.view.zoom requires a positive factor");
+        const at = input["at"];
+        let atX = (context.viewport?.width ?? 0) / 2;
+        let atY = (context.viewport?.height ?? 0) / 2;
+        if (at !== undefined) {
+          if (!isRecord(at) || !isFiniteNumber(at["x"]) || !isFiniteNumber(at["y"]))
+            return validationError("core.view.zoom requires a finite anchor");
+          atX = at["x"];
+          atY = at["y"];
         }
         const factor = input["factor"];
-        const atX = input["at"]["x"];
-        const atY = input["at"]["y"];
         const prev = context.view.camera;
         const nextZoom = clampZoom(prev.zoom * factor);
         const worldX = (atX - prev.offsetX) / prev.zoom;

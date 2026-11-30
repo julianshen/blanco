@@ -5,7 +5,7 @@ import {
   worldTransformOf,
   type Transform,
 } from "@blanco/geometry";
-import type { Endpoint, Id, Point, Pose, SceneNode } from "@blanco/model";
+import type { Endpoint, Id, JsonValue, Point, Pose, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { editableNode } from "./canvas-editing";
 
@@ -52,15 +52,18 @@ export function movableNodes(context: ToolContext): SceneNode[] {
   });
 }
 
-/** Prefer the tapped port and offer a list when touch targets overlap. */
-export function phonePorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): PhonePort[] {
+interface RankedPort extends PhonePort {
+  readonly distance: number;
+}
+
+function rankedPorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): RankedPort[] {
   const { nodes } = editor.session.snapshot().scene;
   const node = nodes.find((candidate) => candidate.id === id);
   if (!node) return [];
   const shape = editor.shape(node.type);
   if (!shape) return [];
   const transform = nodeTransform(nodes, id);
-  const ports = shape.geometry
+  return shape.geometry
     .ports(node)
     .filter(
       (port) => port.accepts === undefined || port.accepts === "both" || port.accepts === side,
@@ -77,8 +80,31 @@ export function phonePorts(editor: Editor, id: Id, point: Point, side: "in" | "o
       };
     })
     .sort((a, b) => a.distance - b.distance);
+}
+
+/** Prefer the tapped port and offer a list when touch targets overlap. */
+export function phonePorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): PhonePort[] {
+  const ports = rankedPorts(editor, id, point, side);
   const close = ports.filter(
     (port) => port.distance <= Math.max(size["hitTolerance.touch"], size["target.min"] / 2),
   );
   return close.length ? close : ports.slice(0, 1);
+}
+
+/** Mouse clicks only bind inside the port's hit tolerance. */
+export function connectorEndpoint(
+  editor: Editor,
+  targets: readonly Id[],
+  point: Point,
+  side: "in" | "out",
+): Endpoint {
+  for (const target of targets) {
+    const port = rankedPorts(editor, target, point, side)[0];
+    if (port && port.distance <= size["hitTolerance.mouse"]) return port.endpoint;
+  }
+  return { kind: "point", ...point };
+}
+
+export function jsonEndpoint(end: Endpoint): JsonValue {
+  return end.kind === "point" ? { ...end } : { ...end, fallback: { ...end.fallback } };
 }

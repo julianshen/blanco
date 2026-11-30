@@ -151,8 +151,65 @@ role.
 TASK65-01 (membership/invites), TASK65-02 (browser CORS/preflight), TASK65-03 (capability
 mismatch) and TASK65-04 (old Kanban fixture) remain as ruled in `docs/tasks/PLAN-server.md`.
 
-## Not verified
+## Re-verify (TASK-65 fixes)
 
-- Physical devices, touch, IME and on-screen keyboards; the runs used desktop Chromium.
-- A separately deployed CORS-enabled service.
-- TASK-66 HTTP contract bodies are in progress and were not exercised.
+Codex's `## Fixes` in `docs/tasks/reports/TASK-65-codex.md` was checked against the current tree,
+which also carries TASK-69 drag-alternative work. The focus here is TASK65-05 and TASK65-03. Probes
+ran in a scratch copy of that tree; only the two TASK-65 fixes were reverted there.
+
+| Finding   | Verdict   |
+| --------- | --------- |
+| TASK65-05 | **Fixed** |
+| TASK65-03 | **Fixed** |
+
+### TASK65-05: live role on every host
+
+- Chrome unit test `packages/react/src/chrome.test.tsx -t TASK65-05` passes both cases: a role
+  notification on the status channel or on the scene channel updates the chrome when the scene and
+  status are otherwise unchanged.
+- The shared-server e2e `TASK65-05 and TASK65-03: the owner can add, undo and redo the first
+sticky` passes. On a **fresh empty** shared board it received `welcome(role=owner)`, showed no
+  “View only”, found the **Sticky note** tool, and produced one `node.add` commit at seq 1 with an
+  applied ack.
+- Independent reproduction in the scratch (`verify-task65-05.ts`, real fixture plus browser):
+
+  ```text
+  {"ok":true,"header":"Blanco\nFresh empty\nShared document\nSynced",
+   "welcomeRole":"owner","stickyCount":1,
+   "commit":{"seq":1,"ops":["node.add"]},
+   "ack":{"seq":1,"outcome":"applied"},"viewOnly":false}
+  ```
+
+- Revert in the scratch: removing the `BoardProvider` live-role subscription and restoring the
+  stale render path made both chrome tests fail and the e2e fail at
+  `expect(page.getByText("View only", { exact: true })).toHaveCount(0)`.
+- The adapter also emits a status snapshot on a same-kind/same-reason role change; the unit test
+  `TASK65-03: peer role changes notify status even when its kind and reason stay equal` passes.
+
+### TASK65-03: negotiated capabilities and session-observed history
+
+- The session starts with no negotiated capabilities, intersects each `welcome` with the
+  implemented `offlineQueue`, `presence` and `history`, and exposes `HistoryPort` only when the
+  welcome advertises history. `TASK65-03: welcome advertises only implemented capabilities and
+carries their changes across reconnect` and `TASK65-03: history offers confirmed own targets and
+sends undo and redo as authority-only transactions` pass.
+- The e2e undo/redo passes: Undo commits `node.remove` at seq 2, Redo’s seq-3 ack is accompanied by
+  a reset, and the checkpoint contains the restored sticky with its original ID.
+- Revert in the scratch: making `negotiate` ignore the welcome and fixing capabilities to
+  `["offlineQueue", "presence"]` with no history made two shared-adapter TASK65-03 tests fail and
+  the e2e fail at `expect(undo).toBeEnabled()`.
+- The coordinator’s session-observed ruling is in `docs/reviews/DISPOSITION.md`: there are no
+  history links in commit frames, so the port covers only this session’s confirmed submissions.
+
+### Shared-server suite against the TASK-68 server
+
+`npm run e2e:shared` in the scratch reported **7 passed, 1 failed**. The combined TASK65-05/03 test
+passed. The failure is B-05, which still asserts the pre-fix preflight
+(`expected 404, received 204`, no `Access-Control-Allow-Origin`). That is the intended TASK-68 CORS
+behaviour; the demo owner needs to update B-05 to expect the allowed preflight and headers. It is
+not a TASK-65 regression. The fixture already supplies `INVITE_SECRET_KEY`.
+
+### Not verified
+
+- Physical devices and touch; the runs used desktop Chromium.
+- TASK-69 drag alternatives; the tree includes that work, but only the TASK-65 fixes were reverted.

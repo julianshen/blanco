@@ -178,7 +178,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
         role: "editor",
         engine: "ot-v1",
         rulesVersion: "test-1",
-        capabilities: [],
+        capabilities: ["offlineQueue", "presence"],
         sessionId: frame.ticket,
       });
       if (requireReset || frame.epoch !== epoch || frame.since > seq) reset(peer);

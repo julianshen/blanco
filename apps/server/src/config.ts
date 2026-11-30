@@ -11,6 +11,8 @@ export interface Config {
   readonly tokenTtlMs: number;
   readonly checkpointCommits: number;
   readonly checkpointBytes: number;
+  /** HMAC key for invite secrets. Required at startup. */
+  readonly inviteSecretKey: string;
 }
 
 function booleanValue(value: string | undefined, fallback: boolean): boolean {
@@ -41,5 +43,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     tokenTtlMs: integerValue(env["TOKEN_TTL_MS"], 12 * 60 * 60_000),
     checkpointCommits: integerValue(env["CHECKPOINT_COMMITS"], 500),
     checkpointBytes: integerValue(env["CHECKPOINT_BYTES"], 5 * 1024 * 1024),
+    inviteSecretKey: env["INVITE_SECRET_KEY"] ?? "",
   };
 }

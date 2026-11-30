@@ -305,7 +305,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
     useCallback(() => session.status().kind, [session]),
   );
   const writable =
-    canWriteWithRole(session.role, role) &&
+    canWriteWithRole(role, undefined) &&
     status !== "read-only" &&
     status !== "opening" &&
     status !== "closed";
@@ -428,7 +428,10 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
               toleranceCss: size["hitTolerance.mouse"],
               zoom: camera.zoom,
             })[0];
-            if (id !== undefined) open(id);
+            if (id === undefined) return;
+            if (scene.edges.some((edge) => edge.id === id)) {
+              editor.execute("core.select.set", { ids: [id] }, "host");
+            } else open(id);
           } finally {
             index.dispose();
           }

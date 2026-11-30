@@ -23,6 +23,7 @@ import {
   BOARD_SHORTCUT_IDS,
   shapes,
   tools,
+  zoomInFactor,
   type Action,
   type ShapeType,
 } from "./chrome-actions";
@@ -113,7 +114,6 @@ export function BoardRoot({
   const status = session.status();
   const writable =
     (role === "owner" || role === "editor") &&
-    (session.role === "owner" || session.role === "editor") &&
     status.kind !== "read-only" &&
     status.kind !== "closed" &&
     status.kind !== "opening";
@@ -233,6 +233,25 @@ export function BoardRoot({
             isTextInput(target)
           )
             return;
+          if (
+            !phoneLayout &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            (event.key === "+" || event.key === "-")
+          ) {
+            event.preventDefault();
+            const result = editor.execute(
+              "core.view.zoom",
+              { factor: event.key === "+" ? zoomInFactor : 1 / zoomInFactor },
+              "keyboard",
+            );
+            if (!result.ok) {
+              setProblem(result.problem);
+              onProblem?.(result.problem);
+            }
+            return;
+          }
           const action = actionNames.find((action) =>
             activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
           );

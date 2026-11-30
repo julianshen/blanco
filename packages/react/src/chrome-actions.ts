@@ -1,3 +1,4 @@
+import { connectorEndpoint, jsonEndpoint } from "./phone-geometry";
 import type {
   CommandSource,
   Editor,
@@ -6,7 +7,7 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import type { JsonValue, Point } from "@blanco/model";
+import type { Endpoint, JsonValue, Point } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
@@ -92,12 +93,13 @@ export function actionCommand(
   }
 }
 
-/** [draft] View-only pan and fixed-world connector endpoints until the renderer supplies port hits. */
+/** [draft] Camera pan and a connector with port-aware endpoints. */
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
+  currentEditor: () => Editor,
 ): Plugin {
   let grabbed: Point | null = null;
-  let start: Point | null = null;
+  let start: { readonly point: Point; readonly endpoint: Endpoint } | null = null;
   let continuing = false;
   const dragPan = (context: ToolContext, pointer: ToolPointer): void => {
     if (!grabbed) return;
@@ -125,20 +127,29 @@ export function chromeTools(
     id: CONNECTOR,
     onPointerDown(_context, pointer) {
       continuing = start !== null;
-      start ??= pointer.world;
+      start ??= {
+        point: pointer.world,
+        endpoint: connectorEndpoint(currentEditor(), pointer.targets, pointer.world, "out"),
+      };
     },
     onPointerMove: () => undefined, // Only the confirmed endpoints are used.
     onPointerUp({ view }, pointer) {
       if (!start) return;
       const distance =
-        Math.hypot(start.x - pointer.world.x, start.y - pointer.world.y) * view.camera.zoom;
+        Math.hypot(start.point.x - pointer.world.x, start.point.y - pointer.world.y) *
+        view.camera.zoom;
       if (!continuing && distance < size["hitTolerance.mouse"]) return;
-      const a = start;
+      const a = start.endpoint;
       start = null;
       if (distance > 0)
         execute(
           "core.edge.connect",
-          { a: { kind: "point", ...a }, b: { kind: "point", ...pointer.world } },
+          {
+            a: jsonEndpoint(a),
+            b: jsonEndpoint(
+              connectorEndpoint(currentEditor(), pointer.targets, pointer.world, "in"),
+            ),
+          },
           "toolbar",
         );
     },
@@ -175,3 +186,6 @@ export function chromeTools(
     },
   };
 }
+
+/** [draft] Each button or shortcut adjusts the scale by one reciprocal step. */
+export const zoomInFactor = 1.25;

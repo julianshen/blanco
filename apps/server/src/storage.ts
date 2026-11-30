@@ -1,7 +1,16 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
-import type { Checkpoint, Engine, ExportPolicy, Id, JsonValue, Op, Role } from "@blanco/model";
+import type {
+  Checkpoint,
+  Engine,
+  ExportPolicy,
+  Id,
+  InviteRole,
+  JsonValue,
+  Op,
+  Role,
+} from "@blanco/model";
 
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
 
@@ -214,6 +223,92 @@ export interface RejectedReceiptResult {
   readonly receipt?: ReceiptRecord;
 }
 
+export interface InviteRecord {
+  readonly id: string;
+  readonly boardId: string;
+  readonly role: InviteRole;
+  readonly maxUses: number;
+  readonly useCount: number;
+  readonly expiresAt: number;
+  readonly revokedAt: number | null;
+  readonly createdBy: string;
+  readonly createdAt: number;
+}
+
+export interface IdempotencyInput {
+  readonly tenantId: string;
+  readonly actorId: string;
+  readonly route: string;
+  readonly requestKey: string;
+  readonly payloadDigest: Uint8Array;
+  readonly status: number;
+  readonly response: unknown;
+}
+
+export interface CreateInviteInput {
+  readonly invite: {
+    readonly id: string;
+    readonly boardId: string;
+    readonly role: InviteRole;
+    readonly secretHash: Uint8Array;
+    readonly maxUses: number;
+    readonly expiresAt: number;
+    readonly createdBy: string;
+    readonly createdAt: number;
+  };
+  readonly idempotency: IdempotencyInput;
+}
+
+export type CreateInviteResult =
+  | { readonly kind: "created"; readonly invite: InviteRecord }
+  | { readonly kind: "replayed"; readonly invite: InviteRecord }
+  | { readonly kind: "conflict" };
+
+export type RevokeInviteResult =
+  { readonly kind: "revoked"; readonly revokedAt: number } | { readonly kind: "not-found" };
+
+export interface RedeemInviteInput {
+  readonly boardId: string;
+  readonly secretHash: Uint8Array;
+  readonly actorId: string;
+  readonly now: number;
+  readonly idempotency: IdempotencyInput;
+}
+
+export type RedeemInviteResult =
+  | { readonly kind: "redeemed"; readonly boardId: string; readonly role: InviteRole }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "existing-member" }
+  | { readonly kind: "replayed"; readonly response: unknown }
+  | { readonly kind: "id-reuse" };
+
+export interface SetMemberRoleInput {
+  readonly boardId: string;
+  readonly memberId: string;
+  readonly role: Role;
+  readonly idempotency?: IdempotencyInput;
+}
+
+export type SetMemberRoleResult =
+  | { readonly kind: "updated"; readonly member: MemberRecord; readonly changed: boolean }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "last-owner" }
+  | { readonly kind: "replayed"; readonly response: unknown }
+  | { readonly kind: "id-reuse" };
+
+export interface RemoveMemberInput {
+  readonly boardId: string;
+  readonly memberId: string;
+  readonly idempotency?: IdempotencyInput;
+}
+
+export type RemoveMemberResult =
+  | { readonly kind: "removed"; readonly memberId: string }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "last-owner" }
+  | { readonly kind: "replayed"; readonly response: unknown }
+  | { readonly kind: "id-reuse" };
+
 export interface StoragePort {
   init(): Promise<void>;
   close(): Promise<void>;
@@ -228,6 +323,15 @@ export interface StoragePort {
   getBoard(boardId: string): Promise<BoardRecord | undefined>;
   getMember(boardId: string, actorId: string): Promise<MemberRecord | undefined>;
   upsertMember(boardId: string, actorId: string, role: Role): Promise<void>;
+  listInvites(boardId: string): Promise<readonly InviteRecord[]>;
+  getInvite(boardId: string, inviteId: string): Promise<InviteRecord | undefined>;
+  findInviteBySecretHash(secretHash: Uint8Array): Promise<InviteRecord | undefined>;
+  createInvite(input: CreateInviteInput): Promise<CreateInviteResult>;
+  revokeInvite(boardId: string, inviteId: string, now: number): Promise<RevokeInviteResult>;
+  redeemInvite(input: RedeemInviteInput): Promise<RedeemInviteResult>;
+  listMembers(boardId: string): Promise<readonly MemberRecord[]>;
+  setMemberRole(input: SetMemberRoleInput): Promise<SetMemberRoleResult>;
+  removeMember(input: RemoveMemberInput): Promise<RemoveMemberResult>;
   issueTicket(input: NewTicket): Promise<void>;
   consumeTicket(
     ticketHash: Uint8Array,
@@ -269,6 +373,19 @@ interface MemberRow {
   readonly board_id: string;
   readonly actor_id: string;
   readonly role: Role;
+}
+
+interface InviteRow {
+  readonly id: string;
+  readonly board_id: string;
+  readonly role: InviteRole;
+  readonly secret_hash: Uint8Array;
+  readonly max_uses: number | string;
+  readonly use_count: number | string;
+  readonly expires_at: string | Date;
+  readonly revoked_at: string | Date | null;
+  readonly created_by: string;
+  readonly created_at: string | Date;
 }
 
 interface IdempotencyRow {
@@ -396,6 +513,26 @@ function millis(value: string | Date): number {
   return value instanceof Date ? value.getTime() : new Date(value).getTime();
 }
 
+function inviteRecord(row: InviteRow): InviteRecord {
+  return {
+    id: row.id,
+    boardId: row.board_id,
+    role: row.role,
+    maxUses: Number(row.max_uses),
+    useCount: Number(row.use_count),
+    expiresAt: millis(row.expires_at),
+    revokedAt: row.revoked_at === null ? null : millis(row.revoked_at),
+    createdBy: row.created_by,
+    createdAt: millis(row.created_at),
+  };
+}
+
+function storedInviteId(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const id = (value as { inviteId?: unknown }).inviteId;
+  return typeof id === "string" ? id : undefined;
+}
+
 function commitRecord(row: CommitRow | undefined): CommitRecord | undefined {
   if (!row) return undefined;
   return {
@@ -500,6 +637,10 @@ export class PgliteStorage implements StoragePort {
       );
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS restored jsonb NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS description text;
+      ALTER TABLE invites ADD COLUMN IF NOT EXISTS max_uses integer NOT NULL DEFAULT 1;
+      ALTER TABLE invites ADD COLUMN IF NOT EXISTS use_count integer NOT NULL DEFAULT 0;
+      UPDATE invites SET expires_at = now() WHERE expires_at IS NULL;
+      ALTER TABLE invites ALTER COLUMN expires_at SET NOT NULL;
       CREATE TABLE IF NOT EXISTS history_links (
         board_id text NOT NULL,
         txn_id text NOT NULL,
@@ -641,6 +782,307 @@ export class PgliteStorage implements StoragePort {
        ON CONFLICT (board_id, actor_id) DO UPDATE SET role = EXCLUDED.role`,
       [boardId, actorId, role],
     );
+  }
+
+  async listInvites(boardId: string): Promise<readonly InviteRecord[]> {
+    const result = await this.#db.query<InviteRow>(
+      `SELECT id, board_id, role, secret_hash, max_uses, use_count, expires_at, revoked_at,
+              created_by, created_at
+       FROM invites WHERE board_id = $1 ORDER BY created_at, id`,
+      [boardId],
+    );
+    return result.rows.map(inviteRecord);
+  }
+
+  async getInvite(boardId: string, inviteId: string): Promise<InviteRecord | undefined> {
+    const result = await this.#db.query<InviteRow>(
+      `SELECT id, board_id, role, secret_hash, max_uses, use_count, expires_at, revoked_at,
+              created_by, created_at
+       FROM invites WHERE board_id = $1 AND id = $2`,
+      [boardId, inviteId],
+    );
+    const row = result.rows[0];
+    return row ? inviteRecord(row) : undefined;
+  }
+
+  async findInviteBySecretHash(secretHash: Uint8Array): Promise<InviteRecord | undefined> {
+    const result = await this.#db.query<InviteRow>(
+      `SELECT id, board_id, role, secret_hash, max_uses, use_count, expires_at, revoked_at,
+              created_by, created_at
+       FROM invites WHERE secret_hash = $1`,
+      [Buffer.from(secretHash)],
+    );
+    const row = result.rows[0];
+    return row ? inviteRecord(row) : undefined;
+  }
+
+  async createInvite(input: CreateInviteInput): Promise<CreateInviteResult> {
+    const { invite, idempotency } = input;
+    try {
+      await this.#db.transaction(async (tx) => {
+        await tx.query(
+          `INSERT INTO invites
+             (id, board_id, role, secret_hash, target, max_uses, use_count, expires_at,
+              revoked_at, created_by, created_at)
+           VALUES ($1, $2, $3, $4, NULL, $5, 0, $6, NULL, $7, $8)`,
+          [
+            invite.id,
+            invite.boardId,
+            invite.role,
+            Buffer.from(invite.secretHash),
+            invite.maxUses,
+            new Date(invite.expiresAt).toISOString(),
+            invite.createdBy,
+            new Date(invite.createdAt).toISOString(),
+          ],
+        );
+        await tx.query("UPDATE boards SET acl_rev = acl_rev + 1 WHERE id = $1", [invite.boardId]);
+        await tx.query(
+          `INSERT INTO http_idempotency
+             (tenant_id, actor_id, route, request_key, payload_digest, status, response)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+          [
+            idempotency.tenantId,
+            idempotency.actorId,
+            idempotency.route,
+            idempotency.requestKey,
+            Buffer.from(idempotency.payloadDigest),
+            idempotency.status,
+            JSON.stringify(idempotency.response),
+          ],
+        );
+      });
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      const prior = await this.findIdempotency(
+        idempotency.tenantId,
+        idempotency.actorId,
+        idempotency.route,
+        idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, idempotency.payloadDigest)) return { kind: "conflict" };
+      const id = storedInviteId(prior.response);
+      const existing = id === undefined ? undefined : await this.getInvite(invite.boardId, id);
+      return existing ? { kind: "replayed", invite: existing } : { kind: "conflict" };
+    }
+    return {
+      kind: "created",
+      invite: {
+        id: invite.id,
+        boardId: invite.boardId,
+        role: invite.role,
+        maxUses: invite.maxUses,
+        useCount: 0,
+        expiresAt: invite.expiresAt,
+        revokedAt: null,
+        createdBy: invite.createdBy,
+        createdAt: invite.createdAt,
+      },
+    };
+  }
+
+  async revokeInvite(boardId: string, inviteId: string, now: number): Promise<RevokeInviteResult> {
+    return await this.#db.transaction(async (tx) => {
+      const result = await tx.query<InviteRow>(
+        `SELECT id, board_id, role, secret_hash, max_uses, use_count, expires_at, revoked_at,
+                created_by, created_at
+         FROM invites WHERE board_id = $1 AND id = $2 FOR UPDATE`,
+        [boardId, inviteId],
+      );
+      const row = result.rows[0];
+      if (!row) return { kind: "not-found" as const };
+      if (row.revoked_at !== null)
+        return { kind: "revoked" as const, revokedAt: millis(row.revoked_at) };
+      await tx.query("UPDATE invites SET revoked_at = $1 WHERE board_id = $2 AND id = $3", [
+        new Date(now).toISOString(),
+        boardId,
+        inviteId,
+      ]);
+      await tx.query("UPDATE boards SET acl_rev = acl_rev + 1 WHERE id = $1", [boardId]);
+      return { kind: "revoked" as const, revokedAt: now };
+    });
+  }
+
+  async redeemInvite(input: RedeemInviteInput): Promise<RedeemInviteResult> {
+    const { idempotency } = input;
+    try {
+      return await this.#db.transaction(async (tx) => {
+        const result = await tx.query<InviteRow>(
+          `SELECT id, board_id, role, secret_hash, max_uses, use_count, expires_at, revoked_at,
+                  created_by, created_at
+           FROM invites WHERE secret_hash = $1 FOR UPDATE`,
+          [Buffer.from(input.secretHash)],
+        );
+        const row = result.rows[0];
+        if (!row) return { kind: "invalid" as const };
+        if (row.board_id !== input.boardId) return { kind: "invalid" as const };
+        if (row.revoked_at !== null) return { kind: "invalid" as const };
+        if (millis(row.expires_at) <= input.now) return { kind: "invalid" as const };
+        if (Number(row.use_count) >= Number(row.max_uses)) return { kind: "invalid" as const };
+        const existing = await tx.query(
+          "SELECT 1 FROM members WHERE board_id = $1 AND actor_id = $2",
+          [input.boardId, input.actorId],
+        );
+        if (existing.rows.length > 0) return { kind: "existing-member" as const };
+        await tx.query("INSERT INTO members (board_id, actor_id, role) VALUES ($1, $2, $3)", [
+          input.boardId,
+          input.actorId,
+          row.role,
+        ]);
+        await tx.query("UPDATE invites SET use_count = use_count + 1 WHERE id = $1", [row.id]);
+        await tx.query("UPDATE boards SET acl_rev = acl_rev + 1 WHERE id = $1", [input.boardId]);
+        await tx.query(
+          `INSERT INTO http_idempotency
+             (tenant_id, actor_id, route, request_key, payload_digest, status, response)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+          [
+            idempotency.tenantId,
+            idempotency.actorId,
+            idempotency.route,
+            idempotency.requestKey,
+            Buffer.from(idempotency.payloadDigest),
+            idempotency.status,
+            JSON.stringify(idempotency.response),
+          ],
+        );
+        return { kind: "redeemed" as const, boardId: input.boardId, role: row.role };
+      });
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      const prior = await this.findIdempotency(
+        idempotency.tenantId,
+        idempotency.actorId,
+        idempotency.route,
+        idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, idempotency.payloadDigest)) return { kind: "id-reuse" };
+      return { kind: "replayed", response: prior.response };
+    }
+  }
+
+  async listMembers(boardId: string): Promise<readonly MemberRecord[]> {
+    const result = await this.#db.query<MemberRow>(
+      `SELECT board_id, actor_id, role FROM members
+       WHERE board_id = $1 ORDER BY added_at, actor_id`,
+      [boardId],
+    );
+    return result.rows.map((row) => ({
+      boardId: row.board_id,
+      actorId: row.actor_id,
+      role: row.role,
+    }));
+  }
+
+  async setMemberRole(input: SetMemberRoleInput): Promise<SetMemberRoleResult> {
+    const { idempotency } = input;
+    try {
+      return await this.#db.transaction(async (tx) => {
+        const rows = await tx.query<MemberRow>(
+          "SELECT board_id, actor_id, role FROM members WHERE board_id = $1 FOR UPDATE",
+          [input.boardId],
+        );
+        const target = rows.rows.find((row) => row.actor_id === input.memberId);
+        if (!target) return { kind: "not-found" as const };
+        const changed = target.role !== input.role;
+        if (
+          changed &&
+          target.role === "owner" &&
+          rows.rows.filter((row) => row.role === "owner").length <= 1
+        )
+          return { kind: "last-owner" as const };
+        if (changed) {
+          await tx.query("UPDATE members SET role = $1 WHERE board_id = $2 AND actor_id = $3", [
+            input.role,
+            input.boardId,
+            input.memberId,
+          ]);
+          await tx.query("UPDATE boards SET acl_rev = acl_rev + 1 WHERE id = $1", [input.boardId]);
+        }
+        if (idempotency)
+          await tx.query(
+            `INSERT INTO http_idempotency
+               (tenant_id, actor_id, route, request_key, payload_digest, status, response)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+            [
+              idempotency.tenantId,
+              idempotency.actorId,
+              idempotency.route,
+              idempotency.requestKey,
+              Buffer.from(idempotency.payloadDigest),
+              idempotency.status,
+              JSON.stringify(idempotency.response),
+            ],
+          );
+        return {
+          kind: "updated" as const,
+          member: { boardId: input.boardId, actorId: input.memberId, role: input.role },
+          changed,
+        };
+      });
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      if (!idempotency) throw error;
+      const prior = await this.findIdempotency(
+        idempotency.tenantId,
+        idempotency.actorId,
+        idempotency.route,
+        idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, idempotency.payloadDigest)) return { kind: "id-reuse" };
+      return { kind: "replayed", response: prior.response };
+    }
+  }
+
+  async removeMember(input: RemoveMemberInput): Promise<RemoveMemberResult> {
+    const { idempotency } = input;
+    try {
+      return await this.#db.transaction(async (tx) => {
+        const rows = await tx.query<MemberRow>(
+          "SELECT board_id, actor_id, role FROM members WHERE board_id = $1 FOR UPDATE",
+          [input.boardId],
+        );
+        const target = rows.rows.find((row) => row.actor_id === input.memberId);
+        if (!target) return { kind: "not-found" as const };
+        if (target.role === "owner" && rows.rows.filter((row) => row.role === "owner").length <= 1)
+          return { kind: "last-owner" as const };
+        await tx.query("DELETE FROM members WHERE board_id = $1 AND actor_id = $2", [
+          input.boardId,
+          input.memberId,
+        ]);
+        await tx.query("UPDATE boards SET acl_rev = acl_rev + 1 WHERE id = $1", [input.boardId]);
+        if (idempotency)
+          await tx.query(
+            `INSERT INTO http_idempotency
+               (tenant_id, actor_id, route, request_key, payload_digest, status, response)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+            [
+              idempotency.tenantId,
+              idempotency.actorId,
+              idempotency.route,
+              idempotency.requestKey,
+              Buffer.from(idempotency.payloadDigest),
+              idempotency.status,
+              JSON.stringify(idempotency.response),
+            ],
+          );
+        return { kind: "removed" as const, memberId: input.memberId };
+      });
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      if (!idempotency) throw error;
+      const prior = await this.findIdempotency(
+        idempotency.tenantId,
+        idempotency.actorId,
+        idempotency.route,
+        idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, idempotency.payloadDigest)) return { kind: "id-reuse" };
+      return { kind: "replayed", response: prior.response };
+    }
   }
 
   async issueTicket(input: NewTicket): Promise<void> {

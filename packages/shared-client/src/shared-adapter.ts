@@ -1,10 +1,12 @@
 import { applyOps, canonicalDigestSync, LIMITS, sha256Utf8, validateScene } from "@blanco/model";
 import type {
   AckFrame,
+  Capability,
   Checkpoint,
   Cleanup,
   ClientFrame,
   CommitFrame,
+  ExportPolicy,
   Id,
   JsonValue,
   Op,
@@ -24,6 +26,7 @@ import type {
   Change,
   Draft,
   DraftPort,
+  HistoryPort,
   OpenRequest,
   Receipt,
   ResourcePort,
@@ -41,11 +44,13 @@ import type {
 } from "./phase2-contracts";
 import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
 import { SharedPresence } from "./presence";
+import { isHistoryOp, SharedHistory } from "./history";
 import { bindText, journalTexts, writtenTexts } from "./text";
 import { copy, err, failure, fingerprint, Listeners, ok, validHistoryDescription } from "./values";
 
 const handshakeMs = 15_000;
 const bufferLimit = 1024;
+const implementedCapabilities: readonly Capability[] = ["offlineQueue", "presence", "history"];
 
 interface KnownReceipt {
   readonly payload: string;
@@ -141,7 +146,10 @@ export function createSharedAdapter(options: SharedAdapterOptions): SharedClient
 }
 
 class SharedSession implements SharedClientSession {
-  readonly capabilities = Object.freeze(["offlineQueue", "presence"] as const);
+  private negotiated: readonly Capability[] = Object.freeze([]);
+  readonly exportPolicy?: ExportPolicy;
+  history?: HistoryPort;
+  private readonly personalHistory = new SharedHistory();
   private readonly scope: PendingScope;
   private storage = Promise.resolve();
   private storageFailed = false;
@@ -167,6 +175,8 @@ class SharedSession implements SharedClientSession {
   private observedEpoch = 0;
   private bindingCounter = 0;
   private roomRole: Role = "viewer";
+  private announcedRole: Role = "viewer";
+  private announcedCapabilities = this.negotiated;
   private currentStatus: SessionStatus = { kind: "opening" };
   private link: Link | undefined;
   private cancelRetry: Cleanup | undefined;
@@ -221,6 +231,7 @@ class SharedSession implements SharedClientSession {
     private readonly options: SharedAdapterOptions,
   ) {
     this.scope = { boardId, actorId: options.actor.id };
+    if (options.exportPolicy) this.exportPolicy = options.exportPolicy;
     this.presence = new SharedPresence(options.clock, options.actor.id);
     this.confirmed = copy({
       format: "blanco",
@@ -237,6 +248,10 @@ class SharedSession implements SharedClientSession {
       seq: 0,
       pendingIds: Object.freeze([]),
     });
+  }
+
+  get capabilities(): readonly Capability[] {
+    return this.negotiated;
   }
 
   get role(): Role {
@@ -383,6 +398,7 @@ class SharedSession implements SharedClientSession {
     this.statusChanges.clear();
     this.draftChanges.clear();
     this.presence.close();
+    this.personalHistory.close();
     this.resourceChanges.clear();
   }
 
@@ -428,6 +444,8 @@ class SharedSession implements SharedClientSession {
     if (this.barrier) return reject("STALE_EPOCH", "The board is being restored");
     if (!this.opened) return reject("UNAVAILABLE", "The board is still opening");
     if (!editable(this.role)) return reject("PERMISSION_DENIED", "Role cannot change the document");
+    if (!this.link?.live && !this.capabilities.includes("offlineQueue"))
+      return reject("UNAVAILABLE", "This board cannot queue offline changes");
     if (!id || dependsOn?.includes(id))
       return reject("VALIDATION", "Invalid transaction id or dependency");
     const failedParent = dependsOn
@@ -436,18 +454,30 @@ class SharedSession implements SharedClientSession {
     if (failedParent) return err(failedParent);
     if (ops.some((op) => op.op === "asset.attach"))
       return reject("UNAVAILABLE", "Shared assets are unavailable");
+    const historyOp = ops.find(isHistoryOp);
+    if (historyOp) {
+      if (ops.length !== 1) return reject("VALIDATION", "A history operation must be alone");
+      if (!this.history || !this.link?.live)
+        return reject("UNAVAILABLE", "Shared history is unavailable");
+      const target =
+        historyOp.op === "history.undo" ? this.history.undoTarget() : this.history.redoTarget();
+      if (target !== historyOp.txnId)
+        return reject("RULE_VIOLATION", "This transaction is not the current history target");
+    }
     const txn = copy(submitted);
     const now = this.options.clock.now();
     const before = this.view.scene;
-    const result = this.project(txn, before, now, this.projectedTombstones, this.privateProjection);
-    if (!result.ok) return result;
-    const { applied, normalized } = result.value;
+    const result = historyOp
+      ? undefined
+      : this.project(txn, before, now, this.projectedTombstones, this.privateProjection);
+    if (result && !result.ok) return result;
+    const projected = result?.value;
     const entry = this.makePending(
       txn,
-      applied.affected,
+      projected?.applied.affected ?? [],
       now,
       description,
-      writtenTexts(normalized, before, applied.scene),
+      projected ? writtenTexts(projected.normalized, before, projected.applied.scene) : [],
     );
     const { receipt } = entry;
     this.pending.set(id, entry);
@@ -456,8 +486,8 @@ class SharedSession implements SharedClientSession {
       entry.saving = true;
       const record: PendingRecord = {
         txn,
-        normalized,
-        inverse: applied.inverse,
+        normalized: projected?.normalized ?? [],
+        inverse: projected?.applied.inverse ?? [],
         submittedAt: now,
         sent: false,
         ...(entry.description === undefined ? {} : { description: entry.description }),
@@ -470,13 +500,15 @@ class SharedSession implements SharedClientSession {
         },
       );
     }
-    this.updateOverlays(result.value);
-    this.publish(
-      result.value.applied.scene,
-      [...this.view.pendingIds, id],
-      "local",
-      receipt.affected,
-    );
+    if (projected) {
+      this.updateOverlays(projected);
+      this.publish(
+        projected.applied.scene,
+        [...this.view.pendingIds, id],
+        "local",
+        receipt.affected,
+      );
+    } else this.refreshStatus();
     this.sendPending();
     return ok(receipt);
   }
@@ -636,6 +668,7 @@ class SharedSession implements SharedClientSession {
           entry,
           (store) => store.complete(this.scope, txn),
           () => {
+            if (txn.epoch === this.observedEpoch) this.personalHistory.confirm(txn, ack);
             entry.settle(
               ok(
                 copy({
@@ -661,7 +694,11 @@ class SharedSession implements SharedClientSession {
         );
         continue;
       }
-      if (entry.uncertain || txn.dependsOn?.some((id) => blocked.has(id))) {
+      if (
+        entry.uncertain ||
+        txn.ops.some(isHistoryOp) ||
+        txn.dependsOn?.some((id) => blocked.has(id))
+      ) {
         blocked.add(txn.id);
         continue;
       }
@@ -775,14 +812,38 @@ class SharedSession implements SharedClientSession {
         pending: this.pending.size + this.finalizing.size,
       };
     const prior = this.currentStatus;
+    const changed =
+      status.kind !== prior.kind ||
+      ("pending" in status && (!("pending" in prior) || status.pending !== prior.pending)) ||
+      ("reason" in status && (!("reason" in prior) || status.reason !== prior.reason));
+    const notify =
+      changed ||
+      this.announcedRole !== this.role ||
+      this.announcedCapabilities !== this.capabilities;
+    if (notify) {
+      this.currentStatus = Object.freeze(status);
+      this.announcedRole = this.role;
+      this.announcedCapabilities = this.capabilities;
+    }
+    const quiet = this.pending.size === 0 && this.finalizing.size === 0;
+    this.personalHistory.refresh(
+      quiet,
+      quiet && status.kind === "online" && this.history !== undefined,
+    );
+    if (notify) this.statusChanges.emit(this.currentStatus);
+  }
+
+  private negotiate(offered: readonly Capability[]): void {
+    const accepted = [...new Set(offered.filter((item) => implementedCapabilities.includes(item)))];
     if (
-      status.kind === prior.kind &&
-      (!("pending" in status) || ("pending" in prior && status.pending === prior.pending)) &&
-      (!("reason" in status) || ("reason" in prior && status.reason === prior.reason))
+      accepted.length === this.negotiated.length &&
+      accepted.every((item, i) => item === this.negotiated[i])
     )
       return;
-    this.currentStatus = Object.freeze(status);
-    this.statusChanges.emit(this.currentStatus);
+    this.negotiated = Object.freeze(accepted);
+    if (accepted.includes("history")) this.history = this.personalHistory.port;
+    else delete this.history;
+    if (!accepted.includes("presence")) this.presence.disable();
   }
 
   private async connect(): Promise<Problem | undefined> {
@@ -963,6 +1024,7 @@ class SharedSession implements SharedClientSession {
     if (epoch <= this.observedEpoch) return;
     const previous = this.observedEpoch;
     this.observedEpoch = epoch;
+    this.personalHistory.reset();
     link.tail = { commits: new Map() };
     link.reset?.abort.abort();
     delete link.reset;
@@ -998,7 +1060,9 @@ class SharedSession implements SharedClientSession {
       }
       link.welcome = frame;
       this.roomRole = frame.role;
+      this.negotiate(frame.capabilities);
       this.observe(link, frame.epoch);
+      this.refreshStatus();
       for (const item of link.early.splice(0)) {
         if (this.link !== link) return;
         this.receive(link, item);
@@ -1069,7 +1133,7 @@ class SharedSession implements SharedClientSession {
         }
         break;
       case "presence.set":
-        this.presence.receive(frame);
+        if (this.capabilities.includes("presence")) this.presence.receive(frame);
         break;
       case "resource.changed":
         this.resourceChanges.emit({ kind: frame.kind, id: frame.id });
@@ -1214,9 +1278,10 @@ class SharedSession implements SharedClientSession {
     if (tail.commits.size) this.retry();
     this.replay(source, [...affected], attributionById);
     if (becameLive && this.isLive(link)) {
-      this.presence.ready((frame) => {
-        this.send(link, frame);
-      });
+      if (this.capabilities.includes("presence"))
+        this.presence.ready((frame) => {
+          this.send(link, frame);
+        });
       if (!link.announcedReady && this.isLive(link)) {
         link.announcedReady = true;
         if (this.hadReady) this.resourceChanges.emit({ kind: "*", id: "" });

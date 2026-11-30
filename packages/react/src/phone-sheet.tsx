@@ -2,9 +2,10 @@ import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
 import type { Editor } from "@blanco/editor";
 import { applyTransform, worldToScreen } from "@blanco/geometry";
-import type { Id, SceneNode } from "@blanco/model";
+import type { Id, SceneEdge, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { connectionName } from "./connection-inspector";
 import { CopyDraftText } from "./drafts";
 import { InspectorContent } from "./panels";
 import { nodeTransform } from "./phone-geometry";
@@ -32,6 +33,7 @@ export function PhoneSheet({
   editor,
   target,
   node,
+  edge,
   keyboard,
   viewportHeight,
   hidden,
@@ -41,6 +43,7 @@ export function PhoneSheet({
   readonly editor: Editor;
   readonly target: Id;
   readonly node: SceneNode | undefined;
+  readonly edge: SceneEdge | undefined;
   readonly keyboard: boolean;
   readonly viewportHeight: number;
   readonly hidden: boolean;
@@ -58,10 +61,12 @@ export function PhoneSheet({
   const { sheet, focusText } = phone.read();
   const name = node
     ? (editor.shape(node.type)?.accessibleName(node) ?? node.type)
-    : previousName.current;
+    : edge
+      ? connectionName(edge)
+      : previousName.current;
   useLayoutEffect(() => {
-    if (node) previousName.current = name;
-  }, [name, node]);
+    if (node || edge) previousName.current = name;
+  }, [name, node, edge]);
   useLayoutEffect(() => {
     if (hidden || sheet === "closed") return;
     const root = dialog.current;
@@ -159,7 +164,7 @@ export function PhoneSheet({
           selection={[target]}
           surface="sheet"
           missingContent={
-            node ? undefined : (
+            node || edge ? undefined : (
               <div className="blanco-phone-menu">
                 <strong>Deleted</strong>
                 {draft.current !== null && (

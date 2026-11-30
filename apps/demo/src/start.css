@@ -57,7 +57,7 @@
   gap: var(--gallery-s2);
   flex-wrap: wrap;
 }
-.gallery :is(button, .gallery-import, dialog input) {
+.gallery :is(button, .gallery-import, .gallery-shared-link, dialog input) {
   min-height: var(--gallery-target);
   padding: var(--gallery-s2) var(--gallery-s3);
   color: var(--gallery-text);
@@ -279,4 +279,10 @@
   .gallery-main {
     padding: var(--gallery-s4);
   }
+}
+
+.gallery-shared-link {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
 }

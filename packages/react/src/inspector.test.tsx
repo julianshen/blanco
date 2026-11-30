@@ -43,6 +43,8 @@ it("editing x in inspector submits one node.place; invalid input not submitted a
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });
   fireEvent.blur(x);
+  expect(submitSpy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(submitSpy).toHaveBeenCalledTimes(1);
   expect(submitSpy.mock.calls[0]?.[0]).toEqual([
     {
@@ -55,8 +57,9 @@ it("editing x in inspector submits one node.place; invalid input not submitted a
   ]);
 
   submitSpy.mockClear();
-  fireEvent.change(x, { target: { value: "nope" } });
-  fireEvent.blur(x);
+  fireEvent.change(x, { target: { value: "43" } });
+  fireEvent.change(x, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(submitSpy).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
 });
@@ -140,13 +143,14 @@ it("lock button submits core.lock.set", () => {
   expect(submitSpy.mock.calls[0]?.[0]).toEqual([{ op: "node.lock", id: "r1", locked: true }]);
 });
 
-it("RV25-01: invalid blur keeps error after focus/change/blur", () => {
+it("RV25-01: invalid pose is held for correction after Apply", () => {
   const node = makeNode("r1", { type: "core.rect", pose: { x: 0, y: 0, w: 10, h: 10, r: 0 } });
   renderInspector([node]);
   const x = screen.getByLabelText<HTMLInputElement>("X");
   x.focus();
   fireEvent.change(x, { target: { value: "" } });
   fireEvent.blur(x);
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
 });
 
@@ -254,7 +258,7 @@ it("RV25-03: pose submit rejection is surfaced", () => {
   fireEvent.click(screen.getByText("select"));
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });
-  fireEvent.blur(x);
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(screen.getByRole("status").textContent).toContain("Local storage full");
 });
 

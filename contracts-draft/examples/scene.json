@@ -111,7 +111,8 @@
         "taskId": "TR-41",
         "assignee": "ian",
         "tags": [],
-        "checklist": []
+        "deadline": null,
+        "checklist": {}
       },
       "texts": {
         "title": "Offline route map",
@@ -136,7 +137,8 @@
         "taskId": "TR-45",
         "assignee": "ian",
         "tags": [],
-        "checklist": []
+        "deadline": null,
+        "checklist": {}
       },
       "texts": {
         "title": "Saved places",
@@ -161,7 +163,8 @@
         "taskId": "TR-43",
         "assignee": "ian",
         "tags": [],
-        "checklist": []
+        "deadline": null,
+        "checklist": {}
       },
       "texts": {
         "title": "Route preview",
@@ -186,7 +189,8 @@
         "taskId": "TR-46",
         "assignee": "yuki",
         "tags": [],
-        "checklist": []
+        "deadline": null,
+        "checklist": {}
       },
       "texts": {
         "title": "Walking time",
@@ -211,7 +215,8 @@
         "taskId": "TR-38",
         "assignee": "yuki",
         "tags": [],
-        "checklist": []
+        "deadline": null,
+        "checklist": {}
       },
       "texts": {
         "title": "Map legend",

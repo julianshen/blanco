@@ -16,6 +16,7 @@ import {
 } from "react";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
+import { zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
@@ -128,10 +129,66 @@ const titles: Readonly<Record<PhoneMenu, string>> = {
   insert: "Insert",
   more: "More",
   arrange: "Arrange",
+  move: "Move by",
   objects: "Object list",
   search: "Search",
   ports: "Choose port",
 };
+
+function MoveBy({
+  ids,
+  reason,
+  apply,
+}: {
+  readonly ids: readonly Id[];
+  readonly reason: string | undefined;
+  readonly apply: (ids: readonly Id[], x: number, y: number) => void;
+}): ReactNode {
+  const [selection] = useState(ids);
+  const [dx, setDx] = useState("0");
+  const [dy, setDy] = useState("0");
+  const x = Number(dx);
+  const y = Number(dy);
+  const stale = ids.length !== selection.length || ids.some((id, index) => id !== selection[index]);
+  const valid = dx.trim() !== "" && dy.trim() !== "" && Number.isFinite(x) && Number.isFinite(y);
+  const blocked = reason ?? (stale ? "Selection changed. Open Move by again." : undefined);
+  return (
+    <form
+      className="blanco-phone-menu"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!blocked && valid && (x !== 0 || y !== 0)) apply(selection, x, y);
+      }}
+    >
+      <label>
+        X offset
+        <input
+          type="number"
+          step="any"
+          value={dx}
+          onChange={(event) => {
+            setDx(event.currentTarget.value);
+          }}
+        />
+      </label>
+      <label>
+        Y offset
+        <input
+          type="number"
+          step="any"
+          value={dy}
+          onChange={(event) => {
+            setDy(event.currentTarget.value);
+          }}
+        />
+      </label>
+      {blocked && <p role="status">{blocked}</p>}
+      <button type="submit" disabled={blocked !== undefined || !valid || (x === 0 && y === 0)}>
+        Apply
+      </button>
+    </form>
+  );
+}
 
 function Menu({
   menu,
@@ -263,6 +320,22 @@ function Menu({
               >
                 Fit board
               </PhoneActionButton>
+              <button
+                type="button"
+                onClick={() => {
+                  run("core.view.zoom", { factor: zoomInFactor });
+                }}
+              >
+                Zoom in
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  run("core.view.zoom", { factor: 1 / zoomInFactor });
+                }}
+              >
+                Zoom out
+              </button>
               {[
                 { label: "Pan left", dx: size["target.min"], dy: 0 },
                 { label: "Pan right", dx: -size["target.min"], dy: 0 },
@@ -316,6 +389,20 @@ function Menu({
             Group
           </PhoneActionButton>
         </>
+      );
+      break;
+    case "move":
+      entries = (
+        <MoveBy
+          ids={ids}
+          reason={writeReason}
+          apply={(selection, x, y) => {
+            if (run("core.node.move", { ids: [...selection], delta: { x, y } })) {
+              phone.update({ menu: null });
+              focusBoard();
+            }
+          }}
+        />
       );
       break;
     case "objects":
@@ -475,6 +562,7 @@ function PhoneTools({
   }, [followSelection, phone, selection, state.mode, state.target, selectionIds.length]);
   const ids = useMemo(() => selectedNodes(scene, selectionIds), [scene, selectionIds]);
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
+  const edge = scene.edges.find((candidate) => candidate.id === state.target);
   return (
     <div
       className={["blanco-phone", className].filter(Boolean).join(" ")}
@@ -498,7 +586,9 @@ function PhoneTools({
           >
             Back
           </button>
-          <span role="status">{state.source ? "Tap the target" : "Tap the source"}</span>
+          <span role="status">
+            {state.source ? "Tap the target" : "Tap the source"} or place a free endpoint
+          </span>
         </div>
       ) : state.mode === "multiple" ? (
         <div className="blanco-phone-bar" role="toolbar" aria-label="Selection tools">
@@ -521,6 +611,14 @@ function PhoneTools({
                 }}
               >
                 Arrange
+              </PhoneActionButton>
+              <PhoneActionButton
+                reason={ids.length ? undefined : "Select an object to move"}
+                onClick={() => {
+                  phone.update({ menu: "move" });
+                }}
+              >
+                Move by
               </PhoneActionButton>
               <PhoneActionButton
                 reason={reasonFor(availability?.duplicate)}
@@ -595,17 +693,24 @@ function PhoneTools({
           </button>
         </div>
       )}
-      {state.target && (
+      {state.target && state.sheet !== "closed" && (
         <PhoneSheet
           key={state.target}
           phone={phone}
           editor={editor}
           target={state.target}
           node={node}
+          edge={edge}
           keyboard={keyboard}
           viewportHeight={area.height}
           hidden={state.menu !== null}
-          restoreFocus={focusBoard}
+          restoreFocus={() => {
+            if (followSelection) {
+              editor.execute("core.select.clear", {}, "touch");
+              phone.update({ target: null });
+            }
+            focusBoard();
+          }}
         />
       )}
       {state.menu && (

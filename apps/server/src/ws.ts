@@ -3,7 +3,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { LIMITS } from "@blanco/model";
-import type { ClientFrame, Problem, ProblemCode, ServerFrame } from "@blanco/model";
+import type { ClientFrame, Problem, ProblemCode, Role, ServerFrame } from "@blanco/model";
 import { DEMO_IDENTITIES } from "./auth.ts";
 import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import type { Config } from "./config.ts";
@@ -13,7 +13,7 @@ import type { Clock } from "./http.ts";
 import { BOARD_WS_PATH } from "./http.ts";
 import { problem } from "./problems.ts";
 import type { SubmitService } from "./submit.ts";
-import type { ResetBus } from "./events.ts";
+import type { AclBus, ResetBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
 
 export interface WsDeps {
@@ -24,12 +24,14 @@ export interface WsDeps {
   readonly newId: () => string;
   readonly submit: SubmitService;
   readonly resetBus: ResetBus;
+  readonly aclBus: AclBus;
 }
 
 interface SessionState {
   readonly boardId: string;
   actorId?: string;
   actorName?: string;
+  role?: Role;
   phase: "new" | "handshaking" | "ready";
   queue: Promise<void>;
 }
@@ -85,6 +87,21 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
     for (const client of rooms.get(boardId) ?? []) {
       sendFrame(client, { t: "reset", epoch, seq, stateUrl });
       sendFrame(client, { t: "ready", epoch, seq });
+    }
+  });
+
+  const stopAcl = deps.aclBus.subscribe(({ boardId, actorId, role }) => {
+    for (const client of rooms.get(boardId) ?? []) {
+      const state = states.get(client);
+      if (state?.actorId !== actorId) continue;
+      if (role === null) {
+        sendFrame(client, { t: "role.changed", role: null });
+        client.close(1008, "Access removed");
+        leave(client);
+      } else {
+        state.role = role;
+        sendFrame(client, { t: "role.changed", role });
+      }
     }
   });
 
@@ -174,6 +191,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
           if (socket.readyState !== WebSocket.OPEN) return;
           state.actorId = consumed.actorId;
           state.actorName = actorName(consumed.actorId);
+          state.role = member.role;
           sendFrame(socket, {
             t: "welcome",
             epoch: board.epoch,
@@ -294,6 +312,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
   return {
     async close() {
       stopReset();
+      stopAcl();
       server.off("upgrade", onUpgrade);
       for (const socket of wss.clients) socket.close(1001, "Server shutting down");
       await new Promise<void>((resolve) => {

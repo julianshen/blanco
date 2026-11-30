@@ -64,6 +64,14 @@ export class SharedPresence implements PresencePort {
     this.send = undefined;
   }
 
+  disable(): void {
+    this.pause();
+    if (this.peers.size === 0) return;
+    for (const peer of this.peers.values()) peer.cancel();
+    this.peers.clear();
+    this.publish();
+  }
+
   close(): void {
     this.closed = true;
     this.pause();

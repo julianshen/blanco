@@ -1,8 +1,9 @@
 import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/editor";
 import { applyTransform, invertTransform, screenToWorld, worldToScreen } from "@blanco/geometry";
-import type { Endpoint, Id, JsonValue, Point, Problem, SceneNode } from "@blanco/model";
+import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
+  jsonEndpoint,
   localVector,
   movableNodes,
   nodeTransform,
@@ -13,7 +14,7 @@ import {
 export const PHONE_TOOL = "blanco.phone.select";
 export type PhoneMode = "select" | "pan" | "multiple" | "connect";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
-export type PhoneMenu = "insert" | "more" | "arrange" | "objects" | "search" | "ports";
+export type PhoneMenu = "insert" | "more" | "arrange" | "move" | "objects" | "search" | "ports";
 
 interface PhoneState {
   readonly mode: PhoneMode;
@@ -61,10 +62,6 @@ export interface PhoneInteraction {
   setMulti(active: boolean): void;
   back(): boolean;
   reset(): void;
-}
-
-function jsonEndpoint(end: Endpoint): JsonValue {
-  return end.kind === "point" ? { ...end } : { ...end, fallback: { ...end.fallback } };
 }
 
 /** [draft] One gesture and one sheet stack per mounted editor. */
@@ -147,7 +144,7 @@ export function createPhoneInteraction(
   };
   const connectTap = (id: Id | undefined, point: Point): void => {
     if (!id) {
-      update({ message: "Tap an object to choose a port" });
+      choosePort({ kind: "point", ...point });
       return;
     }
     const ports = phonePorts(getEditor(), id, point, state.source ? "in" : "out");
@@ -173,10 +170,9 @@ export function createPhoneInteraction(
     else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
-      const exists = getEditor()
-        .session.snapshot()
-        .scene.nodes.some((node) => node.id === id);
-      if (id && exists) inspect(id);
+      const { nodes, edges } = getEditor().session.snapshot().scene;
+      if (id && (nodes.some((node) => node.id === id) || edges.some((edge) => edge.id === id)))
+        inspect(id);
       else {
         getEditor().execute("core.select.set", { ids: id ? [id] : [] }, "touch");
         update({ sheet: "closed", target: null, focusText: false });

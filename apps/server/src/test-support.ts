@@ -57,6 +57,7 @@ export async function startTestServer(
       allowedOrigins: [ALLOWED_ORIGIN],
       ticketTtlMs: 60_000,
       tokenTtlMs: 60_000,
+      inviteSecretKey: "test-invite-secret-key",
       ...options.config,
     },
     ...(options.clock ? { clock: options.clock } : {}),
@@ -76,6 +77,15 @@ function delegate(base: StoragePort): StoragePort {
     getBoard: (boardId) => base.getBoard(boardId),
     getMember: (boardId, actorId) => base.getMember(boardId, actorId),
     upsertMember: (boardId, actorId, role) => base.upsertMember(boardId, actorId, role),
+    listInvites: (boardId) => base.listInvites(boardId),
+    getInvite: (boardId, inviteId) => base.getInvite(boardId, inviteId),
+    findInviteBySecretHash: (secretHash) => base.findInviteBySecretHash(secretHash),
+    createInvite: (input) => base.createInvite(input),
+    revokeInvite: (boardId, inviteId, now) => base.revokeInvite(boardId, inviteId, now),
+    redeemInvite: (input) => base.redeemInvite(input),
+    listMembers: (boardId) => base.listMembers(boardId),
+    setMemberRole: (input) => base.setMemberRole(input),
+    removeMember: (input) => base.removeMember(input),
     issueTicket: (input) => base.issueTicket(input),
     consumeTicket: (ticketHash, boardId, now) => base.consumeTicket(ticketHash, boardId, now),
     getReceipt: (boardId, txnId) => base.getReceipt(boardId, txnId),
@@ -120,6 +130,13 @@ export function withCommit(base: StoragePort, commit: StoragePort["commit"]): St
   return { ...delegate(base), commit };
 }
 
+export function withSetMemberRole(
+  base: StoragePort,
+  setMemberRole: StoragePort["setMemberRole"],
+): StoragePort {
+  return { ...delegate(base), setMemberRole };
+}
+
 /** Delegate to a storage that outlives a server; the server's close leaves the base open. */
 export function withRetainedStorage(base: StoragePort): StoragePort {
   return { ...delegate(base), close: () => Promise.resolve() };
@@ -139,6 +156,7 @@ export interface RequestOptions {
 export interface HttpResult {
   readonly status: number;
   readonly body: unknown;
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 export async function request(
@@ -162,6 +180,7 @@ export async function request(
   return {
     status: response.status,
     body: text.length === 0 ? undefined : (JSON.parse(text) as unknown),
+    headers: Object.fromEntries(response.headers.entries()),
   };
 }
 

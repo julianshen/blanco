@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   canonicalJson,
   LIMITS,
+  type Capability,
   type ClientFrame,
   type JsonValue,
   type PresenceValue,
@@ -1207,4 +1208,189 @@ it("TASK-61: legacy saved display metadata does not change a previously sent wir
   } finally {
     await reopened.close();
   }
+});
+
+it("TASK65-03: welcome advertises only implemented capabilities and carries their changes across reconnect", async () => {
+  const h = setup();
+  const options = h.options("a");
+  let granted: readonly Capability[] = [
+    "history",
+    "assets",
+    "richTextMerge",
+    "offlineQueue",
+    "history",
+  ];
+  const notifications: (readonly Capability[])[] = [];
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              return link.onMessage((frame) => {
+                listener(frame.t === "welcome" ? { ...frame, capabilities: granted } : frame);
+              });
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  const off = a.subscribeStatus(() => {
+    notifications.push(a.capabilities);
+  });
+  expect(a.capabilities).toEqual([]);
+  expect(a.history).toBeUndefined();
+  await h.flush();
+  expect(a.capabilities).toEqual(["history", "offlineQueue"]);
+  expect(a.history?.undoTarget()).toBeNull();
+  expect(a.history?.redoTarget()).toBeNull();
+  expect(notifications).toContainEqual(["history", "offlineQueue"]);
+  h.disconnect("a");
+  granted = ["presence"];
+  await h.reconnect();
+  expect(a.capabilities).toEqual(["presence"]);
+  expect(a.history).toBeUndefined();
+  expect(a.submit([{ op: "history.undo", txnId: "unknown" }])).toMatchObject({
+    ok: false,
+    problem: { code: "UNAVAILABLE" },
+  });
+  off();
+  await a.close();
+});
+
+it("TASK65-03: peer role changes notify status even when its kind and reason stay equal", async () => {
+  const h = setup();
+  const options = h.options("a");
+  let incoming: ((frame: ServerFrame) => void) | undefined;
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              incoming = listener;
+              return link.onMessage(listener);
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const roles: Session["role"][] = [];
+  const off = a.subscribeStatus(() => {
+    roles.push(a.role);
+  });
+  incoming?.({ t: "role.changed", role: "viewer" });
+  expect(a.status()).toEqual({ kind: "read-only", reason: "role" });
+  const viewerStatus = a.status();
+  incoming?.({ t: "role.changed", role: "commenter" });
+  expect(a.status()).not.toBe(viewerStatus);
+  expect(a.status()).toEqual({ kind: "read-only", reason: "role" });
+  expect(roles).toEqual(["viewer", "commenter"]);
+  off();
+  await a.close();
+});
+
+it("TASK65-03: history offers confirmed own targets and sends undo and redo as authority-only transactions", async () => {
+  const h = setup();
+  const options = h.options("a");
+  const seen: ClientFrame[] = [];
+  const prior = seed().nodes[0]?.pose.x ?? 0;
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            send(frame) {
+              seen.push(frame);
+              const op = frame.t === "submit" ? frame.txn.ops[0] : undefined;
+              if (
+                frame.t === "submit" &&
+                (op?.op === "history.undo" || op?.op === "history.redo")
+              ) {
+                // The fixture expands history into the same normalized wire shape as the service.
+                link.send({
+                  ...frame,
+                  txn: {
+                    ...frame.txn,
+                    ops: [place("card", op.op === "history.undo" ? prior : 90)],
+                  },
+                });
+              } else link.send(frame);
+            },
+            onMessage(listener) {
+              return link.onMessage((frame) => {
+                listener(
+                  frame.t === "welcome"
+                    ? { ...frame, capabilities: ["history", "offlineQueue"] }
+                    : frame,
+                );
+              });
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  const history = a.history;
+  if (!history) throw new Error("Missing negotiated history port");
+  expect(history.undoTarget()).toBeNull();
+  const notices: (string | null)[] = [];
+  const off = history.subscribe(() => {
+    notices.push(history.undoTarget());
+  });
+
+  const first = must(a.submit([place("card", 90)], { txnId: "edit" }));
+  await h.flush((f) => f.t !== "ack");
+  expect(history.undoTarget()).toBeNull();
+  await h.flush();
+  expect(await outcome(first)).toBe("applied");
+  expect(history.undoTarget()).toBe("edit");
+
+  h.remote([place("other", 100)]);
+  await h.flush();
+  expect(history.undoTarget()).toBe("edit");
+
+  const undo = must(a.submit([{ op: "history.undo", txnId: "edit" }], { txnId: "undo" }));
+  expect(a.snapshot().scene.nodes.find(({ id }) => id === "card")?.pose.x).toBe(90);
+  expect(history.redoTarget()).toBeNull();
+  await h.flush((f) => f.t !== "commit");
+  expect(history.redoTarget()).toBeNull();
+  await h.flush();
+  expect(await outcome(undo)).toBe("applied");
+  expect(a.snapshot().scene.nodes.find(({ id }) => id === "card")?.pose.x).toBe(prior);
+  expect(history.undoTarget()).toBeNull();
+  expect(history.redoTarget()).toBe("undo");
+
+  const redo = must(a.submit([{ op: "history.redo", txnId: "undo" }], { txnId: "redo" }));
+  await h.flush();
+  expect(await outcome(redo)).toBe("applied");
+  expect(a.snapshot().scene.nodes.find(({ id }) => id === "card")?.pose.x).toBe(90);
+  expect(history.undoTarget()).toBe("redo");
+  expect(history.redoTarget()).toBeNull();
+  expect(seen.filter((frame) => frame.t === "submit").map(({ txn }) => txn.ops[0])).toEqual([
+    place("card", 90),
+    { op: "history.undo", txnId: "edit" },
+    { op: "history.redo", txnId: "undo" },
+  ]);
+  expect(notices).toContain("edit");
+  expect(notices).toContain("redo");
+  off();
+  h.restore(seed());
+  await h.flush();
+  expect(history.undoTarget()).toBeNull();
+  expect(history.redoTarget()).toBeNull();
+  await a.close();
 });

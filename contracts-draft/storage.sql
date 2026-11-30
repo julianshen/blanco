@@ -33,11 +33,14 @@ CREATE TABLE invites (
   role         text NOT NULL CHECK (role IN ('editor', 'commenter', 'viewer')),
   secret_hash  bytea NOT NULL UNIQUE,
   target       jsonb,                                -- section, object or comment [product p10]
-  expires_at   timestamptz,
+  max_uses     integer NOT NULL DEFAULT 1 CHECK (max_uses >= 1),
+  use_count    integer NOT NULL DEFAULT 0 CHECK (use_count >= 0 AND use_count <= max_uses),
+  expires_at   timestamptz NOT NULL,
   revoked_at   timestamptz,
   created_by   text NOT NULL,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX invites_board ON invites (board_id);
 
 -- Primary key is (board_id, epoch, seq). txn_id is unique per board. [arch p19]
 CREATE TABLE commits (
