@@ -887,19 +887,20 @@ it("hard rule 8: failed queue writes never transmit and later dependent writes d
   expect(must(await stored.load({ boardId: "room", actorId: "a" })).pending).toEqual([]);
 });
 
-it("R-18: a sent record reopens through a covering checkpoint and learns a lost receipt", async () => {
+it("R-18, TASK-61: a described sent record reopens through a checkpoint and learns a lost receipt", async () => {
   const h = setup();
   const store = createMemoryPendingStore();
   const adapter = createSharedAdapter({ ...h.options("a"), pendingStore: store });
   const a = must(await adapter.open({ boardId: "room" }));
   await h.flush();
-  must(a.submit([add("once")], { txnId: "once" }));
+  must(a.submit([add("once")], { txnId: "once", description: "Create object" }));
   await h.flush((frame) => frame.t !== "ack");
   expect(h.accepted).toHaveLength(1);
   await a.close();
   const b = must(await adapter.open({ boardId: "room" }));
   await h.flush();
   expect(h.sent.map(({ txn }) => txn)).toEqual([h.sent[0]?.txn, h.sent[0]?.txn]);
+  expect(h.sent[1]?.txn).toMatchObject({ description: "Create object" });
   expect(h.accepted).toHaveLength(1);
   expect(b.drafts?.list()).toEqual([]);
   expect(b.status()).toEqual({ kind: "online", pending: 0 });
@@ -1113,5 +1114,97 @@ it("TASK-60: a remote commit applied with a checkpoint keeps its author on the c
   } finally {
     stop();
     await a.close();
+  }
+});
+
+it("TASK-61: submitted descriptions travel from the sender through the commit to peer attribution", async () => {
+  const h = setup();
+  const [a, b] = await pair(h);
+  const changes: Change[] = [];
+  const stop = b.subscribe((change) => {
+    changes.push(change);
+  });
+  try {
+    const description = "Move card to review";
+    const opts = { txnId: "described", description };
+    const ops = [place("card", 42)];
+    const receipt = must(a.submit(ops, opts));
+    expect(must(a.submit(ops, opts))).toBe(receipt);
+    await h.flush();
+    expect(await outcome(receipt)).toBe("applied");
+    expect(h.sent[0]?.txn).toMatchObject({ description });
+    expect(h.accepted[0]).toMatchObject({ description });
+    expect(changes.find(({ source }) => source === "remote")?.attribution).toMatchObject({
+      actor: h.accepted[0]?.actor,
+      description,
+    });
+    expect(a.submit(ops, { ...opts, description: "Move card to backlog" })).toMatchObject({
+      ok: false,
+      problem: { code: "ID_REUSE" },
+    });
+    expect(h.sent).toHaveLength(1);
+  } finally {
+    stop();
+    await a.close();
+    await b.close();
+  }
+});
+
+it.each(["📍".repeat(201), "Move <em>card</em>"])(
+  "TASK-61: invalid descriptions are refused before queuing or sending (%s)",
+  async (description) => {
+    const h = setup();
+    const a = await open(h);
+    await h.flush();
+    try {
+      expect(a.submit([place("card", 42)], { description })).toMatchObject({
+        ok: false,
+        problem: { code: "VALIDATION" },
+      });
+      await h.flush();
+      expect(a.snapshot().pendingIds).toEqual([]);
+      expect(h.sent).toEqual([]);
+    } finally {
+      await a.close();
+    }
+  },
+);
+
+it("TASK-61: legacy saved display metadata does not change a previously sent wire transaction", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const a = await open(h);
+  await h.flush();
+  const receipt = must(a.submit([add("once")], { txnId: "legacy" }));
+  await h.flush();
+  expect(await outcome(receipt)).toBe("applied");
+  const original = h.sent[0]?.txn;
+  if (!original) throw new Error("Missing original transaction");
+  expect(original).not.toHaveProperty("description");
+  const scope = { boardId: "room", actorId: "a" };
+  must(
+    await store.queue(scope, {
+      txn: original,
+      normalized: original.ops,
+      inverse: [],
+      submittedAt: 0,
+      sent: true,
+      description: "Create object (old local metadata)",
+    }),
+  );
+  await a.close();
+  const reopened = must(
+    await createSharedAdapter({ ...h.options("a"), pendingStore: store }).open({
+      boardId: "room",
+    }),
+  );
+  try {
+    await h.flush();
+    expect(h.sent.map(({ txn }) => txn)).toEqual([original, original]);
+    expect(h.accepted).toHaveLength(1);
+    expect(must(await store.load(scope)).pending).toEqual([]);
+    expect(reopened.drafts?.list()).toEqual([]);
+  } finally {
+    await reopened.close();
   }
 });

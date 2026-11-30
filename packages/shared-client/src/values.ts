@@ -32,6 +32,19 @@ export function fingerprint(value: unknown): string {
   );
 }
 
+/** Mirror the historyDescription wire schema for outbound and inbound frames. */
+export function validHistoryDescription(value: unknown): value is string {
+  const maxCodePoints = 200;
+  return (
+    typeof value === "string" &&
+    value.length <= maxCodePoints * 2 &&
+    Array.from(value).length <= maxCodePoints &&
+    !value.includes("\0") &&
+    !/[\uD800-\uDFFF]/u.test(value) &&
+    !/<(?:[!?]|\/?[A-Za-z][^<>]*>)/u.test(value)
+  );
+}
+
 export class Listeners<T> {
   private readonly callbacks = new Set<(value: T) => void>();
 

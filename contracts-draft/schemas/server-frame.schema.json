@@ -123,6 +123,9 @@
             "$ref": "model.schema.json#/$defs/op"
           }
         },
+        "description": {
+          "$ref": "model.schema.json#/$defs/historyDescription"
+        },
         "at": {
           "type": "integer",
           "minimum": 0

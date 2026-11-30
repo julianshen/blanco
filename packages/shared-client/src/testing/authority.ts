@@ -143,6 +143,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       actor,
       at: now,
       ops: result.value.normalized,
+      ...(txn.description === undefined ? {} : { description: txn.description }),
     };
     history.push(frame);
     accepted.push(frame);

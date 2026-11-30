@@ -42,7 +42,7 @@ import type {
 import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
 import { SharedPresence } from "./presence";
 import { bindText, journalTexts, writtenTexts } from "./text";
-import { copy, err, failure, fingerprint, Listeners, ok } from "./values";
+import { copy, err, failure, fingerprint, Listeners, ok, validHistoryDescription } from "./values";
 
 const handshakeMs = 15_000;
 const bufferLimit = 1024;
@@ -77,12 +77,17 @@ interface Tail {
 
 type Attribution = NonNullable<Change["attribution"]>;
 
-function attributionOf(commit: CommitFrame): Attribution {
-  const description = "description" in commit ? commit.description : undefined;
-  return copy({
-    actor: commit.actor,
-    ...(typeof description === "string" ? { description } : {}),
-  });
+function attributionOf({ actor, description }: CommitFrame): Attribution {
+  return copy({ actor, ...(description === undefined ? {} : { description }) });
+}
+
+function transactionPayload({
+  ops,
+  dependsOn,
+  description,
+}: Pick<Txn, "ops" | "dependsOn" | "description">): string {
+  const identity = [ops, dependsOn ?? [], ...(description === undefined ? [] : [description])];
+  return sha256Utf8(fingerprint(identity));
 }
 
 interface Link {
@@ -315,7 +320,7 @@ class SharedSession implements SharedClientSession {
     this.announcedDrafts = this.draftList;
     for (const draft of this.draftList) {
       this.known.set(draft.txnId, {
-        payload: sha256Utf8(fingerprint([draft.ops, []])),
+        payload: transactionPayload(draft),
         rejected: draft.problem,
         receipt: Object.freeze({
           txnId: draft.txnId,
@@ -338,7 +343,7 @@ class SharedSession implements SharedClientSession {
         txn,
         [...affected],
         record.submittedAt,
-        record.description,
+        txn.description ?? record.description,
         journalTexts(record.normalized, record.inverse),
       );
       if (record.sent) {
@@ -347,7 +352,7 @@ class SharedSession implements SharedClientSession {
       }
       this.pending.set(txn.id, entry);
       this.known.set(txn.id, {
-        payload: sha256Utf8(fingerprint([txn.ops, txn.dependsOn ?? []])),
+        payload: transactionPayload(txn),
         receipt: entry.receipt,
       });
     }
@@ -392,6 +397,9 @@ class SharedSession implements SharedClientSession {
     if (this.closed) return reject("UNAVAILABLE", "The session is closed");
     if (ops.length > LIMITS.opsPerTransaction) return reject("TOO_LARGE", "Too many operations");
     const dependsOn = options.dependsOn?.length ? options.dependsOn : undefined;
+    const description = options.description;
+    if (description !== undefined && !validHistoryDescription(description))
+      return reject("VALIDATION", "History description must be plain text up to 200 characters");
     const submitted: Txn = {
       boardId: this.boardId,
       id,
@@ -399,6 +407,7 @@ class SharedSession implements SharedClientSession {
       baseSeq: this.seq,
       ops,
       ...(dependsOn === undefined ? {} : { dependsOn }),
+      ...(description === undefined ? {} : { description }),
     };
     let payload: string;
     try {
@@ -407,7 +416,7 @@ class SharedSession implements SharedClientSession {
       ).byteLength;
       if (bytes > LIMITS.frameBytes)
         return reject("TOO_LARGE", "Transaction frame exceeds 512 KiB");
-      payload = sha256Utf8(fingerprint([ops, dependsOn ?? []]));
+      payload = transactionPayload(submitted);
     } catch {
       return reject("VALIDATION", "Transaction is not JSON serializable");
     }
@@ -437,7 +446,7 @@ class SharedSession implements SharedClientSession {
       txn,
       applied.affected,
       now,
-      options.description,
+      description,
       writtenTexts(normalized, before, applied.scene),
     );
     const { receipt } = entry;

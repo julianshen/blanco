@@ -9,7 +9,7 @@ import {
 } from "@blanco/model";
 import type { ServerFrame } from "@blanco/model";
 import type { Transport } from "./contracts";
-import { Listeners } from "./values";
+import { Listeners, validHistoryDescription } from "./values";
 
 type Socket = Pick<
   WebSocket,
@@ -126,6 +126,7 @@ function validFrame(value: unknown): value is ServerFrame {
         watermark(value["at"], 0) &&
         actor(value["actor"]) &&
         stringFields(value, "txnId") &&
+        (value["description"] === undefined || validHistoryDescription(value["description"])) &&
         Array.isArray(value["ops"]) &&
         value["ops"].every((op: unknown) => record(op) && oneOf(op["op"], OP_TYPES))
       );

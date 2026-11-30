@@ -571,6 +571,7 @@
     "/boards/{boardId}/invites": {
       "get": {
         "operationId": "listInvites",
+        "description": "[draft] Returns non-secret descriptions. Use UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable board.",
         "x-min-role": "owner",
         "security": [
           {
@@ -589,7 +590,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/listInvitesResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -605,7 +613,7 @@
       },
       "post": {
         "operationId": "createInvite",
-        "description": "Only this response contains the secret.",
+        "description": "[draft] Require an expiry in the future. Omitted maxUses means one. Only this authorized creation response contains the secret. Under the room lock, persist the invite and creation receipt together and increment acl_rev. Recheck authorization before replay. Do not store the plaintext secret. Use VALIDATION for malformed input or non-future expiry, ID_REUSE for a changed body under the same key, UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable board.",
         "x-min-role": "owner",
         "security": [
           {
@@ -632,9 +640,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/createInviteRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/createInviteResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -652,6 +677,7 @@
     "/boards/{boardId}/invites/{inviteId}": {
       "delete": {
         "operationId": "revokeInvite",
+        "description": "[draft] Lock the room and increment acl_rev on the first revocation. Repeat revocations keep the original time. Existing memberships are unaffected. Use UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an absent or undisclosable board or invite.",
         "x-min-role": "owner",
         "security": [
           {
@@ -688,7 +714,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/revokeInviteResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -706,6 +739,7 @@
     "/invites/redeem": {
       "post": {
         "operationId": "redeemInvite",
+        "description": "[draft] Accept the secret only in the JSON body. Keep it out of logs and errors. Under the room lock, check live expiry, revocation and use limit. Atomically consume one use, grant membership and increment acl_rev. An authorized receipt replay never consumes another use or recreates a removed membership. Use VALIDATION for malformed input, UNAUTHENTICATED for missing or invalid identity, NOT_FOUND for an unknown, expired, revoked, exhausted or undisclosable invite, CONFLICT for an existing membership on a new redemption, and ID_REUSE for a changed body under the same key.",
         "x-min-role": "authenticated",
         "security": [
           {
@@ -724,9 +758,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/redeemInviteRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/redeemInviteResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -744,6 +795,7 @@
     "/boards/{boardId}/members": {
       "get": {
         "operationId": "listMembers",
+        "description": "[draft] Returns member descriptions. Use UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable board.",
         "x-min-role": "viewer",
         "security": [
           {
@@ -762,7 +814,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/listMembersResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -780,7 +839,7 @@
     "/boards/{boardId}/members/{memberId}": {
       "patch": {
         "operationId": "setMemberRole",
-        "description": "At least one owner must remain.",
+        "description": "[draft] Check the last-owner invariant under the room lock and increment acl_rev on a role change. Use RULE_VIOLATION if no owner would remain, VALIDATION for malformed input, ID_REUSE for a changed body under the same key, UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an absent or undisclosable board or member.",
         "x-min-role": "owner",
         "security": [
           {
@@ -815,9 +874,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/setMemberRoleRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/setMemberRoleResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -833,7 +909,7 @@
       },
       "delete": {
         "operationId": "removeMember",
-        "description": "At least one owner must remain.",
+        "description": "[draft] Check the last-owner invariant under the room lock. On removal increment acl_rev and disconnect the member. Use RULE_VIOLATION if no owner would remain, UNAUTHENTICATED for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an absent or undisclosable board or member.",
         "x-min-role": "owner",
         "security": [
           {
@@ -870,7 +946,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/removeMemberResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",

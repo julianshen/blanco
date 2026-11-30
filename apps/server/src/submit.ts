@@ -555,6 +555,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         });
         if (!result.ok) return await reject(input, board.epoch, result.problem);
         const seq = board.head + 1;
+        const { description } = input.txn;
         const commit: CommitFrame = {
           t: "commit",
           epoch: board.epoch,
@@ -563,6 +564,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           actor: input.actor,
           at: deps.clock.now(),
           ops: result.value.normalized,
+          ...(description === undefined ? {} : { description }),
         };
         const ack: AckFrame = {
           t: "ack",
@@ -598,6 +600,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             txnId: input.txn.id,
             actorId: input.actor.id,
             ops: result.value.normalized,
+            ...(description === undefined ? {} : { description }),
             undo: result.value.applied.inverse,
             removed: result.value.applied.removed,
             restored: history?.restored ?? [],

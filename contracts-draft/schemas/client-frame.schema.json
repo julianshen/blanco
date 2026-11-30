@@ -71,7 +71,7 @@
       },
       "required": ["t", "txn"],
       "additionalProperties": false,
-      "description": "[arch p18]"
+      "description": "[arch p18, P-03] The transaction may carry a plain-text history description."
     },
     {
       "type": "object",

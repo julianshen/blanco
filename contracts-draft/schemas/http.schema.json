@@ -250,6 +250,208 @@
       "additionalProperties": false,
       "description": "`ready` when the same digest is already stored in this room, so a retry uploads nothing. [arch p17 \"Retrying the same asset is safe\"; draft]"
     },
+    "inviteRole": {
+      "enum": ["editor", "commenter", "viewer"],
+      "description": "[draft, storage.sql] Role granted by an invite. Ownership is managed through member role changes."
+    },
+    "inviteTimestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8640000000000000,
+      "description": "[draft] A nonnegative UTC epoch-millisecond timestamp representable as a JavaScript Date."
+    },
+    "inviteUseLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "[draft] Positive safe-integer use limit."
+    },
+    "inviteSecret": {
+      "type": "string",
+      "minLength": 1,
+      "description": "[draft] Opaque credential for the create response and redeem body only. Never place it in the request URL, logs, or errors."
+    },
+    "inviteDescription": {
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "role": {
+          "$ref": "#/$defs/inviteRole"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/inviteTimestamp"
+        },
+        "maxUses": {
+          "$ref": "#/$defs/inviteUseLimit"
+        },
+        "useCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "revokedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/inviteTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["inviteId", "role", "expiresAt", "maxUses", "useCount", "revokedAt"],
+      "additionalProperties": false,
+      "description": "[draft] Invite description. maxUses is the effective limit, useCount counts successful redemptions, and revokedAt is null until revoked. The server enforces useCount <= maxUses."
+    },
+    "memberDescription": {
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "role": {
+          "$ref": "model.schema.json#/$defs/role"
+        }
+      },
+      "required": ["memberId", "role"],
+      "additionalProperties": false,
+      "description": "[draft] Membership description. memberId is the actor's ID within this board."
+    },
+    "listInvitesResponse": {
+      "type": "object",
+      "properties": {
+        "invites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/inviteDescription"
+          }
+        }
+      },
+      "required": ["invites"],
+      "additionalProperties": false,
+      "description": "[draft] Invite descriptions for this board."
+    },
+    "createInviteRequest": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/inviteRole"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/inviteTimestamp"
+        },
+        "maxUses": {
+          "$ref": "#/$defs/inviteUseLimit",
+          "default": 1
+        }
+      },
+      "required": ["role", "expiresAt"],
+      "additionalProperties": false,
+      "description": "[draft] The server checks that expiry is in the future. Omit maxUses for one redemption."
+    },
+    "createInviteResponse": {
+      "type": "object",
+      "properties": {
+        "invite": {
+          "$ref": "#/$defs/inviteDescription"
+        },
+        "secret": {
+          "$ref": "#/$defs/inviteSecret"
+        }
+      },
+      "required": ["invite", "secret"],
+      "additionalProperties": false,
+      "description": "[draft] The new invite and its opaque secret."
+    },
+    "revokeInviteResponse": {
+      "type": "object",
+      "properties": {
+        "inviteId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "revokedAt": {
+          "$ref": "#/$defs/inviteTimestamp"
+        }
+      },
+      "required": ["inviteId", "revokedAt"],
+      "additionalProperties": false,
+      "description": "[draft] Revoked invite ID and original revocation time."
+    },
+    "redeemInviteRequest": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "$ref": "#/$defs/inviteSecret"
+        }
+      },
+      "required": ["secret"],
+      "additionalProperties": false,
+      "description": "[draft] Send the secret in the JSON body, never the query."
+    },
+    "redeemInviteResponse": {
+      "type": "object",
+      "properties": {
+        "boardId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "role": {
+          "$ref": "#/$defs/inviteRole"
+        }
+      },
+      "required": ["boardId", "role"],
+      "additionalProperties": false,
+      "description": "[draft] Board ID and role granted to the authenticated redeemer."
+    },
+    "listMembersResponse": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/memberDescription"
+          }
+        }
+      },
+      "required": ["members"],
+      "additionalProperties": false,
+      "description": "[draft] Membership descriptions for this board."
+    },
+    "setMemberRoleRequest": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "model.schema.json#/$defs/role"
+        }
+      },
+      "required": ["role"],
+      "additionalProperties": false,
+      "description": "[draft] Desired role. The server enforces that at least one owner remains."
+    },
+    "setMemberRoleResponse": {
+      "type": "object",
+      "properties": {
+        "member": {
+          "$ref": "#/$defs/memberDescription"
+        }
+      },
+      "required": ["member"],
+      "additionalProperties": false,
+      "description": "[draft] Member and resulting role."
+    },
+    "removeMemberResponse": {
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "$ref": "model.schema.json#/$defs/id"
+        }
+      },
+      "required": ["memberId"],
+      "additionalProperties": false,
+      "description": "[draft] ID of the member removed from this board."
+    },
     "restoreRequest": {
       "type": "object",
       "properties": {

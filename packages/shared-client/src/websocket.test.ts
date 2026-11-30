@@ -107,3 +107,30 @@ it("TASK45-C01: malformed view geometry is discarded without closing the socket"
   expect(socket.readyState).toBe(1);
   connection.close();
 });
+
+it.each([7, "📍".repeat(201), "Move <em>card</em>"])(
+  "TASK-61: transport rejects commits with an invalid history description (%s)",
+  (description) => {
+    const socket = new Socket();
+    const connection = createWebSocketTransport(() => socket).connect("wss://example.test/sync");
+    const seen: ServerFrame[] = [];
+    connection.onMessage((frame) => {
+      seen.push(frame);
+    });
+    socket.open();
+    socket.message(
+      JSON.stringify({
+        t: "commit",
+        epoch: 1,
+        seq: 1,
+        txnId: "bad",
+        actor: { id: "a", name: "Alice" },
+        ops: [],
+        at: 0,
+        description,
+      }),
+    );
+    expect(seen).toEqual([]);
+    expect(socket.readyState).toBe(3);
+  },
+);

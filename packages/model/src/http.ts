@@ -142,6 +142,11 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/invites",
     minRole: "owner",
     idempotent: false,
+    also:
+      "[draft] Returns non-secret descriptions. Use UNAUTHENTICATED for missing or invalid " +
+      "identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable " +
+      "board.",
+    response: "http.schema.json#/$defs/listInvitesResponse",
   },
   {
     id: "createInvite",
@@ -149,7 +154,15 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/invites",
     minRole: "owner",
     idempotent: true,
-    also: "Only this response contains the secret.",
+    also:
+      "[draft] Require an expiry in the future. Omitted maxUses means one. Only this authorized " +
+      "creation response contains the secret. Under the room lock, persist the invite and " +
+      "creation receipt together and increment acl_rev. Recheck authorization before replay. " +
+      "Do not store the plaintext secret. Use VALIDATION for malformed input or non-future expiry, " +
+      "ID_REUSE for a changed body under the same key, UNAUTHENTICATED for missing or invalid " +
+      "identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable board.",
+    request: "http.schema.json#/$defs/createInviteRequest",
+    response: "http.schema.json#/$defs/createInviteResponse",
   },
   {
     id: "revokeInvite",
@@ -157,6 +170,12 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/invites/{inviteId}",
     minRole: "owner",
     idempotent: true,
+    also:
+      "[draft] Lock the room and increment acl_rev on the first revocation. Repeat revocations " +
+      "keep the original time. Existing memberships are unaffected. Use UNAUTHENTICATED for " +
+      "missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for " +
+      "an absent or undisclosable board or invite.",
+    response: "http.schema.json#/$defs/revokeInviteResponse",
   },
   {
     id: "redeemInvite",
@@ -164,6 +183,16 @@ export const OPERATIONS = [
     path: "/invites/redeem",
     minRole: "authenticated",
     idempotent: true,
+    also:
+      "[draft] Accept the secret only in the JSON body. Keep it out of logs and errors. Under " +
+      "the room lock, check live expiry, revocation and use limit. Atomically consume one use, " +
+      "grant membership and increment acl_rev. An authorized receipt replay never consumes " +
+      "another use or recreates a removed membership. Use VALIDATION for malformed input, " +
+      "UNAUTHENTICATED for missing or invalid identity, NOT_FOUND for an unknown, expired, " +
+      "revoked, exhausted or undisclosable invite, CONFLICT for an existing membership on a new " +
+      "redemption, and ID_REUSE for a changed body under the same key.",
+    request: "http.schema.json#/$defs/redeemInviteRequest",
+    response: "http.schema.json#/$defs/redeemInviteResponse",
   },
   {
     id: "listMembers",
@@ -171,6 +200,10 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/members",
     minRole: "viewer",
     idempotent: false,
+    also:
+      "[draft] Returns member descriptions. Use UNAUTHENTICATED for missing or invalid identity, " +
+      "PERMISSION_DENIED for insufficient role, and NOT_FOUND for an undisclosable board.",
+    response: "http.schema.json#/$defs/listMembersResponse",
   },
   {
     id: "setMemberRole",
@@ -178,7 +211,14 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/members/{memberId}",
     minRole: "owner",
     idempotent: true,
-    also: "At least one owner must remain.",
+    also:
+      "[draft] Check the last-owner invariant under the room lock and increment acl_rev on a " +
+      "role change. Use RULE_VIOLATION if no owner would remain, VALIDATION for malformed input, " +
+      "ID_REUSE for a changed body under the same key, UNAUTHENTICATED for missing or invalid " +
+      "identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND for an absent or " +
+      "undisclosable board or member.",
+    request: "http.schema.json#/$defs/setMemberRoleRequest",
+    response: "http.schema.json#/$defs/setMemberRoleResponse",
   },
   {
     id: "removeMember",
@@ -186,7 +226,12 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/members/{memberId}",
     minRole: "owner",
     idempotent: true,
-    also: "At least one owner must remain.",
+    also:
+      "[draft] Check the last-owner invariant under the room lock. On removal increment acl_rev " +
+      "and disconnect the member. Use RULE_VIOLATION if no owner would remain, UNAUTHENTICATED " +
+      "for missing or invalid identity, PERMISSION_DENIED for insufficient role, and NOT_FOUND " +
+      "for an absent or undisclosable board or member.",
+    response: "http.schema.json#/$defs/removeMemberResponse",
   },
   {
     id: "listThreads",
@@ -293,6 +338,25 @@ export const PROBLEM_STATUS = {
   UNAVAILABLE: 503,
 } as const;
 
+/** [draft, storage.sql] Invitations cannot grant ownership. */
+export type InviteRole = Exclude<Role, "owner">;
+
+/** [draft] Public invite metadata. Timestamps are integer epoch milliseconds. */
+export interface InviteDescription {
+  readonly inviteId: Id;
+  readonly role: InviteRole;
+  readonly expiresAt: number;
+  readonly maxUses: number;
+  readonly useCount: number;
+  readonly revokedAt: number | null;
+}
+
+/** [draft] Within a board, memberId is the member's actor ID. */
+export interface MemberDescription {
+  readonly memberId: Id;
+  readonly role: Role;
+}
+
 /** TypeScript form of the bodies in `schemas/http.schema.json`. [arch p17, product p24; field names are draft] */
 export interface HttpBodies {
   readonly health: { readonly status: "ok" | "degraded" };
@@ -339,6 +403,30 @@ export interface HttpBodies {
     readonly status: "pending" | "ready";
     readonly contentPath: string;
   };
+  /** [draft] Non-secret invitation descriptions for the board. */
+  readonly listInvitesResponse: { readonly invites: readonly InviteDescription[] };
+  /** [draft] expiresAt is epoch milliseconds. maxUses defaults to one. */
+  readonly createInviteRequest: {
+    readonly role: InviteRole;
+    readonly expiresAt: number;
+    readonly maxUses?: number;
+  };
+  /** [draft] This is the only response body that contains the secret. */
+  readonly createInviteResponse: { readonly invite: InviteDescription; readonly secret: string };
+  /** [draft] revokedAt is the original revocation time in epoch milliseconds. */
+  readonly revokeInviteResponse: { readonly inviteId: Id; readonly revokedAt: number };
+  /** [draft] The secret is sent in the JSON body. */
+  readonly redeemInviteRequest: { readonly secret: string };
+  /** [draft] The role granted to the authenticated redeemer. */
+  readonly redeemInviteResponse: { readonly boardId: Id; readonly role: InviteRole };
+  /** [draft] The current membership list. */
+  readonly listMembersResponse: { readonly members: readonly MemberDescription[] };
+  /** [draft] The desired role, subject to the last-owner rule. */
+  readonly setMemberRoleRequest: { readonly role: Role };
+  /** [draft] The member and resulting role. */
+  readonly setMemberRoleResponse: { readonly member: MemberDescription };
+  /** [draft] The member ID removed from this board. */
+  readonly removeMemberResponse: { readonly memberId: Id };
   readonly restoreRequest: { readonly expectedEpoch: number; readonly expectedSeq: number };
 }
 export const HTTP_BODY_NAMES = [
@@ -352,5 +440,15 @@ export const HTTP_BODY_NAMES = [
   "sessionTicket",
   "reserveAssetRequest",
   "assetReservation",
+  "listInvitesResponse",
+  "createInviteRequest",
+  "createInviteResponse",
+  "revokeInviteResponse",
+  "redeemInviteRequest",
+  "redeemInviteResponse",
+  "listMembersResponse",
+  "setMemberRoleRequest",
+  "setMemberRoleResponse",
+  "removeMemberResponse",
   "restoreRequest",
 ] as const satisfies readonly (keyof HttpBodies)[];

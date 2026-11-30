@@ -251,6 +251,8 @@ export interface Txn {
   readonly id: string;
   readonly ops: readonly Op[];
   readonly dependsOn?: readonly string[];
+  /** [draft, P-03] Plain-text history description, at most 200 Unicode code points. */
+  readonly description?: string;
 }
 
 /** A member as the server reports them. [arch p11; shape is draft] */
@@ -357,6 +359,8 @@ export interface CommitFrame {
   readonly txnId: string;
   readonly actor: Actor;
   readonly ops: readonly Op[];
+  /** [draft, P-03] The submitted history description, when supplied. */
+  readonly description?: string;
   /** Server time in milliseconds since the epoch. [product p10 "author, time"; field name is draft] */
   readonly at: number;
 }

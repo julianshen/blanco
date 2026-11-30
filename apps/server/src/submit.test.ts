@@ -1025,3 +1025,81 @@ it("TASK51-07: historical unknown object survives fresh commit, restart and norm
     await rm(directory, { recursive: true, force: true });
   }
 }, 12000);
+
+it("TASK-61: a described commit broadcasts, persists, and replays its description after restart", async () => {
+  const directory = await tempDatabase();
+  let current: RunningServer | undefined;
+  try {
+    const first = await startTestServer({ config: { databaseUrl: directory } });
+    current = first;
+    const { boardId, session, socket } = await board(first);
+    const before = await submit(first, socket, addTxn(boardId, "plain", "n1"));
+    expect(before.frames[0]).not.toHaveProperty("description");
+    const ticket = await issueTicket(first, session.token, boardId);
+    const observer = await openEditor(first, boardId, ticket.ticket);
+    const senderFrames = recordFrames(first, socket);
+    const observed = recordFrames(first, observer);
+    const description = "Move card to review";
+    const txn = { ...addTxn(boardId, "described", "n2", 1), description };
+    socket.send(JSON.stringify({ t: "submit", txn }));
+    await senderFrames.waitFor((frames) => frames.some(({ t }) => t === "ack" || t === "error"));
+    expect(types(senderFrames.frames)).toEqual(["commit", "ack"]);
+    await observed.waitFor((frames) => frames.some(({ t }) => t === "commit"));
+    const committed = senderFrames.frames[0];
+    const ack = senderFrames.frames[1];
+    expect(committed).toMatchObject({ t: "commit", txnId: txn.id, description });
+    expect(observed.frames).toEqual([committed]);
+    expect(await first.storage.findCommit(boardId, txn.id)).toMatchObject({ description });
+    senderFrames.stop();
+    observed.stop();
+    await first.close();
+    current = undefined;
+
+    const second = await startTestServer({ config: { databaseUrl: directory } });
+    current = second;
+    const owner = await demoSession(second, "ian");
+    const reopenedTicket = await issueTicket(second, owner.token, boardId);
+    const reopened = connect(second, boardId);
+    await waitOpen(reopened);
+    const replay = recordFrames(second, reopened);
+    sendClientFrame(second, reopened, hello(reopenedTicket.ticket, 1, 0));
+    await replay.waitFor((frames) => frames.some(({ t }) => t === "ready"));
+    const commits = replay.frames.filter((frame) => frame.t === "commit");
+    expect(commits).toHaveLength(2);
+    expect(commits[0]).not.toHaveProperty("description");
+    expect(commits[1]).toMatchObject({ txnId: txn.id, description, ops: txn.ops, seq: 2 });
+    replay.stop();
+    expect((await submit(second, reopened, txn)).frames).toEqual([ack]);
+    expect(
+      (await submit(second, reopened, { ...txn, description: "Move card to backlog" })).frames,
+    ).toMatchObject([{ t: "reject", problem: { code: "ID_REUSE" } }]);
+    expect(await second.storage.loadCommits(boardId, 1)).toHaveLength(2);
+  } finally {
+    await current?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each(["📍".repeat(201), "Move <em>card</em>"])(
+  "TASK-61: an invalid wire description returns VALIDATION without a commit (%s)",
+  async (description) => {
+    const server = await startTestServer();
+    try {
+      const { boardId, socket } = await board(server);
+      const frames = recordFrames(server, socket);
+      socket.send(
+        JSON.stringify({
+          t: "submit",
+          txn: { ...addTxn(boardId, "too-much", "node"), description },
+        }),
+      );
+      await frames.waitFor((items) => items.some(({ t }) => t === "error"));
+      expect(frames.frames).toMatchObject([{ t: "error", problem: { code: "VALIDATION" } }]);
+      expect(await server.storage.loadCommits(boardId, 1)).toEqual([]);
+      expect(await server.storage.getReceipt(boardId, "too-much")).toBeUndefined();
+      frames.stop();
+    } finally {
+      await server.close();
+    }
+  },
+);

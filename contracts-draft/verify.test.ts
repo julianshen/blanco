@@ -396,6 +396,189 @@ describe("domain command inputs (arch p20, p21)", () => {
   });
 });
 
+const inviteDescription = {
+  inviteId: "invite-1",
+  role: "editor",
+  expiresAt: 1_800_000_000_000,
+  maxUses: 1,
+  useCount: 0,
+  revokedAt: null,
+} as const;
+const memberDescription = { memberId: "yuki", role: "editor" } as const;
+
+const inviteMemberBodies = {
+  listInvitesResponse: { invites: [inviteDescription] },
+  createInviteRequest: { role: "editor", expiresAt: inviteDescription.expiresAt },
+  createInviteResponse: { invite: inviteDescription, secret: "opaque-secret" },
+  revokeInviteResponse: { inviteId: "invite-1", revokedAt: 1_700_000_000_000 },
+  redeemInviteRequest: { secret: "opaque-secret" },
+  redeemInviteResponse: { boardId: "board-city", role: "editor" },
+  listMembersResponse: { members: [memberDescription] },
+  setMemberRoleRequest: { role: "owner" },
+  setMemberRoleResponse: { member: { ...memberDescription, role: "owner" } },
+  removeMemberResponse: { memberId: "viewer" },
+} satisfies Partial<HttpBodies>;
+
+describe("TASK-66: invite and member HTTP contracts", () => {
+  const expectations = [
+    [
+      "listInvites",
+      "get",
+      "/boards/{boardId}/invites",
+      "owner",
+      false,
+      null,
+      "listInvitesResponse",
+    ],
+    [
+      "createInvite",
+      "post",
+      "/boards/{boardId}/invites",
+      "owner",
+      true,
+      "createInviteRequest",
+      "createInviteResponse",
+    ],
+    [
+      "revokeInvite",
+      "delete",
+      "/boards/{boardId}/invites/{inviteId}",
+      "owner",
+      true,
+      null,
+      "revokeInviteResponse",
+    ],
+    [
+      "redeemInvite",
+      "post",
+      "/invites/redeem",
+      "authenticated",
+      true,
+      "redeemInviteRequest",
+      "redeemInviteResponse",
+    ],
+    [
+      "listMembers",
+      "get",
+      "/boards/{boardId}/members",
+      "viewer",
+      false,
+      null,
+      "listMembersResponse",
+    ],
+    [
+      "setMemberRole",
+      "patch",
+      "/boards/{boardId}/members/{memberId}",
+      "owner",
+      true,
+      "setMemberRoleRequest",
+      "setMemberRoleResponse",
+    ],
+    [
+      "removeMember",
+      "delete",
+      "/boards/{boardId}/members/{memberId}",
+      "owner",
+      true,
+      null,
+      "removeMemberResponse",
+    ],
+  ] as const;
+
+  it.each(expectations)(
+    "publishes %s with its method, role and bodies",
+    (id, method, path, role, idempotent, request, response) => {
+      const document = buildOpenApi();
+      const operation = at(document, "paths", path, method);
+      expect(at(operation, "operationId")).toBe(id);
+      expect(at(operation, "x-min-role")).toBe(role);
+      expect(at(operation, "security")).toEqual([{ hostToken: [] }]);
+      const params = list(at(operation, "parameters"));
+      expect(params.some((entry) => at(entry, "in") === "query")).toBe(false);
+      const key = params.find((entry) => at(entry, "name") === "Idempotency-Key");
+      expect(key !== undefined).toBe(idempotent);
+      if (idempotent) expect(at(key, "required")).toBe(method === "post");
+      if (request === null) expect(at(operation, "requestBody")).toBeUndefined();
+      else {
+        expect(at(operation, "requestBody", "required")).toBe(true);
+        expect(at(operation, "requestBody", "content", "application/json", "schema", "$ref")).toBe(
+          `schemas/http.schema.json#/$defs/${request}`,
+        );
+      }
+      expect(
+        at(operation, "responses", "2XX", "content", "application/json", "schema", "$ref"),
+      ).toBe(`schemas/http.schema.json#/$defs/${response}`);
+      expect(
+        at(operation, "responses", "default", "content", "application/json", "schema", "$ref"),
+      ).toBe("#/components/schemas/Problem");
+    },
+  );
+
+  it.each(Object.entries(inviteMemberBodies))(
+    "%s accepts its typed sample and rejects extra fields",
+    (name, body) => {
+      const pointer = `http.schema.json#/$defs/${name}`;
+      expect(problems(pointer, body)).toEqual([]);
+      expect(problems(pointer, { ...body, extra: "unexpected" })).not.toEqual([]);
+      if (name !== "createInviteResponse" && name !== "redeemInviteRequest")
+        expect(problems(pointer, { ...body, secret: "opaque-secret" })).not.toEqual([]);
+    },
+  );
+
+  it("rejects missing and unknown roles, and reserves owner for member management", () => {
+    for (const role of [...ROLES, "administrator", undefined]) {
+      const invite = { role, expiresAt: inviteDescription.expiresAt };
+      const member = { role };
+      expect(problems("http.schema.json#/$defs/createInviteRequest", invite).length === 0).toBe(
+        role === "editor" || role === "viewer" || role === "commenter",
+      );
+      expect(problems("http.schema.json#/$defs/setMemberRoleRequest", member).length === 0).toBe(
+        ROLES.some((known) => role === known),
+      );
+    }
+    expect(
+      problems("http.schema.json#/$defs/redeemInviteResponse", {
+        boardId: "board-city",
+        role: "owner",
+      }),
+    ).not.toEqual([]);
+  });
+
+  it("limits invitation uses and checks expiry shape", () => {
+    const pointer = "http.schema.json#/$defs/createInviteRequest";
+    const request = inviteMemberBodies.createInviteRequest;
+    expect(problems(pointer, { ...request, maxUses: 3 })).toEqual([]);
+    for (const maxUses of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, null])
+      expect(problems(pointer, { ...request, maxUses })).not.toEqual([]);
+    for (const expiresAt of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, null, undefined])
+      expect(problems(pointer, { ...request, expiresAt })).not.toEqual([]);
+  });
+
+  it("keeps credentials out of nested descriptions and requires the body secret", () => {
+    const leaking = { ...inviteDescription, secret: "opaque-secret" };
+    expect(
+      problems("http.schema.json#/$defs/listInvitesResponse", { invites: [leaking] }),
+    ).not.toEqual([]);
+    expect(
+      problems("http.schema.json#/$defs/createInviteResponse", {
+        invite: leaking,
+        secret: "opaque-secret",
+      }),
+    ).not.toEqual([]);
+    expect(
+      problems("http.schema.json#/$defs/listMembersResponse", {
+        members: [{ ...memberDescription, secret: "opaque-secret" }],
+      }),
+    ).not.toEqual([]);
+    for (const body of [{}, { secret: "" }, { ticket: "opaque-secret" }])
+      expect(problems("http.schema.json#/$defs/redeemInviteRequest", body)).not.toEqual([]);
+    expect(
+      problems("http.schema.json#/$defs/createInviteResponse", { invite: inviteDescription }),
+    ).not.toEqual([]);
+  });
+});
+
 describe("HTTP operations (arch p17)", () => {
   it("operation ids are unique", () => {
     const ids = OPERATIONS.map((operation) => operation.id);
@@ -455,6 +638,7 @@ describe("HTTP operations (arch p17)", () => {
         contentPath: "/api/v1/boards/board-city/assets/asset-1/content",
       },
       restoreRequest: { expectedEpoch: 3, expectedSeq: 41 },
+      ...inviteMemberBodies,
     };
     expect(Object.keys(samples).sort()).toEqual([...HTTP_BODY_NAMES].sort());
     for (const name of HTTP_BODY_NAMES) {
@@ -617,5 +801,43 @@ describe("one typed sample of every operation and frame validates", () => {
 
   it.each(serverFrames)("server frame $t", (frame) => {
     expect(problems("server-frame.schema.json", frame)).toEqual([]);
+  });
+
+  it.each([
+    ["ordinary text", "Move card", true],
+    ["literal comparison", "Compare 5 < 8", true],
+    ["200 Unicode characters", "📍".repeat(200), true],
+    ["201 Unicode characters", "📍".repeat(201), false],
+    ["markup", "Move <strong>card</strong>", false],
+    ["multiline markup", "Move card\n<!-- hidden -->", false],
+    ["NUL character", "Move\0card", false],
+    ["unpaired surrogate", "Move\uD800card", false],
+    ["non-string", 7, false],
+  ])(
+    "TASK-61: both frame schemas enforce the same description contract (%s)",
+    (_label, description, valid) => {
+      const client = clientFrames.find((frame) => frame.t === "submit");
+      const server = serverFrames.find((frame) => frame.t === "commit");
+      if (!client || !server) throw new Error("Missing transaction frame fixture");
+      const submit = { ...client, txn: { ...client.txn, description } };
+      const commit = { ...server, description };
+      expect(problems("client-frame.schema.json", submit).length === 0).toBe(valid);
+      expect(problems("server-frame.schema.json", commit).length === 0).toBe(valid);
+    },
+  );
+
+  it("TASK-61: typed transaction and commit descriptions remain optional", () => {
+    const client = clientFrames.find((frame) => frame.t === "submit");
+    const server = serverFrames.find((frame) => frame.t === "commit");
+    if (!client || !server) throw new Error("Missing transaction frame fixture");
+    const describedSubmit: ClientFrame = {
+      ...client,
+      txn: { ...client.txn, description: "Move card" },
+    };
+    const describedCommit: ServerFrame = { ...server, description: "Move card" };
+    expect(problems("client-frame.schema.json", describedSubmit)).toEqual([]);
+    expect(problems("server-frame.schema.json", describedCommit)).toEqual([]);
+    expect(problems("client-frame.schema.json", client)).toEqual([]);
+    expect(problems("server-frame.schema.json", server)).toEqual([]);
   });
 });

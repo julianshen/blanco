@@ -204,6 +204,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
               actor: { id: commit.actorId, name: actorName(commit.actorId) },
               at: commit.at,
               ops: commit.ops,
+              ...(commit.description === undefined ? {} : { description: commit.description }),
             });
           }
           sendFrame(socket, { t: "ready", epoch: board.epoch, seq: board.head });

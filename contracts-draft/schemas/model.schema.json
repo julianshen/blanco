@@ -794,6 +794,12 @@
         }
       ]
     },
+    "historyDescription": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^(?![\\s\\S]*(?:\\u0000|[\\uD800-\\uDFFF]|<(?:[!?]|/?[A-Za-z][^<>]*>)))[\\s\\S]*$",
+      "description": "[draft, P-03] Plain-text history description."
+    },
     "txn": {
       "type": "object",
       "properties": {
@@ -827,6 +833,9 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "description": {
+          "$ref": "#/$defs/historyDescription"
         }
       },
       "required": ["boardId", "epoch", "baseSeq", "id", "ops"],
