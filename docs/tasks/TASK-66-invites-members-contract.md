@@ -32,3 +32,15 @@ checked-in `openapi.json`; type and schema agree as for the other bodies.
 
 `docs/tasks/reports/TASK-66-codex.md`, Prettier-formatted, listing every `[draft]` choice for the
 coordinator to rule on. The server routes and the demo's role-link UI follow in a later task.
+
+## Rulings on the draft (coordinator)
+
+The drafted bodies are accepted as `[draft]`. Open points for the server task:
+
+- **Invite DDL:** `contracts-draft/storage.sql` `invites` gains `max_uses` (positive, default 1)
+  and `use_count` (default 0), and `expires_at` becomes required. The server task changes the DDL
+  and the server together.
+- **Replayable secret:** the secret is an HMAC of the invite id under a server key from the
+  environment, so an idempotent `createInvite` retry recomputes the original response; only the
+  secret's hash is stored, and the plaintext is never written durably or logged.
+- **Targeted links** (section, object, comment) need a separate draft; these bodies are room-level.
