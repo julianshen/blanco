@@ -73,7 +73,9 @@ failed with exit 1, and the copy was put back to baseline before the next mutati
 
 ```text
 $ npm run test -- apps/server/src/comments.test.ts contracts-draft/verify.test.ts -t 'TASK-79'
-Before implementation: 7 failed. The schema and server routes were absent.
+Before implementation: 7 failed. The schema was absent, five HTTP tests returned 404,
+and the initial node fixture timed out waiting for its scene ACK. The fixture now
+uses the registered shape defaults.
 
 $ WRITE_OPENAPI=1 npm run test -- contracts-draft/verify.test.ts -t 'openapi.json'
 1 passed
@@ -97,6 +99,18 @@ npm run typecheck --workspaces --if-present
 Checkpoint verification failed
 Test Files  102 passed (102)
 Tests       1261 passed (1261)
+exit 0
+```
+
+```text
+$ VITEST_MAX_WORKERS=3 npm run check  # workspace retry after the concurrent file changed
+All matched files use Prettier code style!
+eslint . --max-warnings 0
+npm run typecheck --workspaces --if-present
+Checkpoint verification failed
+Test Files  102 passed (102)
+Tests       1261 passed (1261)
+Duration    115.08s
 exit 0
 ```
 
