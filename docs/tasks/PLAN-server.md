@@ -54,3 +54,14 @@ S1 to S5 need only tickets and restore, and the rest is drafted when a phase nee
   learns its epoch from the checkpoint `reset` path, which is S3. S3 therefore serves `reset` and
   the board state to a client that says `hello` with `epoch=0, since=0`, and S5 runs the
   shared-client suite against the real server from `apps/demo`. S2 is proven with wire-frame tests.
+
+## After S5 (TASK-65 findings, 2026-11-30)
+
+- TASK65-01: role links need invites and member routes. Contract drafted in TASK-66, then server
+  routes and the demo's role-link and QR flow.
+- TASK65-02: the server must answer browser preflight and send CORS headers for
+  `ALLOWED_ORIGINS`, so a frontend can point at another compatible service (B-05).
+- TASK65-03: the shared session's capabilities must be what the server's `welcome` declares and the
+  client implements, and a declared `history` must expose the history port.
+- TASK65-04: update the TR-46 fixture to the current Kanban fields (`deadline`, `checklist`).
+- S4 (text engine, presence relay, assets) remains.
