@@ -525,6 +525,7 @@ async function verifyAssets(origin: string, token: string, setup: Setup): Promis
   expect(Buffer.from(completed.bytes)).toEqual(Buffer.from(setup.pending.bytes));
 }
 
+// Each crash case spawns and restarts a server process.
 test("T-04 point 1: SIGKILL before the commit leaves no transaction or receipt, and a retry commits once", async () => {
   const root = await mkdtemp(join(tmpdir(), "blanco-crash-"));
   const database = join(root, "db");
@@ -584,7 +585,7 @@ test("T-04 point 1: SIGKILL before the commit leaves no transaction or receipt, 
     if (restarted) await restarted.stop();
     await rm(root, { force: true, recursive: true });
   }
-});
+}, 60_000);
 
 test("T-04 point 2: SIGKILL after the commit before ack replays the stored ack and rejects a different payload", async () => {
   const root = await mkdtemp(join(tmpdir(), "blanco-crash-"));
@@ -645,7 +646,7 @@ test("T-04 point 2: SIGKILL after the commit before ack replays the stored ack a
     if (restarted) await restarted.stop();
     await rm(root, { force: true, recursive: true });
   }
-});
+}, 60_000);
 
 interface HeldProxy {
   readonly url: string;
@@ -792,7 +793,7 @@ test("T-04 point 3: SIGKILL after ack before the other client gets the broadcast
     if (restarted) await restarted.stop();
     await rm(root, { force: true, recursive: true });
   }
-});
+}, 60_000);
 
 test("T-04 asset PUT: SIGKILL during the write leaves the asset pending and the retry completes it", async () => {
   const root = await mkdtemp(join(tmpdir(), "blanco-crash-"));
@@ -859,4 +860,4 @@ test("T-04 asset PUT: SIGKILL during the write leaves the asset pending and the 
     if (restarted) await restarted.stop();
     await rm(root, { force: true, recursive: true });
   }
-});
+}, 60_000);
