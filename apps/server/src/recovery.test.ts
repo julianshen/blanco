@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { rm } from "node:fs/promises";
 import {
   applyOps,
@@ -34,6 +34,7 @@ import {
   tempDatabase,
   waitOpen,
   withCommit,
+  withRetainedStorage,
 } from "./test-support.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
@@ -261,13 +262,27 @@ it("S3: fresh and stale clients get reset, state and ready; incremental gets the
   }
 });
 
+// The restart is a server restart, not a storage restart. Share one initialized in-memory
+// PGlite so the timeout measures recovery logic rather than database startup under load.
+let checkpointBase: PgliteStorage | undefined;
+
+beforeAll(async () => {
+  checkpointBase = new PgliteStorage("memory://");
+  await checkpointBase.init();
+});
+
+afterAll(async () => {
+  await checkpointBase?.close();
+  checkpointBase = undefined;
+});
+
 it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones", async () => {
-  const directory = await tempDatabase();
+  const base = checkpointBase;
+  if (!base) throw new Error("Missing shared checkpoint store");
   let server: RunningServer | undefined;
   try {
-    server = await startTestServer({
-      config: { databaseUrl: directory, checkpointCommits: 2 },
-    });
+    const storage = withRetainedStorage(base);
+    server = await startTestServer({ storage, config: { checkpointCommits: 2 } });
     const { token, boardId } = await board(server);
     const opened = await open(server, boardId, token);
     for (const id of ["a", "b"]) {
@@ -294,9 +309,7 @@ it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipt
     await server.close();
     server = undefined;
 
-    server = await startTestServer({
-      config: { databaseUrl: directory, checkpointCommits: 2 },
-    });
+    server = await startTestServer({ storage, config: { checkpointCommits: 2 } });
     const restartedSession = await demoSession(server, "ian");
     const reopened = await open(server, boardId, restartedSession.token);
     const reset = reopened.frames.find(
@@ -328,7 +341,6 @@ it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipt
     await closeSocket(reopened.socket);
   } finally {
     await server?.close();
-    await rm(directory, { recursive: true, force: true });
   }
 });
 

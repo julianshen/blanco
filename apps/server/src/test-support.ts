@@ -120,6 +120,11 @@ export function withCommit(base: StoragePort, commit: StoragePort["commit"]): St
   return { ...delegate(base), commit };
 }
 
+/** Delegate to a storage that outlives a server; the server's close leaves the base open. */
+export function withRetainedStorage(base: StoragePort): StoragePort {
+  return { ...delegate(base), close: () => Promise.resolve() };
+}
+
 export async function tempDatabase(): Promise<string> {
   return await mkdtemp(join(tmpdir(), "blanco-server-"));
 }
