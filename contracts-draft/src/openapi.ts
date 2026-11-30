@@ -60,7 +60,12 @@ function jsonContent(ref: string): JsonObject {
 function requestBody(operation: Operation): JsonObject {
   return operation.request === undefined
     ? {}
-    : { requestBody: { required: true, content: jsonContent(operation.request) } };
+    : {
+        requestBody: {
+          required: operation.requestOptional !== true,
+          content: jsonContent(operation.request),
+        },
+      };
 }
 
 function success(operation: Operation): JsonObject {

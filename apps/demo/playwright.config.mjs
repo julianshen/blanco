@@ -1,6 +1,11 @@
 export default {
   testDir: "./e2e",
-  testIgnore: ["**/offline.test.ts", "**/shared-server*.test.ts", "**/shared-comments.test.ts"],
+  testIgnore: [
+    "**/offline.test.ts",
+    "**/shared-server*.test.ts",
+    "**/shared-comments.test.ts",
+    "**/shared-versions.test.ts",
+  ],
   fullyParallel: false,
   workers: 1,
   use: { baseURL: "http://127.0.0.1:4173", viewport: { width: 1100, height: 760 } },

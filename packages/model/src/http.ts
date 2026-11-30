@@ -24,6 +24,8 @@ export interface Operation {
   readonly also?: string;
   /** JSON request body, as `file#/$defs/name` under `schemas/`. Absent when not drafted. */
   readonly request?: string;
+  /** Whether the JSON body may be omitted. Defaults to false. */
+  readonly requestOptional?: boolean;
   /** JSON success body, in the same form. Absent when not drafted or not JSON. */
   readonly response?: string;
   /** Query parameters. [draft] */
@@ -298,6 +300,7 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/versions",
     minRole: "viewer",
     idempotent: false,
+    response: "http.schema.json#/$defs/listVersionsResponse",
   },
   {
     id: "createVersion",
@@ -305,6 +308,9 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/versions",
     minRole: "editor",
     idempotent: true,
+    request: "http.schema.json#/$defs/createVersionRequest",
+    requestOptional: true,
+    response: "http.schema.json#/$defs/createVersionResponse",
   },
   {
     id: "previewRestore",
@@ -312,6 +318,7 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/versions/{versionId}/preview",
     minRole: "owner",
     idempotent: false,
+    response: "http.schema.json#/$defs/previewRestoreResponse",
   },
   {
     id: "restoreVersion",
@@ -321,6 +328,7 @@ export const OPERATIONS = [
     idempotent: true,
     also: "Body carries the preview's expectedEpoch and expectedSeq. A stale baseline returns 409.",
     request: "http.schema.json#/$defs/restoreRequest",
+    response: "http.schema.json#/$defs/restoreVersionResponse",
   },
   {
     id: "listActivity",
@@ -397,6 +405,20 @@ export interface ThreadDescription {
   readonly createdAt: number;
   readonly resolvedAt: number | null;
   readonly comments: readonly CommentDescription[];
+}
+
+/** [draft] Named checkpoint metadata. createdAt is epoch milliseconds. */
+export interface VersionSummary {
+  readonly versionId: Id;
+  readonly boardId: Id;
+  readonly name: string;
+  readonly checkpointId: Id;
+  readonly epoch: number;
+  readonly seq: number;
+  readonly createdBy: Id;
+  readonly createdAt: number;
+  readonly restoredFrom: Id | null;
+  readonly assetIds: readonly Id[];
 }
 
 export interface HttpBodies {
@@ -482,6 +504,22 @@ export interface HttpBodies {
   readonly commentResponse: { readonly comment: CommentDescription };
   /** [draft] Stable identity removed from discussion reads. */
   readonly deleteCommentResponse: { readonly commentId: Id };
+  readonly listVersionsResponse: { readonly versions: readonly VersionSummary[] };
+  /** [draft] A missing or blank name uses the server's default. */
+  readonly createVersionRequest: { readonly name?: string };
+  readonly createVersionResponse: { readonly version: VersionSummary };
+  readonly previewRestoreResponse: {
+    readonly version: VersionSummary;
+    readonly expectedEpoch: number;
+    readonly expectedSeq: number;
+    /** Origin-relative path to the selected version's checkpoint. */
+    readonly stateUrl: string;
+  };
+  readonly restoreVersionResponse: {
+    readonly versionId: Id;
+    readonly epoch: number;
+    readonly head: number;
+  };
   readonly restoreRequest: { readonly expectedEpoch: number; readonly expectedSeq: number };
 }
 export const HTTP_BODY_NAMES = [
@@ -512,5 +550,10 @@ export const HTTP_BODY_NAMES = [
   "commentWriteRequest",
   "commentResponse",
   "deleteCommentResponse",
+  "listVersionsResponse",
+  "createVersionRequest",
+  "createVersionResponse",
+  "previewRestoreResponse",
   "restoreRequest",
+  "restoreVersionResponse",
 ] as const satisfies readonly (keyof HttpBodies)[];

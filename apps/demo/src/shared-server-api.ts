@@ -147,6 +147,35 @@ function discussionCalls(api: SharedApi, boardPath: string) {
   };
 }
 
+function versionCalls(api: SharedApi, boardPath: string) {
+  const versions = `${boardPath}/versions`;
+  return (operation: string, input: JsonValue): Promise<Result<JsonValue>> => {
+    const data = record(input);
+    const versionId = data?.["versionId"];
+    const key = data?.["key"];
+    if (operation === "listVersions") return api.authorized(versions);
+    if (operation === "createVersion" && typeof key === "string") {
+      return api.authorized(versions, { body: data?.["body"], key });
+    }
+    if (operation === "readVersionCheckpoint") {
+      const stateUrl = data?.["stateUrl"];
+      if (typeof stateUrl === "string" && stateUrl.startsWith(`${boardPath}/state?`)) {
+        return api.authorized(stateUrl);
+      }
+      return Promise.resolve(problem("VALIDATION", "Invalid version checkpoint URL"));
+    }
+    if (typeof versionId !== "string") {
+      return Promise.resolve(problem("VALIDATION", "A version ID is required"));
+    }
+    const target = `${versions}/${encodeURIComponent(versionId)}`;
+    if (operation === "previewRestore") return api.authorized(`${target}/preview`);
+    if (operation === "restoreVersion" && typeof key === "string") {
+      return api.authorized(`${target}/restore`, { body: data?.["body"], key });
+    }
+    return Promise.resolve(problem("VALIDATION", "Invalid version request"));
+  };
+}
+
 export function sharedApi(
   origin: string,
   identity: DemoIdentity,
@@ -260,13 +289,24 @@ export async function openSharedBoard(
   const path = `/api/v1/boards/${encodeURIComponent(room)}`;
   const board = await api.authorized<HttpBodies["board"]>(path);
   if (!board.ok) return board;
+  const discussion = discussionCalls(api, path);
+  const versions = versionCalls(api, path);
   return createSharedAdapter({
     actor: auth.value.actor,
     exportPolicy: board.value.exportPolicy,
     rules,
     transport: createWebSocketTransport(),
     assetTransport: api.assets,
-    http: discussionCalls(api, path),
+    http: (operation, input) =>
+      [
+        "listVersions",
+        "createVersion",
+        "previewRestore",
+        "restoreVersion",
+        "readVersionCheckpoint",
+      ].includes(operation)
+        ? versions(operation, input)
+        : discussion(operation, input),
     pendingStore: createIndexedDbPendingStore({
       factory: indexedDB,
       name: `blanco-shared:${origin}`,

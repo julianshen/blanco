@@ -598,6 +598,19 @@ describe("HTTP operations (arch p17)", () => {
     }
   });
 
+  const sampleVersion: HttpBodies["createVersionResponse"]["version"] = {
+    versionId: "version-1",
+    boardId: "board-city",
+    name: "Before editing",
+    checkpointId: "checkpoint-1",
+    epoch: 2,
+    seq: 12,
+    createdBy: "ian",
+    createdAt: 1_700_000_000_000,
+    restoredFrom: null,
+    assetIds: ["asset-1"],
+  };
+
   it("a typed sample of every drafted body validates (arch p17, product p24)", () => {
     const policy = { native: "viewer", image: "viewer", clipboard: "none" } as const;
     const board: HttpBodies["board"] = {
@@ -654,7 +667,17 @@ describe("HTTP operations (arch p17)", () => {
         status: "pending",
         contentPath: "/api/v1/boards/board-city/assets/asset-1/content",
       },
+      listVersionsResponse: { versions: [sampleVersion] },
+      createVersionRequest: { name: "Before editing" },
+      createVersionResponse: { version: sampleVersion },
+      previewRestoreResponse: {
+        version: sampleVersion,
+        expectedEpoch: 3,
+        expectedSeq: 41,
+        stateUrl: "/api/v1/boards/board-city/state?epoch=2&seq=12",
+      },
       restoreRequest: { expectedEpoch: 3, expectedSeq: 41 },
+      restoreVersionResponse: { versionId: "version-1", epoch: 4, head: 0 },
       ...inviteMemberBodies,
       listThreadsResponse: { threads: [thread] },
       createThreadRequest: { anchor: thread.anchor, body: "Hello" },
@@ -668,7 +691,7 @@ describe("HTTP operations (arch p17)", () => {
     for (const name of HTTP_BODY_NAMES) {
       const pointer = `http.schema.json#/$defs/${name}`;
       expect(problems(pointer, samples[name]), name).toEqual([]);
-      expect(problems(pointer, {}), name).not.toEqual([]);
+      if (name !== "createVersionRequest") expect(problems(pointer, {}), name).not.toEqual([]);
     }
   });
 
@@ -679,6 +702,26 @@ describe("HTTP operations (arch p17)", () => {
       fs.writeFileSync(file, `${JSON.stringify(built, null, 2)}\n`);
     }
     expect(readJson("openapi.json")).toEqual(JSON.parse(JSON.stringify(built)));
+  });
+
+  it("TASK-82: version routes describe the bodies returned by the server", () => {
+    const preview = {
+      version: sampleVersion,
+      expectedEpoch: 3,
+      expectedSeq: 41,
+      stateUrl: "/api/v1/boards/board-city/state?epoch=2&seq=12",
+    } satisfies HttpBodies["previewRestoreResponse"];
+    expect(problems("http.schema.json#/$defs/createVersionRequest", {})).toEqual([]);
+    expect(problems("http.schema.json#/$defs/restoreRequest", { expectedSeq: 41 })).not.toEqual([]);
+    expect(problems("http.schema.json#/$defs/restoreRequest", { expectedEpoch: 3 })).not.toEqual(
+      [],
+    );
+    expect(
+      problems("http.schema.json#/$defs/previewRestoreResponse", {
+        ...preview,
+        stateUrl: "https://example.org/state",
+      }),
+    ).not.toEqual([]);
   });
 
   it("TASK-79: thread anchors use one shape and writes accept only their own fields", () => {

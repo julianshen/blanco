@@ -24,6 +24,7 @@ import {
   type DemoIdentity,
 } from "./shared-server-api";
 import { CommentActions, MobileCommentAction, SharedComments } from "./shared-comments";
+import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions";
 import "./shared-board.css";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
@@ -295,6 +296,20 @@ function ActiveRoom({
   const status = useSyncExternalStore(subscribeStatus, () => session.status());
   const role = useSyncExternalStore(subscribeStatus, () => session.role);
   const [showShare, setShowShare] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
+  const versionsTrigger = useRef<HTMLButtonElement>(null);
+  const openVersions = (): void => {
+    setShowVersions(true);
+  };
+  const closeVersions = (): void => {
+    setShowVersions(false);
+    if (versionsTrigger.current?.getClientRects().length) versionsTrigger.current.focus();
+    else
+      versionsTrigger.current
+        ?.closest("[data-blanco-board]")
+        ?.querySelector<HTMLButtonElement>(".blanco-phone-bar button:last-child")
+        ?.focus({ preventScroll: true });
+  };
   if (status.kind === "closed") {
     return (
       <main className="demo-shared-launch">
@@ -320,6 +335,12 @@ function ActiveRoom({
             <Board.Header />
             <ConnectionState session={session} status={status} />
             <CommentActions />
+            <VersionsAction
+              onOpen={openVersions}
+              buttonRef={versionsTrigger}
+              expanded={showVersions}
+            />
+            <RestoreNotice session={session} />
             <button
               className="demo-share-trigger"
               type="button"
@@ -338,10 +359,18 @@ function ActiveRoom({
             example={example}
             primary
             showKanbanCanvas
-            moreActions={<MobileCommentAction />}
+            moreActions={
+              <>
+                <MobileCommentAction />
+                <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
+              </>
+            }
           />
           <InsertImage shared={session} />
           <UnavailableImages session={session} />
+          {showVersions && (
+            <VersionsPanel session={session} role={role} status={status} onClose={closeVersions} />
+          )}
         </SharedComments>
       </BoardProvider>
       {showShare && (

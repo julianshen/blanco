@@ -675,6 +675,139 @@
       "additionalProperties": false,
       "description": "[draft] Discussion resource or operation body."
     },
+    "versionSummary": {
+      "type": "object",
+      "properties": {
+        "versionId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "boardId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "checkpointId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "createdBy": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "createdAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "restoredFrom": {
+          "anyOf": [
+            {
+              "$ref": "model.schema.json#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assetIds": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/id"
+          }
+        }
+      },
+      "required": [
+        "versionId",
+        "boardId",
+        "name",
+        "checkpointId",
+        "epoch",
+        "seq",
+        "createdBy",
+        "createdAt",
+        "restoredFrom",
+        "assetIds"
+      ],
+      "additionalProperties": false
+    },
+    "listVersionsResponse": {
+      "type": "object",
+      "properties": {
+        "versions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/versionSummary"
+          }
+        }
+      },
+      "required": ["versions"],
+      "additionalProperties": false
+    },
+    "createVersionRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "createVersionResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/versionSummary"
+        }
+      },
+      "required": ["version"],
+      "additionalProperties": false
+    },
+    "previewRestoreResponse": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "$ref": "#/$defs/versionSummary"
+        },
+        "expectedEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectedSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stateUrl": {
+          "type": "string",
+          "pattern": "^/(?![/\\\\])[^\\\\]*$"
+        }
+      },
+      "required": ["version", "expectedEpoch", "expectedSeq", "stateUrl"],
+      "additionalProperties": false
+    },
+    "restoreVersionResponse": {
+      "type": "object",
+      "properties": {
+        "versionId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "head": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["versionId", "epoch", "head"],
+      "additionalProperties": false
+    },
     "restoreRequest": {
       "type": "object",
       "properties": {

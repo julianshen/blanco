@@ -24,13 +24,7 @@ import type {
 import type { SubmitService } from "./submit.ts";
 import type { AclBus, ResetBus, ResourceBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
-import {
-  versionSummary,
-  type VersionCreate,
-  type VersionList,
-  type VersionPreview,
-  type VersionRestore,
-} from "./versions.ts";
+import { versionSummary } from "./versions.ts";
 import type { Validators } from "./validation.ts";
 import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import { problem, statusFor } from "./problems.ts";
@@ -577,7 +571,9 @@ async function listVersions(
     return;
   }
   const versions = await deps.storage.listVersions(boardId);
-  sendJson(response, 200, { versions: versions.map(versionSummary) } satisfies VersionList);
+  sendJson(response, 200, {
+    versions: versions.map(versionSummary),
+  } satisfies HttpBodies["listVersionsResponse"]);
 }
 
 async function createVersion(
@@ -633,7 +629,9 @@ async function createVersion(
       epoch: checkpoint.epoch,
       seq: checkpoint.seq,
     };
-    const payload = { version: versionSummary(version) } satisfies VersionCreate;
+    const payload = {
+      version: versionSummary(version),
+    } satisfies HttpBodies["createVersionResponse"];
     return await deps.storage.createVersion({
       version,
       idempotency: {
@@ -662,7 +660,9 @@ async function createVersion(
     );
     return;
   }
-  sendJson(response, 201, { version: versionSummary(result.version) } satisfies VersionCreate);
+  sendJson(response, 201, {
+    version: versionSummary(result.version),
+  } satisfies HttpBodies["createVersionResponse"]);
 }
 
 async function previewVersion(
@@ -702,7 +702,7 @@ async function previewVersion(
     expectedEpoch: board.epoch,
     expectedSeq: board.head,
     stateUrl: statePath(boardId, version.epoch, version.seq),
-  } satisfies VersionPreview);
+  } satisfies HttpBodies["previewRestoreResponse"]);
 }
 
 async function restoreVersion(
@@ -810,7 +810,11 @@ async function restoreVersion(
       private: true,
       document,
     };
-    const payload = { versionId: version.id, epoch: newEpoch, head: 0 } satisfies VersionRestore;
+    const payload = {
+      versionId: version.id,
+      epoch: newEpoch,
+      head: 0,
+    } satisfies HttpBodies["restoreVersionResponse"];
     const threadPositions = projectThreadPositions(
       await deps.storage.listThreadPositions(boardId),
       restoredScene,
@@ -873,7 +877,7 @@ async function restoreVersion(
     versionId,
     epoch: result.epoch,
     head: result.head,
-  } satisfies VersionRestore);
+  } satisfies HttpBodies["restoreVersionResponse"]);
 }
 
 async function listInvites(

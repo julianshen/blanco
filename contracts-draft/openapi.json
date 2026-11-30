@@ -1394,7 +1394,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/listVersionsResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -1436,9 +1443,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "schemas/http.schema.json#/$defs/createVersionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/createVersionResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -1482,7 +1506,14 @@
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/previewRestoreResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
@@ -1547,7 +1578,14 @@
         },
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/restoreVersionResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
