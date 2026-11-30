@@ -71,3 +71,24 @@ with one mutation per row run in a copy outside the repo.
 
 The end-to-end test with the real shared-client adapter moves to S5 (from `apps/demo`), after S3
 serves `reset` and board state to a fresh client. See `PLAN-server.md` "Sequencing notes".
+
+## Verification rulings (TASK51-01 to 07)
+
+Codex's verification failed S2 (`docs/tasks/reports/TASK-51-verify-codex.md`). Codex fixes all
+seven; OpenCode re-verifies.
+
+- **01:** every `reject` carries the submitted `txn.id` as `txnId`; the request id stays in the
+  problem only.
+- **02:** a wrong epoch, a `baseSeq` ahead of head, and a missing or rejected dependency are
+  permanent for that id: persist them through the receipt helper and replay the stored frame on
+  retry. A changed body under that id gets `ID_REUSE`. Authorization still runs before the receipt
+  lookup.
+- **03:** a uniqueness conflict on `commits` or `receipts` rolls back, re-reads the receipt and
+  applies the actor and digest comparison; a sequence conflict without a receipt stays retryable.
+- **04:** catch-up and live delivery share one sequence boundary: no gap, no duplicate, no commit
+  before `welcome` or after `ready` out of order, for both of Codex's schedules.
+- **05:** the actor-isolation test sends the identical body from another actor.
+- **06:** no test-only callbacks in production handlers, including S1's gateway hook: use a
+  test-side `StoragePort` decorator, a PGlite boundary spy, or a test transport stub.
+- **07:** the unknown-plugin test uses a committed node of an uninstalled type with opaque props
+  and text, survives an unrelated commit and a restart, and compares the canonical scene.
