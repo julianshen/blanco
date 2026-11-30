@@ -2,7 +2,7 @@
   height: 100%;
   background: var(--shared-bg);
   color: var(--shared-text);
-  font: inherit;
+  font: var(--shared-font);
 }
 
 .demo-shared-launch,
@@ -65,4 +65,112 @@
 
 .demo-shared .demo-diagram {
   padding-block-start: var(--shared-gap);
+}
+
+.demo-shared-header {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.demo-share-trigger,
+.demo-share-dialog :is(button, select, input) {
+  box-sizing: border-box;
+  min-width: var(--shared-target);
+  min-height: var(--shared-target);
+  padding-inline: var(--shared-gap);
+  border: 1px solid var(--share-control-border);
+  border-radius: var(--share-radius);
+  background: var(--shared-panel);
+  color: var(--shared-text);
+  font: inherit;
+}
+
+.demo-share-trigger,
+.demo-share-dialog button[type="submit"] {
+  border-color: var(--share-action);
+  background: var(--share-action);
+  color: var(--share-on-action);
+}
+
+.demo-share-dialog :is(select, input) {
+  font-size: var(--share-input-size);
+}
+
+.demo-share-trigger:focus-visible,
+.demo-share-dialog :focus-visible {
+  outline: 2px solid var(--share-focus);
+  outline-offset: 2px;
+}
+
+.demo-share-dialog {
+  box-sizing: border-box;
+  width: min(var(--share-width), calc(100% - 2 * var(--shared-gap)));
+  max-height: calc(100dvh - 2 * var(--shared-gap));
+  padding: var(--shared-gap);
+  border: 1px solid var(--shared-border);
+  border-radius: var(--share-radius);
+  background: var(--shared-panel);
+  color: var(--shared-text);
+}
+
+.demo-share-dialog[open],
+.demo-share-dialog section,
+.demo-share-dialog ul {
+  display: grid;
+  gap: var(--shared-gap);
+}
+
+.demo-share-dialog :is(h2, h3, p, ul) {
+  margin: 0;
+}
+
+.demo-share-dialog ul {
+  padding: 0;
+}
+
+.demo-share-dialog li,
+.demo-share-title,
+.demo-share-actions,
+.demo-share-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--shared-gap);
+}
+
+.demo-share-title,
+.demo-share-dialog li {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+
+.demo-share-actions {
+  align-items: end;
+}
+
+.demo-share-dialog label {
+  display: grid;
+  gap: var(--shared-gap);
+}
+
+.demo-share-copy label {
+  flex: 1;
+  min-width: 0;
+}
+
+.demo-share-copy input {
+  width: 100%;
+}
+
+.demo-share-copy button {
+  align-self: end;
+}
+
+.demo-share-result svg {
+  width: min(100%, var(--share-width) / 2);
+  height: auto;
+}
+
+.demo-share-dialog [role="alert"] {
+  color: var(--shared-danger);
 }

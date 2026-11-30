@@ -2,7 +2,7 @@ import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { Board, BoardProvider } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import { color, size } from "@blanco/theme";
+import { color, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
@@ -11,6 +11,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { IdentityChooser, InviteJoin } from "./shared-identity";
+import { ShareDialog } from "./shared-share";
 import { ExampleContents, exampleView, type ExampleView } from "./example-view";
 import {
   openSharedBoard,
@@ -34,6 +36,14 @@ const layout = {
   "--shared-border": color["border.default"],
   "--shared-text": color["text.primary"],
   "--shared-danger": color["text.danger"],
+  "--shared-font": `${String(typography.body.size)}px / ${String(typography.body.lineHeight)} system-ui, sans-serif`,
+  "--share-action": color["action.primary"],
+  "--share-on-action": color["text.onPrimary"],
+  "--share-focus": color["focus.ring"],
+  "--share-control-border": color["border.strong"],
+  "--share-input-size": `${String(typography["input.phone"].size)}px`,
+  "--share-radius": `${String(size.radius.lg)}px`,
+  "--share-width": `${String(size["inspector.width"] + size.space["6"] * 4)}px`,
 } as React.CSSProperties;
 
 function describe(problem: Problem): string {
@@ -88,28 +98,7 @@ function Launch({
           if (!busy && title.trim()) void create();
         }}
       >
-        <label>
-          Demo identity
-          <select
-            value={identity}
-            disabled={busy}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (
-                value === "ian" ||
-                value === "yuki" ||
-                value === "viewer" ||
-                value === "commenter"
-              )
-                setIdentity(value);
-            }}
-          >
-            <option value="ian">Ian</option>
-            <option value="yuki">Yuki</option>
-            <option value="viewer">Viewer</option>
-            <option value="commenter">Commenter</option>
-          </select>
-        </label>
+        <IdentityChooser identity={identity} disabled={busy} onChange={setIdentity} />
         <label>
           Board title
           <input
@@ -132,11 +121,13 @@ function Launch({
   );
 }
 
-function ConnectionState({ session }: { readonly session: Session }): ReactNode {
-  const status = useSyncExternalStore(
-    useCallback((listener) => session.subscribeStatus(listener), [session]),
-    useCallback(() => session.status(), [session]),
-  );
+function ConnectionState({
+  session,
+  status,
+}: {
+  readonly session: Session;
+  readonly status: ReturnType<Session["status"]>;
+}): ReactNode {
   let label: string;
   switch (status.kind) {
     case "opening":
@@ -229,6 +220,48 @@ function Room({
         Opening…
       </main>
     );
+  return (
+    <ActiveRoom
+      url={url}
+      route={route}
+      room={room}
+      plugins={plugins}
+      session={session}
+      example={example}
+    />
+  );
+}
+
+function ActiveRoom({
+  url,
+  route,
+  room,
+  plugins,
+  session,
+  example,
+}: {
+  readonly url: URL;
+  readonly route: ReturnType<typeof sharedRoute>;
+  readonly room: string;
+  readonly plugins: readonly Plugin[];
+  readonly session: Session;
+  readonly example: ExampleView;
+}): ReactNode {
+  const subscribeStatus = useCallback(
+    (listener: () => void) => session.subscribeStatus(listener),
+    [session],
+  );
+  const status = useSyncExternalStore(subscribeStatus, () => session.status());
+  const role = useSyncExternalStore(subscribeStatus, () => session.role);
+  const [showShare, setShowShare] = useState(false);
+  if (status.kind === "closed") {
+    return (
+      <main className="demo-shared-launch">
+        <p role="alert">Your access changed. Ask the board owner if you still need access.</p>
+        <a href={url.pathname}>Your boards</a>
+      </main>
+    );
+  }
   const links = (
     <nav aria-label="Shared board links">
       <a href={url.pathname}>Your boards</a>
@@ -239,26 +272,51 @@ function Room({
     </nav>
   );
   return (
-    <BoardProvider session={session} plugins={plugins} selectTool="core.select">
-      <div className="demo-shared-header">
-        <Board.Header />
-        <ConnectionState session={session} />
-        <details>
-          <summary>Board links</summary>
-          {links}
-        </details>
-      </div>
-      <ExampleContents example={example} primary />
-    </BoardProvider>
+    <>
+      <BoardProvider session={session} plugins={plugins} selectTool="core.select">
+        <div className="demo-shared-header">
+          <Board.Header />
+          <ConnectionState session={session} status={status} />
+          <button
+            className="demo-share-trigger"
+            type="button"
+            onClick={() => {
+              setShowShare(true);
+            }}
+          >
+            Share
+          </button>
+          <details>
+            <summary>Board links</summary>
+            {links}
+          </details>
+        </div>
+        <ExampleContents example={example} primary />
+      </BoardProvider>
+      {showShare && (
+        <ShareDialog
+          key={role}
+          url={url}
+          route={route}
+          room={room}
+          role={role}
+          onClose={() => {
+            setShowShare(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 
 export function SharedBoard({
   url,
+  joining,
   rules,
   plugins,
 }: {
   readonly url: URL;
+  readonly joining: boolean;
   readonly rules: Rules;
   readonly plugins: readonly Plugin[];
 }): ReactNode {
@@ -266,7 +324,9 @@ export function SharedBoard({
     const route = sharedRoute(url);
     return (
       <div className="demo-shared" style={layout}>
-        {route.room ? (
+        {joining ? (
+          <InviteJoin url={url} route={route} />
+        ) : route.room ? (
           <Room url={url} route={route} room={route.room} rules={rules} plugins={plugins} />
         ) : (
           <Launch url={url} route={route} />

@@ -86,10 +86,13 @@ async function mount(): Promise<void> {
 
   const entryUrl = new URL(location.href);
   if (entryUrl.searchParams.has("shared") || entryUrl.searchParams.has("server")) {
+    const joining = entryUrl.searchParams.has("join");
+    entryUrl.searchParams.delete("join");
+    entryUrl.hash = "";
     const { SharedBoard } = await import("./shared-board");
     root.render(
       <StrictMode>
-        <SharedBoard url={entryUrl} rules={rules.value} plugins={plugins} />
+        <SharedBoard url={entryUrl} joining={joining} rules={rules.value} plugins={plugins} />
       </StrictMode>,
     );
     return;

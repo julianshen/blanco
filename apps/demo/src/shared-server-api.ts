@@ -12,14 +12,23 @@ import { createSharedAdapter, createWebSocketTransport } from "@blanco/shared-cl
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
 
-const identities = ["ian", "yuki", "viewer", "commenter"] as const;
-export type DemoIdentity = (typeof identities)[number];
+export const demoIdentities = {
+  ian: "Ian",
+  yuki: "Yuki",
+  viewer: "Vera",
+  commenter: "Cora",
+} as const;
+export type DemoIdentity = keyof typeof demoIdentities;
+
+export function isDemoIdentity(value: string): value is DemoIdentity {
+  return Object.hasOwn(demoIdentities, value);
+}
 
 function problem(code: ProblemCode, message: string, retryable = false): Result<never> {
   return { ok: false, problem: { code, message, requestId: "demo-shared", retryable } };
 }
 
-/** [draft] Role links select a demo identity. The server always decides actual membership. */
+/** [draft] Direct board links select an identity. The server decides actual membership. */
 export interface SharedRoute {
   readonly origin: string;
   readonly identity: DemoIdentity;
@@ -40,24 +49,41 @@ export function sharedRoute(url: URL): SharedRoute {
     throw new Error("Server must be an HTTP or HTTPS origin");
   }
   const identity = url.searchParams.get("identity") ?? "ian";
-  if (!identities.some((allowed) => allowed === identity)) {
+  if (!isDemoIdentity(identity)) {
     throw new Error("Choose Ian, Yuki, viewer, or commenter");
   }
   return {
     origin: server.origin,
-    identity: identity as DemoIdentity,
+    identity,
     room: url.searchParams.get("room"),
   };
 }
 
 export function sharedLink(url: URL, identity: DemoIdentity, room?: string): string {
-  const next = new URL(url.pathname, url.origin);
-  next.searchParams.set("shared", "1");
+  const next = sharedEntry(url);
   if (room !== undefined) next.searchParams.set("room", room);
   next.searchParams.set("identity", identity);
+  return next.href;
+}
+
+function sharedEntry(url: URL): URL {
+  const next = new URL(url.pathname, url.origin);
+  next.searchParams.set("shared", "1");
   const server = url.searchParams.get("server");
   if (server !== null) next.searchParams.set("server", server);
+  return next;
+}
+
+/** [draft] The fragment keeps the bearer secret out of navigation requests and referrers. */
+export function inviteLink(url: URL, secret: string): string {
+  const next = sharedEntry(url);
+  next.searchParams.set("join", "1");
+  next.hash = new URLSearchParams({ invite: secret }).toString();
   return next.href;
+}
+
+export function inviteSecret(hash: string): string | null {
+  return new URLSearchParams(hash.slice(1)).get("invite");
 }
 
 function scopedUrl(origin: string, path: string): URL {
@@ -74,6 +100,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 interface ApiOptions {
+  readonly method?: "PATCH" | "DELETE";
   readonly body?: unknown;
   readonly key?: string;
   readonly signal?: AbortSignal;
@@ -95,10 +122,10 @@ export function sharedApi(
     options: ApiOptions = {},
     bearer?: string,
   ): Promise<Result<T>> {
-    const { body, key, signal } = options;
+    const { method, body, key, signal } = options;
     try {
       const response = await fetch(scopedUrl(origin, path), {
-        method: body === undefined ? "GET" : "POST",
+        method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           ...(bearer === undefined ? {} : { Authorization: `Bearer ${bearer}` }),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),

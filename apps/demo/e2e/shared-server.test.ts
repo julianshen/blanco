@@ -1,9 +1,12 @@
+import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256Utf8, type Checkpoint, type HttpBodies } from "@blanco/model";
 import { expect, test as base, type Page } from "@playwright/test";
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
 import { createServer } from "vite";
 import { launchSharedServer } from "./shared-server-process.test";
 import { identity, rawSubmit, request, seedKanban, watchRoom } from "./shared-server-wire.test";
@@ -446,5 +449,214 @@ test("T-03, C-05: restore resets both browsers and isolates an offline title as 
       contentType: "application/json",
     });
     await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+async function ownerOnlyBoard(service: Service): Promise<string> {
+  const { token } = await identity(service.server, "ian");
+  const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+    token,
+    key: "task-71-board",
+    body: { title: "Shared planning" },
+  });
+  return boardId;
+}
+
+async function openShare(page: Page) {
+  await page.getByRole("button", { name: "Share", exact: true }).click({ timeout: 4_000 });
+  const dialog = page.getByRole("dialog", { name: "Share" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function createInvite(page: Page, role: "editor" | "viewer" | "commenter"): Promise<string> {
+  const dialog = page.getByRole("dialog", { name: "Share" });
+  await dialog.getByLabel("Invite role").selectOption(role);
+  await dialog.getByLabel("Link expiry").selectOption("3600000");
+  await dialog.getByRole("button", { name: "Create invite link" }).click();
+  const link = dialog.getByLabel("Invite link", { exact: true });
+  await expect(link).toHaveValue(/#invite=/);
+  return link.inputValue();
+}
+
+async function redeemInvite(page: Page, link: string, actor: string): Promise<void> {
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "Join shared board" })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.hash === "" && !url.searchParams.has("join"));
+  await page.getByLabel("Demo identity").selectOption(actor);
+  await page.getByRole("button", { name: "Join board" }).click();
+}
+
+test("B-01 TASK-71: an invited editor edits and responds to live demotion and removal", async ({
+  page,
+  browser,
+  service,
+}) => {
+  const room = await ownerOnlyBoard(service);
+  await seedKanban(service.server, room);
+  await join(page, service, room, "ian");
+  await openShare(page);
+  const link = await createInvite(page, "editor");
+  const guest = await browser.newPage();
+  try {
+    const wire = await watchRoom(guest);
+    await redeemInvite(guest, link, "yuki");
+    await expect(guest.getByRole("heading", { name: "Shared planning" })).toBeVisible();
+    await expect
+      .poll(() => wire.received.find((frame) => frame.t === "welcome"))
+      .toMatchObject({
+        role: "editor",
+      });
+    expect(guest.url()).not.toContain("#invite=");
+    await editTitle(guest, "Walking time", "Edited by an invited teammate");
+    await expect(guest.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+
+    await page.keyboard.press("Escape");
+    await expect(card(page, "Edited by an invited teammate")).toBeVisible();
+    const dialog = await openShare(page);
+    const role = dialog.getByLabel("Role for Yuki", { exact: true });
+    await expect(role).toHaveValue("editor");
+    await role.selectOption("viewer");
+    await dialog.getByRole("button", { name: "Save role for Yuki" }).click();
+    await expect(guest.getByLabel("Connection state")).toHaveText("Read-only · viewer access");
+    await expect(guest.getByText("Your access changed", { exact: true })).toBeVisible();
+    await expect(guest.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
+    await expect.poll(() => wire.received.filter((frame) => frame.t === "welcome")).toHaveLength(1);
+    await dialog.getByRole("button", { name: "Remove Yuki" }).click();
+    await expect(guest.getByRole("alert")).toContainText("Your access changed");
+    await expect(guest.getByRole("heading", { name: "Shared planning" })).toHaveCount(0);
+    await expect(role).toHaveCount(0);
+    expect(wire.received).toContainEqual(
+      expect.objectContaining({ t: "role.changed", role: null }),
+    );
+  } finally {
+    await guest.close();
+  }
+});
+
+test("B-01 TASK-71: the link grants viewer and commenter roles independently of demo identity", async ({
+  page,
+  browser,
+  service,
+}) => {
+  const room = await ownerOnlyBoard(service);
+  await seedKanban(service.server, room);
+  await join(page, service, room, "ian");
+  await openShare(page);
+  for (const [role, actor, label] of [
+    ["viewer", "yuki", "View only"],
+    ["commenter", "viewer", "Comment only"],
+  ] as const) {
+    const link = await createInvite(page, role);
+    const guest = await browser.newPage();
+    try {
+      await guest.goto(`${service.origin}/?shared=1`);
+      await redeemInvite(guest, link, actor);
+      await expect(guest.getByText(label, { exact: true })).toBeVisible();
+      await expect(guest.getByLabel("Connection state")).toHaveText(`Read-only · ${role} access`);
+      await card(guest).click();
+      await expect(guest.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
+      await expect(guest.getByRole("button", { name: "Sticky note", exact: true })).toHaveCount(0);
+    } finally {
+      await guest.close();
+    }
+  }
+});
+
+test("B-01 TASK-71: expired, revoked and used-up links explain how to get back in", async ({
+  page,
+  service,
+}) => {
+  const room = await ownerOnlyBoard(service);
+  const { token } = await identity(service.server, "ian");
+  const invites = `/boards/${room}/invites`;
+  await join(page, service, room, "ian");
+  const dialog = await openShare(page);
+  const revokedLink = await createInvite(page, "editor");
+  await dialog.getByRole("button", { name: "Revoke link for Editor" }).click();
+  await expect(dialog.getByRole("button", { name: "Revoke link for Editor" })).toHaveCount(0);
+  for (const state of ["expired", "revoked", "used"] as const) {
+    let secret: string;
+    if (state === "revoked") {
+      secret = new URLSearchParams(new URL(revokedLink).hash.slice(1)).get("invite") ?? "";
+    } else {
+      const created = await request<HttpBodies["createInviteResponse"]>(service.server, invites, {
+        token,
+        key: state,
+        body: { role: "editor", expiresAt: Date.now() + (state === "expired" ? 1500 : 60_000) },
+      });
+      secret = created.secret;
+      if (state === "expired") {
+        await expect.poll(() => Date.now()).toBeGreaterThan(created.invite.expiresAt);
+      }
+    }
+    if (state === "used") {
+      const guest = await identity(service.server, "viewer");
+      await request<HttpBodies["redeemInviteResponse"]>(service.server, "/invites/redeem", {
+        token: guest.token,
+        key: "consume",
+        body: { secret },
+      });
+    }
+    await redeemInvite(page, `${service.origin}/?shared=1&join=1#invite=${secret}`, "yuki");
+    await expect(page.getByRole("alert")).toContainText("This link no longer works.");
+    await expect(page.getByRole("alert")).toContainText("Ask the board owner for a new link.");
+    await expect(page.getByRole("link", { name: "Your boards" })).toBeVisible();
+  }
+});
+
+test("B-01 Q-02 Q-04 TASK-71: Share fits a phone, copies its link and passes axe", async ({
+  page,
+  context,
+  service,
+}, testInfo) => {
+  const room = await ownerOnlyBoard(service);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await join(page, service, room, "ian");
+  const dialog = await openShare(page);
+  const link = await createInvite(page, "editor");
+  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  await copy.click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  const controls = await dialog.locator("button, select, input").all();
+  for (const control of controls) {
+    const box = await control.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
+  const box = await dialog.boundingBox();
+  expect(box?.width).toBeLessThanOrEqual(390);
+  expect(box?.height).toBeLessThanOrEqual(844);
+  const scan = await new AxeBuilder({ page }).include(".demo-share-dialog").analyze();
+  expect(scan.violations).toEqual([]);
+  const screenshot = testInfo.outputPath("share-at-390px.png");
+  await dialog.screenshot({
+    path: screenshot,
+    maskColor: "#eeeef3",
+    mask: [
+      dialog.getByRole("textbox", { name: "Invite link" }),
+      dialog.getByRole("img", { name: "Invite QR code" }),
+    ],
+  });
+  await testInfo.attach("share-at-390px", { path: screenshot, contentType: "image/png" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toBeFocused();
+});
+
+test("B-01 TASK-71: the rendered QR code decodes to the invite link", async ({ page, service }) => {
+  const room = await ownerOnlyBoard(service);
+  for (const direct of [false, true]) {
+    const url = new URL(roomUrl(service, room, "ian"));
+    if (direct) url.searchParams.set("server", service.server);
+    await page.goto(url.href);
+    await expect(page.getByRole("heading", { name: "Shared planning" })).toBeVisible();
+    const dialog = await openShare(page);
+    const link = await createInvite(page, "editor");
+    const screenshot = await dialog.getByRole("img", { name: "Invite QR code" }).screenshot();
+    const { data, width, height } = PNG.sync.read(screenshot);
+    const decoded = jsQR(new Uint8ClampedArray(data), width, height);
+    expect(decoded?.data).toBe(link);
   }
 });
