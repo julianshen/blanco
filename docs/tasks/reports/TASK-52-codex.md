@@ -323,3 +323,22 @@ Removing the `followListeners.has(listener)` filter in the scratch `presence.ts`
 
 The check follows explicit local writes and const aliases. It does not infer arbitrary helper
 effects, track dynamically constructed references across modules, or evaluate opaque closures.
+
+## Fixes (TASK53-01)
+
+The rule 3 scan now collects bindings from all scanned modules before checking writes. The
+TypeScript checker resolves import and re-export aliases to the declaring symbol. Findings keep
+the mutation site's path and line while naming the original binding.
+
+The direct import, renamed re-export and namespace import fixtures each failed on the old
+checker with `expected [] to deeply equal [ Array(1) ]`. The fourth fixture confirms that reading
+an imported array and mutating a local copy is allowed.
+
+| Check                                                                         | Result                                                                      |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `npx vitest run tools/client-state --no-color`                                | 49 tests passed, including the whole-tree check.                            |
+| Direct `clientModuleState(process.cwd())` scan                                | 0 findings in 683 ms across the six client packages and all plugin sources. |
+| `npx eslint tools/client-state --max-warnings 0`                              | Exit 0.                                                                     |
+| `npx prettier --check tools/client-state docs/tasks/reports/TASK-52-codex.md` | All matched files use Prettier code style.                                  |
+
+The live scan had no hits to list. No production code or allowlist changed.

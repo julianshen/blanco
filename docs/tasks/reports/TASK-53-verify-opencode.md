@@ -117,3 +117,48 @@ not touched.
 ## Findings
 
 - TASK53-01: Low, item 2, description above. No findings for item 3.
+
+## Re-verify
+
+**Verdict: TASK53-01 is closed. Pass.**
+
+The probe matrix ran before the fixed scanner was read. Work was in a scratch copy at
+`/var/folders/01/x4fhx8192jx00x8pd_1g63180000gn/T/opencode/t54b-verify`; the mutations were
+restored and checked with `cmp`. Only this report was written.
+
+The original two-file probe and the requested variants now detect the shared mutable binding:
+
+| Case                                                                 | Result                                                                       |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Direct import, `listeners.push` in the second file.                  | **Caught.** `packages/react/src/b.ts:2:44: listeners: module state mutated`. |
+| Renamed re-export through a barrel (`export { listeners as … }`).    | **Caught** in the importing file, naming the original binding.               |
+| Namespace import (`import * as state`, then `state.listeners.push`). | **Caught** in the importing file.                                            |
+| Default export of the mutable array, imported and pushed.            | **Caught** in the importing file.                                            |
+| Export assignment (`export = listeners`, `import = require`).        | **Caught** in the importing file.                                            |
+| Read-only import (`length`, iteration).                              | **Clean.**                                                                   |
+| Read-only renamed re-export, default import and export assignment.   | **Clean.**                                                                   |
+| Spread copy and push a local copy.                                   | **Clean.**                                                                   |
+| Function parameter shadowing the imported name.                      | **Clean.**                                                                   |
+| Block-local array with the same name.                                | **Clean.**                                                                   |
+
+**12/12** probe cases agree with the expectation.
+
+| Command                                                       | Result                                          |
+| ------------------------------------------------------------- | ----------------------------------------------- |
+| `npx vitest run tools/client-state --no-color`                | 49 tests passed, including the whole-tree scan. |
+| `npx vitest run tools/client-state -t 'TASK53-01' --no-color` | 4 passed, 45 skipped.                           |
+| `npx eslint tools/client-state --max-warnings 0` and Prettier | Both passed.                                    |
+
+Re-read after the probe: `inspectModules` collects bindings from every scanned module before
+checking writes (`tools/client-state/module-state.js:146-160`), and `bindingOrigin` resolves
+TypeScript alias symbols to the declaring binding (`tools/client-state/module-mutations.js:110-111`).
+That matches the fix description; no production source or allowlist changed.
+
+Revert checks, each restored:
+
+- Removing the `checker.getAliasedSymbol` resolution makes the direct, renamed re-export, default
+  and export-assignment probes clean; the namespace case still resolves directly.
+- Reverting `clientModuleState` to the old per-file `moduleStateViolations` map makes all five
+  cross-module cases clean (7/12 agree) and fails the shipped `TASK53-01` tests (3 failed, 1 passed).
+  The read-only and local-copy cases stay clean in both reverts.
+- No new findings.
