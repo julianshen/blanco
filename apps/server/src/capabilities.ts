@@ -7,4 +7,5 @@ export const SERVER_CAPABILITIES: readonly Capability[] = [
   "richTextMerge",
   "presence",
   "assets",
+  "comments",
 ];

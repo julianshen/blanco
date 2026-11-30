@@ -544,7 +544,14 @@ describe("S2 submit pipeline", () => {
         t: "welcome",
         role: "owner",
         engine: "yjs-v1",
-        capabilities: ["offlineQueue", "history", "richTextMerge", "presence", "assets"],
+        capabilities: [
+          "offlineQueue",
+          "history",
+          "richTextMerge",
+          "presence",
+          "assets",
+          "comments",
+        ],
       });
     } finally {
       recorder.stop();

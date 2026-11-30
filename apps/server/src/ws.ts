@@ -20,7 +20,7 @@ import type { Clock } from "./http.ts";
 import { BOARD_WS_PATH } from "./http.ts";
 import { problem } from "./problems.ts";
 import { commitAssets, type SubmitService } from "./submit.ts";
-import type { AclBus, ResetBus } from "./events.ts";
+import type { AclBus, ResetBus, ResourceBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
 
 export interface WsDeps {
@@ -32,6 +32,7 @@ export interface WsDeps {
   readonly submit: SubmitService;
   readonly resetBus: ResetBus;
   readonly aclBus: AclBus;
+  readonly resourceBus: ResourceBus;
 }
 
 interface SessionState {
@@ -105,6 +106,12 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
     for (const client of rooms.get(boardId) ?? []) {
       sendFrame(client, { t: "reset", epoch, seq, stateUrl });
       sendFrame(client, { t: "ready", epoch, seq });
+    }
+  });
+
+  const stopResources = deps.resourceBus.subscribe(({ boardId, kind, id }) => {
+    for (const client of rooms.get(boardId) ?? []) {
+      sendFrame(client, { t: "resource.changed", kind, id });
     }
   });
 
@@ -452,6 +459,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
     async close() {
       stopReset();
       stopAcl();
+      stopResources();
       server.off("upgrade", onUpgrade);
       for (const socket of wss.clients) socket.close(1001, "Server shutting down");
       await new Promise<void>((resolve) => {

@@ -452,6 +452,229 @@
       "additionalProperties": false,
       "description": "[draft] ID of the member removed from this board."
     },
+    "discussionBody": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "[draft] Nonblank plain text."
+    },
+    "discussionTimestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8640000000000000,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "threadAnchor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "point"
+            },
+            "at": {
+              "$ref": "model.schema.json#/$defs/point"
+            }
+          },
+          "required": ["kind", "at"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "node"
+            },
+            "nodeId": {
+              "$ref": "model.schema.json#/$defs/id"
+            }
+          },
+          "required": ["kind", "nodeId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "part"
+            },
+            "nodeId": {
+              "$ref": "model.schema.json#/$defs/id"
+            },
+            "partId": {
+              "$ref": "model.schema.json#/$defs/id"
+            }
+          },
+          "required": ["kind", "nodeId", "partId"],
+          "additionalProperties": false
+        }
+      ],
+      "description": "[draft] Discriminated point, node, or part anchor."
+    },
+    "commentDescription": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "authorId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "body": {
+          "$ref": "#/$defs/discussionBody"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/discussionTimestamp"
+        },
+        "editedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/discussionTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["id", "authorId", "body", "createdAt", "editedAt"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "threadDescription": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "anchor": {
+          "$ref": "#/$defs/threadAnchor"
+        },
+        "lastWorld": {
+          "$ref": "model.schema.json#/$defs/point"
+        },
+        "targetMissing": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/discussionTimestamp"
+        },
+        "resolvedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/discussionTimestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/commentDescription"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "anchor",
+        "lastWorld",
+        "targetMissing",
+        "createdBy",
+        "createdAt",
+        "resolvedAt",
+        "comments"
+      ],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "listThreadsResponse": {
+      "type": "object",
+      "properties": {
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/threadDescription"
+          }
+        }
+      },
+      "required": ["threads"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "createThreadRequest": {
+      "type": "object",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/threadAnchor"
+        },
+        "body": {
+          "$ref": "#/$defs/discussionBody"
+        }
+      },
+      "required": ["anchor", "body"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "threadResponse": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/threadDescription"
+        }
+      },
+      "required": ["thread"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "setThreadStateRequest": {
+      "type": "object",
+      "properties": {
+        "resolved": {
+          "type": "boolean"
+        }
+      },
+      "required": ["resolved"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "commentWriteRequest": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/discussionBody"
+        }
+      },
+      "required": ["body"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "commentResponse": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/commentDescription"
+        }
+      },
+      "required": ["comment"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
+    "deleteCommentResponse": {
+      "type": "object",
+      "properties": {
+        "commentId": {
+          "$ref": "model.schema.json#/$defs/id"
+        }
+      },
+      "required": ["commentId"],
+      "additionalProperties": false,
+      "description": "[draft] Discussion resource or operation body."
+    },
     "restoreRequest": {
       "type": "object",
       "properties": {

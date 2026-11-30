@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type {
   AssetMediaType,
   Checkpoint,
+  CommentDescription,
   Engine,
   ExportPolicy,
   Id,
@@ -12,7 +13,10 @@ import type {
   Op,
   Role,
   SceneAsset,
+  ThreadDescription,
 } from "@blanco/model";
+
+import type { ThreadPosition, ThreadPositionUpdate } from "./thread-anchors.ts";
 
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
 
@@ -200,6 +204,7 @@ export interface RestoreVersionInput {
   readonly newEpoch: number;
   readonly checkpoint: CheckpointInput;
   readonly preRestoreVersion: VersionRecord;
+  readonly threadPositions?: readonly ThreadPositionUpdate[];
   readonly idempotency: IdempotencyWrite;
 }
 
@@ -229,6 +234,7 @@ export interface CommitInput {
   readonly restored?: readonly Id[];
   readonly privateWrites: readonly { readonly key: string; readonly value: JsonValue | null }[];
   readonly expectedHead: number;
+  readonly threadPositions?: readonly ThreadPositionUpdate[];
   readonly receipt: {
     readonly actorId: string;
     readonly payloadDigest: Uint8Array;
@@ -351,6 +357,23 @@ export type RemoveMemberResult =
   | { readonly kind: "replayed"; readonly response: unknown }
   | { readonly kind: "id-reuse" };
 
+export type DiscussionChange =
+  | {
+      readonly kind: "thread.create";
+      readonly thread: Omit<ThreadDescription, "comments">;
+      readonly first: CommentDescription;
+    }
+  | { readonly kind: "thread.state"; readonly threadId: Id; readonly resolvedAt: number | null }
+  | { readonly kind: "comment.create"; readonly threadId: Id; readonly comment: CommentDescription }
+  | { readonly kind: "comment.edit"; readonly threadId: Id; readonly comment: CommentDescription }
+  | {
+      readonly kind: "comment.delete";
+      readonly threadId: Id;
+      readonly commentId: Id;
+      readonly authorId: Id;
+      readonly now: number;
+    };
+
 export interface StoragePort {
   init(): Promise<void>;
   close(): Promise<void>;
@@ -374,6 +397,13 @@ export interface StoragePort {
   listMembers(boardId: string): Promise<readonly MemberRecord[]>;
   setMemberRole(input: SetMemberRoleInput): Promise<SetMemberRoleResult>;
   removeMember(input: RemoveMemberInput): Promise<RemoveMemberResult>;
+  listThreads(boardId: Id, threadId?: Id): Promise<readonly ThreadDescription[]>;
+  listThreadPositions(boardId: Id): Promise<readonly ThreadPosition[]>;
+  writeDiscussion(
+    boardId: Id,
+    change: DiscussionChange,
+    receipt: IdempotencyWrite | undefined,
+  ): Promise<void>;
   issueTicket(input: NewTicket): Promise<void>;
   consumeTicket(
     ticketHash: Uint8Array,
@@ -405,6 +435,40 @@ export interface StoragePort {
   getUndoLinkForTarget(boardId: string, targetTxnId: string): Promise<HistoryLink | undefined>;
   commit(input: CommitInput): Promise<CommitResult>;
   storeRejectedReceipt(input: RejectedReceiptInput): Promise<RejectedReceiptResult>;
+}
+
+interface ThreadRow {
+  readonly id: Id;
+  readonly anchor_kind: ThreadDescription["anchor"]["kind"];
+  readonly anchor_node: Id | null;
+  readonly anchor_part: Id | null;
+  readonly last_world_x: number;
+  readonly last_world_y: number;
+  readonly target_missing: boolean;
+  readonly created_by: Id;
+  readonly created_at: string | Date;
+  readonly resolved_at: string | Date | null;
+}
+
+interface CommentRow {
+  readonly id: Id;
+  readonly thread_id: Id;
+  readonly author_id: Id;
+  readonly body: string;
+  readonly created_at: string | Date;
+  readonly edited_at: string | Date | null;
+}
+
+function threadPosition(row: ThreadRow): ThreadPosition {
+  const lastWorld = { x: row.last_world_x, y: row.last_world_y };
+  const at = { id: row.id, lastWorld, targetMissing: row.target_missing };
+  if (row.anchor_kind === "point") return { ...at, anchor: { kind: "point", at: lastWorld } };
+  if (row.anchor_node === null) throw new Error("Thread anchor has no node");
+  if (row.anchor_kind === "node") {
+    return { ...at, anchor: { kind: "node", nodeId: row.anchor_node } };
+  }
+  if (row.anchor_part === null) throw new Error("Thread anchor has no part");
+  return { ...at, anchor: { kind: "part", nodeId: row.anchor_node, partId: row.anchor_part } };
 }
 
 interface BoardRow {
@@ -629,6 +693,33 @@ function historyLinkRecord(row: HistoryLinkRow | undefined): HistoryLink | undef
 
 interface SqlRunner {
   query(sql: string, params?: readonly unknown[]): Promise<{ readonly rows: unknown[] }>;
+}
+
+async function writeThreadPositions(
+  tx: SqlRunner,
+  boardId: Id,
+  positions: readonly ThreadPositionUpdate[],
+): Promise<void> {
+  for (const { id, lastWorld, targetMissing } of positions) {
+    await tx.query(
+      `UPDATE threads SET last_world_x = $3, last_world_y = $4, target_missing = $5
+       WHERE board_id = $1 AND id = $2`,
+      [boardId, id, lastWorld.x, lastWorld.y, targetMissing],
+    );
+  }
+}
+
+async function insertComment(
+  tx: SqlRunner,
+  boardId: Id,
+  threadId: Id,
+  comment: CommentDescription,
+) {
+  await tx.query(
+    `INSERT INTO comments (id, thread_id, author_id, body, created_at)
+     SELECT $3, id, $4, $5, $6 FROM threads WHERE board_id = $1 AND id = $2`,
+    [boardId, threadId, comment.id, comment.authorId, comment.body, new Date(comment.createdAt)],
+  );
 }
 
 async function writeIdempotency(tx: SqlRunner, input: IdempotencyWrite): Promise<void> {
@@ -1175,6 +1266,120 @@ export class PgliteStorage implements StoragePort {
     }
   }
 
+  async listThreads(boardId: Id, threadId?: Id): Promise<readonly ThreadDescription[]> {
+    const threads = await this.#db.query<ThreadRow>(
+      `SELECT * FROM threads WHERE board_id = $1 AND ($2::text IS NULL OR id = $2)
+       ORDER BY created_at, id`,
+      [boardId, threadId ?? null],
+    );
+    if (threads.rows.length === 0) return [];
+    const rows = await this.#db.query<CommentRow>(
+      `SELECT c.id, c.thread_id, c.author_id, c.body, c.created_at, c.edited_at
+       FROM comments c JOIN threads t ON t.id = c.thread_id
+       WHERE t.board_id = $1 AND ($2::text IS NULL OR t.id = $2) AND c.deleted_at IS NULL
+       ORDER BY c.created_at, c.id`,
+      [boardId, threadId ?? null],
+    );
+    const commentsByThread = new Map<Id, CommentDescription[]>();
+    for (const row of rows.rows) {
+      let comments = commentsByThread.get(row.thread_id);
+      if (!comments) {
+        comments = [];
+        commentsByThread.set(row.thread_id, comments);
+      }
+      comments.push({
+        id: row.id,
+        authorId: row.author_id,
+        body: row.body,
+        createdAt: millis(row.created_at),
+        editedAt: row.edited_at === null ? null : millis(row.edited_at),
+      });
+    }
+    return threads.rows.map((row) => ({
+      ...threadPosition(row),
+      createdBy: row.created_by,
+      createdAt: millis(row.created_at),
+      resolvedAt: row.resolved_at === null ? null : millis(row.resolved_at),
+      comments: commentsByThread.get(row.id) ?? [],
+    }));
+  }
+
+  async listThreadPositions(boardId: Id): Promise<readonly ThreadPosition[]> {
+    const rows = await this.#db.query<ThreadRow>(
+      "SELECT * FROM threads WHERE board_id = $1 AND anchor_kind <> 'point'",
+      [boardId],
+    );
+    return rows.rows.map(threadPosition);
+  }
+
+  async writeDiscussion(
+    boardId: Id,
+    change: DiscussionChange,
+    receipt: IdempotencyWrite | undefined,
+  ): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      switch (change.kind) {
+        case "thread.create": {
+          const { id, anchor, lastWorld, createdBy, createdAt } = change.thread;
+          await tx.query(
+            `INSERT INTO threads
+               (id, board_id, anchor_kind, anchor_node, anchor_part, last_world_x, last_world_y, created_by, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [
+              id,
+              boardId,
+              anchor.kind,
+              anchor.kind === "point" ? null : anchor.nodeId,
+              anchor.kind === "part" ? anchor.partId : null,
+              lastWorld.x,
+              lastWorld.y,
+              createdBy,
+              new Date(createdAt),
+            ],
+          );
+          await insertComment(tx, boardId, id, change.first);
+          break;
+        }
+        case "thread.state":
+          await tx.query("UPDATE threads SET resolved_at = $3 WHERE board_id = $1 AND id = $2", [
+            boardId,
+            change.threadId,
+            change.resolvedAt === null ? null : new Date(change.resolvedAt),
+          ]);
+          break;
+        case "comment.create":
+          await insertComment(tx, boardId, change.threadId, change.comment);
+          break;
+        case "comment.edit": {
+          const { id, authorId, body, editedAt } = change.comment;
+          await tx.query(
+            `UPDATE comments SET body = $5, edited_at = $6
+             WHERE thread_id = (SELECT id FROM threads WHERE board_id = $1 AND id = $2)
+               AND id = $3 AND author_id = $4 AND deleted_at IS NULL`,
+            [
+              boardId,
+              change.threadId,
+              id,
+              authorId,
+              body,
+              editedAt === null ? null : new Date(editedAt),
+            ],
+          );
+          break;
+        }
+        case "comment.delete":
+          await tx.query(
+            `UPDATE comments SET body = '', deleted_at = $5
+             WHERE thread_id = (SELECT id FROM threads WHERE board_id = $1 AND id = $2)
+               AND id = $3 AND author_id = $4 AND deleted_at IS NULL`,
+            [boardId, change.threadId, change.commentId, change.authorId, new Date(change.now)],
+          );
+          break;
+      }
+      if (receipt) await writeIdempotency(tx, receipt);
+    });
+  }
+
   async issueTicket(input: NewTicket): Promise<void> {
     await this.#db.query(
       `INSERT INTO ws_tickets (ticket_hash, board_id, actor_id, expires_at)
@@ -1520,6 +1725,7 @@ export class PgliteStorage implements StoragePort {
             new Date(input.preRestoreVersion.createdAt).toISOString(),
           ],
         );
+        await writeThreadPositions(tx, input.boardId, input.threadPositions ?? []);
         await writeIdempotency(tx, input.idempotency);
       });
     } catch (error) {
@@ -1610,6 +1816,7 @@ export class PgliteStorage implements StoragePort {
             JSON.stringify(input.receipt.result),
           ],
         );
+        await writeThreadPositions(tx, input.boardId, input.threadPositions ?? []);
         for (const id of input.removed) {
           await tx.query(
             `INSERT INTO tombstones (board_id, epoch, id, seq) VALUES ($1, $2, $3, $4)

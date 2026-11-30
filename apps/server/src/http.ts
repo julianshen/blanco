@@ -1,20 +1,28 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { canonicalDigestSync, LIMITS } from "@blanco/model";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Actor, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
+import type {
+  Actor,
+  CommentDescription,
+  ExportPolicy,
+  HttpBodies,
+  Problem,
+  Role,
+} from "@blanco/model";
 import type { Config } from "./config.ts";
 import type { Auth } from "./auth.ts";
 import { bearerToken, DEMO_IDENTITIES } from "./auth.ts";
 import type {
   BoardRecord,
   CheckpointInput,
+  DiscussionChange,
   IdempotencyInput,
   InviteRecord,
   StoragePort,
   VersionRecord,
 } from "./storage.ts";
 import type { SubmitService } from "./submit.ts";
-import type { AclBus, ResetBus } from "./events.ts";
+import type { AclBus, ResetBus, ResourceBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
 import {
   versionSummary,
@@ -28,6 +36,9 @@ import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import { problem, statusFor } from "./problems.ts";
 import type { AssetStore } from "./assets.ts";
 import { imageSize, isAssetMediaType } from "./assets.ts";
+
+import type { RuleSet } from "@blanco/rules";
+import { projectThreadPositions, threadAnchorResolver } from "./thread-anchors.ts";
 
 export const API_PREFIX = "/api/v1";
 const TENANT_ID = "demo";
@@ -52,6 +63,8 @@ const INVITE_PATH = /^\/api\/v1\/boards\/([^/]+)\/invites\/([^/]+)$/;
 const REDEEM_PATH = /^\/api\/v1\/invites\/redeem$/;
 const MEMBERS_PATH = /^\/api\/v1\/boards\/([^/]+)\/members$/;
 const MEMBER_PATH = /^\/api\/v1\/boards\/([^/]+)\/members\/([^/]+)$/;
+const DISCUSSION_PATH =
+  /^\/api\/v1\/boards\/([^/]+)\/threads(?:\/([^/]+)(?:(\/comments)(?:\/([^/]+))?)?)?$/;
 const ASSETS_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets$/;
 const ASSET_CONTENT_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets\/([^/]+)\/content$/;
 const ASSET_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets\/([^/]+)$/;
@@ -76,6 +89,8 @@ export interface HttpDeps {
   readonly submit: SubmitService;
   readonly resetBus: ResetBus;
   readonly aclBus: AclBus;
+  readonly resourceBus: ResourceBus;
+  readonly rules: RuleSet;
   readonly assetStore: AssetStore;
 }
 
@@ -796,12 +811,18 @@ async function restoreVersion(
       document,
     };
     const payload = { versionId: version.id, epoch: newEpoch, head: 0 } satisfies VersionRestore;
+    const threadPositions = projectThreadPositions(
+      await deps.storage.listThreadPositions(boardId),
+      restoredScene,
+      deps.rules,
+    );
     const restored = await deps.storage.restoreVersion({
       boardId,
       expectedEpoch,
       expectedSeq,
       newEpoch,
       checkpoint,
+      threadPositions,
       preRestoreVersion: {
         id: deps.newId(),
         boardId,
@@ -831,6 +852,8 @@ async function restoreVersion(
         seq: 0,
         stateUrl: statePath(boardId, newEpoch, 0),
       });
+      for (const { id } of threadPositions)
+        deps.resourceBus.publish({ boardId, kind: "thread", id });
     }
     return restored;
   });
@@ -1271,6 +1294,266 @@ async function removeMember(
   sendJson(response, 200, { memberId } satisfies HttpBodies["removeMemberResponse"]);
 }
 
+type DiscussionRoute =
+  | { readonly operation: "listThreads" | "createThread"; readonly boardId: string }
+  | {
+      readonly operation: "setThreadState" | "createComment";
+      readonly boardId: string;
+      readonly threadId: string;
+    }
+  | {
+      readonly operation: "editComment" | "deleteComment";
+      readonly boardId: string;
+      readonly threadId: string;
+      readonly commentId: string;
+    };
+
+function discussionRoute(path: string, method: string | undefined): DiscussionRoute | undefined {
+  const match = DISCUSSION_PATH.exec(path);
+  if (!match) return undefined;
+  const [, board, thread, replies, comment] = match;
+  if (!board) return undefined;
+  const boardId = decodeURIComponent(board);
+  if (thread === undefined) {
+    if (method === "GET") return { operation: "listThreads", boardId };
+    if (method === "POST") return { operation: "createThread", boardId };
+    return undefined;
+  }
+  const threadId = decodeURIComponent(thread);
+  if (replies === undefined)
+    return method === "PATCH" ? { operation: "setThreadState", boardId, threadId } : undefined;
+  if (comment === undefined)
+    return method === "POST" ? { operation: "createComment", boardId, threadId } : undefined;
+  const commentId = decodeURIComponent(comment);
+  if (method === "PATCH") return { operation: "editComment", boardId, threadId, commentId };
+  if (method === "DELETE") return { operation: "deleteComment", boardId, threadId, commentId };
+  return undefined;
+}
+
+async function handleDiscussion(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  requestId: string,
+  route: DiscussionRoute,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(requestId));
+    return;
+  }
+  const { boardId, operation } = route;
+  const minimum = operation === "listThreads" ? "viewer" : "commenter";
+  const authorization = async (): Promise<Role | undefined> => {
+    const found = await requireBoard(deps, boardId, actor);
+    if (!found) sendProblem(response, notFound(requestId));
+    else if (!roleAtLeast(found.role, minimum))
+      sendProblem(
+        response,
+        problem("PERMISSION_DENIED", "Role cannot change discussion", requestId),
+      );
+    else return found.role;
+    return undefined;
+  };
+
+  if (operation === "listThreads") {
+    await deps.submit.withRoomLock(boardId, async () => {
+      if (!(await authorization())) return;
+      const threads = await deps.storage.listThreads(boardId);
+      sendJson(response, 200, { threads } satisfies HttpBodies["listThreadsResponse"]);
+    });
+    return;
+  }
+
+  if (!(await authorization())) return;
+  const key = idempotencyKey(request);
+  if ((operation === "createThread" || operation === "createComment") && !key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", requestId));
+    return;
+  }
+  let input: unknown;
+  if (operation !== "deleteComment") {
+    const body = await readJsonBody(request, MAX_BODY_BYTES, requestId);
+    if (!body.ok) {
+      sendProblem(response, body.problem);
+      return;
+    }
+    const schema =
+      operation === "createThread"
+        ? "createThreadRequest"
+        : operation === "setThreadState"
+          ? "setThreadStateRequest"
+          : "commentWriteRequest";
+    if (!deps.validators.validate(schema, body.value).ok) {
+      sendProblem(response, problem("VALIDATION", "The discussion body is invalid", requestId));
+      return;
+    }
+    input = body.value;
+  }
+  const threadId = "threadId" in route ? route.threadId : null;
+  const commentId = "commentId" in route ? route.commentId : null;
+  const routeKey = JSON.stringify([operation, boardId, threadId, commentId]);
+  const digest = bodyDigest(input);
+
+  await deps.submit.withRoomLock(boardId, async () => {
+    const role = await authorization();
+    if (!role) return;
+    const thread =
+      threadId === null ? undefined : (await deps.storage.listThreads(boardId, threadId))[0];
+    if (threadId !== null && !thread) {
+      sendProblem(response, problem("NOT_FOUND", "Thread not found", requestId));
+      return;
+    }
+    if (
+      thread &&
+      operation === "setThreadState" &&
+      role === "commenter" &&
+      thread.createdBy !== actor.id
+    ) {
+      sendProblem(
+        response,
+        problem("PERMISSION_DENIED", "Only the starter can change this thread", requestId),
+      );
+      return;
+    }
+    if (key) {
+      const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, routeKey, key);
+      if (prior) {
+        if (sameDigest(prior.payloadDigest, digest))
+          sendJson(response, prior.status, prior.response);
+        else
+          sendProblem(
+            response,
+            problem("ID_REUSE", "The idempotency key was used with another body", requestId),
+          );
+        return;
+      }
+    }
+
+    const persist = async (
+      change: DiscussionChange,
+      status: number,
+      payload: unknown,
+      notices: readonly { readonly kind: "thread" | "comment"; readonly id: string }[],
+    ): Promise<void> => {
+      await deps.storage.writeDiscussion(
+        boardId,
+        change,
+        key ? idempotency(actor, routeKey, key, digest, status, payload) : undefined,
+      );
+      for (const notice of notices) deps.resourceBus.publish({ boardId, ...notice });
+      sendJson(response, status, payload);
+    };
+    const now = deps.clock.now();
+    const newComment = (body: string): CommentDescription => ({
+      id: deps.newId(),
+      authorId: actor.id,
+      body,
+      createdAt: now,
+      editedAt: null,
+    });
+
+    if (operation === "createThread") {
+      const { anchor, body } = input as HttpBodies["createThreadRequest"];
+      const lastWorld =
+        anchor.kind === "point"
+          ? anchor.at
+          : threadAnchorResolver(await deps.submit.currentScene(boardId), deps.rules)(anchor);
+      if (!lastWorld) {
+        sendProblem(response, problem("NOT_FOUND", "Thread target not found", requestId));
+        return;
+      }
+      if (!Number.isFinite(lastWorld.x) || !Number.isFinite(lastWorld.y)) {
+        sendProblem(response, problem("VALIDATION", "The anchor must be finite", requestId));
+        return;
+      }
+      const next = {
+        id: deps.newId(),
+        anchor,
+        lastWorld,
+        targetMissing: false,
+        createdBy: actor.id,
+        createdAt: now,
+        resolvedAt: null,
+      };
+      const first = newComment(body);
+      await persist(
+        { kind: "thread.create", thread: next, first },
+        201,
+        { thread: { ...next, comments: [first] } } satisfies HttpBodies["threadResponse"],
+        [
+          { kind: "thread", id: next.id },
+          { kind: "comment", id: first.id },
+        ],
+      );
+      return;
+    }
+
+    if (!thread) return;
+    if (operation === "setThreadState") {
+      const { resolved } = input as HttpBodies["setThreadStateRequest"];
+      const resolvedAt = resolved ? (thread.resolvedAt ?? now) : null;
+      await persist(
+        { kind: "thread.state", threadId: thread.id, resolvedAt },
+        200,
+        { thread: { ...thread, resolvedAt } } satisfies HttpBodies["threadResponse"],
+        resolvedAt === thread.resolvedAt ? [] : [{ kind: "thread", id: thread.id }],
+      );
+      return;
+    }
+    if (operation === "createComment") {
+      const comment = newComment((input as HttpBodies["commentWriteRequest"]).body);
+      await persist(
+        { kind: "comment.create", threadId: thread.id, comment },
+        201,
+        { comment } satisfies HttpBodies["commentResponse"],
+        [{ kind: "comment", id: comment.id }],
+      );
+      return;
+    }
+
+    const comment = thread.comments.find(({ id }) => id === commentId);
+    if (!comment) {
+      sendProblem(response, problem("NOT_FOUND", "Comment not found", requestId));
+      return;
+    }
+    if (comment.authorId !== actor.id) {
+      sendProblem(
+        response,
+        problem("PERMISSION_DENIED", "Only the author can change this comment", requestId),
+      );
+      return;
+    }
+    const notices = [{ kind: "comment", id: comment.id }] as const;
+    if (operation === "deleteComment") {
+      await persist(
+        {
+          kind: "comment.delete",
+          threadId: thread.id,
+          commentId: comment.id,
+          authorId: actor.id,
+          now,
+        },
+        200,
+        { commentId: comment.id } satisfies HttpBodies["deleteCommentResponse"],
+        notices,
+      );
+    } else {
+      const updated = {
+        ...comment,
+        body: (input as HttpBodies["commentWriteRequest"]).body,
+        editedAt: now,
+      };
+      await persist(
+        { kind: "comment.edit", threadId: thread.id, comment: updated },
+        200,
+        { comment: updated } satisfies HttpBodies["commentResponse"],
+        notices,
+      );
+    }
+  });
+}
+
 function assetContentPath(boardId: string, assetId: string): string {
   return `${API_PREFIX}/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(assetId)}/content`;
 }
@@ -1605,6 +1888,11 @@ async function handle(
       await removeMember(deps, request, response, id, boardId, memberId);
       return;
     }
+  }
+  const discussion = discussionRoute(path, method);
+  if (discussion) {
+    await handleDiscussion(deps, request, response, id, discussion);
+    return;
   }
   const assetsRoute = ASSETS_PATH.exec(path);
   if (assetsRoute && method === "POST") {

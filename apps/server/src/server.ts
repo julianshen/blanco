@@ -16,7 +16,7 @@ import { createServerRuleSet } from "./rules.ts";
 import { createSubmitService } from "./submit.ts";
 import type { WebSocketGateway } from "./ws.ts";
 import { attachWebSocket } from "./ws.ts";
-import { AclBus, ResetBus } from "./events.ts";
+import { AclBus, ResetBus, ResourceBus } from "./events.ts";
 import type { AssetStore } from "./assets.ts";
 import { createFileAssetStore } from "./assets.ts";
 
@@ -80,6 +80,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const assetStore = options.assetStore ?? createFileAssetStore(config.assetDir);
   const resetBus = new ResetBus();
   const aclBus = new AclBus();
+  const resourceBus = new ResourceBus();
   const submit = createSubmitService({
     storage,
     rules,
@@ -89,6 +90,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
       bytes: config.checkpointBytes,
     },
     resetBus,
+    resourceBus,
   });
 
   const handler = createHttpHandler({
@@ -100,7 +102,9 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     newId,
     submit,
     resetBus,
+    resourceBus,
     aclBus,
+    rules,
     assetStore,
   });
   const server = createServer(handler);
@@ -112,6 +116,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     newId,
     submit,
     resetBus,
+    resourceBus,
     aclBus,
   });
 

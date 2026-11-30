@@ -329,6 +329,7 @@ it("TASK49-08: a board advertises the S3 and S4 capabilities", async () => {
       "richTextMerge",
       "presence",
       "assets",
+      "comments",
     ]);
   } finally {
     await server.close();

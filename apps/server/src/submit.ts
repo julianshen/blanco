@@ -32,8 +32,9 @@ import {
   statePath,
   type CheckpointLimits,
 } from "./recovery.ts";
+import { projectThreadPositions } from "./thread-anchors.ts";
 import { planInverse } from "./undo.ts";
-import type { ResetBus } from "./events.ts";
+import type { ResetBus, ResourceBus } from "./events.ts";
 import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
 
 async function readyAttachments(
@@ -84,6 +85,8 @@ export interface SubmitService {
   checkpointForReset(boardId: string, minimumSeq?: number): Promise<CheckpointRecord>;
   /** Caller holds the room lock. Returns a checkpoint at the current head. */
   ensureCheckpoint(boardId: string): Promise<CheckpointRecord>;
+  /** Caller holds the room lock. */
+  currentScene(boardId: string): Promise<Scene>;
   submit(input: SubmitInput, publish: (commit: CommitFrame) => void): Promise<SubmitOutcome>;
 }
 
@@ -93,6 +96,7 @@ export interface SubmitDeps {
   readonly clock: Clock;
   readonly checkpointLimits: CheckpointLimits;
   readonly resetBus: ResetBus;
+  readonly resourceBus: ResourceBus;
 }
 
 interface RoomProjection {
@@ -440,6 +444,9 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     withRoomLock: withLock,
     checkpointForReset,
     ensureCheckpoint,
+    async currentScene(boardId) {
+      return (await ensureRoom(boardId)).scene;
+    },
     async submit(input, publish) {
       const member = await deps.storage.getMember(input.boardId, input.actor.id);
       if (!member) {
@@ -668,6 +675,11 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               payload: { boardId: input.boardId, epoch: board.epoch, seq },
             }
           : { kind: "commit", payload: commit };
+        const threadPositions = projectThreadPositions(
+          await deps.storage.listThreadPositions(input.boardId),
+          result.value.applied.scene,
+          deps.rules,
+        );
         try {
           const committed = await deps.storage.commit({
             boardId: input.boardId,
@@ -683,6 +695,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             restored: history?.restored ?? [],
             privateWrites: result.value.privateWrites,
             expectedHead: board.head,
+            threadPositions,
             receipt: {
               actorId: input.actor.id,
               payloadDigest: digest,
@@ -723,6 +736,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         // was unavailable. A socket must never see a commit past a missing sequence.
         await maybeCheckpoint(board, room);
         if (!needsReset) publish(commit);
+        for (const { id } of threadPositions)
+          deps.resourceBus.publish({ boardId: input.boardId, kind: "thread", id });
         return { ack };
       });
     },

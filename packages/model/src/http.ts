@@ -9,7 +9,7 @@
  */
 
 import type { ExportPolicy } from "./result";
-import type { Id, SceneAsset, Sha256 } from "./scene";
+import type { Id, Point, SceneAsset, Sha256 } from "./scene";
 import type { Actor, Capability, Role } from "./wire";
 
 export interface Operation {
@@ -243,6 +243,7 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/threads",
     minRole: "viewer",
     idempotent: false,
+    response: "http.schema.json#/$defs/listThreadsResponse",
   },
   {
     id: "createThread",
@@ -250,6 +251,8 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/threads",
     minRole: "commenter",
     idempotent: true,
+    request: "http.schema.json#/$defs/createThreadRequest",
+    response: "http.schema.json#/$defs/threadResponse",
   },
   {
     id: "setThreadState",
@@ -258,6 +261,8 @@ export const OPERATIONS = [
     minRole: "commenter",
     idempotent: true,
     also: "A commenter may resolve or reopen only threads they started.",
+    request: "http.schema.json#/$defs/setThreadStateRequest",
+    response: "http.schema.json#/$defs/threadResponse",
   },
   {
     id: "createComment",
@@ -265,6 +270,8 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/threads/{threadId}/comments",
     minRole: "commenter",
     idempotent: true,
+    request: "http.schema.json#/$defs/commentWriteRequest",
+    response: "http.schema.json#/$defs/commentResponse",
   },
   {
     id: "editComment",
@@ -273,6 +280,8 @@ export const OPERATIONS = [
     minRole: "commenter",
     idempotent: true,
     also: "Author only.",
+    request: "http.schema.json#/$defs/commentWriteRequest",
+    response: "http.schema.json#/$defs/commentResponse",
   },
   {
     id: "deleteComment",
@@ -281,6 +290,7 @@ export const OPERATIONS = [
     minRole: "commenter",
     idempotent: true,
     also: "Author only.",
+    response: "http.schema.json#/$defs/deleteCommentResponse",
   },
   {
     id: "listVersions",
@@ -362,6 +372,33 @@ export interface MemberDescription {
 }
 
 /** TypeScript form of the bodies in `schemas/http.schema.json`. [arch p17, product p24; field names are draft] */
+/** [draft] World point or stable target in this room's current scene. */
+export type ThreadAnchor =
+  | { readonly kind: "point"; readonly at: Point }
+  | { readonly kind: "node"; readonly nodeId: Id }
+  | { readonly kind: "part"; readonly nodeId: Id; readonly partId: Id };
+
+/** [draft] Visible comment. Timestamps are epoch milliseconds. */
+export interface CommentDescription {
+  readonly id: Id;
+  readonly authorId: Id;
+  readonly body: string;
+  readonly createdAt: number;
+  readonly editedAt: number | null;
+}
+
+/** [draft] Discussion is independent of canvas versions. */
+export interface ThreadDescription {
+  readonly id: Id;
+  readonly anchor: ThreadAnchor;
+  readonly lastWorld: Point;
+  readonly targetMissing: boolean;
+  readonly createdBy: Id;
+  readonly createdAt: number;
+  readonly resolvedAt: number | null;
+  readonly comments: readonly CommentDescription[];
+}
+
 export interface HttpBodies {
   readonly health: { readonly status: "ok" | "degraded" };
   readonly demoSessionRequest: { readonly identity: string };
@@ -431,6 +468,20 @@ export interface HttpBodies {
   readonly setMemberRoleResponse: { readonly member: MemberDescription };
   /** [draft] The member ID removed from this board. */
   readonly removeMemberResponse: { readonly memberId: Id };
+  /** [draft] All room threads and their visible comments. */
+  readonly listThreadsResponse: { readonly threads: readonly ThreadDescription[] };
+  /** [draft] Creates a thread and its initial comment together. */
+  readonly createThreadRequest: { readonly anchor: ThreadAnchor; readonly body: string };
+  /** [draft] The new or updated thread. */
+  readonly threadResponse: { readonly thread: ThreadDescription };
+  /** [draft] Explicitly resolve or reopen. */
+  readonly setThreadStateRequest: { readonly resolved: boolean };
+  /** [draft] Plain text for creating or editing a comment. */
+  readonly commentWriteRequest: { readonly body: string };
+  /** [draft] The new or updated comment. */
+  readonly commentResponse: { readonly comment: CommentDescription };
+  /** [draft] Stable identity removed from discussion reads. */
+  readonly deleteCommentResponse: { readonly commentId: Id };
   readonly restoreRequest: { readonly expectedEpoch: number; readonly expectedSeq: number };
 }
 export const HTTP_BODY_NAMES = [
@@ -454,5 +505,12 @@ export const HTTP_BODY_NAMES = [
   "setMemberRoleRequest",
   "setMemberRoleResponse",
   "removeMemberResponse",
+  "listThreadsResponse",
+  "createThreadRequest",
+  "threadResponse",
+  "setThreadStateRequest",
+  "commentWriteRequest",
+  "commentResponse",
+  "deleteCommentResponse",
   "restoreRequest",
 ] as const satisfies readonly (keyof HttpBodies)[];

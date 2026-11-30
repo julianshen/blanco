@@ -610,6 +610,23 @@ describe("HTTP operations (arch p17)", () => {
       exportPolicy: policy,
       assets: [],
     };
+    const comment = {
+      id: "comment-1",
+      authorId: "owner",
+      body: "Hello",
+      createdAt: 1000,
+      editedAt: null,
+    };
+    const thread = {
+      id: "thread-1",
+      anchor: { kind: "part", nodeId: "card", partId: "label" } as const,
+      lastWorld: { x: 14, y: -20 },
+      targetMissing: true,
+      createdBy: "owner",
+      createdAt: 1000,
+      resolvedAt: null,
+      comments: [comment],
+    };
     const samples: HttpBodies = {
       health: { status: "ok" },
       demoSessionRequest: { identity: "ian" },
@@ -639,6 +656,13 @@ describe("HTTP operations (arch p17)", () => {
       },
       restoreRequest: { expectedEpoch: 3, expectedSeq: 41 },
       ...inviteMemberBodies,
+      listThreadsResponse: { threads: [thread] },
+      createThreadRequest: { anchor: thread.anchor, body: "Hello" },
+      threadResponse: { thread },
+      setThreadStateRequest: { resolved: false },
+      commentWriteRequest: { body: "Reply" },
+      commentResponse: { comment },
+      deleteCommentResponse: { commentId: comment.id },
     };
     expect(Object.keys(samples).sort()).toEqual([...HTTP_BODY_NAMES].sort());
     for (const name of HTTP_BODY_NAMES) {
@@ -655,6 +679,36 @@ describe("HTTP operations (arch p17)", () => {
       fs.writeFileSync(file, `${JSON.stringify(built, null, 2)}\n`);
     }
     expect(readJson("openapi.json")).toEqual(JSON.parse(JSON.stringify(built)));
+  });
+
+  it("TASK-79: thread anchors use one shape and writes accept only their own fields", () => {
+    const thread = "http.schema.json#/$defs/createThreadRequest";
+    for (const anchor of [
+      { kind: "point", at: { x: 14, y: -20 } },
+      { kind: "node", nodeId: "card" },
+      { kind: "part", nodeId: "card", partId: "label" },
+    ]) {
+      expect(problems(thread, { anchor, body: "Hello" })).toEqual([]);
+    }
+    for (const anchor of [
+      { kind: "node", nodeId: "card", at: { x: 0, y: 0 } },
+      { kind: "part", nodeId: "card" },
+      { kind: "point", at: { x: 1 } },
+    ]) {
+      expect(problems(thread, { anchor, body: "Hello" })).not.toEqual([]);
+    }
+    expect(
+      problems(thread, { anchor: { kind: "node", nodeId: "card" }, body: "  \n " }),
+    ).not.toEqual([]);
+    expect(
+      problems("http.schema.json#/$defs/commentWriteRequest", {
+        body: "Reply",
+        authorId: "forged",
+      }),
+    ).not.toEqual([]);
+    expect(
+      problems("http.schema.json#/$defs/setThreadStateRequest", { resolved: "true" }),
+    ).not.toEqual([]);
   });
 
   it("TASK76-C02: getAsset defaults to preview and offers original", () => {
