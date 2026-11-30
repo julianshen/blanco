@@ -133,6 +133,9 @@ Needed before or during frontend work:
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 - Plugin panels for every plugin shape: Org departments and people, Workshop themes and
   candidates and Flow lanes fall back to the generic inspector (TASK57-C03, P-04).
+- Shared-board undo history across reloads and tabs: the wire has no undo targets in checkpoints
+  and no history links in commit frames, so the shared history port covers only the session's own
+  confirmed submissions (TASK65-03 ruling).
 - Undo of a deletion is published through `reset` with a checkpoint (TASK-56 ruling). A dedicated
   authority-only restore operation on the wire would avoid the full reset.
 - Undo of private rule writes, such as a Workshop vote budget, on the reference server
