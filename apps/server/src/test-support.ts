@@ -110,6 +110,7 @@ function delegate(base: StoragePort): StoragePort {
       base.markAssetReady(boardId, assetId, width, height),
     createVersion: (input) => base.createVersion(input),
     listVersions: (boardId) => base.listVersions(boardId),
+    listActivity: (boardId, after, objectId) => base.listActivity(boardId, after, objectId),
     getVersion: (boardId, versionId) => base.getVersion(boardId, versionId),
     restoreVersion: (input) => base.restoreVersion(input),
     recordHistoryLink: (input) => base.recordHistoryLink(input),
@@ -365,6 +366,11 @@ export interface FrameRecorder {
     timeoutMs?: number,
   ): Promise<void>;
   stop(): void;
+}
+
+/** Activity notices are outside commit, acknowledgement and recovery ordering checks. */
+export function withoutActivityNotices(frames: readonly ServerFrame[]): ServerFrame[] {
+  return frames.filter((frame) => frame.t !== "resource.changed" || frame.kind !== "activity");
 }
 
 export function recordFrames(server: RunningServer, socket: WebSocket): FrameRecorder {

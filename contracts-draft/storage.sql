@@ -178,6 +178,8 @@ CREATE TABLE audit_events (
   epoch      integer NOT NULL,
   seq        bigint,
   actor_id   text NOT NULL,
+  actor_name text,
+  description text,
   kind       text NOT NULL,
   affected   text[] NOT NULL DEFAULT '{}',
   outcome    text NOT NULL,

@@ -421,6 +421,7 @@ export const RESOURCE_KINDS = [
   "thread",
   "comment",
   "version",
+  "activity",
   "invite",
   "member",
   "asset",

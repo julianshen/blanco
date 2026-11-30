@@ -709,6 +709,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               affected: result.value.applied.affected,
               outcome: ack.outcome,
               requestId: input.requestId,
+              actorName: input.actor.name,
+              at: commit.at,
             },
             ...(historyLink ? { historyLink } : {}),
           });
@@ -736,6 +738,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         // was unavailable. A socket must never see a commit past a missing sequence.
         await maybeCheckpoint(board, room);
         if (!needsReset) publish(commit);
+        deps.resourceBus.publish({ boardId: input.boardId, kind: "activity", id: input.requestId });
         for (const { id } of threadPositions)
           deps.resourceBus.publish({ boardId: input.boardId, kind: "thread", id });
         return { ack };

@@ -219,6 +219,14 @@ export function VersionsPanel({
     heading.current?.focus({ preventScroll: true });
   }, [view.kind]);
 
+  useEffect(
+    () =>
+      session.resources.subscribe((kind) => {
+        if (kind === "version" || kind === "*") setRefresh((prior) => prior + 1);
+      }),
+    [session],
+  );
+
   useEffect(() => {
     let active = true;
     void call<HttpBodies["listVersionsResponse"]>(session, "listVersions", null).then((result) => {

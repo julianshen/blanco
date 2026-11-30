@@ -33,6 +33,7 @@ import {
   startTestServer,
   tempDatabase,
   waitOpen,
+  withoutActivityNotices,
   withCommit,
   withRetainedStorage,
 } from "./test-support.ts";
@@ -140,7 +141,7 @@ async function submit(server: RunningServer, socket: ReturnType<typeof connect>,
     await recorder.waitFor((frames) =>
       frames.some((frame) => frame.t === "ack" || frame.t === "reject"),
     );
-    return recorder.frames;
+    return withoutActivityNotices(recorder.frames);
   } finally {
     recorder.stop();
   }
@@ -901,7 +902,7 @@ it("TASK56-02: undoing a deletion publishes a replayable reset, not an unreplaya
     expect((state.body as { tombstones: readonly string[] }).tombstones).toEqual([]);
     await closeSocket(observer.socket);
     const reopened = await open(server, boardId, token, 1, 2);
-    expect(reopened.frames.slice(1)).toEqual(recorder.frames);
+    expect(reopened.frames.slice(1)).toEqual(withoutActivityNotices(recorder.frames));
     expect(reopened.frames.filter(({ t }) => t === "commit")).toEqual([]);
     const atReset = await open(server, boardId, token, 1, 3);
     expect(atReset.frames.map(({ t }) => t)).toEqual(["welcome", "ready"]);

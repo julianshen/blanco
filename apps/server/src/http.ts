@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { canonicalDigestSync, LIMITS } from "@blanco/model";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -8,6 +9,7 @@ import type {
   HttpBodies,
   Problem,
   Role,
+  Scene,
 } from "@blanco/model";
 import type { Config } from "./config.ts";
 import type { Auth } from "./auth.ts";
@@ -21,6 +23,7 @@ import type {
   StoragePort,
   VersionRecord,
 } from "./storage.ts";
+import { ACTIVITY_PAGE_SIZE } from "./storage.ts";
 import type { SubmitService } from "./submit.ts";
 import type { AclBus, ResetBus, ResourceBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
@@ -47,6 +50,7 @@ const BOARD_WS_PATH = /^\/api\/v1\/boards\/([^/]+)\/ws$/;
 const BOARD_PATH = /^\/api\/v1\/boards\/([^/]+)$/;
 const SESSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/sessions$/;
 const STATE_PATH = /^\/api\/v1\/boards\/([^/]+)\/state$/;
+const ACTIVITY_PATH = /^\/api\/v1\/boards\/([^/]+)\/activity$/;
 const VERSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions$/;
 const VERSION_PREVIEW_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/preview$/;
 const VERSION_RESTORE_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/restore$/;
@@ -553,6 +557,62 @@ async function state(
   sendJson(response, 200, checkpoint.document);
 }
 
+async function listActivity(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  url: URL,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  await deps.submit.withRoomLock(boardId, async () => {
+    if (!(await requireBoard(deps, boardId, actor))) {
+      sendProblem(response, notFound(id));
+      return;
+    }
+    const cursor = url.searchParams.get("after") ?? "";
+    const objectId = url.searchParams.get("objectId");
+    const after =
+      cursor.length <= 26 && /^[A-Za-z0-9_-]*$/.test(cursor)
+        ? Buffer.from(cursor, "base64url").toString("utf8")
+        : "";
+    if (
+      (cursor !== "" &&
+        (!/^[1-9][0-9]{0,18}$/.test(after) ||
+          BigInt(after) > 9_223_372_036_854_775_807n ||
+          Buffer.from(after).toString("base64url") !== cursor)) ||
+      (objectId !== null &&
+        (objectId.length === 0 || objectId.length > 128 || objectId.includes("\0")))
+    ) {
+      sendProblem(response, problem("VALIDATION", "Invalid activity query", id));
+      return;
+    }
+    const rows = await deps.storage.listActivity(boardId, after || null, objectId);
+    const page = rows.slice(0, ACTIVITY_PAGE_SIZE);
+    const last = page.at(-1);
+    sendJson(response, 200, {
+      entries: page.map(({ entry }) => entry),
+      next:
+        rows.length > page.length && last ? Buffer.from(last.order).toString("base64url") : null,
+    } satisfies HttpBodies["listActivityResponse"]);
+  });
+}
+
+function restoredObjects(before: Scene, after: Scene): readonly string[] {
+  const prior = new Map([...before.nodes, ...before.edges].map((item) => [item.id, item]));
+  const changed: string[] = [];
+  for (const item of [...after.nodes, ...after.edges]) {
+    if (!isDeepStrictEqual(prior.get(item.id), item)) changed.push(item.id);
+    prior.delete(item.id);
+  }
+  return [...changed, ...prior.keys()];
+}
+
 async function listVersions(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -634,6 +694,7 @@ async function createVersion(
     } satisfies HttpBodies["createVersionResponse"];
     return await deps.storage.createVersion({
       version,
+      activity: { id, actor, at: version.createdAt, kind: "version", affected: [] },
       idempotency: {
         tenantId: TENANT_ID,
         actorId: actor.id,
@@ -660,6 +721,8 @@ async function createVersion(
     );
     return;
   }
+  deps.resourceBus.publish({ boardId, kind: "activity", id });
+  deps.resourceBus.publish({ boardId, kind: "version", id: result.version.id });
   sendJson(response, 201, {
     version: versionSummary(result.version),
   } satisfies HttpBodies["createVersionResponse"]);
@@ -827,6 +890,13 @@ async function restoreVersion(
       newEpoch,
       checkpoint,
       threadPositions,
+      activity: {
+        id,
+        actor,
+        at: deps.clock.now(),
+        kind: "restore",
+        affected: restoredObjects(preRestore.document.scene, restoredScene),
+      },
       preRestoreVersion: {
         id: deps.newId(),
         boardId,
@@ -850,6 +920,7 @@ async function restoreVersion(
       },
     });
     if (restored.kind === "restored") {
+      deps.resourceBus.publish({ boardId, kind: "activity", id });
       deps.resetBus.publish({
         boardId,
         epoch: newEpoch,
@@ -1808,6 +1879,18 @@ async function handle(
   const stateRoute = STATE_PATH.exec(path);
   if (stateRoute && method === "GET") {
     await state(deps, request, response, id, decodeURIComponent(stateRoute[1] ?? ""), url);
+    return;
+  }
+  const activityRoute = ACTIVITY_PATH.exec(path);
+  if (activityRoute && method === "GET") {
+    await listActivity(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(activityRoute[1] ?? ""),
+      url,
+    );
     return;
   }
   const versionsRoute = VERSIONS_PATH.exec(path);

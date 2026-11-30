@@ -33,7 +33,9 @@ export interface Operation {
     readonly name: string;
     readonly required: boolean;
   } & (
-    { readonly minimum: number } | { readonly values: readonly string[]; readonly default?: string }
+    | { readonly minimum: number }
+    | { readonly text: true; readonly default?: string }
+    | { readonly values: readonly string[]; readonly default?: string }
   ))[];
 }
 
@@ -336,7 +338,12 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/activity",
     minRole: "viewer",
     idempotent: false,
-    also: "Query `after` is an opaque cursor. Empty string on the first request.",
+    also: "Query `after` is an opaque cursor. Empty string on the first request. Query `objectId` limits entries to that object.",
+    query: [
+      { name: "after", required: false, text: true, default: "" },
+      { name: "objectId", required: false, text: true },
+    ],
+    response: "http.schema.json#/$defs/listActivityResponse",
   },
 ] as const satisfies readonly Operation[];
 
@@ -419,6 +426,18 @@ export interface VersionSummary {
   readonly createdAt: number;
   readonly restoredFrom: Id | null;
   readonly assetIds: readonly Id[];
+}
+
+/** [draft] Durable activity metadata. at is epoch milliseconds. */
+export interface ActivityEntry {
+  readonly id: Id;
+  readonly actor: Actor;
+  readonly at: number;
+  readonly kind: "commit" | "restore" | "version";
+  readonly affected: readonly Id[];
+  readonly outcome: "applied" | "partial" | "noop";
+  /** The optional history description submitted with a commit. */
+  readonly description?: string;
 }
 
 export interface HttpBodies {
@@ -504,6 +523,11 @@ export interface HttpBodies {
   readonly commentResponse: { readonly comment: CommentDescription };
   /** [draft] Stable identity removed from discussion reads. */
   readonly deleteCommentResponse: { readonly commentId: Id };
+  /** [draft] Ordered newest first. null marks the final page. */
+  readonly listActivityResponse: {
+    readonly entries: readonly ActivityEntry[];
+    readonly next: string | null;
+  };
   readonly listVersionsResponse: { readonly versions: readonly VersionSummary[] };
   /** [draft] A missing or blank name uses the server's default. */
   readonly createVersionRequest: { readonly name?: string };
@@ -550,6 +574,7 @@ export const HTTP_BODY_NAMES = [
   "commentWriteRequest",
   "commentResponse",
   "deleteCommentResponse",
+  "listActivityResponse",
   "listVersionsResponse",
   "createVersionRequest",
   "createVersionResponse",

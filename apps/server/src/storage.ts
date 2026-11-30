@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import type {
+  ActivityEntry,
   AssetMediaType,
   Checkpoint,
   CommentDescription,
@@ -16,6 +17,7 @@ import type {
   ThreadDescription,
 } from "@blanco/model";
 
+import { DEMO_IDENTITIES } from "./auth.ts";
 import type { ThreadPosition, ThreadPositionUpdate } from "./thread-anchors.ts";
 
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
@@ -187,9 +189,25 @@ export interface IdempotencyWrite {
   readonly response: unknown;
 }
 
+interface ActivityWrite {
+  readonly id: Id;
+  readonly actor: ActivityEntry["actor"];
+  readonly at: number;
+  readonly kind: "version" | "restore";
+  readonly affected: readonly Id[];
+}
+
+interface ActivityResult {
+  readonly order: string;
+  readonly entry: ActivityEntry;
+}
+
+export const ACTIVITY_PAGE_SIZE = 25;
+
 export interface CreateVersionInput {
   readonly version: VersionRecord;
   readonly idempotency: IdempotencyWrite;
+  readonly activity: ActivityWrite;
 }
 
 export type CreateVersionResult =
@@ -206,6 +224,7 @@ export interface RestoreVersionInput {
   readonly preRestoreVersion: VersionRecord;
   readonly threadPositions?: readonly ThreadPositionUpdate[];
   readonly idempotency: IdempotencyWrite;
+  readonly activity: ActivityWrite;
 }
 
 export type RestoreVersionResult =
@@ -248,6 +267,8 @@ export interface CommitInput {
     readonly affected: readonly string[];
     readonly outcome: string;
     readonly requestId: string;
+    readonly actorName?: string;
+    readonly at?: number;
   };
   readonly historyLink?: HistoryLink;
 }
@@ -428,6 +449,11 @@ export interface StoragePort {
   ): Promise<AssetRecord | undefined>;
   createVersion(input: CreateVersionInput): Promise<CreateVersionResult>;
   listVersions(boardId: string): Promise<readonly VersionRecord[]>;
+  listActivity(
+    boardId: Id,
+    after: string | null,
+    objectId: Id | null,
+  ): Promise<readonly ActivityResult[]>;
   getVersion(boardId: string, versionId: string): Promise<VersionRecord | undefined>;
   restoreVersion(input: RestoreVersionInput): Promise<RestoreVersionResult>;
   recordHistoryLink(input: HistoryLink): Promise<void>;
@@ -541,6 +567,18 @@ interface CheckpointRow {
   readonly digest: Uint8Array;
   readonly private: boolean;
   readonly document: Checkpoint;
+}
+
+interface ActivityRow {
+  readonly id: string;
+  readonly request_id: string;
+  readonly actor_id: string;
+  readonly actor_name: string | null;
+  readonly kind: ActivityEntry["kind"];
+  readonly affected: readonly Id[];
+  readonly description: string | null;
+  readonly outcome: ActivityEntry["outcome"];
+  readonly created_at: string | Date;
 }
 
 interface VersionRow {
@@ -790,6 +828,21 @@ const ASSET_COLUMNS =
 class RestoreConflict extends Error {}
 
 /** PGlite implementation of the in-process storage port. The schema is applied once, on first start. */
+async function writeVersionActivity(
+  tx: Pick<PGlite, "query">,
+  boardId: Id,
+  epoch: number,
+  seq: number,
+  { id, actor, kind, affected, at }: ActivityWrite,
+): Promise<void> {
+  await tx.query(
+    `INSERT INTO audit_events
+       (board_id, epoch, seq, actor_id, actor_name, kind, affected, outcome, request_id, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'applied', $8, $9)`,
+    [boardId, epoch, seq, actor.id, actor.name, kind, affected, id, new Date(at).toISOString()],
+  );
+}
+
 export class PgliteStorage implements StoragePort {
   readonly #db: PGlite;
   #closed = false;
@@ -818,6 +871,8 @@ export class PgliteStorage implements StoragePort {
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS restored jsonb NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS description text;
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS assets jsonb;
+      ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS actor_name text;
+      ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS description text;
       ALTER TABLE invites ADD COLUMN IF NOT EXISTS max_uses integer NOT NULL DEFAULT 1;
       ALTER TABLE invites ADD COLUMN IF NOT EXISTS use_count integer NOT NULL DEFAULT 0;
       UPDATE invites SET expires_at = now() WHERE expires_at IS NULL;
@@ -1645,6 +1700,13 @@ export class PgliteStorage implements StoragePort {
             new Date(input.version.createdAt).toISOString(),
           ],
         );
+        await writeVersionActivity(
+          tx,
+          input.version.boardId,
+          input.version.epoch,
+          input.version.seq,
+          input.activity,
+        );
         await writeIdempotency(tx, input.idempotency);
       });
     } catch (error) {
@@ -1672,6 +1734,45 @@ export class PgliteStorage implements StoragePort {
       [boardId],
     );
     return result.rows.map(versionRecord);
+  }
+
+  async listActivity(
+    boardId: Id,
+    after: string | null,
+    objectId: Id | null,
+  ): Promise<readonly ActivityResult[]> {
+    const result = await this.#db.query<ActivityRow>(
+      `SELECT a.id::text, a.request_id, a.actor_id, a.actor_name, a.kind, a.affected,
+              a.outcome, a.created_at, COALESCE(a.description, c.description) AS description
+       FROM audit_events a
+       LEFT JOIN commits c ON a.kind = 'commit' AND a.actor_name IS NULL
+         AND c.board_id = a.board_id AND c.epoch = a.epoch AND c.seq = a.seq
+       WHERE a.board_id = $1
+         AND ($2::bigint IS NULL OR a.id < $2::bigint)
+         AND ($3::text IS NULL OR $3 = ANY(a.affected))
+       ORDER BY a.id DESC LIMIT $4`,
+      [boardId, after, objectId, ACTIVITY_PAGE_SIZE + 1],
+    );
+    return result.rows.map((row) => ({
+      order: row.id,
+      entry: {
+        id: row.actor_name === null ? `legacy-${row.id}` : row.request_id,
+        actor: {
+          id: row.actor_id,
+          name:
+            row.actor_name ??
+            DEMO_IDENTITIES.find(({ id }) => id === row.actor_id)?.name ??
+            row.actor_id,
+        },
+        kind: row.kind,
+        affected: row.affected,
+        outcome: row.outcome,
+        at: millis(row.created_at),
+        ...(row.kind === "commit" && row.description !== null
+          ? { description: row.description }
+          : {}),
+      },
+    }));
   }
 
   async getVersion(boardId: string, versionId: string): Promise<VersionRecord | undefined> {
@@ -1726,6 +1827,7 @@ export class PgliteStorage implements StoragePort {
           ],
         );
         await writeThreadPositions(tx, input.boardId, input.threadPositions ?? []);
+        await writeVersionActivity(tx, input.boardId, input.newEpoch, 0, input.activity);
         await writeIdempotency(tx, input.idempotency);
       });
     } catch (error) {
@@ -1847,8 +1949,9 @@ export class PgliteStorage implements StoragePort {
           }
         }
         await tx.query(
-          `INSERT INTO audit_events (board_id, epoch, seq, actor_id, kind, affected, outcome, request_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          `INSERT INTO audit_events
+             (board_id, epoch, seq, actor_id, kind, affected, outcome, request_id, actor_name, description, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::timestamptz, now()))`,
           [
             input.boardId,
             input.epoch,
@@ -1858,6 +1961,9 @@ export class PgliteStorage implements StoragePort {
             input.audit.affected,
             input.audit.outcome,
             input.audit.requestId,
+            input.audit.actorName ?? null,
+            input.description ?? null,
+            input.audit.at === undefined ? null : new Date(input.audit.at).toISOString(),
           ],
         );
         await tx.query(

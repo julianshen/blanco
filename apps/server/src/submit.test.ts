@@ -23,6 +23,7 @@ import {
   waitOpen,
   withCommit,
   withGetBoard,
+  withoutActivityNotices,
 } from "./test-support.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
@@ -84,7 +85,7 @@ async function submit(server: RunningServer, socket: ReturnType<typeof connect>,
     await recorder.waitFor((frames) =>
       frames.some((frame) => frame.t === "ack" || frame.t === "reject"),
     );
-    return recorder;
+    return { frames: withoutActivityNotices(recorder.frames) };
   } finally {
     recorder.stop();
   }
@@ -279,8 +280,8 @@ describe("S2 submit pipeline", () => {
       release.resolve();
       await sender.waitFor((frames) => frames.some((frame) => frame.t === "ack"));
       await observer.waitFor((frames) => frames.some((frame) => frame.t === "commit"));
-      expect(types(sender.frames)).toEqual(["commit", "ack"]);
-      expect(types(observer.frames)).toEqual(["pong", "commit"]);
+      expect(types(withoutActivityNotices(sender.frames))).toEqual(["commit", "ack"]);
+      expect(types(withoutActivityNotices(observer.frames))).toEqual(["pong", "commit"]);
       expect((await server.storage.getReceipt(boardId, "durable"))?.accepted).toBe(true);
     } finally {
       release.resolve();
@@ -362,8 +363,9 @@ describe("S2 submit pipeline", () => {
         },
       });
       await recorder.waitFor((frames) => frames.some((frame) => frame.t === "ack"));
-      expect(types(recorder.frames)).toEqual(["commit", "ack"]);
-      ack = recorder.frames[1];
+      const durableFrames = withoutActivityNotices(recorder.frames);
+      expect(types(durableFrames)).toEqual(["commit", "ack"]);
+      ack = durableFrames[1];
       recorder.stop();
       await closeSocket(socket);
     } finally {
@@ -847,7 +849,7 @@ it.each(["board", "commits"] as const)(
         frames.some((frame) => frame.t === "commit" && frame.seq === 2),
       );
       expect(
-        watcher.frames.map((frame) => {
+        withoutActivityNotices(watcher.frames).map((frame) => {
           if (frame.t === "welcome") return [frame.t, frame.head];
           if (frame.t === "commit" || frame.t === "ready") return [frame.t, frame.seq];
           return [frame.t];
@@ -1050,12 +1052,13 @@ it("TASK-61: a described commit broadcasts, persists, and replays its descriptio
     const txn = { ...addTxn(boardId, "described", "n2", 1), description };
     socket.send(JSON.stringify({ t: "submit", txn }));
     await senderFrames.waitFor((frames) => frames.some(({ t }) => t === "ack" || t === "error"));
-    expect(types(senderFrames.frames)).toEqual(["commit", "ack"]);
+    const durableFrames = withoutActivityNotices(senderFrames.frames);
+    expect(types(durableFrames)).toEqual(["commit", "ack"]);
     await observed.waitFor((frames) => frames.some(({ t }) => t === "commit"));
-    const committed = senderFrames.frames[0];
-    const ack = senderFrames.frames[1];
+    const committed = durableFrames[0];
+    const ack = durableFrames[1];
     expect(committed).toMatchObject({ t: "commit", txnId: txn.id, description });
-    expect(observed.frames).toEqual([committed]);
+    expect(withoutActivityNotices(observed.frames)).toEqual([committed]);
     expect(await first.storage.findCommit(boardId, txn.id)).toMatchObject({ description });
     senderFrames.stop();
     observed.stop();

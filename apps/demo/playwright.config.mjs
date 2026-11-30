@@ -5,6 +5,7 @@ export default {
     "**/shared-server*.test.ts",
     "**/shared-comments.test.ts",
     "**/shared-versions.test.ts",
+    "**/shared-activity.test.ts",
   ],
   fullyParallel: false,
   workers: 1,

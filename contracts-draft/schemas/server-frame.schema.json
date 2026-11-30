@@ -271,7 +271,7 @@
           "const": "resource.changed"
         },
         "kind": {
-          "enum": ["thread", "comment", "version", "invite", "member", "asset"]
+          "enum": ["thread", "comment", "version", "activity", "invite", "member", "asset"]
         },
         "id": {
           "$ref": "model.schema.json#/$defs/id"

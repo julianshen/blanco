@@ -147,6 +147,15 @@ function discussionCalls(api: SharedApi, boardPath: string) {
   };
 }
 
+function listActivity(api: SharedApi, path: string, input: JsonValue): Promise<Result<JsonValue>> {
+  const options = record(input);
+  const after = options?.["after"];
+  const objectId = options?.["objectId"];
+  const query = new URLSearchParams({ after: typeof after === "string" ? after : "" });
+  if (typeof objectId === "string") query.set("objectId", objectId);
+  return api.authorized(`${path}/activity?${query.toString()}`);
+}
+
 function versionCalls(api: SharedApi, boardPath: string) {
   const versions = `${boardPath}/versions`;
   return (operation: string, input: JsonValue): Promise<Result<JsonValue>> => {
@@ -297,8 +306,9 @@ export async function openSharedBoard(
     rules,
     transport: createWebSocketTransport(),
     assetTransport: api.assets,
-    http: (operation, input) =>
-      [
+    http: (operation, input) => {
+      if (operation === "listActivity") return listActivity(api, path, input);
+      return [
         "listVersions",
         "createVersion",
         "previewRestore",
@@ -306,7 +316,8 @@ export async function openSharedBoard(
         "readVersionCheckpoint",
       ].includes(operation)
         ? versions(operation, input)
-        : discussion(operation, input),
+        : discussion(operation, input);
+    },
     pendingStore: createIndexedDbPendingStore({
       factory: indexedDB,
       name: `blanco-shared:${origin}`,

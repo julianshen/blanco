@@ -352,7 +352,12 @@ it("TASK-79: a pin follows a node and keeps its last world position after deleti
       frames.some((frame) => frame.t === "pong" && frame.nonce === "after-restore"),
     );
     expect(
-      link.recorder.frames.slice(beforeMove).filter((frame) => frame.t === "resource.changed"),
+      link.recorder.frames
+        .slice(beforeMove)
+        .filter(
+          (frame) =>
+            frame.t === "resource.changed" && (frame.kind === "thread" || frame.kind === "comment"),
+        ),
     ).toEqual([
       { t: "resource.changed", kind: "thread", id: threadId },
       { t: "resource.changed", kind: "thread", id: threadId },

@@ -25,6 +25,7 @@ import {
 } from "./shared-server-api";
 import { CommentActions, MobileCommentAction, SharedComments } from "./shared-comments";
 import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions";
+import { ActivityAction, ActivityHost } from "./shared-activity";
 import "./shared-board.css";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
@@ -330,48 +331,57 @@ function ActiveRoom({
   return (
     <>
       <BoardProvider session={session} plugins={plugins} selectTool="core.select">
-        <SharedComments session={session} actorId={route.identity}>
-          <div className="demo-shared-header">
-            <Board.Header />
-            <ConnectionState session={session} status={status} />
-            <CommentActions />
-            <VersionsAction
-              onOpen={openVersions}
-              buttonRef={versionsTrigger}
-              expanded={showVersions}
+        <ActivityHost session={session}>
+          <SharedComments session={session} actorId={route.identity}>
+            <div className="demo-shared-header">
+              <Board.Header />
+              <ConnectionState session={session} status={status} />
+              <CommentActions />
+              <VersionsAction
+                onOpen={openVersions}
+                buttonRef={versionsTrigger}
+                expanded={showVersions}
+              />
+              <ActivityAction />
+              <RestoreNotice session={session} />
+              <button
+                className="demo-share-trigger"
+                type="button"
+                onClick={() => {
+                  setShowShare(true);
+                }}
+              >
+                Share
+              </button>
+              <details>
+                <summary>Board links</summary>
+                {links}
+              </details>
+            </div>
+            <ExampleContents
+              example={example}
+              primary
+              showKanbanCanvas
+              moreActions={
+                <>
+                  <MobileCommentAction />
+                  <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
+                  <ActivityAction phone />
+                </>
+              }
             />
-            <RestoreNotice session={session} />
-            <button
-              className="demo-share-trigger"
-              type="button"
-              onClick={() => {
-                setShowShare(true);
-              }}
-            >
-              Share
-            </button>
-            <details>
-              <summary>Board links</summary>
-              {links}
-            </details>
-          </div>
-          <ExampleContents
-            example={example}
-            primary
-            showKanbanCanvas
-            moreActions={
-              <>
-                <MobileCommentAction />
-                <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
-              </>
-            }
-          />
-          <InsertImage shared={session} />
-          <UnavailableImages session={session} />
-          {showVersions && (
-            <VersionsPanel session={session} role={role} status={status} onClose={closeVersions} />
-          )}
-        </SharedComments>
+            <InsertImage shared={session} />
+            <UnavailableImages session={session} />
+            {showVersions && (
+              <VersionsPanel
+                session={session}
+                role={role}
+                status={status}
+                onClose={closeVersions}
+              />
+            )}
+          </SharedComments>
+        </ActivityHost>
       </BoardProvider>
       {showShare && (
         <ShareDialog

@@ -12,6 +12,7 @@ import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { useState, type ReactNode } from "react";
+import { ActivityInspector } from "./shared-activity";
 import { CommentCanvasLayer, CommentDiagramSurface } from "./comment-surfaces";
 import { demoActorId, examples, type ExampleId } from "./examples";
 
@@ -112,7 +113,7 @@ export function ExampleContents({
         <div className="demo-diagram-content">
           <CommentDiagramSurface>{custom}</CommentDiagramSurface>
         </div>
-        <Board.Inspector />
+        <ActivityInspector />
       </main>
       <Board.Phone followSelection moreActions={more} />
     </>
@@ -133,7 +134,7 @@ export function ExampleContents({
         )}
       </main>
       <div className="demo-canvas-inspector" data-example-inspector={example.kind}>
-        <Board.Inspector />
+        <ActivityInspector />
       </div>
       <div className="demo-diagram-toggle">{toggle}</div>
     </>

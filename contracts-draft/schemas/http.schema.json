@@ -675,6 +675,35 @@
       "additionalProperties": false,
       "description": "[draft] Discussion resource or operation body."
     },
+    "activityEntry": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "model.schema.json#/$defs/id" },
+        "actor": { "$ref": "model.schema.json#/$defs/actor" },
+        "at": { "type": "integer", "minimum": 0 },
+        "kind": { "enum": ["commit", "restore", "version"] },
+        "affected": { "type": "array", "items": { "$ref": "model.schema.json#/$defs/id" } },
+        "outcome": { "enum": ["applied", "partial", "noop"] },
+        "description": { "$ref": "model.schema.json#/$defs/historyDescription" }
+      },
+      "required": ["id", "actor", "at", "kind", "affected", "outcome"],
+      "additionalProperties": false,
+      "if": { "properties": { "kind": { "const": "commit" } } },
+      "else": { "properties": { "description": false } }
+    },
+    "listActivityResponse": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/activityEntry" }
+        },
+        "next": { "type": ["string", "null"], "minLength": 1 }
+      },
+      "required": ["entries", "next"],
+      "additionalProperties": false
+    },
     "versionSummary": {
       "type": "object",
       "properties": {

@@ -46,7 +46,7 @@ function parameters(operation: Operation): JsonValue[] {
         ? { type: "integer", minimum: parameter.minimum }
         : {
             type: "string",
-            enum: [...parameter.values],
+            ...("values" in parameter ? { enum: [...parameter.values] } : {}),
             ...(parameter.default === undefined ? {} : { default: parameter.default }),
           },
   }));

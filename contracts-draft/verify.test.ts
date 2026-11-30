@@ -667,6 +667,20 @@ describe("HTTP operations (arch p17)", () => {
         status: "pending",
         contentPath: "/api/v1/boards/board-city/assets/asset-1/content",
       },
+      listActivityResponse: {
+        entries: [
+          {
+            id: "activity-1",
+            actor: { id: "ian", name: "Ian" },
+            at: 1,
+            kind: "commit",
+            affected: ["TR-46"],
+            outcome: "applied",
+            description: "Move card",
+          },
+        ],
+        next: "cursor",
+      },
       listVersionsResponse: { versions: [sampleVersion] },
       createVersionRequest: { name: "Before editing" },
       createVersionResponse: { version: sampleVersion },
@@ -702,6 +716,32 @@ describe("HTTP operations (arch p17)", () => {
       fs.writeFileSync(file, `${JSON.stringify(built, null, 2)}\n`);
     }
     expect(readJson("openapi.json")).toEqual(JSON.parse(JSON.stringify(built)));
+  });
+
+  it("TASK-83: activity is bounded metadata and its notice carries kind and ID only", () => {
+    const pointer = "http.schema.json#/$defs/listActivityResponse";
+    const entry = {
+      id: "change-1",
+      actor: { id: "yuki", name: "Yuki" },
+      at: 2,
+      kind: "commit",
+      affected: ["TR-46"],
+      outcome: "applied",
+    } as const;
+    expect(problems(pointer, { entries: [entry], next: null })).toEqual([]);
+    expect(
+      problems(pointer, { entries: Array.from({ length: 26 }, () => entry), next: null }),
+    ).not.toEqual([]);
+    expect(problems(pointer, { entries: [{ ...entry, scene: {} }], next: null })).not.toEqual([]);
+    expect(
+      problems(pointer, {
+        entries: [{ ...entry, kind: "version", description: "No" }],
+        next: null,
+      }),
+    ).not.toEqual([]);
+    const notice = { t: "resource.changed", kind: "activity", id: entry.id } satisfies ServerFrame;
+    expect(problems("server-frame.schema.json", notice)).toEqual([]);
+    expect(problems("server-frame.schema.json", { ...notice, entry })).not.toEqual([]);
   });
 
   it("TASK-82: version routes describe the bodies returned by the server", () => {

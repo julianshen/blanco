@@ -1603,7 +1603,7 @@
     "/boards/{boardId}/activity": {
       "get": {
         "operationId": "listActivity",
-        "description": "Query `after` is an opaque cursor. Empty string on the first request.",
+        "description": "Query `after` is an opaque cursor. Empty string on the first request. Query `objectId` limits entries to that object.",
         "x-min-role": "viewer",
         "security": [
           {
@@ -1618,11 +1618,35 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "objectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "2XX": {
-            "description": "Success. Body not drafted."
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/listActivityResponse"
+                }
+              }
+            }
           },
           "default": {
             "description": "Problem. See components.schemas.Problem.",
