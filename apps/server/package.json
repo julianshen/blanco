@@ -8,12 +8,22 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "reset": "tsx src/reset.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@blanco/model": "*",
     "@blanco/geometry": "*",
+    "@blanco/model": "*",
+    "@blanco/plugin-kanban": "*",
     "@blanco/rules": "*",
-    "@blanco/plugin-kanban": "*"
+    "@electric-sql/pglite": "^0.6.1",
+    "ajv": "^8.20.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15"
   }
 }
