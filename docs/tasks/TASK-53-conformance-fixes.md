@@ -13,7 +13,7 @@ rest stay editable"); arch p6 (source text around "bounds placeholder for unknow
 retain all original fields") in `docs/source/text/Blanco_Software_Architecture_and_Interfaces_EN.txt`;
 CLAUDE.md hard rules 5, 10, 11, 12; the Sequence plugin's inspector and timeline tool.
 
-## TASK52-01 ruling `[draft]` (coordinator, to be confirmed by the owner)
+## TASK52-01 ruling (arch p10: "Missing rules block creation and mutation of that type")
 
 A node whose shape is not registered is a placeholder. Commands that would create a new object of
 that type through the rules pipeline (Duplicate, and paste of such a node into a board without the
