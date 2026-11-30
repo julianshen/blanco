@@ -1032,27 +1032,16 @@ test("TASK69-04: Kanban Move to can place a card between two existing cards", as
   browser,
   baseURL,
 }) => {
+  const legend = "TR-38 Map legend";
   const prepare = async (view: View): Promise<Snapshot> => {
-    await openFixture(view.page, "Kanban task board", "demo");
-    await press(view, view.page.getByRole("button", { name: "TR-43 Route preview", exact: true }));
-    const inspector = panel(view);
-    await press(view, inspector.getByRole("button", { name: "Move to" }));
-    await choose(view, inspector.getByRole("combobox", { name: "Column" }), "backlog");
-    await press(view, inspector.getByRole("button", { name: "Last", exact: true }));
-    if (view.phone) await press(view, inspector.getByRole("button", { name: "Done", exact: true }));
-    await expect(view.page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
-    return fixtureState(view.page, "demo");
+    return await openFixture(view.page, "Kanban task board", "demo");
   };
   const desktop = { page, phone: false };
   const before = await prepare(desktop);
-  const top = await at(
-    page.getByRole("button", { name: "TR-43 Route preview", exact: true }),
-    0.5,
-    0,
-  );
+  const top = await at(page.getByRole("button", { name: walking, exact: true }), 0.5, 0);
   await drag(
     page,
-    await at(page.getByRole("button", { name: walking, exact: true })),
+    await at(page.getByRole("button", { name: legend, exact: true })),
     { x: top.x, y: top.y + 5 },
     async () => {
       expect(await fixtureState(page, "demo")).toEqual(before);
@@ -1063,20 +1052,20 @@ test("TASK69-04: Kanban Move to can place a card between two existing cards", as
     .toBe(before.commits + 1);
   await expect(page.getByRole("region", { name: "Backlog" }).getByRole("button")).toHaveText([
     /TR-41/,
+    /TR-38/,
     /TR-46/,
-    /TR-43/,
   ]);
   const dragged = await fixtureState(page, "demo");
 
   const verify = async (view: View): Promise<void> => {
     const seed = await prepare(view);
-    await press(view, view.page.getByRole("button", { name: walking, exact: true }));
+    await press(view, view.page.getByRole("button", { name: legend, exact: true }));
     const inspector = panel(view);
     await press(view, inspector.getByRole("button", { name: "Move to" }));
     await choose(view, inspector.getByRole("combobox", { name: "Column" }), "backlog");
     await press(
       view,
-      inspector.getByRole("button", { name: "Before TR-43 Route preview", exact: true }),
+      inspector.getByRole("button", { name: "Before TR-46 Walking time", exact: true }),
     );
     await expect
       .poll(async () => (await fixtureState(view.page, "demo")).commits)

@@ -79,6 +79,7 @@ export function KanbanBoardSurface({
     return focusTargets?.register(editor, ownRegistry.focus);
   }, [contextRegistry, editor, focusRegistry, focusTargets, ownRegistry]);
   const [problem, setProblem] = useState("");
+  const [listView, setListView] = useState(false);
   const board = scene.nodes.find((node) => node.id === boardId && node.type === BOARD);
   const select = (id: Id): void => {
     editor.execute("core.select.set", { ids: [id] }, "host");
@@ -114,6 +115,7 @@ export function KanbanBoardSurface({
   };
 
   if (!board) return null;
+  const columns = children(scene, board.id, COLUMN);
   return (
     <div
       className="blanco-kanban-board"
@@ -123,109 +125,159 @@ export function KanbanBoardSurface({
     >
       <style>{controlsCss}</style>
       <KanbanBoardView node={board} selected={false} editing={false} zoom={1} />
-      <div
-        style={{ display: "flex", gap: size.space["2"], overflowX: "auto", alignItems: "stretch" }}
+      <button
+        type="button"
+        onClick={() => {
+          setListView(!listView);
+        }}
+        style={{ justifySelf: "start" }}
       >
-        {children(scene, board.id, COLUMN).map((column) => {
-          const cards = children(scene, column.id, CARD);
-          const drop = preview?.columnId === column.id ? preview.position : null;
-          return (
-            <section
-              key={column.id}
-              aria-label={column.texts["title"]}
-              data-kanban-column={column.id}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                flex: "1 0 0",
-                minWidth: size["target.min"] * 3,
-                minHeight: size["target.min"] * 4,
-                background: color["surface.sunken"],
-                borderRadius: size.radius.md,
-              }}
-            >
-              <ColumnHeader node={column} count={cards.length} />
-              <div
-                role="list"
-                style={{ display: "grid", padding: size.space["2"], gap: size.space["2"] }}
-              >
-                {cards.map((card) => {
-                  const selected = selection.includes(card.id);
-                  const task = stringProp(card, "taskId").trim();
-                  const title = (card.texts["title"] ?? "").trim();
-                  const fallbackTitle = !task && !title ? "Untitled card" : title;
-                  return (
-                    <div
-                      key={card.id}
-                      role="listitem"
-                      data-kanban-card={card.id}
-                      style={{
-                        position: "relative",
-                        borderRadius: size.radius.sm,
-                        padding: size.space["2"],
-                        border: `${String(size.space["1"] / 4)}px solid ${selected ? color["focus.ring"] : color["border.default"]}`,
-                        background: color["surface.panel"],
-                        display: "grid",
-                        gap: size.space["1"],
+        {listView ? "Board view" : "List view"}
+      </button>
+      {listView ? (
+        <table aria-label="Cards by status">
+          <thead>
+            <tr>
+              <th scope="col">Task</th>
+              <th scope="col">Title</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {columns.flatMap((column) =>
+              children(scene, column.id, CARD).map((card) => (
+                <tr key={card.id}>
+                  <td>{stringProp(card, "taskId")}</td>
+                  <td>
+                    <button
+                      ref={(button) =>
+                        button ? activeRegistry.register(card.id, button) : undefined
+                      }
+                      type="button"
+                      aria-pressed={selection.includes(card.id)}
+                      onClick={() => {
+                        select(card.id);
                       }}
                     >
-                      {drop?.at === "before" && "id" in drop && drop.id === card.id && (
-                        <InsertionLine />
-                      )}
-                      <button
-                        ref={(button) =>
-                          button ? activeRegistry.register(card.id, button) : undefined
-                        }
-                        type="button"
-                        aria-pressed={selected}
-                        onPointerDown={(event) => {
-                          onDown(event, card);
-                        }}
-                        onClick={() => {
-                          select(card.id);
-                        }}
+                      {card.texts["title"]?.trim() ? card.texts["title"] : "Untitled card"}
+                    </button>
+                  </td>
+                  <td>{column.texts["title"]}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            gap: size.space["2"],
+            overflowX: "auto",
+            alignItems: "stretch",
+          }}
+        >
+          {columns.map((column) => {
+            const cards = children(scene, column.id, CARD);
+            const drop = preview?.columnId === column.id ? preview.position : null;
+            return (
+              <section
+                key={column.id}
+                aria-label={column.texts["title"]}
+                data-kanban-column={column.id}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  flex: "1 0 0",
+                  minWidth: size["target.min"] * 3,
+                  minHeight: size["target.min"] * 4,
+                  background: color["surface.sunken"],
+                  borderRadius: size.radius.md,
+                }}
+              >
+                <ColumnHeader node={column} count={cards.length} />
+                <div
+                  role="list"
+                  style={{ display: "grid", padding: size.space["2"], gap: size.space["2"] }}
+                >
+                  {cards.map((card) => {
+                    const selected = selection.includes(card.id);
+                    const task = stringProp(card, "taskId").trim();
+                    const title = (card.texts["title"] ?? "").trim();
+                    const fallbackTitle = !task && !title ? "Untitled card" : title;
+                    return (
+                      <div
+                        key={card.id}
+                        role="listitem"
+                        data-kanban-card={card.id}
                         style={{
-                          textAlign: "start",
-                          width: "100%",
-                          minHeight: size["target.min"],
-                          padding: 0,
-                          border: 0,
-                          color: color["text.primary"],
-                          background: "transparent",
-                          font: "inherit",
-                          userSelect: "none",
-                          cursor: "grab",
+                          position: "relative",
+                          borderRadius: size.radius.sm,
+                          padding: size.space["2"],
+                          border: `${String(size.space["1"] / 4)}px solid ${selected ? color["focus.ring"] : color["border.default"]}`,
+                          background: color["surface.panel"],
                           display: "grid",
                           gap: size.space["1"],
-                          overflowWrap: "anywhere",
                         }}
                       >
-                        {task && (
-                          <span
-                            style={{
-                              color: color["text.secondary"],
-                              fontSize: typography.caption.size,
-                            }}
-                          >
-                            {task}{" "}
-                          </span>
+                        {drop?.at === "before" && "id" in drop && drop.id === card.id && (
+                          <InsertionLine />
                         )}
-                        <strong>{fallbackTitle}</strong>
-                      </button>
-                      <KanbanCardMeta node={card} />
+                        <button
+                          ref={(button) =>
+                            button ? activeRegistry.register(card.id, button) : undefined
+                          }
+                          type="button"
+                          aria-pressed={selected}
+                          onPointerDown={(event) => {
+                            onDown(event, card);
+                          }}
+                          onClick={() => {
+                            select(card.id);
+                          }}
+                          style={{
+                            textAlign: "start",
+                            width: "100%",
+                            minHeight: size["target.min"],
+                            padding: 0,
+                            border: 0,
+                            color: color["text.primary"],
+                            background: "transparent",
+                            font: "inherit",
+                            userSelect: "none",
+                            cursor: "grab",
+                            display: "grid",
+                            gap: size.space["1"],
+                            overflowWrap: "anywhere",
+                          }}
+                        >
+                          {task && (
+                            <span
+                              style={{
+                                color: color["text.secondary"],
+                                fontSize: typography.caption.size,
+                              }}
+                            >
+                              {task}{" "}
+                            </span>
+                          )}
+                          <strong>{fallbackTitle}</strong>
+                        </button>
+                        <KanbanCardMeta node={card} />
+                      </div>
+                    );
+                  })}
+                  {drop?.at === "last" && (
+                    <div aria-hidden="true" style={{ position: "relative" }}>
+                      <InsertionLine />
                     </div>
-                  );
-                })}
-                {drop?.at === "last" && (
-                  <div aria-hidden="true" style={{ position: "relative" }}>
-                    <InsertionLine />
-                  </div>
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
       {problem && (
         <div role="alert" style={{ color: color["text.danger"] }}>
           {problem}

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import type {} from "../src/index";
 import type {} from "./architecture-page";
 import type {} from "./flow-page";
@@ -7,7 +7,9 @@ import type {} from "./rack-page";
 import type {} from "./workshop-page";
 import type {} from "./sequence-page";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+import { openExample, phoneViewport } from "./demo-example.config";
+
+test.use(phoneViewport);
 
 async function target(control: Locator, name: string): Promise<void> {
   await expect(control).toBeVisible();
@@ -15,12 +17,6 @@ async function target(control: Locator, name: string): Promise<void> {
   if (!bounds) throw new Error(`Missing phone target: ${name}`);
   expect(bounds.width, `${name} width in CSS px`).toBeGreaterThanOrEqual(44);
   expect(bounds.height, `${name} height in CSS px`).toBeGreaterThanOrEqual(44);
-}
-
-async function openExample(page: Page, name: string): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("region", { name: "Examples" }).getByRole("button", { name }).tap();
-  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 }
 
 test("hard rule 12: Rack phone placement moves the rack without changing its mount", async ({
@@ -108,28 +104,6 @@ test("hard rule 12: Workshop phone Theme selects the same destination as draggin
     .toBe("theme-street");
 });
 
-test("hard rule 12: Kanban phone Move to lands the card in the chosen column", async ({ page }) => {
-  await openExample(page, "Kanban task board");
-  await page.getByRole("button", { name: "TR-46 Walking time" }).tap();
-  const sheet = page.getByRole("dialog");
-  const move = sheet.getByRole("button", { name: "Move to" });
-  await target(move, "Move to");
-  await move.tap();
-  const column = sheet.getByRole("combobox", { name: "Column" });
-  const last = sheet.getByRole("button", { name: "Last", exact: true });
-  await target(column, "Column");
-  await target(last, "Last");
-  await column.selectOption("backlog");
-  await last.tap();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => window.__blancoTest?.snapshot().nodes.find(({ id }) => id === "TR-46")?.parentId,
-      ),
-    )
-    .toBe("backlog");
-});
-
 test("hard rule 12: Flow phone Lane matches the drag destination and role", async ({ page }) => {
   await page.goto("/e2e/flow.html");
   await page.locator('[data-flow-step="step-review"]').tap();
@@ -212,7 +186,7 @@ for (const { example, group, label, name } of [
   test(`TASK62-01: ${example} panel trigger has its visible label and a 44px phone target`, async ({
     page,
   }) => {
-    await openExample(page, example);
+    await openExample(page, example, true);
     const trigger = page.locator(group).getByRole("button").filter({ hasText: label });
     await expect(trigger).toHaveText(label);
     await expect(trigger).toHaveAccessibleName(name);

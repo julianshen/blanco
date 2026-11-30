@@ -1,6 +1,7 @@
 import type { CommandDefinition } from "@blanco/editor";
-import type { Cleanup, Result } from "@blanco/model";
+import type { Cleanup, Result, SceneNode } from "@blanco/model";
 import type { PresentationPlugin } from "@blanco/react";
+import { color } from "@blanco/theme";
 import { ARCHITECTURE_MANIFEST, architectureShapes, createArchitectureRules } from "./rules";
 import {
   ALL_ARCH_TYPES,
@@ -17,6 +18,21 @@ import { ArchBoundaryView, ArchComponentView } from "./views";
 
 export { ArchitectureBoardSurface } from "./arch-surface";
 export { ArchitectureNodeInspector } from "./inspector";
+
+const pictureShapes = architectureShapes.map((shape) => ({
+  ...shape,
+  exportSvg(node: SceneNode) {
+    const name = (node.texts["name"] ?? "").replace(/[&<>]/gu, (char) => {
+      if (char === "&") return "&amp;";
+      return char === "<" ? "&lt;" : "&gt;";
+    });
+    const boundary = node.type === BOUNDARY;
+    return (
+      `<rect width="${String(node.pose.w)}" height="${String(node.pose.h)}" rx="6" fill="${color[boundary ? "surface.canvas" : "surface.panel"]}" stroke="${color["border.strong"]}"/>` +
+      `<text x="12" y="23" font-size="14" fill="${color["text.primary"]}">${name}</text>`
+    );
+  },
+}));
 
 function register(operations: readonly (() => Result<Cleanup>)[]): Result<Cleanup> {
   const cleanups: Cleanup[] = [];
@@ -92,7 +108,7 @@ export function createArchitecturePlugin(): PresentationPlugin {
     manifest: ARCHITECTURE_MANIFEST,
     activate(registry) {
       return register([
-        ...architectureShapes.map((shape) => () => registry.registerShape(shape)),
+        ...pictureShapes.map((shape) => () => registry.registerShape(shape)),
         () => registry.registerRules(rules),
         () => registry.registerCommand(connect),
       ]);

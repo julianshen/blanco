@@ -1,5 +1,7 @@
 import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
-import type { Result, Sha256 } from "@blanco/model";
+import type { Result, Scene, Sha256 } from "@blanco/model";
+import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
+import { layoutSequence } from "@blanco/plugin-sequence";
 import { useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
@@ -12,6 +14,27 @@ interface PendingExport {
   readonly image: SvgExport;
   readonly omitted: SvgExport;
   readonly filename: string;
+}
+
+function pictureScene(scene: Scene): Scene {
+  const layout = scene.nodes.some(({ type }) => type.startsWith("blanco.sequence."))
+    ? layoutSequence(scene)
+    : scene;
+  if (!layout.edges.some(({ type }) => type === ARCHITECTURE_EDGE_TYPE)) return layout;
+  return {
+    ...layout,
+    edges: layout.edges.map((edge) => {
+      if (edge.type !== ARCHITECTURE_EDGE_TYPE) return edge;
+      const label = [edge.props["event"], edge.props["protocol"], edge.props["description"]].find(
+        (value): value is string => typeof value === "string" && value !== "",
+      );
+      return {
+        ...edge,
+        texts: { ...edge.texts, label: label ?? edge.texts["label"] ?? "" },
+        props: { ...edge.props, endArrow: "arrow" },
+      };
+    }),
+  };
 }
 
 /** [draft] Whole-board downloads with an explicit choice when objects need fallback. */
@@ -69,7 +92,7 @@ export function BoardFiles({
   };
   const picture = async (format: Picture): Promise<void> => {
     setPending(null);
-    const scene = source.snapshot().scene;
+    const scene = pictureScene(source.snapshot().scene);
     const filename = scene.title.trim() || "board";
     const imageSources = await readSvgImages(scene, (id) => source.assets.read(id, "original"));
     const request = {

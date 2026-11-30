@@ -34,6 +34,7 @@ type Node = (
     readonly texts?: SceneNode["texts"];
     readonly props?: SceneNode["props"];
     readonly parentId?: string;
+    readonly pose?: Partial<SceneNode["pose"]>;
   },
 ) => SceneNode;
 
@@ -71,7 +72,7 @@ function example(
       v: shape.v,
       parentId: patch?.parentId ?? null,
       order,
-      pose: { ...defaults.pose, x, y },
+      pose: { ...defaults.pose, x, y, ...patch?.pose },
       props: { ...defaults.props, ...patch?.props },
       texts: { ...defaults.texts, ...patch?.texts },
       assetIds: [],
@@ -108,6 +109,11 @@ export const examples: readonly Example[] = [
       nodes: [
         n("department", "engineering", 120, 96, { texts: { name: "Engineering" } }),
         n("person", "morgan", 405, 96, { texts: { name: "Morgan" } }),
+        n("department", "operations", 620, 96, { texts: { name: "Operations" } }),
+        n("position", "operations-director", 620, 245, {
+          texts: { title: "Operations Director" },
+          props: { departmentId: "operations" },
+        }),
         n("position", "director", 255, 245, {
           texts: { title: "Engineering Director" },
           props: { departmentId: "engineering", personId: "morgan" },
@@ -142,7 +148,7 @@ export const examples: readonly Example[] = [
           texts: { body: "Mark safe crossings" },
         }),
         n("round", "practice", 510, 100, {
-          props: { budgetPerMember: 3, localPractice: true },
+          props: { budgetPerMember: 1, localPractice: true },
           texts: { title: "Local practice round" },
         }),
         n("candidate", "practice-routes", 610, 285, {
@@ -189,9 +195,14 @@ export const examples: readonly Example[] = [
           texts: { title: "Route preview" },
           props: { taskId: "TR-43" },
         }),
-        n("card", "TR-46", 12, 40, {
+        n("card", "TR-38", 12, 40, {
           parentId: "review",
-          texts: { title: "Walking time", acceptance: "卡片顯示步行時間" },
+          texts: { title: "Map legend" },
+          props: { taskId: "TR-38" },
+        }),
+        n("card", "TR-46", 12, 160, {
+          parentId: "backlog",
+          texts: { title: "Walking time" },
           props: {
             taskId: "TR-46",
             tags: ["Mobile", "Maps"],
@@ -210,10 +221,30 @@ export const examples: readonly Example[] = [
     architectureShapes,
     (n) => ({
       nodes: [
-        n("service", "web", 100, 145, { texts: { name: "Upload API" } }),
-        n("queue", "jobs", 365, 145, { texts: { name: "Image jobs" } }),
-        n("worker", "image-worker", 615, 145, { texts: { name: "Image Worker" } }),
-        n("database", "library", 615, 335, { texts: { name: "Image library" } }),
+        n("boundary", "app-boundary", 80, 100, {
+          pose: { w: 520, h: 260 },
+          texts: { name: "Application services" },
+        }),
+        n("boundary", "worker-boundary", 80, 430, {
+          pose: { w: 520, h: 190 },
+          texts: { name: "Background processing" },
+        }),
+        n("service", "web", 20, 50, {
+          parentId: "app-boundary",
+          texts: { name: "Upload API" },
+        }),
+        n("queue", "jobs", 260, 50, {
+          parentId: "app-boundary",
+          texts: { name: "Image jobs" },
+        }),
+        n("worker", "image-worker", 20, 150, {
+          parentId: "worker-boundary",
+          texts: { name: "Image Worker" },
+        }),
+        n("database", "library", 260, 150, {
+          parentId: "app-boundary",
+          texts: { name: "Image library" },
+        }),
       ],
       edges: [
         ["web", "jobs", "Enqueue image"],
@@ -226,8 +257,8 @@ export const examples: readonly Example[] = [
         order: `h${String(i)}a`,
         a: { kind: "bound", target: from ?? "", portId: "out", fallback: { x: 0, y: 0 } },
         b: { kind: "bound", target: to ?? "", portId: "in", fallback: { x: 0, y: 0 } },
-        props: {},
-        texts: { label: label ?? "" },
+        props: { event: label ?? "" },
+        texts: {},
       })),
     }),
   ),
@@ -254,9 +285,17 @@ export const examples: readonly Example[] = [
         }),
         n("decision", "ready", 360, 160, {
           props: { laneId: "review", responsibleRole: "Reviewer" },
-          texts: { label: "Ready to publish?" },
+          texts: { label: "Approved?" },
         }),
-        n("end", "publish", 650, 160, {
+        n("activity", "review-copy", 135, 260, {
+          props: { laneId: "review", responsibleRole: "Reviewer" },
+          texts: { label: "Review copy" },
+        }),
+        n("activity", "schedule", 580, 160, {
+          props: { laneId: "review", responsibleRole: "Reviewer" },
+          texts: { label: "Schedule" },
+        }),
+        n("end", "publish", 800, 160, {
           props: { laneId: "review", responsibleRole: "Reviewer" },
           texts: { label: "Publish" },
         }),
@@ -266,9 +305,12 @@ export const examples: readonly Example[] = [
         }),
       ],
       edges: [
-        ["inspect", "ready", ""],
-        ["ready", "publish", "Ready"],
-        ["ready", "revise", "Needs changes"],
+        ["inspect", "review-copy", ""],
+        ["review-copy", "ready", ""],
+        ["ready", "schedule", "Yes"],
+        ["schedule", "publish", ""],
+        ["ready", "revise", "No"],
+        ["revise", "review-copy", ""],
       ].map(([from, to, label], i) => ({
         id: `branch-${String(i)}`,
         type: "blanco.flow.edge",
@@ -285,25 +327,50 @@ export const examples: readonly Example[] = [
     "sequence",
     "Sequence diagram",
     "Walk time request",
-    "Participants, a call and its return",
+    "Participants and alternative responses to a call",
     createSequencePlugin(),
     sequenceShapes,
     (n) => ({
       nodes: [
-        n("participant", "app", 150, 100, { texts: { name: "City app" } }),
-        n("participant", "api", 530, 100, { texts: { name: "Routing API" } }),
+        n("participant", "app", 150, 100, { texts: { name: "App" } }),
+        n("participant", "api", 530, 100, { texts: { name: "API" } }),
+        n("participant", "db", 265, 100, { texts: { name: "DB" } }),
         n("event", "request", 230, 230, {
           props: { fromParticipantId: "app", toParticipantId: "api" },
-          texts: { label: "Request walk time" },
+          texts: { label: "POST /favorites" },
         }),
-        n("event", "reply", 230, 330, {
+        n("fragment", "favorites-alt", 110, 290, {
+          pose: { w: 580, h: 170 },
+          props: {
+            kind: "alt",
+            branches: {
+              new: { label: "new favorite" },
+              existing: { label: "already saved" },
+            },
+          },
+          texts: { title: "alt" },
+        }),
+        n("event", "reply", 110, 50, {
+          parentId: "favorites-alt",
           props: {
             kind: "return",
             fromParticipantId: "api",
             toParticipantId: "app",
             callEventId: "request",
+            branchId: "new",
           },
-          texts: { label: "Walking duration" },
+          texts: { label: "201 Created" },
+        }),
+        n("event", "reply-existing", 110, 110, {
+          parentId: "favorites-alt",
+          props: {
+            kind: "return",
+            fromParticipantId: "api",
+            toParticipantId: "app",
+            callEventId: "request",
+            branchId: "existing",
+          },
+          texts: { label: "200 OK" },
         }),
         n("activation", "response", 560, 215, {
           props: { participantId: "api", startEventId: "request", endEventId: "reply" },
@@ -324,12 +391,12 @@ export const examples: readonly Example[] = [
         n("rack", "rack-a", 35, 50, { parentId: "room", texts: { title: "Rack A" } }),
         n("equipment", "router", 165, 50, {
           parentId: "room",
-          props: { rackId: "rack-a", startU: 1, heightU: 2 },
+          props: { rackId: "rack-a", startU: 1, heightU: 18 },
           texts: { title: "Edge router" },
         }),
         n("equipment", "switch", 165, 120, {
           parentId: "room",
-          props: { rackId: "rack-a", startU: 3, heightU: 1 },
+          props: { rackId: "rack-a", startU: 19, heightU: 1 },
           texts: { title: "Access switch" },
         }),
         n("equipment", "spare", 320, 50, { parentId: "room", texts: { title: "Spare switch" } }),
@@ -345,19 +412,37 @@ export const examples: readonly Example[] = [
     fabShapes,
     (n) => ({
       nodes: [
-        n("plan", "plan", 80, 90, { texts: { name: "Process bay A" } }),
-        n("area", "etch", 140, 160, { props: { planId: "plan" }, texts: { name: "Etch bay" } }),
-        n("equipment", "etcher", 195, 210, {
-          props: { planId: "plan", clearance: 15 },
-          texts: { name: "Etch tool" },
+        n("plan", "plan-b", 20, 32, {
+          pose: { w: 630, h: 280 },
+          props: { sourcePlanId: "plan-a", planVersion: "2" },
+          texts: { name: "Plan B" },
         }),
-        n("equipment", "meter", 365, 235, {
-          props: { planId: "plan", clearance: 10 },
+        n("area", "etch", 45, 66, {
+          props: { planId: "plan-b" },
+          texts: { name: "Etch bay" },
+        }),
+        n("equipment", "eq-l07-b", 160, 120, {
+          pose: { w: 120, h: 70 },
+          props: { planId: "plan-b", clearance: 60, sourceId: "eq-l07-a" },
+          texts: { name: "EQ-L07" },
+        }),
+        n("equipment", "meter", 380, 120, {
+          props: { planId: "plan-b", clearance: 10 },
           texts: { name: "Metrology station" },
         }),
-        n("path", "aisle", 570, 160, {
-          props: { planId: "plan" },
-          texts: { name: "Service aisle" },
+        n("path", "route-b", 140, 260, {
+          pose: { w: 240, h: 44 },
+          props: { planId: "plan-b" },
+          texts: { name: "Main Wafer Route" },
+        }),
+        n("plan", "plan-a", 20, 350, {
+          pose: { w: 630, h: 145 },
+          texts: { name: "Plan A" },
+        }),
+        n("equipment", "eq-l07-a", 160, 400, {
+          pose: { w: 120, h: 70 },
+          props: { planId: "plan-a", clearance: 60 },
+          texts: { name: "EQ-L07" },
         }),
       ],
     }),
