@@ -12,8 +12,8 @@ body,
   background: var(--canvas);
 }
 .board-home {
-  position: absolute;
-  z-index: 2;
+  flex: none;
+  color: var(--board-link-color);
 }
 
 .demo-diagram {

@@ -32,6 +32,14 @@ import { chromeCss } from "./chrome-styles";
 import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
 import { phoneCss } from "./phone-styles";
+import {
+  SearchContext,
+  SearchOverlay,
+  SearchTrigger,
+  searchKey,
+  useSearchController,
+} from "./board-search";
+import { searchCss } from "./search-styles";
 import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
 interface Chrome {
@@ -106,6 +114,8 @@ export function BoardRoot({
   children,
 }: BoardRootProps): ReactNode {
   const phoneLayout = usePhoneLayout();
+  const root = useRef<HTMLDivElement>(null);
+  const search = useSearchController(editor, root);
   const session = editor.session;
   useSyncExternalStore(
     useCallback((listener) => session.subscribeStatus(listener), [session]),
@@ -183,6 +193,7 @@ export function BoardRoot({
       value={{ editor, status, writable, role, selectTool, shortcuts, feedback, problem, run }}
     >
       <div
+        ref={root}
         className="blanco-root"
         data-blanco-board=""
         data-blanco-phone={phoneLayout ? "" : undefined}
@@ -209,6 +220,7 @@ export function BoardRoot({
         }}
         onKeyDownCapture={(event) => {
           if (
+            !search.state &&
             event.key === "Escape" &&
             !event.nativeEvent.isComposing &&
             !composing.current &&
@@ -233,6 +245,19 @@ export function BoardRoot({
             isTextInput(target)
           )
             return;
+          if (
+            event.key === searchKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !actionNames.some((action) =>
+              activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
+            )
+          ) {
+            event.preventDefault();
+            search.open();
+            return;
+          }
           if (
             !phoneLayout &&
             !event.altKey &&
@@ -289,8 +314,14 @@ export function BoardRoot({
         <style>
           {chromeCss}
           {phoneCss}
+          {searchCss}
         </style>
-        {children}
+        <SearchContext.Provider value={search}>
+          {children}
+          {search.state && (
+            <SearchOverlay editor={editor} root={root} stopFollowing={presence?.stopFollowing} />
+          )}
+        </SearchContext.Provider>
         {session.drafts && (
           <DraftsReview
             editor={editor}
@@ -334,7 +365,13 @@ function saveLabel(status: SessionStatus, problem: Problem | null): string {
 }
 
 /** Desktop board identity and observable session save state. [product p7, p10, hard rule 8] */
-export function Header({ className }: { readonly className?: string }): ReactNode {
+export function Header({
+  className,
+  leading,
+}: {
+  readonly className?: string;
+  readonly leading?: ReactNode;
+}): ReactNode {
   const { editor, status, role, problem } = useChrome();
   const session = editor.session;
   const title = useSyncExternalStore(
@@ -346,8 +383,10 @@ export function Header({ className }: { readonly className?: string }): ReactNod
     status.kind === "online" || status.kind === "offline" || session.exportPolicy !== undefined;
   return (
     <header className={["blanco-header", className].filter(Boolean).join(" ")}>
+      {leading}
       <span className="blanco-brand">Blanco</span>
       <h1>{title || "Untitled board"}</h1>
+      <SearchTrigger />
       <span>{shared ? "Shared document" : "Local document"}</span>
       {role === "commenter" && <span className="blanco-role">Comment only</span>}
       {role === "viewer" && label !== "View only" && <span className="blanco-role">View only</span>}

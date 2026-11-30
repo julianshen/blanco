@@ -226,6 +226,7 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
 
   for (const control of [
     page.getByRole("link", { name: "Your boards" }),
+    page.getByRole("button", { name: "Search", exact: true }),
     page.getByRole("button", { name: "Export", exact: true }),
     page.getByLabel("Import .blanco"),
   ]) {

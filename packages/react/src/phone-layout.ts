@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { breakpoint } from "@blanco/theme";
 
 const query = `(width < ${String(breakpoint.tablet.min)}px)`;
@@ -15,4 +15,36 @@ function subscribe(listener: () => void): () => void {
 
 export function usePhoneLayout(): boolean {
   return useSyncExternalStore(subscribe, matches, () => false);
+}
+
+interface VisualArea {
+  readonly height: number;
+  readonly bottom: number;
+}
+
+function measureViewport(): VisualArea {
+  const view = window.visualViewport;
+  return {
+    height: view?.height ?? window.innerHeight,
+    bottom: view ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0,
+  };
+}
+
+export function useVisualArea(): VisualArea {
+  const [area, setArea] = useState(measureViewport);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const onChange = (): void => {
+      setArea(measureViewport());
+    };
+    viewport?.addEventListener("resize", onChange);
+    viewport?.addEventListener("scroll", onChange);
+    window.addEventListener("resize", onChange);
+    return () => {
+      viewport?.removeEventListener("resize", onChange);
+      viewport?.removeEventListener("scroll", onChange);
+      window.removeEventListener("resize", onChange);
+    };
+  }, []);
+  return area;
 }

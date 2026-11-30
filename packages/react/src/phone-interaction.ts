@@ -14,7 +14,7 @@ import {
 export const PHONE_TOOL = "blanco.phone.select";
 export type PhoneMode = "select" | "pan" | "multiple" | "connect";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
-export type PhoneMenu = "insert" | "more" | "arrange" | "move" | "objects" | "search" | "ports";
+export type PhoneMenu = "insert" | "more" | "arrange" | "move" | "objects" | "ports";
 
 interface PhoneState {
   readonly mode: PhoneMode;
@@ -343,7 +343,7 @@ export function createPhoneInteraction(
         const parent =
           state.menu === "arrange" || state.menu === "ports"
             ? null
-            : state.menu === "objects" || state.menu === "search"
+            : state.menu === "objects"
               ? "more"
               : null;
         update({ menu: parent });

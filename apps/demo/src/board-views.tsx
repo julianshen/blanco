@@ -125,12 +125,17 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
       <div className="demo-host-chrome">
         {solo && (
           <div className="demo-board-header">
-            <Board.Header />
+            <Board.Header
+              leading={
+                <a href="#" className="board-home">
+                  Your boards
+                </a>
+              }
+            />
             <OfflineStatus />
           </div>
         )}
         <div className="demo-host-actions">
-          {solo && <a href="#">Your boards</a>}
           <div className="demo-host-tools" role="toolbar" aria-label="Right view tools">
             <button
               type="button"

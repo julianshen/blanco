@@ -12,7 +12,7 @@ import {
   applyTransform,
   type Bounds,
 } from "@blanco/geometry";
-import type { JsonValue, Pose, Result, SceneNode } from "@blanco/model";
+import type { Id, JsonValue, Pose, Result, SceneNode } from "@blanco/model";
 import type {
   Availability,
   Camera,
@@ -31,6 +31,7 @@ export const VIEW_COMMAND_IDS: ReadonlySet<string> = new Set([
   "core.view.zoom",
   "core.view.fit",
   "core.view.previous",
+  "core.view.set",
   "core.select.set",
   "core.select.clear",
   "core.tool.set",
@@ -96,6 +97,9 @@ export function validateCoreInput(
       )
         return invalid();
       break;
+    case "core.view.set":
+      if (!readView(input)) return invalid();
+      break;
     case "core.select.set":
       if (!Array.isArray(input["ids"]) || !input["ids"].every((id) => typeof id === "string"))
         return invalid();
@@ -123,6 +127,29 @@ function validCamera(camera: Camera): boolean {
 
 function clampZoom(zoom: number): number {
   return Math.max(GEOMETRY_MIN_ZOOM, Math.min(GEOMETRY_MAX_ZOOM, zoom));
+}
+
+function readView(
+  input: JsonValue,
+): { readonly camera: Camera; readonly selection: readonly Id[] } | null {
+  if (!isRecord(input)) return null;
+  const { camera, selection } = input;
+  if (
+    !isRecord(camera) ||
+    !Array.isArray(selection) ||
+    !selection.every((id): id is Id => typeof id === "string")
+  )
+    return null;
+  const { zoom, offsetX, offsetY } = camera;
+  if (!isFiniteNumber(zoom) || !isFiniteNumber(offsetX) || !isFiniteNumber(offsetY)) return null;
+  const next = { zoom, offsetX, offsetY };
+  return validCamera(next) ? { camera: next, selection } : null;
+}
+
+function liveSelection(context: CommandContext, ids: readonly Id[]): readonly Id[] {
+  const scene = context.session.snapshot().scene;
+  const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
+  return [...new Set(ids.filter((id) => known.has(id)))];
 }
 
 function nodeWorldBounds(
@@ -381,6 +408,17 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
       },
     },
     {
+      id: "core.view.set",
+      describe: () => "Set camera and selection",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        const view = readView(input);
+        if (!view) return validationError("core.view.set requires a valid camera and selection");
+        context.setView({ camera: view.camera, selection: liveSelection(context, view.selection) });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
       id: "core.select.set",
       describe: () => "Set selection",
       availability: (): Availability => ({ available: true }),
@@ -392,17 +430,7 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         ) {
           return validationError("core.select.set requires { ids: string[] }");
         }
-        const scene = context.session.snapshot().scene;
-        const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
-        const next: string[] = [];
-        const seen = new Set<string>();
-        for (const id of input["ids"]) {
-          if (known.has(id) && !seen.has(id)) {
-            seen.add(id);
-            next.push(id);
-          }
-        }
-        context.setView({ selection: next });
+        context.setView({ selection: liveSelection(context, input["ids"]) });
         return { ok: true, value: { affected: [] } };
       },
     },

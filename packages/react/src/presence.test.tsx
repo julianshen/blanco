@@ -122,13 +122,15 @@ it.each([
   act(() => {
     f.emit(names.map((name) => ({ name, actorId: name, value })));
   });
-  expect(screen.getAllByRole("button")).toHaveLength(cap);
+  const avatars = () =>
+    screen.queryAllByRole("button").filter((button) => button.hasAttribute("data-blanco-avatar"));
+  expect(avatars()).toHaveLength(cap);
   for (const name of names.slice(0, cap)) expect(screen.getByRole("button", { name })).toBeTruthy();
   expect(screen.getByText(`+${String(names.length - cap)}`)).toBeTruthy();
   act(() => {
     f.emit([]);
   });
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(avatars()).toHaveLength(0);
 });
 
 it("C-07 and hard rule 7: field presence uses binding anchors, freezes during composition and decorates the same input", () => {

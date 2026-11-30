@@ -1,3 +1,4 @@
+import { SearchTrigger } from "./board-search";
 import {
   useCallback,
   useEffect,
@@ -475,6 +476,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
 
 export const Board: Omit<BoardComponents, "Toolbar"> & {
   readonly Header: typeof Header;
+  readonly Search: typeof SearchTrigger;
   readonly Toolbar: typeof Toolbar;
   readonly Phone: typeof PhoneToolbar;
-} = { Canvas, Header, Toolbar, Inspector, ObjectList, Phone: PhoneToolbar };
+} = { Canvas, Header, Toolbar, Inspector, ObjectList, Phone: PhoneToolbar, Search: SearchTrigger };

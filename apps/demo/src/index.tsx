@@ -15,7 +15,7 @@ import {
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import { color, size } from "@blanco/theme";
+import { color } from "@blanco/theme";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
@@ -66,6 +66,7 @@ async function mount(): Promise<void> {
   const container = document.querySelector<HTMLElement>("#root");
   if (!container) throw new Error("Missing demo shell");
   container.style.setProperty("--canvas", color["surface.canvas"]);
+  container.style.setProperty("--board-link-color", color["text.link"]);
   const root = createRoot(container);
   const e2e = import.meta.env.MODE === "e2e";
   let writes = 0;
@@ -450,23 +451,15 @@ function Demo({
   return (
     <>
       <div className="demo-board-header">
-        <Board.Header />
+        <Board.Header
+          leading={
+            <a href="#" className="board-home">
+              Your boards
+            </a>
+          }
+        />
         <OfflineStatus />
       </div>
-      <a
-        href="#"
-        className="board-home"
-        style={{
-          top: size["header.height"] + size.space["2"],
-          left: size.space["3"],
-          background: color["surface.panel"],
-          color: color["text.link"],
-          padding: size.space["2"],
-          borderRadius: size.radius.sm,
-        }}
-      >
-        Your boards
-      </a>
       <div className="demo-desktop-actions">
         <BoardFiles importFile={importFile} source={source} />
       </div>

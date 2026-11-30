@@ -30,7 +30,7 @@ interface Viewport {
 export interface ViewPresence extends StagePresence {
   viewport(size: Viewport | undefined): void;
   follow(actorId: Id): void;
-  stopFollowing(): boolean;
+  readonly stopFollowing: () => boolean;
   readonly readFollow: () => StagePresenceMember | undefined;
   readonly subscribeFollow: (listener: () => void) => Cleanup;
   cursor(point: Point | undefined): void;

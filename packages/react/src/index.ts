@@ -9,3 +9,4 @@ export { useBoundText } from "./bound-text";
 export { useBoundConfirmation } from "./bound-confirmation";
 export { useGesture } from "./bound-gesture";
 export { resolveBoundTarget } from "./bound-scene";
+export { useBoardSearchTarget } from "./board-search";

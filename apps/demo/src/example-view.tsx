@@ -8,7 +8,7 @@ import { OrgChartSurface } from "@blanco/plugin-org";
 import { rackPlanTool } from "@blanco/plugin-rack";
 import { createSequenceCanvasSession, sequenceTimelineTool } from "@blanco/plugin-sequence";
 import { WorkshopBoardSurface } from "@blanco/plugin-workshop";
-import { Board, useEditor } from "@blanco/react";
+import { Board, useBoardSearchTarget, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { useState, type ReactNode } from "react";
@@ -84,7 +84,8 @@ export function ExampleContents({
   const editor = useEditor();
   const [canvas, setCanvas] = useState(false);
   const custom = diagram(editor, example);
-  const showingDiagram = custom !== null && !canvas;
+  const searchTarget = useBoardSearchTarget();
+  const showingDiagram = custom !== null && !canvas && searchTarget === null;
   const toggle =
     custom === null || (example.kanban && !showKanbanCanvas) ? null : (
       <button
