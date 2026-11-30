@@ -60,7 +60,7 @@ finding. Reports: [codex.md](codex.md), [antigravity.md](antigravity.md), [openc
 | OC-07 | Capability behaviour | fixed as revision | Matrix in `contracts.md` (R-21) |
 | OC-08 | Acceptance fixtures and assertions | partly | `acceptance.md` gives level, fixture, steps and assertion per ID. Only the TR-46 fixtures exist. |
 | OC-09 | Text, IME and Yjs semantics | partly | `TextBinding`, `TextEditOp`, checkpoint `engineState`. Anchor serialization and Yjs naming stay provisional (R-12). |
-| OC-10 | Hard rules not pinned to tests | open | Needs a conformance checklist once packages have code |
+| OC-10 | Hard rules not pinned to tests | partly | `docs/specs/conformance.md`. Server parts of rules 1, 8, 9 and 10 are uncovered until `apps/server` exists; client gaps are listed there. |
 
 ## Round two
 
@@ -130,7 +130,7 @@ Needed before or during frontend work:
 - Phone mockups of the eight plugins.
 - Bundler, service worker tooling, spatial index and ZIP libraries, end-to-end and device testing
   (OD-06, OD-09, OD-10, OD-11).
-- A conformance checklist mapping each hard rule in `CLAUDE.md` to tests (OC-10).
+- Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 
 Parked with the backend:
 
