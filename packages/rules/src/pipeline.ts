@@ -19,7 +19,7 @@ export interface PipelineOutput {
 
 /** Shared ordered, atomic transaction pipeline. [arch p9–10, R-24]
  * [draft] Both submitted and normalized counts obey maxOps. Private null writes delete keys;
- * writes remain ordered in the output. Edge types require owning rules (R-24).
+ * writes remain ordered in the output. Node and edge writes require owning rules.
  * Plugin callback exceptions propagate; returned failures remain problems.
  * Ports are checked for every put in its staged scene and again for surviving puts in the final
  * scene. Callbacks must be pure.
@@ -48,18 +48,14 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
     const owners = new Map<string, DomainRules>();
     const readPrivate = (key: string): JsonValue | undefined =>
       overlay.has(key) ? (overlay.get(key) ?? undefined) : context.readPrivate(key);
-    const remember = (type: string): void => {
+    const requireOwner = (kind: "node" | "edge", type: string, id: Id): void => {
       const owner = rules.rulesFor(type);
-      if (owner) owners.set(owner.pluginId, owner);
-    };
-    const known = (type: string, id: Id): void => {
-      if (!rules.shape(type)) reject("RULE_VIOLATION", `Missing shape ${type}`, requestId, id);
-      remember(type);
-    };
-    const knownEdge = (type: string, id: Id): void => {
-      const owner = rules.rulesFor(type);
-      if (!owner) reject("RULE_VIOLATION", `Missing edge rules for ${type}`, requestId, id);
+      if (!owner) reject("RULE_VIOLATION", `Missing ${kind} rules for ${type}`, requestId, id);
       owners.set(owner.pluginId, owner);
+    };
+    const knownNode = (type: string, id: Id): void => {
+      if (!rules.shape(type)) reject("RULE_VIOLATION", `Missing shape ${type}`, requestId, id);
+      requireOwner("node", type, id);
     };
     const perform = (op: Op, planned: boolean): void => {
       if (op.op === "domain.run" || op.op === "history.undo" || op.op === "history.redo")
@@ -82,14 +78,14 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
         removed.has(id)
       )
         reject("DELETED", "Transaction already removed this id", requestId, id);
-      if (oldNode) known(oldNode.type, oldNode.id);
-      if (oldEdge) knownEdge(oldEdge.type, oldEdge.id);
+      if (oldNode) knownNode(oldNode.type, oldNode.id);
+      if (oldEdge) requireOwner("edge", oldEdge.type, oldEdge.id);
       if (op.op === "node.add") {
-        known(op.node.type, op.node.id);
+        knownNode(op.node.type, op.node.id);
         const shape = rules.shape(op.node.type);
         if (shape) checkInitialProps(shape, op.node, planned, requestId);
       }
-      if (op.op === "edge.put") knownEdge(op.type, op.id);
+      if (op.op === "edge.put") requireOwner("edge", op.type, op.id);
       if ((op.op === "field.set" || op.op === "field.unset") && op.target === "node" && oldNode) {
         const access = rules.shape(oldNode.type)?.fieldAccess(op.path);
         if (access !== "writable" && !(planned && access === "command-only"))

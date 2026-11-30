@@ -6,7 +6,7 @@ export interface RuleSet {
   shape(type: string): ShapeDefinition | undefined;
   rulesFor(typeOrCommand: string): DomainRules | undefined;
 }
-/** [R-10] Rejects duplicate registrations. [draft] Registry failures use requestId "rules". */
+/** [R-10, arch p10] Rejects duplicate and unowned shape registrations. [draft] Registry failures use requestId "rules". */
 export function createRuleSet(input: {
   readonly shapes: readonly ShapeDefinition[];
   readonly rules: readonly DomainRules[];
@@ -40,11 +40,25 @@ export function createRuleSet(input: {
     plugins.set(rules.pluginId, rules);
   }
   const ordered = [...plugins.values()].sort((a, b) => b.pluginId.length - a.pluginId.length);
+  const rulesFor = (name: string): DomainRules | undefined =>
+    ordered.find((rules) => name.startsWith(`${rules.pluginId}.`));
+  for (const type of shapes.keys()) {
+    if (!rulesFor(type))
+      return {
+        ok: false,
+        problem: {
+          code: "VALIDATION",
+          message: `Missing node rules for ${type}`,
+          requestId: "rules",
+          retryable: false,
+        },
+      };
+  }
   return {
     ok: true,
     value: {
       shape: (type) => shapes.get(type),
-      rulesFor: (name) => ordered.find((rules) => name.startsWith(`${rules.pluginId}.`)),
+      rulesFor,
     },
   };
 }

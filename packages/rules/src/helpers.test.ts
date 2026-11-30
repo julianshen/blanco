@@ -24,6 +24,17 @@ it("R-10: ownership uses the longest dot-delimited prefix and rejects collisions
     if (!bad.ok) expect(bad.problem.code).toBe("VALIDATION");
   }
 });
+it("arch p10: createRuleSet refuses a shape without owning rules", () => {
+  const result = createRuleSet({
+    shapes: [shape("table.entity")],
+    rules: [plugin({ pluginId: "tabletop" })],
+  });
+  expect(result).toMatchObject({
+    ok: false,
+    problem: { code: "VALIDATION", message: "Missing node rules for table.entity" },
+  });
+});
+
 it("arch p10: migrations run one version at a time, validate the staged scene and preserve input", () => {
   const steps: number[] = [];
   const known = shape("test.board.card", {
@@ -36,7 +47,7 @@ it("arch p10: migrations run one version at a time, validate the staged scene an
       };
     },
   });
-  const registry = createRuleSet({ shapes: [known], rules: [] });
+  const registry = createRuleSet({ shapes: [known], rules: [plugin()] });
   if (!registry.ok) throw new Error("registry");
   const unknown = node("unknown", { type: "missing", v: 99 });
   const input = scene({ nodes: [node("card"), unknown] }),
@@ -64,7 +75,7 @@ it("arch p10: migrations run one version at a time, validate the staged scene an
       migrateOne: (n) => ({ ok: true, value: { ...n, v: 2, props: { title: 42 } } }),
     }),
   ]) {
-    const rules = createRuleSet({ shapes: [badShape], rules: [] });
+    const rules = createRuleSet({ shapes: [badShape], rules: [plugin()] });
     if (!rules.ok) throw new Error("registry");
     const bad = migrateScene(input, rules.value);
     expect(bad.ok).toBe(false);
@@ -94,7 +105,7 @@ it("R-24: migration callback exceptions propagate unchanged", () => {
         },
       }),
     ],
-    rules: [],
+    rules: [plugin()],
   });
   if (!rules.ok) throw new Error("registry");
   const input = scene({ nodes: [node("card")] });

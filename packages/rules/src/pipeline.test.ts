@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { applyOps, canonicalJson } from "@blanco/model";
+import { applyOps, canonicalJson, sha256Utf8 } from "@blanco/model";
 import type { Op, Result, Role, SceneNode } from "@blanco/model";
 import { createRuleSet } from "./rule-set";
 import { runTransaction } from "./pipeline";
@@ -86,6 +86,48 @@ it("arch p10: unknown types cannot be created or mutated and survive unrelated c
     "RULE_VIOLATION",
   );
 });
+const unowned = node("table", { type: "table.entity", props: { title: "Orders" } });
+it.each([
+  { op: "node.add", node: { ...unowned, id: "new-table", order: "a" } },
+  { op: "field.set", target: "node", id: unowned.id, path: ["title"], value: "Customers" },
+  { op: "field.unset", target: "node", id: unowned.id, path: ["title"] },
+  { op: "node.place", id: unowned.id, parentId: null, order: "a" },
+  { op: "node.remove", id: unowned.id },
+  { op: "node.lock", id: unowned.id, locked: true },
+  { op: "node.assets", id: unowned.id, assetIds: [] },
+  {
+    op: "text.replaceIf",
+    at: { nodeId: unowned.id, field: "title" },
+    expectedHash: sha256Utf8(""),
+    text: "Orders",
+  },
+] satisfies Op[])("arch p10: $op refuses a registered node type without owning rules", (op) => {
+  const registered = value(createRuleSet({ shapes: definitions(), rules: [plugin()] }));
+  const table = shape(unowned.type);
+  // Inject only a shape to test the pipeline guard independently of createRuleSet.
+  const input = scene({ nodes: [unowned] });
+  const before = canonicalJson(input);
+  const result = runTransaction(
+    { ...registered, shape: (type) => (type === table.type ? table : registered.shape(type)) },
+    {
+      context: {
+        scene: input,
+        actorId: "user",
+        role: "editor",
+        now: 0,
+        readPrivate: () => undefined,
+      },
+      ops: [op],
+      env: { requestId: "request" },
+    },
+  );
+  expect(result).toMatchObject({
+    ok: false,
+    problem: { code: "RULE_VIOLATION", message: "Missing node rules for table.entity" },
+  });
+  expect(canonicalJson(input)).toBe(before);
+});
+
 it("arch p5: dispositions are inserted immediately before removal and invert cleanly", () => {
   const bound = {
     kind: "bound",
