@@ -12,9 +12,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@blanco/model": "*",
     "@blanco/geometry": "*",
+    "@blanco/model": "*",
     "@blanco/rules": "*",
-    "@blanco/session": "*"
+    "@blanco/session": "*",
+    "yjs": "^13.6.33"
   }
 }

@@ -9,6 +9,7 @@ export interface PendingScope {
 
 export interface PendingRecord {
   readonly txn: Txn;
+  /** Journal operations, with full field state for pending text edits. */
   readonly normalized: readonly Op[];
   readonly inverse: readonly Op[];
   readonly description?: string;

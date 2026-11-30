@@ -443,6 +443,12 @@ lint or listed as a hard rule.
     Deduplication receipts are likewise kept independently of prunable commit bodies.
   - Dropping live field documents does not discard engine state held by retained checkpoints.
   - A checkpoint stores engine state as a map from field address to encoded document.
+  - A field that has text but no engine state yet (for example one created by `node.add`) is
+    seeded the same way on every side: a fresh document whose client ID comes from the shared
+    pure function in `@blanco/model`, with one insert of the whole text at index 0. Without a
+    common seed, the first edit references history the other side never saw (TASK73-V01). `[draft]`
+  - The document holds one text root with string content only; anything else is rejected
+    (TASK70-V01).
 - **Reason:** small state vectors, lazy loading of fields that are not being edited, and no shared
   document whose history grows with every field on the board.
 - **Cost:** more engine objects in memory for boards with many open editors.

@@ -29,7 +29,13 @@ import {
   type FrameRecorder,
   request,
 } from "./test-support.ts";
-import { decodeBase64, encodeBase64, fieldKey } from "./text-engine.ts";
+import {
+  decodeBase64,
+  encodeBase64,
+  engineStateToCheckpoint,
+  fieldKey,
+  RoomTextEngine,
+} from "./text-engine.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
 if (!rect) throw new Error("Missing core rectangle");
@@ -444,6 +450,35 @@ describe("S4 text engine", () => {
     } finally {
       await Promise.all([closeSocket(ian.socket), closeSocket(yuki.socket)]);
     }
+  });
+
+  it("TASK73-V03: a rejected map update leaves the server field ready for a later edit", () => {
+    const at = { nodeId: "n", field: "label" };
+    const engine = new RoomTextEngine(new Map(), "yjs-v1");
+    const client = new Y.Doc();
+    const first = edit(client, 0, "before");
+    expect(engine.apply("", { op: "text.edit", at, engine: "yjs-v1", ...first })).toEqual({
+      ok: true,
+      value: "before",
+    });
+    const safe = engineStateToCheckpoint(engine.state);
+    const map = new Y.Doc();
+    map.getMap("text").set("shape", "not text");
+    expect(
+      engine.apply("before", {
+        op: "text.edit",
+        at,
+        engine: "yjs-v1",
+        base: baseVector(),
+        data: encodeBase64(Y.encodeStateAsUpdate(map)),
+      }),
+    ).toMatchObject({ ok: false, problem: { code: "VALIDATION" } });
+    expect(engineStateToCheckpoint(engine.state)).toEqual(safe);
+    const next = edit(client, 6, "!");
+    expect(engine.apply("before", { op: "text.edit", at, engine: "yjs-v1", ...next })).toEqual({
+      ok: true,
+      value: "before!",
+    });
   });
 
   it("TASK70-V02: colon-bearing addresses keep separate checkpoint documents", async () => {

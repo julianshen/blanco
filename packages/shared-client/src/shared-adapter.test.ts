@@ -219,6 +219,219 @@ it("TR-46 failure 3: a deleted object drops the speculative text and keeps the s
   await b.close();
 });
 
+it.each(["a-first", "b-first"] as const)(
+  "TASK-73: two adapters from one baseline merge text in either commit order (%s)",
+  async (order) => {
+    const h = setup();
+    const [a, b] = await pair(h);
+    const textA = a.text(at);
+    const textB = b.text(at);
+    const fromA = textA.anchorAt(0);
+    const fromB = textB.anchorAt(0);
+    const first = order === "a-first" ? textA : textB;
+    const second = order === "a-first" ? textB : textA;
+    const firstAnchor = order === "a-first" ? fromA : fromB;
+    const secondAnchor = order === "a-first" ? fromB : fromA;
+    expect(
+      must(first.replace(firstAnchor, firstAnchor, order === "a-first" ? "A" : "B")).local,
+    ).toBe("volatile");
+    await h.flush();
+    expect(
+      must(second.replace(secondAnchor, secondAnchor, order === "a-first" ? "B" : "A")).local,
+    ).toBe("volatile");
+    await h.flush();
+    expect(h.sent.map(({ txn }) => txn.ops[0]?.op)).toEqual(["text.edit", "text.edit"]);
+    expect(textA.read()).toBe(textB.read());
+    expect(textA.read()).toHaveLength(2);
+    expect(textA.read()).toContain("A");
+    expect(textA.read()).toContain("B");
+    textA.release();
+    textB.release();
+    await a.close();
+    await b.close();
+  },
+);
+
+it("TASK-73: an anchor keeps its place across a remote insert before it", async () => {
+  const base = seed();
+  const scene: Scene = {
+    ...base,
+    nodes: base.nodes.map((node) =>
+      node.id === "card" ? { ...node, texts: { label: "ab" } } : node,
+    ),
+  };
+  const h = setup(scene);
+  const [a, b] = await pair(h);
+  const textA = a.text(at);
+  const textB = b.text(at);
+  const anchor = textA.anchorAt(1);
+  const from = textB.anchorAt(0);
+  must(textB.replace(from, from, "X"));
+  await h.flush();
+  expect(textA.read()).toBe("Xab");
+  expect(textA.indexOf(anchor)).toBe(2);
+  textA.release();
+  textB.release();
+  await a.close();
+  await b.close();
+});
+
+it("TASK-73: a reload with pending text.edit resends one transaction", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const open = async (): Promise<Session> =>
+    must(
+      await createSharedAdapter({ ...h.options("a"), pendingStore: store }).open({
+        boardId: "room",
+      }),
+    );
+  const first = await open();
+  await h.flush();
+  h.disconnect("a");
+  const binding = first.text(at);
+  const from = binding.anchorAt(0);
+  const receipt = must(binding.replace(from, from, "queued"));
+  expect(binding.read()).toBe("queued");
+  binding.release();
+  await first.close();
+
+  const reopened = await open();
+  await h.flush();
+  expect(h.sent.map(({ txn }) => txn.id)).toEqual([receipt.txnId]);
+  expect(h.sent[0]?.txn.ops[0]?.op).toBe("text.edit");
+  expect(await outcome(receipt)).toBe("UNAVAILABLE");
+  expect(h.accepted).toHaveLength(1);
+  const read = reopened.text(at);
+  expect(read.read()).toBe("queued");
+  read.release();
+  await reopened.close();
+});
+
+it("TASK-73: a rejected edit restores the baseline and keeps the typed text as a draft", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const a = must(
+    await createSharedAdapter({ ...h.options("a"), pendingStore: store }).open({
+      boardId: "room",
+    }),
+  );
+  await h.flush();
+  h.disconnect("a");
+  const binding = a.text(at);
+  const baseline = binding.read();
+  const from = binding.anchorAt(baseline.length);
+  const receipt = must(binding.replace(from, from, "typed"));
+  expect(binding.read()).toBe("typed");
+  await h.flush();
+  const queued = must(await store.load({ boardId: "room", actorId: "a" })).pending[0];
+  if (!queued) throw new Error("Missing queued text edit");
+  h.deny(queued.txn.id);
+  await h.reconnect();
+  await h.flush();
+  expect(await outcome(receipt)).toBe("RULE_VIOLATION");
+  expect(binding.read()).toBe(baseline);
+  expect(a.drafts?.list()).toMatchObject([{ id: receipt.txnId, texts: [{ at, text: "typed" }] }]);
+  binding.release();
+  await a.close();
+});
+
+it("TASK73-V02: a held rejection after reload preserves text based on earlier Yjs edits", async () => {
+  const h = setup({
+    ...seed(),
+    nodes: [{ ...node("card"), texts: { label: "base" } }, node("other", "a")],
+  });
+  const history = await open(h, "b");
+  const store = createMemoryPendingStore();
+  const scope = { boardId: "room", actorId: "a" };
+  const reopen = async () =>
+    must(
+      await createSharedAdapter({
+        ...h.options("a"),
+        pendingStore: store,
+      }).open({ boardId: "room" }),
+    );
+  let current: Session | undefined;
+  try {
+    await h.flush();
+    const prior = history.text(at);
+    const priorEnd = prior.anchorAt(4);
+    must(prior.replace(priorEnd, priorEnd, " history"));
+    await h.flush();
+    expect(prior.read()).toBe("base history");
+
+    current = await reopen();
+    await h.flush();
+    const text = current.text(at);
+    const end = text.anchorAt(text.read().length);
+    const receipt = must(text.replace(end, end, " typed"));
+    expect(text.read()).toBe("base history typed");
+    h.deny(receipt.txnId);
+    // Leave the transaction marked sent in the journal and lose its rejection on close.
+    await h.flush((frame) => frame.t !== "reject");
+    expect(h.sent.filter(({ actor }) => actor === "a")).toHaveLength(1);
+    expect(must(await store.load(scope)).pending[0]?.sent).toBe(true);
+    await current.close();
+    current = await reopen();
+    await h.flush();
+
+    expect(h.sent.filter(({ actor }) => actor === "a").map(({ txn }) => txn.id)).toEqual([
+      receipt.txnId,
+      receipt.txnId,
+    ]);
+    expect(current.text(at).read()).toBe("base history");
+    expect(current.drafts?.list()).toMatchObject([
+      {
+        id: receipt.txnId,
+        problem: { code: "RULE_VIOLATION" },
+        texts: [{ at, text: "base history typed" }],
+      },
+    ]);
+    expect(h.accepted).toHaveLength(1);
+  } finally {
+    await Promise.all([history.close(), current?.close()]);
+  }
+});
+
+it("TASK-73: without richTextMerge the binding still submits text.replaceIf", async () => {
+  const h = setup();
+  const options = h.options("a");
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              return link.onMessage((frame) => {
+                listener(
+                  frame.t === "welcome"
+                    ? {
+                        ...frame,
+                        capabilities: frame.capabilities.filter((item) => item !== "richTextMerge"),
+                      }
+                    : frame,
+                );
+              });
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  expect(a.capabilities).not.toContain("richTextMerge");
+  const binding = a.text(at);
+  const from = binding.anchorAt(0);
+  must(binding.replace(from, from, "plain"));
+  await h.flush();
+  expect(h.sent[0]?.txn.ops[0]?.op).toBe("text.replaceIf");
+  expect(binding.read()).toBe("plain");
+  binding.release();
+  await a.close();
+});
+
 it("R-18 item 3: epoch barrier isolates outstanding work and invalidates old text anchors", async () => {
   const h = setup();
   const a = await open(h);
@@ -1245,10 +1458,10 @@ it("TASK65-03: welcome advertises only implemented capabilities and carries thei
   expect(a.capabilities).toEqual([]);
   expect(a.history).toBeUndefined();
   await h.flush();
-  expect(a.capabilities).toEqual(["history", "offlineQueue"]);
+  expect(a.capabilities).toEqual(["history", "richTextMerge", "offlineQueue"]);
   expect(a.history?.undoTarget()).toBeNull();
   expect(a.history?.redoTarget()).toBeNull();
-  expect(notifications).toContainEqual(["history", "offlineQueue"]);
+  expect(notifications).toContainEqual(["history", "richTextMerge", "offlineQueue"]);
   h.disconnect("a");
   granted = ["presence"];
   await h.reconnect();

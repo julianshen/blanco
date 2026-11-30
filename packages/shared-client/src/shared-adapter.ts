@@ -45,12 +45,18 @@ import type {
 import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
 import { SharedPresence } from "./presence";
 import { isHistoryOp, SharedHistory } from "./history";
-import { bindText, journalTexts, writtenTexts } from "./text";
+import { bindText, journalTexts, readText, writtenTexts } from "./text";
+import { TextFields } from "./text-engine";
 import { copy, err, failure, fingerprint, Listeners, ok, validHistoryDescription } from "./values";
 
 const handshakeMs = 15_000;
 const bufferLimit = 1024;
-const implementedCapabilities: readonly Capability[] = ["offlineQueue", "presence", "history"];
+const implementedCapabilities: readonly Capability[] = [
+  "offlineQueue",
+  "presence",
+  "history",
+  "richTextMerge",
+];
 
 interface KnownReceipt {
   readonly payload: string;
@@ -166,6 +172,8 @@ class SharedSession implements SharedClientSession {
   private draftList: readonly Draft[] = Object.freeze([]);
   private announcedDrafts = this.draftList;
   private confirmed: Scene;
+  private confirmedText = new TextFields();
+  private projectedText = new TextFields();
   private view: Snapshot;
   private readonly tombstones = new Set<Id>();
   private readonly projectedTombstones = new Set<Id>();
@@ -276,6 +284,17 @@ class SharedSession implements SharedClientSession {
 
   text(at: TextAddress): TextBinding {
     const id = String(++this.bindingCounter);
+    const merge = this.capabilities.includes("richTextMerge")
+      ? {
+          anchorAt: (index: number): string => {
+            const anchor = this.projectedText.anchorAt(at, index, this.fieldText(at));
+            return anchor ?? "invalid";
+          },
+          indexOf: (anchor: string): number | null =>
+            this.projectedText.indexOf(at, anchor, this.fieldText(at)),
+          replace: (from: number, to: number, text: string) => this.replaceText(at, from, to, text),
+        }
+      : undefined;
     return bindText(
       this,
       at,
@@ -288,7 +307,32 @@ class SharedSession implements SharedClientSession {
         };
       },
       this.closed,
+      merge,
     );
+  }
+
+  private fieldText(at: TextAddress): string {
+    return readText(this.view.scene, at) ?? "";
+  }
+
+  private replaceText(at: TextAddress, from: number, to: number, text: string): Result<Receipt> {
+    const engine = this.projectedText.clone();
+    const current = this.fieldText(at);
+    if (readText(this.view.scene, at) === undefined)
+      return err(this.problem("DELETED", "The text object is gone"));
+    const edit = engine.edit(at, from, to, text, current);
+    if (!edit.ok) return edit;
+    const receipt = this.submit([
+      {
+        op: "text.edit",
+        at,
+        engine: "yjs-v1",
+        base: edit.value.base,
+        data: edit.value.data,
+      },
+    ]);
+    if (receipt.ok) this.projectedText = engine;
+    return receipt;
   }
 
   async start(signal?: AbortSignal): Promise<Result<SharedClientSession>> {
@@ -467,10 +511,15 @@ class SharedSession implements SharedClientSession {
     const txn = copy(submitted);
     const now = this.options.clock.now();
     const before = this.view.scene;
+    const text = this.projectedText.clone();
     const result = historyOp
       ? undefined
-      : this.project(txn, before, now, this.projectedTombstones, this.privateProjection);
+      : this.project(txn, before, now, this.projectedTombstones, this.privateProjection, text);
     if (result && !result.ok) return result;
+    const journalOps = this.options.pendingStore
+      ? text.journalOps(result?.value.normalized ?? [])
+      : [];
+    if (result) text.reconcile(result.value.normalized, result.value.applied.scene);
     const projected = result?.value;
     const entry = this.makePending(
       txn,
@@ -486,7 +535,7 @@ class SharedSession implements SharedClientSession {
       entry.saving = true;
       const record: PendingRecord = {
         txn,
-        normalized: projected?.normalized ?? [],
+        normalized: journalOps,
         inverse: projected?.applied.inverse ?? [],
         submittedAt: now,
         sent: false,
@@ -501,6 +550,7 @@ class SharedSession implements SharedClientSession {
       );
     }
     if (projected) {
+      this.projectedText = text;
       this.updateOverlays(projected);
       this.publish(
         projected.applied.scene,
@@ -572,6 +622,7 @@ class SharedSession implements SharedClientSession {
     now: number,
     tombstones: Set<Id>,
     privateValues: Map<string, JsonValue>,
+    text: TextFields,
   ): ReturnType<typeof runTransaction> {
     return runTransaction(this.options.rules, {
       context: {
@@ -582,7 +633,11 @@ class SharedSession implements SharedClientSession {
         readPrivate: (key) => privateValues.get(key),
       },
       ops: txn.ops,
-      env: { requestId: txn.id, isTombstoned: (id) => tombstones.has(id) },
+      env: {
+        requestId: txn.id,
+        isTombstoned: (id) => tombstones.has(id),
+        textEngine: (current, op) => text.apply(current, op),
+      },
     });
   }
 
@@ -658,6 +713,7 @@ class SharedSession implements SharedClientSession {
     const layers: string[] = [];
     const blocked = new Set<string>();
     let scene = this.confirmed;
+    const text = this.confirmedText.clone();
     for (const entry of this.pending.values()) {
       const { txn, ack } = entry;
       if (txn.epoch !== this.epoch || (!this.opened && !this.link?.live)) continue;
@@ -708,6 +764,7 @@ class SharedSession implements SharedClientSession {
         entry.submittedAt,
         this.projectedTombstones,
         this.privateProjection,
+        text,
       );
       if (!result.ok) {
         // An accepted ACK ahead of the stream is already authoritative.
@@ -715,6 +772,7 @@ class SharedSession implements SharedClientSession {
         else this.isolate(entry, result.problem);
         continue;
       }
+      text.reconcile(result.value.normalized, result.value.applied.scene);
       entry.texts = writtenTexts(result.value.normalized, scene, result.value.applied.scene);
       scene = result.value.applied.scene;
       layers.push(txn.id);
@@ -727,6 +785,7 @@ class SharedSession implements SharedClientSession {
           affected.add(affectedId);
       }
     }
+    this.projectedText = text;
     this.publish(scene, layers, source, [...affected], attributionById);
   }
 
@@ -1220,6 +1279,8 @@ class SharedSession implements SharedClientSession {
       }
     }
     const oldScene = this.confirmed;
+    this.confirmedText = TextFields.fromCheckpoint(checkpoint.engineState);
+    this.projectedText = this.confirmedText.clone();
     this.confirmed = copy(checkpoint.scene);
     this.tombstones.clear();
     for (const id of checkpoint.tombstones) this.tombstones.add(id);
@@ -1306,8 +1367,10 @@ class SharedSession implements SharedClientSession {
     const result = applyOps(this.confirmed, commit.ops, {
       requestId: commit.txnId,
       isTombstoned: (id) => this.tombstones.has(id),
+      textEngine: (current, op) => this.confirmedText.apply(current, op),
     });
     if (!result.ok) return undefined;
+    this.confirmedText.reconcile(commit.ops, result.value.scene);
     this.confirmed = copy(result.value.scene);
     this.seq = commit.seq;
     for (const id of result.value.removed) this.tombstones.add(id);

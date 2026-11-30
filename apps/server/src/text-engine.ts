@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import * as Y from "yjs";
 import type {
   Engine,
@@ -10,7 +9,7 @@ import type {
   TextAddress,
   TextEditOp,
 } from "@blanco/model";
-import { parseTextKey, textKey } from "@blanco/model";
+import { parseTextKey, textKey, textSeedClientId } from "@blanco/model";
 
 /** One named text field's isolated Yjs document. [R-12] */
 export interface EngineField {
@@ -67,19 +66,10 @@ export function decodeBase64(value: string): Uint8Array | undefined {
   return new Uint8Array(Buffer.from(value, "base64"));
 }
 
-/** Fixed per-field identity so replay seeds the same structs as the live path. */
-function clientId(at: TextAddress): number {
-  // Preserve the seed IDs already referenced by normalized text updates in the log.
-  const seed = `${ownerKey(at)}:${textKey(at)}`;
-  const digest = createHash("sha256").update(seed).digest();
-  const value = digest.readUInt32BE(0) % 0x7fffffff;
-  return value === 0 ? 1 : value;
-}
-
 function freshDoc(at: TextAddress, field: EngineField | undefined): Y.Doc {
   const doc = new Y.Doc();
   if (field) Y.applyUpdate(doc, field.data, "checkpoint");
-  else doc.clientID = clientId(at);
+  else doc.clientID = textSeedClientId(at);
   return doc;
 }
 
@@ -188,11 +178,7 @@ export class RoomTextEngine {
     }
     const data = decodeBase64(op.data);
     if (!data) return failure("VALIDATION", "The update is not base64", this.addressId(at));
-    let doc = this.#docs.get(key);
-    if (!doc) {
-      doc = freshDoc(at, this.state.get(key));
-      this.#docs.set(key, doc);
-    }
+    const doc = freshDoc(at, this.state.get(key));
     const value = textOf(doc);
     if (!value)
       return failure("VALIDATION", "The text field has the wrong type", this.addressId(at));
@@ -216,6 +202,7 @@ export class RoomTextEngine {
         this.addressId(at),
       );
     const encoded = Y.encodeStateAsUpdate(doc);
+    this.#docs.set(key, doc);
     this.state.set(key, { at, data: encoded });
     const diff = reset ? encoded : Y.encodeStateAsUpdate(doc, before);
     this.#normalized.set(op, encodeBase64(diff));

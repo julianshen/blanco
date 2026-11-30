@@ -1,7 +1,8 @@
 import { parseTextKey, sha256Utf8, textKey } from "@blanco/model";
-import type { Cleanup, Op, Scene, TextAddress } from "@blanco/model";
-import type { ChangeSource, Draft, Session, TextBinding } from "@blanco/session";
+import type { Cleanup, Op, Result, Scene, TextAddress } from "@blanco/model";
+import type { ChangeSource, Draft, Receipt, Session, TextBinding } from "@blanco/session";
 import { copy, err, failure, Listeners } from "./values";
+import { fieldKey, TextFields } from "./text-engine";
 
 function ownerId(at: TextAddress): string {
   return "nodeId" in at ? at.nodeId : at.edgeId;
@@ -18,27 +19,35 @@ export function writtenTexts(ops: readonly Op[], before: Scene, after: Scene): D
   return capturedTexts(ops, new Set(before.edges.map(({ id }) => id)), (at) => readText(after, at));
 }
 
-/** Recovers submitted text literals from the journal's normalized operations. */
+/** Recovers submitted text from the journal's field snapshots and literal operations. */
 export function journalTexts(ops: readonly Op[], inverse: readonly Op[]): Draft["texts"] {
   const added = new Set(inverse.flatMap((op) => (op.op === "edge.remove" ? [op.id] : [])));
   const existing = new Set(
     ops.flatMap((op) => (op.op === "edge.put" && !added.has(op.id) ? [op.id] : [])),
   );
-  return capturedTexts(ops, existing, () => undefined);
+  const edits = TextFields.fromCheckpoint(ops.filter((op) => op.op === "text.edit"));
+  return capturedTexts(
+    ops,
+    existing,
+    () => undefined,
+    (at) => edits.text(at),
+  );
 }
 
 function capturedTexts(
   ops: readonly Op[],
   edgeIds: Set<string>,
   read: (at: TextAddress) => string | undefined,
+  edited?: (at: TextAddress) => string | undefined,
 ): Draft["texts"] {
   const fields = new Map<string, Draft["texts"][number]>();
-  const remember = (at: TextAddress, submitted: string): void => {
-    const key = JSON.stringify(["nodeId" in at, ownerId(at), textKey(at)]);
-    fields.set(key, { at, text: read(at) ?? submitted });
+  const remember = (at: TextAddress, submitted?: string): void => {
+    const text = read(at) ?? submitted;
+    if (text !== undefined) fields.set(fieldKey(at), { at, text });
   };
   for (const op of ops) {
     if (op.op === "text.replaceIf") remember(op.at, op.text);
+    if (op.op === "text.edit") remember(op.at, edited?.(op.at));
     if (op.op === "node.add") {
       for (const [key, text] of Object.entries(op.node.texts)) {
         remember(parseTextKey(op.node.id, key, "node"), text);
@@ -55,6 +64,13 @@ function capturedTexts(
   return copy([...fields.values()]);
 }
 
+/** Host-side relative anchors and engine replacement for `richTextMerge`. */
+export interface TextMergePort {
+  anchorAt(index: number): string;
+  indexOf(anchor: string): number | null;
+  replace(from: number, to: number, text: string): Result<Receipt>;
+}
+
 export function bindText(
   session: Session,
   address: TextAddress,
@@ -62,6 +78,7 @@ export function bindText(
   epoch: () => number,
   track: (release: Cleanup) => Cleanup,
   closed: boolean,
+  merge?: TextMergePort,
 ): TextBinding {
   const at = copy(address);
   const anchors = new Map<string, number>();
@@ -102,24 +119,34 @@ export function bindText(
   };
   const untrack = closed ? () => undefined : track(release);
   const read = (): string => readText(session.snapshot().scene, at) ?? "";
-  const indexOf = (anchor: string): number | null =>
-    epoch() === bindingEpoch && readText(session.snapshot().scene, at) !== undefined
-      ? (anchors.get(anchor) ?? null)
-      : null;
+  const mergeAnchor = (anchor: string): string | undefined =>
+    anchor.startsWith(`${bindingId}:`) ? anchor.slice(bindingId.length + 1) : undefined;
+  const indexOf = (anchor: string): number | null => {
+    if (epoch() !== bindingEpoch || readText(session.snapshot().scene, at) === undefined)
+      return null;
+    if (merge) {
+      const encoded = mergeAnchor(anchor);
+      return encoded === undefined ? null : merge.indexOf(encoded);
+    }
+    return anchors.get(anchor) ?? null;
+  };
   return {
     at,
     read,
     anchorAt(index) {
-      const anchor = `${bindingId}:${String(next++)}`;
       if (
         active &&
         epoch() === bindingEpoch &&
         Number.isInteger(index) &&
         index >= 0 &&
         index <= read().length
-      )
+      ) {
+        if (merge) return `${bindingId}:${merge.anchorAt(index)}`;
+        const anchor = `${bindingId}:${String(next++)}`;
         anchors.set(anchor, index);
-      return anchor;
+        return anchor;
+      }
+      return `${bindingId}:invalid:${String(next++)}`;
     },
     indexOf,
     replace(fromAnchor, toAnchor, text) {
@@ -133,6 +160,7 @@ export function bindText(
         to = indexOf(toAnchor);
       if (from === null || to === null || from > to)
         return err(failure("CONFLICT", bindingId, "The text range is no longer available"));
+      if (merge) return merge.replace(from, to, text);
       return session.submit([
         {
           op: "text.replaceIf",

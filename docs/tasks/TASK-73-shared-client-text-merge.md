@@ -49,3 +49,28 @@ One mutation per guarantee in a copy outside the repo.
 
 `docs/tasks/reports/TASK-73-opencode.md`, Prettier-formatted, with `npm run check` output and the
 shared-server suite result. State that physical devices and hardware IME are not verified.
+
+## Rulings on verification (TASK73-V01 to V04, `reports/TASK-73-verify-codex.md`)
+
+- **V01 (seed contract):** a field with text but no engine state is seeded identically on both
+  sides, so this is a contract, not an implementation detail. Add one pure function to
+  `@blanco/model` (no dependencies, for example `textSeedClientId(at: TextAddress): number` next to
+  `textKey`) and use it from both `packages/shared-client` and `apps/server`; delete both local
+  copies. A seeded document is a fresh `Y.Doc` with that client ID and one insert of the whole text
+  at index 0 in one transaction. Pin a test vector in the model test, and add a client-plus-server
+  test: a card added by live `node.add` is edited first by a browser and the edit is acked. The
+  demo database has no migrations (R-22), so changing the server's seed is allowed; say so in the
+  report. `[draft]`, recorded in R-12.
+- **V02:** a draft recovered after reload must carry the user's text. Recover it from the
+  persisted pending field state (store what is needed with the pending entry), never from a
+  re-seeded plain-text inverse; an empty fallback is a defect. Test: Codex's held-rejection probe
+  ends with `base history typed` in `Draft.texts`.
+- **V03:** integrating an update validates on a copy and swaps only on success; on failure the
+  engine's document and exported state are unchanged. Test with the map-under-root probe.
+- **V04:** the offline concurrent browser case types incrementally (`pressSequentially` or key
+  presses at a caret, not `fill`) on both peers and asserts the exact merged title once, with both
+  insertions and no duplication.
+
+Rework by Codex in `packages/model/src` (the seed function and its test only),
+`packages/shared-client/`, `apps/server/src/text-engine.ts` and its tests, and the S4 cases in
+`apps/demo/e2e/shared-server.test.ts`; the coordinator re-verifies.

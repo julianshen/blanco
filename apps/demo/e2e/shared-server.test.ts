@@ -769,12 +769,150 @@ test("C-07 S4: two browsers edit one sticky title and converge", async ({
     const operations = [...ianWire.sent, ...yukiWire.sent].flatMap((frame) =>
       frame.t === "submit" ? frame.txn.ops.map((op) => op.op) : [],
     );
-    expect(operations).toContain("text.replaceIf");
-    expect(operations).not.toContain("text.edit");
+    expect(operations).toContain("text.edit");
+    expect(operations).not.toContain("text.replaceIf");
     await testInfo.attach("text-client-frames", {
       body: JSON.stringify(
         {
           capabilities: ianWire.received.find((frame) => frame.t === "welcome")?.capabilities,
+          operations,
+          ian: ianWire.sent,
+          yuki: yukiWire.sent,
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+  } finally {
+    await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+test("TASK73-V01: the first browser edit of a nonempty live-added card is acked", async ({
+  browser,
+  service,
+}) => {
+  const room = await fixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  try {
+    const wire = await join(ian, service, room, "ian");
+    await join(yuki, service, room, "yuki");
+    const { token } = await identity(service.server, "ian");
+    const reset = wire.received.find((frame) => frame.t === "reset");
+    if (reset?.t !== "reset") throw new Error("Missing checkpoint");
+    const checkpoint = await request<Checkpoint>(
+      service.server,
+      reset.stateUrl.replace(/^\/api\/v1/u, ""),
+      { token },
+    );
+    const existing = checkpoint.scene.nodes.find(({ id }) => id === "TR-46");
+    if (!existing) throw new Error("Missing fixture card");
+    const title = "New board card";
+    const added = await rawSubmit(service.server, token, room, "task73-live-card", [
+      {
+        op: "node.add",
+        node: {
+          ...existing,
+          id: "TR-AUDIT",
+          order: "zz",
+          props: { ...existing.props, taskId: "TR-AUDIT" },
+          texts: { ...existing.texts, title },
+        },
+      },
+    ]);
+    expect(added.filter((frame) => frame.t === "ack" || frame.t === "reject")).toMatchObject([
+      { t: "ack" },
+    ]);
+
+    await ian.getByRole("button", { name: "TR-AUDIT New board card", exact: true }).click();
+    const input = ian
+      .getByRole("complementary", { name: "Inspector" })
+      .getByLabel("Title", { exact: true });
+    await input.press("End");
+    await input.pressSequentially(" plus");
+    await input.press("Tab");
+    await expect.poll(() => wire.sent.some((frame) => frame.t === "submit")).toBe(true);
+    const edit = wire.sent.find((frame) => frame.t === "submit");
+    if (edit?.t !== "submit") throw new Error("Missing submitted title edit");
+    expect(edit.txn.ops).toMatchObject([
+      { op: "text.edit", at: { nodeId: "TR-AUDIT", field: "title" }, engine: "yjs-v1" },
+    ]);
+    await expect
+      .poll(() =>
+        wire.received.find(
+          (frame) => (frame.t === "ack" || frame.t === "reject") && frame.txnId === edit.txn.id,
+        ),
+      )
+      .toMatchObject({ t: "ack" });
+    for (const page of [ian, yuki]) {
+      await expect(
+        page.getByRole("button", { name: "TR-AUDIT New board card plus", exact: true }),
+      ).toBeVisible();
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    }
+  } finally {
+    await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+test("C-07 S4: an offline insert and a concurrent online insert merge after reconnect", async ({
+  browser,
+  service,
+}, testInfo) => {
+  const room = await fixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  try {
+    const ianWire = await join(ian, service, room, "ian");
+    const yukiWire = await join(yuki, service, room, "yuki");
+    await expect(card(ian)).toBeVisible();
+    await yuki.context().setOffline(true);
+    await yukiWire.disconnect();
+    await expect(yuki.getByLabel("Save state", { exact: true })).toContainText("Offline");
+
+    const appendTitle = async (page: Page, suffix: string): Promise<void> => {
+      await card(page).click();
+      const input = page
+        .getByRole("complementary", { name: "Inspector" })
+        .getByLabel("Title", { exact: true });
+      await input.press("End");
+      await input.pressSequentially(suffix);
+      await input.press("Tab");
+    };
+    await Promise.all([appendTitle(ian, " online"), appendTitle(yuki, " offline")]);
+    await expect(card(ian, "Walking time online")).toBeVisible();
+    await expect(card(yuki, "Walking time offline")).toBeVisible();
+    await expect(yuki.getByLabel("Save state", { exact: true })).toContainText("1 changes");
+
+    await yuki.context().setOffline(false);
+    await expect(yuki.getByLabel("Save state", { exact: true })).toHaveText("Synced", {
+      timeout: 15_000,
+    });
+    await expect(ian.getByLabel("Save state", { exact: true })).toHaveText("Synced", {
+      timeout: 15_000,
+    });
+    const titles = async (): Promise<string[]> =>
+      Promise.all(
+        [ian, yuki].map((page) => page.getByRole("button", { name: /^TR-46 / }).innerText()),
+      );
+    await expect
+      .poll(async () => {
+        const [left, right] = await titles();
+        return left === right ? left?.replace(/\s+/gu, " ") : `${left ?? ""} / ${right ?? ""}`;
+      })
+      .toMatch(/^TR-46 Walking time (online offline|offline online)$/u);
+    const operations = [...ianWire.sent, ...yukiWire.sent].flatMap((frame) =>
+      frame.t === "submit" ? frame.txn.ops : [],
+    );
+    const edits = operations.filter((op) => op.op === "text.edit");
+    expect(operations.map((op) => op.op)).toEqual(["text.edit", "text.edit"]);
+    expect(new Set(edits.map((op) => op.base)).size).toBe(1);
+    await testInfo.attach("concurrent-text-frames", {
+      body: JSON.stringify(
+        {
+          title: (await titles())[0],
           operations,
           ian: ianWire.sent,
           yuki: yukiWire.sent,

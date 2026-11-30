@@ -17,6 +17,7 @@ import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
 import type { SharedAdapterOptions } from "../contracts";
 import { err, failure, fingerprint, Listeners, ok } from "../values";
+import { TextFields } from "../text-engine";
 
 interface Peer {
   readonly actor: Actor;
@@ -84,6 +85,8 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
   const recordedDrafts = new Map<string, Set<string>>();
   const resentDrafts: string[] = [];
   const checkpoints = new Map<string, Checkpoint>();
+  let text = new TextFields();
+  text.seedScene(initial);
   const waiters: { epoch: number; release: () => void }[] = [];
   const tickets = new Map<string, string>();
   const timers = new Map<number, { at: number; task: () => void }>();
@@ -106,12 +109,12 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       boardId: initial.id,
       epoch,
       seq,
-      engine: "ot-v1",
+      engine: "yjs-v1",
       rulesVersion: "test-1",
       scene,
       digest: canonicalDigestSync(scene),
       tombstones: [...tombstones],
-      engineState: [],
+      engineState: text.exportState(),
     });
     emit(peer, { t: "reset", epoch, seq, stateUrl: path });
   }
@@ -126,9 +129,15 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
         readPrivate: (key) => privateValues.get(key),
       },
       ops: txn.ops,
-      env: { requestId: txn.id, isTombstoned: (id) => tombstones.has(id) },
+      env: {
+        requestId: txn.id,
+        isTombstoned: (id) => tombstones.has(id),
+        textEngine: (current, op) => text.apply(current, op),
+      },
     });
     if (!result.ok) return result;
+    text.reconcile(result.value.normalized, result.value.applied.scene);
+    const normalized = text.normalize(result.value.normalized);
     scene = result.value.applied.scene;
     for (const id of result.value.applied.removed) tombstones.add(id);
     for (const { key, value } of result.value.privateWrites) {
@@ -142,7 +151,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       txnId: txn.id,
       actor,
       at: now,
-      ops: result.value.normalized,
+      ops: normalized,
       ...(txn.description === undefined ? {} : { description: txn.description }),
     };
     history.push(frame);
@@ -176,9 +185,9 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
         head: seq,
         actor: peer.actor,
         role: "editor",
-        engine: "ot-v1",
+        engine: "yjs-v1",
         rulesVersion: "test-1",
-        capabilities: ["offlineQueue", "presence"],
+        capabilities: ["offlineQueue", "presence", "richTextMerge"],
         sessionId: frame.ticket,
       });
       if (requireReset || frame.epoch !== epoch || frame.since > seq) reset(peer);
@@ -391,6 +400,8 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       epoch++;
       seq = 0;
       scene = next;
+      text = new TextFields();
+      text.seedScene(next);
       history = [];
       tombstones.clear();
       privateValues.clear();
