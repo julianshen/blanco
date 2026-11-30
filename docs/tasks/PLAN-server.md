@@ -46,3 +46,11 @@ S1 to S5 need only tickets and restore, and the rest is drafted when a phase nee
    engine. A real PostgreSQL can be added later behind the same port; it is not in scope now.
 3. Devices: S5 is done on desktop browsers. Physical device, IME and touch checks are listed as
    not verified.
+
+## Sequencing notes
+
+- TASK51-CP-01 and CP-02 (2026-11-30): the real `@blanco/shared-client` adapter cannot run against
+  S2. Server tests may not import the client (boundary policy, unchanged), and a fresh client only
+  learns its epoch from the checkpoint `reset` path, which is S3. S3 therefore serves `reset` and
+  the board state to a client that says `hello` with `epoch=0, since=0`, and S5 runs the
+  shared-client suite against the real server from `apps/demo`. S2 is proven with wire-frame tests.

@@ -66,3 +66,8 @@ Vitest under `apps/server/src`, fresh in-memory PGlite each, real WebSocket clie
 `docs/tasks/reports/TASK-51-<agent>.md`, Prettier-formatted, with `npm run check` output and the
 contract problems found. State which conformance rows (rules 8, 9, 10 server) the new tests cover,
 with one mutation per row run in a copy outside the repo.
+
+## Contract rulings (TASK51-CP-01, CP-02)
+
+The end-to-end test with the real shared-client adapter moves to S5 (from `apps/demo`), after S3
+serves `reset` and board state to a fresh client. See `PLAN-server.md` "Sequencing notes".
