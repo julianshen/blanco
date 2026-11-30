@@ -14,6 +14,7 @@ import { bindTextInput } from "./text-input";
 import type { BoardComponents } from "./contracts";
 import { usePhoneLayout } from "./phone-layout";
 import { bindPhoneTouches } from "./phone-touch";
+import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
 
 function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
@@ -24,12 +25,29 @@ function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
 
 /** The stage sees the editable label blanked while the session and text binding keep the real data. */
 function displayEditor(editor: Editor): Editor {
+  const session = editor.session;
   return {
     ...editor,
     session: {
-      ...editor.session,
+      boardId: session.boardId,
+      get role() {
+        return session.role;
+      },
+      capabilities: session.capabilities,
+      assets: session.assets,
+      ...(session.exportPolicy ? { exportPolicy: session.exportPolicy } : {}),
+      ...(session.history ? { history: session.history } : {}),
+      ...(session.presence ? { presence: session.presence } : {}),
+      ...(session.resources ? { resources: session.resources } : {}),
+      ...(session.drafts ? { drafts: session.drafts } : {}),
+      subscribe: (listener) => session.subscribe(listener),
+      subscribeStatus: (listener) => session.subscribeStatus(listener),
+      status: () => session.status(),
+      submit: (ops, options) => session.submit(ops, options),
+      text: (address) => session.text(address),
+      close: () => session.close(),
       snapshot() {
-        const snapshot = editor.session.snapshot();
+        const snapshot = session.snapshot();
         const focus = editor.view().focus;
         return focus && "nodeId" in focus
           ? {
@@ -100,6 +118,7 @@ function FieldEditor({
   readonly onProblem: ((problem: Problem) => void) | undefined;
 }): ReactNode {
   const input = useRef<HTMLTextAreaElement>(null);
+  const { presence } = useBoardContext();
   const callbacks = useRef({ close, onProblem });
   useLayoutEffect(() => {
     callbacks.current = { close, onProblem };
@@ -122,14 +141,15 @@ function FieldEditor({
       (problem) => {
         callbacks.current.onProblem?.(problem);
       },
+      presence ? { presence, decoratePresence: false } : {},
     );
-  }, [editor, nodeId, partId, field]);
+  }, [editor, nodeId, partId, field, presence]);
   return <textarea ref={input} aria-label="Edit text" style={style} />;
 }
 
 /** [draft] Canvas hosts one stage and a node's primary text field in a DOM overlay. */
 function Canvas({ className }: { readonly className?: string }): ReactNode {
-  const { editor, role, onProblem, clearTextFocus, phone } = useBoardContext();
+  const { editor, role, onProblem, clearTextFocus, phone, presence } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
   const canvasReporter = useRef(onProblem);
@@ -159,6 +179,14 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
     if (!element) return;
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
+      ...(presence
+        ? {
+            presence,
+            onViewport: (viewport) => {
+              presence.viewport(viewport);
+            },
+          }
+        : {}),
       onProblem(id, error) {
         const detail = error instanceof Error ? error.message : String(error);
         canvasReporter.current?.({
@@ -173,9 +201,11 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
     return () => {
       unbind?.();
       binding.dispose();
+      presence?.cursor(undefined);
+      presence?.viewport(undefined);
       clearTextFocus();
     };
-  }, [editor, clearTextFocus, phoneLayout, phone]);
+  }, [editor, clearTextFocus, phoneLayout, phone, presence]);
 
   const focus = view.focus && "nodeId" in view.focus ? view.focus : null;
   const node = focus && writable ? editableNode(scene.nodes, focus.nodeId) : undefined;
@@ -207,6 +237,24 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
         style={{ position: "absolute", inset: 0 }}
         onPointerDownCapture={(event) => {
           event.currentTarget.focus({ preventScroll: true });
+        }}
+        onPointerMove={(event) => {
+          if (!presence) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
+            presence.cursor(undefined);
+            return;
+          }
+          const world = clientToWorld(
+            editor.view().camera,
+            { x, y },
+            { x: rect.left, y: rect.top },
+          );
+          presence.cursor(world.ok ? world.value : undefined);
+        }}
+        onPointerLeave={() => {
+          presence?.cursor(undefined);
         }}
         onDoubleClick={(event) => {
           if (!writable || phoneLayout) return;
@@ -256,6 +304,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
           }
         }}
       />
+      <FollowingFrame />
       {!phoneLayout && focus && node && (
         <FieldEditor
           key={JSON.stringify([focus.nodeId, textKey(focus)])}

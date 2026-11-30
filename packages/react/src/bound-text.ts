@@ -3,6 +3,8 @@ import type { Editor } from "@blanco/editor";
 import { textKey, type TextAddress } from "@blanco/model";
 import { sceneObject, useBoundScene } from "./bound-scene";
 import { bindTextInput } from "./text-input";
+import { useOptionalBoardContext } from "./board-provider";
+import { bindRemoteField } from "./remote-field";
 
 /** [draft] Bind one keyed input to session text, discarding unfinished drafts when its identity changes. */
 export function useBoundText<
@@ -23,6 +25,8 @@ export function useBoundText<
   readonly problem: string;
 } {
   const scene = useBoundScene(editor);
+  const board = useOptionalBoardContext();
+  const presence = board?.editor === editor ? board.presence : undefined;
   const kind = "nodeId" in address ? "node" : "edge";
   const id = "nodeId" in address ? address.nodeId : address.edgeId;
   const partId = "partId" in address ? address.partId : undefined;
@@ -40,7 +44,7 @@ export function useBoundText<
 
   useLayoutEffect(() => {
     const element = input.current;
-    if (!element || !writable) return;
+    if (!element) return;
     const at: TextAddress =
       kind === "edge"
         ? { edgeId: id, field }
@@ -49,6 +53,7 @@ export function useBoundText<
             field,
             ...(partId === undefined ? {} : { partId }),
           };
+    if (!writable) return presence ? bindRemoteField(element, at, presence) : undefined;
     let active = true;
     const dispose = bindTextInput(
       element,
@@ -59,6 +64,7 @@ export function useBoundText<
       },
       {
         autofocus: false,
+        ...(presence ? { presence } : {}),
         retainFocus: true,
         conflict: mergeDisjoint ? "range" : "field",
         ...(idleMs === undefined ? {} : { idleMs }),
@@ -68,7 +74,7 @@ export function useBoundText<
       active = false;
       dispose();
     };
-  }, [editor, kind, id, partId, field, key, writable, idleMs, mergeDisjoint]);
+  }, [editor, kind, id, partId, field, key, writable, idleMs, mergeDisjoint, presence]);
   useLayoutEffect(() => {
     if (!writable && input.current && input.current.value !== value) input.current.value = value;
   }, [value, writable]);

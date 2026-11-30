@@ -5,7 +5,8 @@
   "description": "Shared adapter: connection, pending queue, text bindings, presence (arch p4, p13-p15)",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/authority.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

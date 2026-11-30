@@ -1,3 +1,5 @@
+import type { ViewPresence } from "./presence";
+import { PresenceAvatars } from "./presence-ui";
 import {
   createContext,
   useCallback,
@@ -77,6 +79,7 @@ const actionNames = Object.keys(tools) as Action[];
 
 interface BoardRootProps {
   readonly editor: Editor;
+  readonly presence: ViewPresence | undefined;
   readonly phone: PhoneInteraction;
   readonly role: Role;
   readonly selectTool: string;
@@ -89,6 +92,7 @@ interface BoardRootProps {
 export function BoardRoot({
   editor,
   phone,
+  presence,
   role,
   selectTool,
   shortcuts,
@@ -196,6 +200,19 @@ export function BoardRoot({
             event.target.closest("[data-blanco-board]") === event.currentTarget
           )
             composing.current = false;
+        }}
+        onKeyDownCapture={(event) => {
+          if (
+            event.key === "Escape" &&
+            !event.nativeEvent.isComposing &&
+            !composing.current &&
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-board]") === event.currentTarget &&
+            presence?.stopFollowing()
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
         }}
         onKeyDown={(event) => {
           const target = event.target;
@@ -317,6 +334,7 @@ export function Header({ className }: { readonly className?: string }): ReactNod
       >
         {label}
       </output>
+      <PresenceAvatars />
     </header>
   );
 }

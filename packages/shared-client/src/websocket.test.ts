@@ -84,3 +84,26 @@ it("arch p18: delivers valid presence envelopes and drops a malformed advisory f
   expect(socket.readyState).toBe(1);
   connection.close();
 });
+
+it("TASK45-C01: malformed view geometry is discarded without closing the socket", () => {
+  const socket = new Socket();
+  const connection = createWebSocketTransport(() => socket).connect("wss://example.test/sync");
+  const seen: ServerFrame[] = [];
+  connection.onMessage((frame) => {
+    seen.push(frame);
+  });
+  socket.open();
+  const presence = {
+    t: "presence.set",
+    actor: { id: "a", name: "Alice" },
+    sessionId: "session",
+    value: { device: "phone", selection: [], view: { center: { x: 10, y: 25 }, zoom: 2 } },
+  };
+  socket.message(
+    JSON.stringify({ ...presence, value: { ...presence.value, view: { center: null, zoom: -1 } } }),
+  );
+  socket.message(JSON.stringify(presence));
+  expect(seen).toEqual([presence]);
+  expect(socket.readyState).toBe(1);
+  connection.close();
+});

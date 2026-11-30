@@ -43,7 +43,14 @@ export class SharedPresence implements PresencePort {
   }
 
   subscribe(listener: (members: Members) => void): Cleanup {
-    return this.changes.add(listener);
+    const stop = this.closed ? () => undefined : this.changes.add(listener);
+    try {
+      listener(this.members());
+    } catch (error) {
+      stop();
+      throw error;
+    }
+    return stop;
   }
 
   ready(send: (frame: PresenceSetFrame) => void): void {
@@ -84,10 +91,14 @@ export class SharedPresence implements PresencePort {
     if (prior || frame.value !== null) this.publish();
   }
 
-  private publish(): void {
+  private members(): Members {
     const latest = new Map<string, Members[number]>();
     for (const { data } of this.peers.values()) latest.set(data.actorId, data);
-    this.changes.emit(Object.freeze([...latest.values()]));
+    return Object.freeze([...latest.values()]);
+  }
+
+  private publish(): void {
+    this.changes.emit(this.members());
   }
 
   private flush(): void {

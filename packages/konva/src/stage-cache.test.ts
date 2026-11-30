@@ -5,6 +5,7 @@ import type { Scene, SceneNode } from "@blanco/model";
 import type { Editor, Plugin, Registry, ShapeDefinition } from "@blanco/editor";
 import { createEditor } from "@blanco/editor";
 import { createStage } from "./stage";
+import type { StagePresenceMember } from "./presence-overlay";
 
 type SessionLike = Parameters<typeof createEditor>[0];
 type ChangeLike = Parameters<Parameters<SessionLike["subscribe"]>[0]>[0];
@@ -297,4 +298,66 @@ describe("TASK-41 stage cache", () => {
       secondEditor.dispose();
     }
   });
+});
+
+it("C-07: the separate non-listening presence layer updates without repainting the scene or rebuilding its index", async () => {
+  installCanvas();
+  const fake = fakeSession(scene([node("a")]));
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const element = container();
+  let builds = 0;
+  let sceneFrames = 0;
+  let members: readonly StagePresenceMember[] = [];
+  const listeners = new Set<() => void>();
+  const view = createStage(element, editor, {
+    onIndexBuild: () => {
+      builds++;
+    },
+    onFrame: () => {
+      sceneFrames++;
+    },
+    presence: {
+      read: () => members,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    },
+  });
+  try {
+    await settle();
+    const initialFrames = sceneFrames;
+    const layer = Konva.stages.at(-1)?.getLayers().at(-1);
+    expect(layer?.name()).toBe("presence");
+    expect(layer?.listening()).toBe(false);
+    members = [
+      {
+        actorId: "y",
+        name: "Yuki",
+        color: "presence.1",
+        value: {
+          device: "phone",
+          selection: ["a"],
+          cursor: { x: 85, y: 20 },
+        },
+      },
+    ];
+    for (const listener of listeners) listener();
+    await settle();
+    expect(layer?.find("Line")).toHaveLength(1);
+    expect(layer?.find("Rect")).toHaveLength(1);
+    expect(layer?.find<Konva.Text>("Text").map((item) => item.text())).toEqual(["Yuki", "Yuki"]);
+    expect(builds).toBe(1);
+    expect(sceneFrames).toBe(initialFrames);
+    expect(fake.session.snapshot().scene.nodes.map(({ id }) => id)).toEqual(["a"]);
+    members = [];
+    for (const listener of listeners) listener();
+    await settle();
+    expect(layer?.getChildren()).toHaveLength(0);
+  } finally {
+    view.dispose();
+    editor.dispose();
+  }
 });

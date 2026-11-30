@@ -8,6 +8,7 @@ import type {
   HelloFrame,
   JsonValue,
   Op,
+  PresenceValue,
   Scene,
   ServerFrame,
   Txn,
@@ -22,7 +23,8 @@ interface Peer {
   readonly messages: Listeners<ServerFrame>;
   readonly closes: Listeners<void>;
   open: boolean;
-  greeted: boolean;
+  sessionId?: string;
+  presence?: PresenceValue;
 }
 
 interface Delivery {
@@ -144,7 +146,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
     };
     history.push(frame);
     accepted.push(frame);
-    for (const peer of peers) if (peer.greeted) emit(peer, frame);
+    for (const peer of peers) if (peer.sessionId) emit(peer, frame);
     return result;
   }
 
@@ -160,12 +162,12 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
   function receive(peer: Peer, frame: ClientFrame): void {
     if (!peer.open) throw new Error("Send on closed connection");
     if (frame.t === "hello") {
-      if (peer.greeted || tickets.get(frame.ticket) !== peer.actor.id) {
+      if (peer.sessionId || tickets.get(frame.ticket) !== peer.actor.id) {
         emit(peer, { t: "error", problem: failure("UNAUTHENTICATED", "hello", "Invalid ticket") });
         return;
       }
       tickets.delete(frame.ticket);
-      peer.greeted = true;
+      peer.sessionId = frame.ticket;
       hellos.push(frame);
       emit(peer, {
         t: "welcome",
@@ -181,10 +183,24 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       if (requireReset || frame.epoch !== epoch || frame.since > seq) reset(peer);
       else for (const item of history) if (item.seq > frame.since) emit(peer, item);
       emit(peer, { t: "ready", epoch, seq });
+      for (const other of peers) {
+        if (other !== peer && other.sessionId && other.presence)
+          emit(peer, {
+            t: "presence.set",
+            actor: other.actor,
+            sessionId: other.sessionId,
+            value: other.presence,
+          });
+      }
       return;
     }
-    if (!peer.greeted) throw new Error("Expected hello as the first frame");
+    if (!peer.sessionId) throw new Error("Expected hello as the first frame");
     if (frame.t === "ping") emit(peer, { t: "pong", nonce: frame.nonce });
+    if (frame.t === "presence.set") {
+      if (frame.value === null) delete peer.presence;
+      else peer.presence = frame.value;
+      publishPresence(peer, frame.value);
+    }
     if (frame.t !== "submit") return;
     const { txn } = frame;
     sent.push({ actor: peer.actor.id, txn });
@@ -228,10 +244,19 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
     emit(peer, ack);
   }
 
+  function publishPresence(peer: Peer, value: PresenceValue | null): void {
+    if (!peer.sessionId) return;
+    for (const other of peers) {
+      if (other !== peer && other.sessionId)
+        emit(other, { t: "presence.set", actor: peer.actor, sessionId: peer.sessionId, value });
+    }
+  }
+
   function close(peer: Peer): void {
     if (!peer.open) return;
     peer.open = false;
     peers.delete(peer);
+    if (peer.presence) publishPresence(peer, null);
     peer.closes.emit(undefined);
   }
 
@@ -279,7 +304,6 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
             const peer: Peer = {
               actor,
               open: true,
-              greeted: false,
               messages: new Listeners(),
               closes: new Listeners(),
             };
@@ -370,7 +394,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       tombstones.clear();
       privateValues.clear();
       for (const peer of peers)
-        if (peer.greeted) {
+        if (peer.sessionId) {
           reset(peer);
           emit(peer, { t: "ready", epoch, seq });
         }

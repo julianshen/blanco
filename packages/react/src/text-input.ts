@@ -1,5 +1,7 @@
 import type { Cleanup, Problem } from "@blanco/model";
 import type { TextBinding } from "@blanco/session";
+import type { TextPresence, ViewPresence } from "./presence";
+import { bindRemoteField } from "./remote-field";
 
 const IDLE_MS = 500;
 interface Edit {
@@ -38,6 +40,8 @@ export function bindTextInput(
     readonly idleMs?: number;
     readonly conflict?: "field" | "range";
     readonly retainFocus?: boolean;
+    readonly presence?: ViewPresence;
+    readonly decoratePresence?: boolean;
   } = {},
 ): Cleanup {
   let base = binding.read();
@@ -53,6 +57,40 @@ export function bindTextInput(
     end: Position;
     direction: HTMLTextAreaElement["selectionDirection"];
   } | null = null;
+
+  const presence = options.presence;
+  const reportText = presence?.textReporter();
+  const removeMarker =
+    presence && options.decoratePresence !== false
+      ? bindRemoteField(input, binding.at, presence)
+      : undefined;
+  let lastText: TextPresence;
+  const clearPresence = (): void => {
+    lastText = undefined;
+    reportText?.(undefined);
+  };
+  const sendCaret = (): void => {
+    if (!reportText || !caret || input.ownerDocument.activeElement !== input) return;
+    const anchorFor = (position: Position): string | undefined =>
+      "anchor" in position ? position.anchor : draft?.from;
+    const from = anchorFor(caret.start),
+      to = anchorFor(caret.end);
+    if (from === undefined || to === undefined) return;
+    const anchor = caret.direction === "backward" ? to : from;
+    const other = caret.direction === "backward" ? from : to;
+    const head = binding.indexOf(anchor) === binding.indexOf(other) ? undefined : other;
+    if (
+      lastText &&
+      binding.indexOf(lastText.anchor) !== null &&
+      binding.indexOf(lastText.anchor) === binding.indexOf(anchor) &&
+      (lastText.head === undefined
+        ? head === undefined
+        : head !== undefined && binding.indexOf(lastText.head) === binding.indexOf(head))
+    )
+      return;
+    lastText = { at: binding.at, anchor, ...(head === undefined ? {} : { head }) };
+    reportText(lastText);
+  };
 
   const selectionStart = (): number => input.selectionStart ?? input.value.length;
   const selectionEnd = (): number => input.selectionEnd ?? selectionStart();
@@ -81,6 +119,7 @@ export function bindTextInput(
       end: position(selectionEnd()),
       direction: selectionDirection(),
     };
+    sendCaret();
   };
   const render = (
     value: string,
@@ -225,6 +264,7 @@ export function bindTextInput(
     flush();
     compositionTail = null;
     inputRange = null;
+    saveCaret();
     composing = anchored({ start: selectionStart(), end: selectionEnd(), insert: "" });
   };
   const onEnd = (event: Event): void => {
@@ -249,6 +289,7 @@ export function bindTextInput(
     if (blurDuringComposition) close(false);
   };
   const onBlur = (): void => {
+    clearPresence();
     if (composing) blurDuringComposition = true;
     else {
       flush();
@@ -315,17 +356,21 @@ export function bindTextInput(
   input.addEventListener("compositionstart", onStart);
   input.addEventListener("compositionend", onEnd);
   input.addEventListener("blur", onBlur);
+  input.addEventListener("focus", saveCaret);
   input.addEventListener("keydown", onKey);
   for (const event of ["select", "keyup", "pointerup"]) input.addEventListener(event, saveCaret);
   return () => {
     clearTimeout(timer);
     unsubscribe();
+    removeMarker?.();
+    clearPresence();
     binding.release();
     input.removeEventListener("beforeinput", onBeforeInput);
     input.removeEventListener("input", onInput);
     input.removeEventListener("compositionstart", onStart);
     input.removeEventListener("compositionend", onEnd);
     input.removeEventListener("blur", onBlur);
+    input.removeEventListener("focus", saveCaret);
     input.removeEventListener("keydown", onKey);
     for (const event of ["select", "keyup", "pointerup"])
       input.removeEventListener(event, saveCaret);

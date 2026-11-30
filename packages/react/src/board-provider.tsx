@@ -9,6 +9,7 @@ import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, PresentationPlugin } from "./contracts";
 import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
 import type { FocusTargets } from "./focus-targets";
+import { createViewPresence, type ViewPresence } from "./presence";
 
 export interface ShapeStore {
   get(id: Id): SceneNode | undefined;
@@ -25,6 +26,7 @@ interface BoardContextValue {
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
   readonly focusTargets: FocusTargets;
+  readonly presence: ViewPresence | undefined;
 }
 
 const BoardContext = createContext<BoardContextValue | null>(null);
@@ -114,6 +116,7 @@ interface Instance {
   panelStore: PanelStore;
   clearTextFocus: () => void;
   focusTargets: FocusTargets;
+  presence: ViewPresence | undefined;
   disposeFocusTargets: Cleanup;
   disposePresentation: () => void;
 }
@@ -164,6 +167,7 @@ function createInstance(
   return {
     editor,
     phone,
+    presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
     panelStore,
     clearTextFocus: () => {
@@ -204,6 +208,7 @@ function createInstance(
 
 function disposeInstance(instance: Instance): void {
   instance.disposeFocusTargets();
+  instance.presence?.dispose();
   try {
     instance.disposePresentation();
   } finally {
@@ -263,6 +268,7 @@ export function BoardProvider(
             panelStore: active.panelStore,
             clearTextFocus: active.clearTextFocus,
             focusTargets: active.focusTargets,
+            presence: active.presence,
             onProblem,
             role,
           }
@@ -276,6 +282,7 @@ export function BoardProvider(
       <BoardRoot
         editor={value.editor}
         phone={value.phone}
+        presence={value.presence}
         role={effectiveRole(session.role, role)}
         selectTool={selectTool}
         shortcuts={shortcuts}

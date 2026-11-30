@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canonicalJson,
   LIMITS,
@@ -727,9 +727,9 @@ it("C-07: incoming presence handles expiry, explicit clears, and own actor filte
   send("b", null);
   send("c", value);
   await h.advance(29_999);
-  expect(members).toEqual([["b"], [], ["c"]]);
+  expect(members).toEqual([[], ["b"], [], ["c"]]);
   await h.advance(1);
-  expect(members).toEqual([["b"], [], ["c"], []]);
+  expect(members).toEqual([[], ["b"], [], ["c"], []]);
   off();
   expect(session.snapshot().seq).toBe(0);
   await session.close();
@@ -947,4 +947,29 @@ it("hard rule 8: the authority sees no frame until both queue and sent marker ar
   expect(h.sent).toHaveLength(1);
   expect(await outcome(receipt)).toBe("applied");
   await a.close();
+});
+
+it("TASK45-C03: a late subscriber synchronously receives one current member snapshot", async () => {
+  const h = setup();
+  const a = must(await createSharedAdapter(h.options("a")).open({ boardId: "room" }));
+  const b = must(await createSharedAdapter(h.options("b")).open({ boardId: "room" }));
+  await h.flush();
+  const view = { center: { x: 25, y: 40 }, zoom: 2 } as const;
+  must(a.presence.set({ device: "phone", selection: ["card"], view }));
+  await h.flush();
+  const current = vi.fn();
+  const cleanup = b.presence.subscribe(current);
+  expect(current).toHaveBeenCalledExactlyOnceWith([
+    { actorId: "a", name: "a", value: { device: "phone", selection: ["card"], view } },
+  ]);
+  const own = vi.fn();
+  const stopOwn = a.presence.subscribe(own);
+  expect(own).toHaveBeenCalledExactlyOnceWith([]);
+  await a.close();
+  await h.flush();
+  expect(current).toHaveBeenCalledTimes(2);
+  expect(current).toHaveBeenLastCalledWith([]);
+  cleanup();
+  stopOwn();
+  await b.close();
 });

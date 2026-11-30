@@ -63,6 +63,19 @@ function presence(value: unknown): boolean {
     (!record(cursor) || !Number.isFinite(cursor["x"]) || !Number.isFinite(cursor["y"]))
   )
     return false;
+  const view = value["view"];
+  if (view !== undefined) {
+    if (
+      !record(view) ||
+      typeof view["zoom"] !== "number" ||
+      !Number.isFinite(view["zoom"]) ||
+      view["zoom"] <= 0
+    )
+      return false;
+    const center = view["center"];
+    if (!record(center) || !Number.isFinite(center["x"]) || !Number.isFinite(center["y"]))
+      return false;
+  }
   const text = value["text"];
   if (text !== undefined) {
     if (

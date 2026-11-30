@@ -8,12 +8,15 @@ import { hitTest } from "./hit-test";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
 import { createFrameLoop } from "./frame-loop";
+import { drawPresence, type StagePresence } from "./presence-overlay";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 export interface StageOptions {
   readonly onFrame?: () => void;
   /** Fires once per rebuild of the scene-derived index, order and transforms. [TASK-41] */
   readonly onIndexBuild?: () => void;
+  readonly presence?: StagePresence;
+  readonly onViewport?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onProblem?: (nodeId: string, error: unknown) => void;
 }
 export interface StageBinding {
@@ -80,6 +83,17 @@ export function createStage(
   const shapes = new ScheduledLayer({ listening: false }),
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
+  // Presence has its own invalidation path. Konva must not schedule scene painting for its nodes.
+  class PresenceLayer extends Konva.Layer {
+    override batchDraw(): this {
+      return this;
+    }
+  }
+  const presence = options.presence && {
+    source: options.presence,
+    layer: new PresenceLayer({ name: "presence", listening: false }),
+  };
+  if (presence) stage.add(presence.layer);
   const lookup = (type: string): ReturnType<Editor["shape"]> => editor.shape(type);
   const renderCache = createRenderCache({
     lookup,
@@ -87,6 +101,14 @@ export function createStage(
     ...(options.onIndexBuild ? { onBuild: options.onIndexBuild } : {}),
   });
   const index = renderCache.index;
+  const redrawPresence = (): void => {
+    if (!disposed && presence)
+      drawPresence(presence.layer, presence.source.read(), index, editor.view().camera);
+  };
+  const presenceFrames = createFrameLoop(redrawPresence);
+  const stopPresence = presence?.source.subscribe(() => {
+    presenceFrames.request();
+  });
   type CachedAsset =
     | { readonly status: "loading" }
     | { readonly status: "missing"; readonly seq: number }
@@ -330,6 +352,7 @@ export function createStage(
       );
     shapes.draw();
     overlay.draw();
+    redrawPresence();
     for (const { id, error } of paintFailures) {
       try {
         options.onProblem?.(id, error);
@@ -442,10 +465,12 @@ export function createStage(
     };
     stage.size(viewport);
     editor.setViewport(viewport);
+    options.onViewport?.(viewport);
     frames.request();
   });
   observer.observe(container);
   editor.setViewport(viewport);
+  options.onViewport?.(viewport);
   container.addEventListener("pointerdown", down);
   container.addEventListener("pointermove", move);
   container.addEventListener("pointerup", up);
@@ -485,6 +510,8 @@ export function createStage(
       cancel();
       disposed = true;
       frames.dispose();
+      presenceFrames.dispose();
+      stopPresence?.();
       observer.disconnect();
       for (const cleanup of cleanups) cleanup();
       container.removeEventListener("pointerdown", down);

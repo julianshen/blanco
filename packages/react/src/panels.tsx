@@ -24,6 +24,7 @@ import {
 import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { bindTextInput } from "./text-input";
+import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
@@ -311,6 +312,8 @@ function TextField({
   writable: boolean;
 }) {
   const value = node.texts[textKeyName] ?? "";
+  const { presence } = useBoardContext();
+  const readonlyField = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   const address: NodeTextAddress | null = useMemo(() => {
@@ -328,7 +331,12 @@ function TextField({
   }, [address, focused, value, writable]);
   useLayoutEffect(() => {
     const el = input.current;
-    if (!el || !writable || !address) return;
+    if (!address) return;
+    if (!writable) {
+      const target = readonlyField.current;
+      return target && presence ? bindRemoteField(target, address, presence) : undefined;
+    }
+    if (!el) return;
     const binding = editor.session.text(address);
     return bindTextInput(
       el,
@@ -337,15 +345,15 @@ function TextField({
         setFocused(false);
       },
       () => undefined,
-      { autofocus: false },
+      { autofocus: false, ...(presence ? { presence } : {}) },
     );
-  }, [address, editor, writable]);
+  }, [address, editor, presence, writable]);
 
   if (!writable)
     return (
       <div style={labelStyle}>
         <span>{label}</span>
-        <div>{value}</div>
+        <div ref={readonlyField}>{value}</div>
       </div>
     );
   if (!address)
