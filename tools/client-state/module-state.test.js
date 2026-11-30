@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
@@ -249,4 +251,55 @@ it.each([
   if (diagnostic)
     expect(findings).toEqual(expect.arrayContaining([expect.stringMatching(diagnostic)]));
   else expect(findings).toEqual([]);
+});
+
+it.each([
+  [
+    "imported array",
+    {
+      "a.ts": "export const listeners = [];",
+      "b.ts":
+        'import { listeners } from "./a";\nexport function subscribe(listener: () => void) {\n  listeners.push(listener);\n}',
+    },
+    ["packages/react/src/b.ts:3:3: listeners: module state mutated"],
+  ],
+  [
+    "renamed re-export through a local alias",
+    {
+      "a.ts": "export const listeners: Array<() => void> = [];",
+      "barrel.ts": 'export { listeners as subscribers } from "./a";',
+      "b.ts":
+        'import { subscribers } from "./barrel";\nexport function subscribe() {\n  const alias = subscribers;\n  alias.push(() => undefined);\n}',
+    },
+    ["packages/react/src/b.ts:4:3: listeners: module state mutated"],
+  ],
+  [
+    "property assignment through a namespace import",
+    {
+      "a.ts": "export const state = { count: 0 };",
+      "b.ts": 'import * as shared from "./a";\nshared.state.count = 1;',
+    },
+    ["packages/react/src/b.ts:2:1: state: module state mutated"],
+  ],
+  [
+    "reading and copying an imported array",
+    {
+      "a.ts": 'export const labels = ["first"];',
+      "b.ts":
+        'import { labels } from "./a";\nexport function addLabel() { const copy = [...labels]; copy.push("second"); return copy; }',
+    },
+    [],
+  ],
+])("TASK53-01: %s", (_name, modules, expected) => {
+  const root = mkdtempSync(path.join(tmpdir(), "blanco-client-state-"));
+  try {
+    const source = path.join(root, "packages", "react", "src");
+    mkdirSync(source, { recursive: true });
+    for (const [filename, contents] of Object.entries(modules)) {
+      writeFileSync(path.join(source, filename), contents);
+    }
+    expect(clientModuleState(root)).toEqual(expected);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

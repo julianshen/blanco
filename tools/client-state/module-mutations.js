@@ -77,7 +77,7 @@ function mutatingMethod(checker, receiver, name) {
   );
 }
 
-/** Find writes to tracked bindings anywhere in the module, including nested callbacks. */
+/** Find writes in this module to tracked bindings, including imports and nested callbacks. */
 export function inspectModuleMutations(program, source, bindings, report) {
   const checker = program.getTypeChecker();
 
@@ -98,13 +98,17 @@ export function inspectModuleMutations(program, source, bindings, report) {
             checker.getTypeAtLocation(node.expression),
             accessName(node) ?? "",
           );
-      return bindings.get(property) ?? origin(node.expression, seen);
+      return bindingOrigin(property, seen) ?? origin(node.expression, seen);
     }
     if (!ts.isIdentifier(node)) return undefined;
     const global = globalName(node);
     if (global === "globalThis" || global === "window") return { global };
 
-    const symbol = checker.getSymbolAtLocation(node);
+    return bindingOrigin(checker.getSymbolAtLocation(node), seen);
+  }
+
+  function bindingOrigin(symbol, seen) {
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     if (!symbol || seen.has(symbol)) return undefined;
     seen.add(symbol);
     const declaration = symbol.valueDeclaration;

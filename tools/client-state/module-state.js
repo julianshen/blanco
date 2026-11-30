@@ -11,17 +11,8 @@ function declaredInStandardLibrary(program, symbol) {
   );
 }
 
-/** Find writable bindings and mutable collections retained by a source module. */
-export function moduleStateViolations(program, source) {
-  if (source.isDeclarationFile) return [];
+function inspectModuleBindings(program, source, bindings, report) {
   const checker = program.getTypeChecker();
-  const findings = [];
-  const bindings = new Map();
-
-  function report(declaration, name, reason) {
-    const { line, character } = source.getLineAndCharacterOfPosition(declaration.getStart(source));
-    findings.push(`${source.fileName}:${line + 1}:${character + 1}: ${name}: ${reason}`);
-  }
 
   function inspectCollection(type, name, declaration, ancestors, instance = false) {
     if (!type || ancestors.has(type)) return;
@@ -150,8 +141,26 @@ export function moduleStateViolations(program, source) {
   }
 
   visit(source);
-  inspectModuleMutations(program, source, bindings, report);
-  return [...new Set(findings)];
+}
+
+function inspectModules(program, sources) {
+  const modules = sources.filter((source) => !source.isDeclarationFile);
+  const bindings = new Map();
+  const findings = new Set();
+  const reporter = (source) => (site, name, reason) => {
+    const { line, character } = source.getLineAndCharacterOfPosition(site.getStart(source));
+    findings.add(`${source.fileName}:${line + 1}:${character + 1}: ${name}: ${reason}`);
+  };
+
+  // Collect each declaration before following writes from its importing modules.
+  for (const source of modules) inspectModuleBindings(program, source, bindings, reporter(source));
+  for (const source of modules) inspectModuleMutations(program, source, bindings, reporter(source));
+  return [...findings];
+}
+
+/** Find writable bindings and mutable collections retained by a source module. */
+export function moduleStateViolations(program, source) {
+  return inspectModules(program, [source]);
 }
 
 /** Run the module scope check across client package and plugin source. */
@@ -176,7 +185,8 @@ export function clientModuleState(root) {
     allowJs: true,
     types: [],
   });
-  return files
-    .flatMap((file) => moduleStateViolations(program, program.getSourceFile(file)))
-    .map((finding) => path.relative(root, finding));
+  return inspectModules(
+    program,
+    files.map((file) => program.getSourceFile(file)),
+  ).map((finding) => path.relative(root, finding));
 }
