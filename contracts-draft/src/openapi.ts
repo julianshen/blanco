@@ -37,14 +37,12 @@ function parameters(operation: Operation): JsonValue[] {
         },
       ]
     : [];
-  const query = (operation.query ?? []).map(
-    (parameter): JsonObject => ({
-      name: parameter.name,
-      in: "query",
-      required: parameter.required,
-      schema: { type: "integer", minimum: parameter.minimum },
-    }),
-  );
+  const query = (operation.query ?? []).map((parameter): JsonObject => ({
+    name: parameter.name,
+    in: "query",
+    required: parameter.required,
+    schema: { type: "integer", minimum: parameter.minimum },
+  }));
   return [...fromPath, ...query, ...key];
 }
 
