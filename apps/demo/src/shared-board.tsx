@@ -23,6 +23,7 @@ import {
   sharedRoute,
   type DemoIdentity,
 } from "./shared-server-api";
+import { CommentActions, MobileCommentAction, SharedComments } from "./shared-comments";
 import "./shared-board.css";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
@@ -314,26 +315,34 @@ function ActiveRoom({
   return (
     <>
       <BoardProvider session={session} plugins={plugins} selectTool="core.select">
-        <div className="demo-shared-header">
-          <Board.Header />
-          <ConnectionState session={session} status={status} />
-          <button
-            className="demo-share-trigger"
-            type="button"
-            onClick={() => {
-              setShowShare(true);
-            }}
-          >
-            Share
-          </button>
-          <details>
-            <summary>Board links</summary>
-            {links}
-          </details>
-        </div>
-        <ExampleContents example={example} primary showKanbanCanvas />
-        <InsertImage shared={session} />
-        <UnavailableImages session={session} />
+        <SharedComments session={session} actorId={route.identity}>
+          <div className="demo-shared-header">
+            <Board.Header />
+            <ConnectionState session={session} status={status} />
+            <CommentActions />
+            <button
+              className="demo-share-trigger"
+              type="button"
+              onClick={() => {
+                setShowShare(true);
+              }}
+            >
+              Share
+            </button>
+            <details>
+              <summary>Board links</summary>
+              {links}
+            </details>
+          </div>
+          <ExampleContents
+            example={example}
+            primary
+            showKanbanCanvas
+            moreActions={<MobileCommentAction />}
+          />
+          <InsertImage shared={session} />
+          <UnavailableImages session={session} />
+        </SharedComments>
       </BoardProvider>
       {showShare && (
         <ShareDialog

@@ -924,7 +924,9 @@ class SharedSession implements SharedClientSession {
         offered.filter((item) =>
           item === "assets"
             ? this.options.assetTransport !== undefined
-            : implementedCapabilities.includes(item),
+            : item === "comments"
+              ? this.options.http !== undefined
+              : implementedCapabilities.includes(item),
         ),
       ),
     ];

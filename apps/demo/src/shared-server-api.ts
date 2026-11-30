@@ -4,6 +4,7 @@ import {
   type Checkpoint,
   type HttpBodies,
   type Id,
+  type JsonValue,
   type ProblemCode,
   type Result,
 } from "@blanco/model";
@@ -116,6 +117,34 @@ interface SharedApi {
   signIn(): Promise<Result<HttpBodies["demoSession"]>>;
   authorized<T>(path: string, options?: ApiOptions): Promise<Result<T>>;
   readonly assets: AssetTransport;
+}
+
+function discussionCalls(api: SharedApi, boardPath: string) {
+  return (operation: string, input: JsonValue): Promise<Result<JsonValue>> => {
+    const threads = `${boardPath}/threads`;
+    const data = record(input);
+    const key = data?.["key"];
+    const body = data?.["body"];
+    if (operation === "listThreads") return api.authorized(threads);
+    if (typeof key !== "string")
+      return Promise.resolve(
+        problem("VALIDATION", "The discussion request needs an idempotency key"),
+      );
+    if (operation === "createThread") return api.authorized(threads, { body, key });
+    if (typeof data?.["threadId"] !== "string")
+      return Promise.resolve(problem("VALIDATION", "The discussion request needs a thread ID"));
+    const thread = `${threads}/${encodeURIComponent(data["threadId"])}`;
+    if (operation === "setThreadState")
+      return api.authorized(thread, { method: "PATCH", body, key });
+    const comments = `${thread}/comments`;
+    if (operation === "createComment") return api.authorized(comments, { body, key });
+    if (typeof data["commentId"] !== "string")
+      return Promise.resolve(problem("VALIDATION", "The discussion request needs a comment ID"));
+    const comment = `${comments}/${encodeURIComponent(data["commentId"])}`;
+    if (operation === "editComment") return api.authorized(comment, { method: "PATCH", body, key });
+    if (operation === "deleteComment") return api.authorized(comment, { method: "DELETE", key });
+    return Promise.resolve(problem("UNAVAILABLE", "The shared resource operation is unavailable"));
+  };
 }
 
 export function sharedApi(
@@ -237,6 +266,7 @@ export async function openSharedBoard(
     rules,
     transport: createWebSocketTransport(),
     assetTransport: api.assets,
+    http: discussionCalls(api, path),
     pendingStore: createIndexedDbPendingStore({
       factory: indexedDB,
       name: `blanco-shared:${origin}`,

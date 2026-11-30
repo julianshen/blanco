@@ -12,6 +12,7 @@ import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { useState, type ReactNode } from "react";
+import { CommentCanvasLayer, CommentDiagramSurface } from "./comment-surfaces";
 import { demoActorId, examples, type ExampleId } from "./examples";
 
 export interface ExampleView {
@@ -108,7 +109,9 @@ export function ExampleContents({
         className="demo-diagram"
         style={{ gridTemplateColumns: `minmax(0, 1fr) ${String(size["inspector.width"])}px` }}
       >
-        <div className="demo-diagram-content">{custom}</div>
+        <div className="demo-diagram-content">
+          <CommentDiagramSurface>{custom}</CommentDiagramSurface>
+        </div>
         <Board.Inspector />
       </main>
       <Board.Phone followSelection moreActions={more} />
@@ -122,7 +125,12 @@ export function ExampleContents({
       )}
       {primary && <div className="demo-desktop-actions">{insertActions}</div>}
       <main id={primary ? "board" : undefined} className={canvasClassName}>
-        {canvasVisible && <Board.Canvas />}
+        {canvasVisible && (
+          <>
+            <Board.Canvas />
+            <CommentCanvasLayer />
+          </>
+        )}
       </main>
       <div className="demo-canvas-inspector" data-example-inspector={example.kind}>
         <Board.Inspector />
