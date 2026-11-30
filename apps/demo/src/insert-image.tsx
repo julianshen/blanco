@@ -94,14 +94,7 @@ export function InsertImage({ shared }: { readonly shared?: SharedClientSession 
   return (
     <section
       aria-label="Insert image"
-      className={shared ? "demo-shared-image" : undefined}
       style={{
-        position: "absolute",
-        zIndex: 2,
-        bottom: shared
-          ? `calc(var(--shared-image-offset, 0px) + ${String(size.space["4"])}px)`
-          : size.space["4"],
-        insetInlineStart: size.space["3"],
         display: "grid",
         gap: size.space["1"],
         background: color["surface.panel"],

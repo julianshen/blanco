@@ -362,6 +362,7 @@ function ActiveRoom({
               example={example}
               primary
               showKanbanCanvas
+              footerActions={<InsertImage shared={session} />}
               moreActions={
                 <>
                   <MobileCommentAction />
@@ -370,7 +371,6 @@ function ActiveRoom({
                 </>
               }
             />
-            <InsertImage shared={session} />
             <UnavailableImages session={session} />
             {showVersions && (
               <VersionsPanel

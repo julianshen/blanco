@@ -20,8 +20,13 @@ import type {
   CommandDefinition,
   CommandOutcome,
   Plugin,
+  PresentationCursor,
+  ViewState,
   ToolDefinition,
 } from "./contracts";
+
+import { orderedSections } from "./sections";
+import { searchTargetCenter } from "./search";
 
 const FIT_MARGIN_CSS = 32;
 
@@ -32,6 +37,8 @@ export const VIEW_COMMAND_IDS: ReadonlySet<string> = new Set([
   "core.view.fit",
   "core.view.previous",
   "core.view.set",
+  "core.view.frame",
+  "core.sections.present",
   "core.select.set",
   "core.select.clear",
   "core.tool.set",
@@ -100,6 +107,9 @@ export function validateCoreInput(
     case "core.view.set":
       if (!readView(input)) return invalid();
       break;
+    case "core.sections.present":
+      if (!presentationAction(input["action"])) return invalid();
+      break;
     case "core.select.set":
       if (!Array.isArray(input["ids"]) || !input["ids"].every((id) => typeof id === "string"))
         return invalid();
@@ -107,6 +117,7 @@ export function validateCoreInput(
     case "core.tool.set":
       if (typeof input["tool"] !== "string" || input["tool"].length === 0) return invalid();
       break;
+    case "core.view.frame":
     case "core.group.enter":
       if (typeof input["id"] !== "string" || input["id"].length === 0) return invalid();
       break;
@@ -168,9 +179,10 @@ function nodeWorldBounds(
   }
   const world = worldTransformOf(chain);
   const shape = context.shape(node.type);
-  const localPose: Pose = shape
-    ? shape.geometry.bounds(node)
-    : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+  const localPose: Pose =
+    shape?.v === node.v
+      ? shape.geometry.bounds(node)
+      : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
   const corners = poseCorners(localPose).map((c) => applyTransform(world, c));
   return pointsBounds(corners);
 }
@@ -189,6 +201,69 @@ function computeFitTargetBounds(
     if (box !== null) boxes.push(box);
   }
   return unionBounds(boxes);
+}
+
+function fitCamera(bounds: Bounds, viewport: NonNullable<CommandContext["viewport"]>): Camera {
+  const availW = Math.max(1, viewport.width - 2 * FIT_MARGIN_CSS);
+  const availH = Math.max(1, viewport.height - 2 * FIT_MARGIN_CSS);
+  const contentW = bounds.maxX - bounds.minX;
+  const contentH = bounds.maxY - bounds.minY;
+  const zoom = clampZoom(
+    Math.min(
+      contentW > 0 ? availW / contentW : GEOMETRY_MAX_ZOOM,
+      contentH > 0 ? availH / contentH : GEOMETRY_MAX_ZOOM,
+    ),
+  );
+  return {
+    zoom,
+    offsetX: viewport.width / 2 - ((bounds.minX + bounds.maxX) / 2) * zoom,
+    offsetY: viewport.height / 2 - ((bounds.minY + bounds.maxY) / 2) * zoom,
+  };
+}
+
+function frameCamera(context: CommandContext, id: Id): Camera | null {
+  const { viewport } = context;
+  if (!viewport || viewport.width <= 0 || viewport.height <= 0) return null;
+  const scene = context.session.snapshot().scene;
+  const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+  const node = byId.get(id);
+  const bounds = node && nodeWorldBounds(context, node, byId);
+  if (bounds) return fitCamera(bounds, viewport);
+  const center = searchTargetCenter(scene, id, (type) => context.shape(type));
+  if (!center) return null;
+  const { zoom } = context.view.camera;
+  return {
+    zoom,
+    offsetX: viewport.width / 2 - center.x * zoom,
+    offsetY: viewport.height / 2 - center.y * zoom,
+  };
+}
+
+function presentationAction(
+  value: JsonValue | undefined,
+): value is "start" | "next" | "previous" | "exit" {
+  return value === "start" || value === "next" || value === "previous" || value === "exit";
+}
+
+export function presentationView(
+  context: CommandContext,
+  cursor: PresentationCursor | null,
+): Partial<ViewState> {
+  if (cursor === null) {
+    const saved = context.view.presentation?.previous;
+    return saved
+      ? {
+          presentation: null,
+          camera: saved.camera,
+          selection: liveSelection(context, saved.selection),
+        }
+      : { presentation: null };
+  }
+  const camera = frameCamera(context, cursor.id);
+  return {
+    presentation: cursor,
+    ...(camera && validCamera(camera) ? { camera } : {}),
+  };
 }
 
 /** Hooks for tracking camera history and switching tools inside core commands. [draft] */
@@ -358,22 +433,7 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (bounds === null) {
           return validationError("Nothing to fit");
         }
-        const availW = Math.max(1, viewport.width - 2 * FIT_MARGIN_CSS);
-        const availH = Math.max(1, viewport.height - 2 * FIT_MARGIN_CSS);
-        const contentW = bounds.maxX - bounds.minX;
-        const contentH = bounds.maxY - bounds.minY;
-        const rawZoom = Math.min(
-          contentW > 0 ? availW / contentW : GEOMETRY_MAX_ZOOM,
-          contentH > 0 ? availH / contentH : GEOMETRY_MAX_ZOOM,
-        );
-        const zoom = clampZoom(rawZoom);
-        const centerX = (bounds.minX + bounds.maxX) / 2;
-        const centerY = (bounds.minY + bounds.maxY) / 2;
-        const camera = {
-          zoom,
-          offsetX: viewport.width / 2 - centerX * zoom,
-          offsetY: viewport.height / 2 - centerY * zoom,
-        };
+        const camera = fitCamera(bounds, viewport);
         if (!validCamera(camera)) return validationError("Fit exceeds the camera domain");
         host.pushPreviousCamera(context.view.camera);
         context.setView({ camera });
@@ -415,6 +475,48 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         const view = readView(input);
         if (!view) return validationError("core.view.set requires a valid camera and selection");
         context.setView({ camera: view.camera, selection: liveSelection(context, view.selection) });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.view.frame",
+      describe: () => "Focus object",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (!isRecord(input) || typeof input["id"] !== "string")
+          return validationError("Frame requires an object ID");
+        const id = input["id"];
+        const camera = frameCamera(context, id);
+        if (!camera || !validCamera(camera)) return validationError("Object cannot be framed");
+        context.setView({ camera, selection: [id] });
+        return { ok: true, value: { affected: [] } };
+      },
+    },
+    {
+      id: "core.sections.present",
+      describe: () => "Present sections",
+      availability: (): Availability => ({ available: true }),
+      run(context, input) {
+        if (!isRecord(input) || !presentationAction(input["action"]))
+          return validationError("Invalid presentation action");
+        const { action } = input;
+        const current = context.view.presentation;
+        if (action === "start" && current === null) {
+          const order = orderedSections(context.session.snapshot().scene).map(({ id }) => id);
+          const first = order[0];
+          if (first === undefined) return validationError("No sections to present");
+          const { camera, selection } = context.view;
+          context.setView({
+            ...presentationView(context, { id: first, order, previous: { camera, selection } }),
+            selection: [],
+          });
+        } else if (current && action === "exit") {
+          context.setView(presentationView(context, null));
+        } else if (current && (action === "next" || action === "previous")) {
+          const index = current.order.indexOf(current.id);
+          const id = current.order[index + (action === "next" ? 1 : -1)];
+          if (id !== undefined) context.setView(presentationView(context, { ...current, id }));
+        }
         return { ok: true, value: { affected: [] } };
       },
     },

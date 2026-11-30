@@ -20,7 +20,7 @@ import { zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
-import { ObjectList } from "./panels";
+import { useSections } from "./board-sections";
 import { useSearchState } from "./board-search";
 
 export interface PhoneToolbarProps {
@@ -99,7 +99,6 @@ const titles: Readonly<Record<PhoneMenu, string>> = {
   more: "More",
   arrange: "Arrange",
   move: "Move by",
-  objects: "Object list",
   ports: "Choose port",
 };
 
@@ -188,14 +187,11 @@ function Menu({
   readonly moreActions: ReactNode;
 }): ReactNode {
   const search = useSearchState();
+  const sections = useSections();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [menu]);
-  const openObject = (): void => {
-    const id = editor.view().selection[0];
-    if (id) phone.inspect(id);
-  };
   const insertable = [
     ["core.rect", "Rectangle"],
     ["core.ellipse", "Ellipse"],
@@ -272,7 +268,8 @@ function Menu({
           <button
             type="button"
             onClick={() => {
-              phone.update({ menu: "objects" });
+              phone.update({ menu: null });
+              sections.open();
             }}
           >
             Object list
@@ -372,22 +369,6 @@ function Menu({
         />
       );
       break;
-    case "objects":
-      entries = (
-        <div
-          onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("[role='option']"))
-              openObject();
-          }}
-          onKeyDown={(event) => {
-            if (event.defaultPrevented && (event.key === "Enter" || event.key === " "))
-              openObject();
-          }}
-        >
-          <ObjectList />
-        </div>
-      );
-      break;
     case "ports":
       entries = phone.read().ports.map(({ id, title, endpoint }) => (
         <button
@@ -437,6 +418,7 @@ function PhoneTools({
 }: PhoneToolbarProps): ReactNode {
   const { editor, phone } = useBoardContext();
   const { state: search } = useSearchState();
+  const sections = useSections();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   const selectionIds = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
@@ -621,6 +603,7 @@ function PhoneTools({
           )}
           <button
             type="button"
+            data-blanco-phone-more=""
             aria-expanded={state.menu === "more"}
             onClick={() => {
               phone.update({ menu: state.menu === "more" ? null : "more" });
@@ -640,7 +623,7 @@ function PhoneTools({
           edge={edge}
           keyboard={keyboard}
           viewportHeight={area.height}
-          hidden={state.menu !== null || search !== null}
+          hidden={state.menu !== null || search !== null || sections.mode !== "closed"}
           restoreFocus={() => {
             if (followSelection) {
               editor.execute("core.select.clear", {}, "touch");
@@ -650,7 +633,7 @@ function PhoneTools({
           }}
         />
       )}
-      {state.menu && !search && (
+      {state.menu && !search && sections.mode === "closed" && (
         <Menu
           menu={state.menu}
           editor={editor}

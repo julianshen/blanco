@@ -32,6 +32,25 @@ body,
   min-width: 0;
 }
 
+.demo-board-navigation {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: end;
+  gap: var(--split-pad);
+  inset-inline-start: var(--split-pad);
+  inset-block-end: var(--split-pad);
+}
+
+.demo-board-navigation .blanco-sections-trigger {
+  position: static;
+}
+
+[data-blanco-sections="present"]
+  :is(.demo-board-navigation, .demo-desktop-actions, .demo-canvas-inspector, .demo-diagram-toggle) {
+  visibility: hidden;
+}
+
 .demo-diagram-toggle {
   position: absolute;
   z-index: 2;

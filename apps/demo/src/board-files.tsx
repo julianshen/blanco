@@ -143,6 +143,7 @@ export function BoardFiles({
   return (
     <section
       aria-label="Board files"
+      data-blanco-header-tools=""
       style={{
         position: "absolute",
         zIndex: 2,

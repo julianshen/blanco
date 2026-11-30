@@ -1,0 +1,129 @@
+import { color, size, type } from "@blanco/theme";
+
+const gap = size.space["3"];
+const inset = size.space["4"];
+const target = size["target.min"];
+const thin = size.space["1"] / 4;
+const focus = size.space["1"] / 2;
+
+export const sectionsCss = `
+.blanco-sections-trigger, .blanco-sections-panel button,
+.blanco-sections-present button, .blanco-sections-focused button {
+  background: ${color["surface.panel"]};
+  border: ${String(thin)}px solid ${color["border.strong"]};
+  border-radius: ${String(size.radius.md)}px;
+  color: ${color["text.primary"]};
+  cursor: pointer;
+  font: inherit;
+  min-block-size: ${String(target)}px;
+  min-inline-size: ${String(target)}px;
+  padding: ${String(size.space["2"])}px ${String(gap)}px;
+}
+.blanco-sections-trigger:focus-visible, .blanco-sections-panel :focus-visible,
+.blanco-sections-present :focus-visible, .blanco-sections-focused :focus-visible,
+.blanco-section-list :focus-visible {
+  outline: ${String(focus)}px solid ${color["focus.ring"]};
+  outline-offset: -${String(focus)}px;
+}
+.blanco-sections-trigger {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: ${String(inset)}px;
+  inset-block-end: ${String(inset)}px;
+}
+.blanco-sections-panel, .blanco-sections-present, .blanco-sections-focused {
+  position: absolute;
+  z-index: 8;
+  box-sizing: border-box;
+  border: ${String(thin)}px solid ${color["border.default"]};
+  border-radius: ${String(size.radius.lg)}px;
+  background: ${color["surface.panel"]};
+  padding: ${String(gap)}px;
+}
+.blanco-sections-panel {
+  display: flex;
+  flex-direction: column;
+  inline-size: ${String(size["inspector.width"] + size.space["6"])}px;
+  max-inline-size: calc(100% - ${String(2 * inset)}px);
+  max-block-size: calc(100% - ${String(size["header.height"] + target + 3 * inset)}px);
+  inset-inline-start: ${String(inset)}px;
+  inset-block-end: ${String(target + 2 * inset)}px;
+}
+.blanco-sections-panel header, .blanco-sections-present [role="group"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${String(size.space["2"])}px;
+}
+.blanco-sections-panel header { padding-block-end: ${String(gap)}px; }
+.blanco-sections-panel h2 { margin-inline-end: auto; }
+.blanco-sections-panel h2, .blanco-sections-present h2 {
+  margin-block: 0;
+  font-size: ${String(type.heading.size)}px;
+}
+.blanco-section-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.blanco-section-group-name {
+  margin: ${String(gap)}px ${String(size.space["2"])}px ${String(size.space["1"])}px;
+  font-weight: ${String(type.heading.weight)};
+}
+.blanco-section-list button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: ${String(target)}px;
+  min-inline-size: ${String(target)}px;
+  border: 0;
+  border-block-start: ${String(thin)}px solid ${color["border.default"]};
+  background: ${color["surface.panel"]};
+  color: inherit;
+  padding: ${String(size.space["2"])}px ${String(gap)}px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.blanco-section-list button:is(:hover, [aria-selected="true"]) {
+  background: ${color["surface.primarySubtle"]};
+}
+.blanco-section-position, .blanco-sections-present h2 span {
+  display: block;
+  color: ${color["text.secondary"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-sections-present, .blanco-sections-focused {
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inset-block-end: ${String(inset)}px;
+  max-inline-size: calc(100% - ${String(2 * inset)}px);
+}
+.blanco-sections-present {
+  display: grid;
+  gap: ${String(gap)}px;
+  inline-size: max-content;
+}
+.blanco-sections-present strong { overflow-wrap: anywhere; }
+.blanco-sections-present button[aria-disabled="true"], .blanco-sections-panel button:disabled {
+  background: ${color["surface.sunken"]};
+  color: ${color["text.secondary"]};
+  cursor: default;
+}
+[data-blanco-phone] .blanco-sections-trigger { display: none; }
+[data-blanco-phone] .blanco-sections-panel {
+  inset: 0;
+  max-block-size: none;
+  max-inline-size: none;
+  inline-size: auto;
+  border-radius: 0;
+  padding-block-start: max(${String(gap)}px, env(safe-area-inset-top, 0px));
+  padding-block-end: max(${String(gap)}px, env(safe-area-inset-bottom, 0px));
+}
+[data-blanco-phone] .blanco-sections-focused {
+  inset-block-end: calc(${String(gap)}px + var(--phone-bar-height, ${String(target)}px));
+}
+[data-blanco-sections="present"] :is(.blanco-rail, .blanco-phone-bar) { visibility: hidden; }
+[data-blanco-phone] .blanco-sections-present {
+  inset-block-end: max(${String(gap)}px, env(safe-area-inset-bottom, 0px));
+}
+`;

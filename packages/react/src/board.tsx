@@ -19,7 +19,9 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar } from "./board-chrome";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
-import { Inspector, ObjectList } from "./panels";
+import { Inspector } from "./panels";
+import { ObjectList } from "./section-list";
+import { SectionsTrigger } from "./board-sections";
 import { bindTextInput } from "./text-input";
 import type { BoardComponents } from "./contracts";
 import { usePhoneLayout } from "./phone-layout";
@@ -476,7 +478,17 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
 
 export const Board: Omit<BoardComponents, "Toolbar"> & {
   readonly Header: typeof Header;
+  readonly Sections: typeof SectionsTrigger;
   readonly Search: typeof SearchTrigger;
   readonly Toolbar: typeof Toolbar;
   readonly Phone: typeof PhoneToolbar;
-} = { Canvas, Header, Toolbar, Inspector, ObjectList, Phone: PhoneToolbar, Search: SearchTrigger };
+} = {
+  Canvas,
+  Header,
+  Toolbar,
+  Inspector,
+  ObjectList,
+  Phone: PhoneToolbar,
+  Search: SearchTrigger,
+  Sections: SectionsTrigger,
+};

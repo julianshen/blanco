@@ -56,6 +56,10 @@
   inset-inline-end: var(--split-pad);
 }
 
+[data-blanco-sections="present"] .demo-primary-view-control {
+  visibility: hidden;
+}
+
 .demo-host-tools button[aria-pressed="true"] {
   background: var(--split-active);
 }

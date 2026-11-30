@@ -67,7 +67,11 @@
   padding-block-start: var(--shared-gap);
 }
 
-[data-blanco-phone] :is(.demo-shared-image, .demo-shared-image-notices) {
+[data-blanco-phone] .demo-board-navigation {
+  inset-block-end: calc(var(--phone-bar-height) + var(--split-pad));
+}
+
+[data-blanco-phone] .demo-shared-image-notices {
   --shared-image-offset: var(--phone-bar-height);
 }
 

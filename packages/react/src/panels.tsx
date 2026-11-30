@@ -2,7 +2,6 @@ import { AttributionLine } from "./change-attribution";
 import {
   createElement,
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -14,7 +13,6 @@ import {
 } from "react";
 import type { Editor } from "@blanco/editor";
 import {
-  compareOrder,
   parseTextKey,
   type Id,
   type JsonValue,
@@ -777,136 +775,5 @@ export function Inspector({ className }: { readonly className?: string }): React
     >
       <InspectorContent selection={selection} surface="sidebar" />
     </aside>
-  );
-}
-
-interface ListItem {
-  id: Id;
-  label: string;
-  depth: number;
-  kind: "section" | "object";
-  type: string;
-}
-
-function buildList(nodes: readonly SceneNode[], editor: Editor): ListItem[] {
-  const byParent = new Map<string | null, SceneNode[]>();
-  for (const n of nodes) {
-    const k = n.parentId;
-    const arr = byParent.get(k) ?? [];
-    arr.push(n);
-    byParent.set(k, arr);
-  }
-  for (const arr of byParent.values()) arr.sort(compareOrder);
-  const walk = (parentId: string | null, depth: number, out: ListItem[]) => {
-    for (const n of byParent.get(parentId) ?? []) {
-      const shape = editor.shape(n.type);
-      const label = shape ? shape.accessibleName(n) : n.type;
-      out.push({
-        id: n.id,
-        label,
-        depth,
-        kind: n.type === "core.section" ? "section" : "object",
-        type: n.type,
-      });
-      walk(n.id, depth + 1, out);
-    }
-  };
-  const out: ListItem[] = [];
-  walk(null, 0, out);
-  return out;
-}
-
-export function ObjectList({ className }: { readonly className?: string }): ReactNode {
-  const { editor } = useBoardContext();
-  const scene = useScene(editor);
-  const view = useView(editor);
-  const items = useMemo(() => buildList(scene.nodes, editor), [scene.nodes, editor]);
-  const [focusId, setFocusId] = useState<Id | null>(null);
-  const refs = useRef(new Map<Id, HTMLButtonElement>());
-
-  useEffect(() => {
-    if (items.length === 0) {
-      if (focusId !== null) setFocusId(null);
-      return;
-    }
-    if (focusId && items.some((i) => i.id === focusId)) return;
-    const selected = items.find((i) => view.selection.includes(i.id));
-    setFocusId(selected?.id ?? items[0]?.id ?? null);
-  }, [focusId, items, view.selection]);
-
-  const focusIndex = Math.max(
-    0,
-    items.findIndex((i) => i.id === focusId),
-  );
-
-  return (
-    <nav
-      className={className}
-      aria-label="Objects"
-      style={{
-        width: size["inspector.width"],
-        borderInlineStart: `1px solid ${color["border.default"]}`,
-        background: color["surface.panel"],
-        overflow: "auto",
-      }}
-    >
-      <div role="listbox" aria-label="Object list" style={{ display: "grid" }}>
-        {items.map((item, i) => {
-          const selected = view.selection.includes(item.id);
-          const isFocus = item.id === (focusId ?? items[focusIndex]?.id);
-          return (
-            <button
-              key={item.id}
-              ref={(el) => {
-                if (el) refs.current.set(item.id, el);
-                else refs.current.delete(item.id);
-              }}
-              role="option"
-              aria-selected={selected}
-              aria-label={`${item.kind === "section" ? "Section" : item.type}: ${item.label}`}
-              aria-description={`Item ${String(i + 1)} of ${String(items.length)}`}
-              tabIndex={isFocus ? 0 : -1}
-              style={{
-                textAlign: "start",
-                padding: `${String(size.space["2"])}px ${String(size.space["3"])}px`,
-                paddingInlineStart: size.space["3"] + item.depth * size.space["4"],
-                border: 0,
-                background: selected ? color["surface.primarySubtle"] : "transparent",
-                color: color["text.primary"],
-                font: "inherit",
-                cursor: "pointer",
-                outline: isFocus
-                  ? `${String(size.space["1"])}px solid ${color["focus.ring"]}`
-                  : "none",
-                outlineOffset: `-${String(size.space["1"])}px`,
-              }}
-              onFocus={() => {
-                setFocusId(item.id);
-              }}
-              onClick={() => {
-                editor.execute("core.select.set", { ids: [item.id] }, "host");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const nextIndex =
-                    e.key === "ArrowDown" ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
-                  const next = items[nextIndex];
-                  if (next) {
-                    setFocusId(next.id);
-                    refs.current.get(next.id)?.focus();
-                  }
-                } else if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  editor.execute("core.select.set", { ids: [item.id] }, "host");
-                }
-              }}
-            >
-              {item.kind === "section" ? <strong>{item.label}</strong> : item.label}
-            </button>
-          );
-        })}
-      </div>
-    </nav>
   );
 }

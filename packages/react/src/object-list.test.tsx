@@ -34,7 +34,7 @@ it("ObjectList: arrow keys move focus, Enter selects, names come from accessible
   );
 
   const options = screen.getAllByRole("option");
-  expect(options.map((o) => o.textContent)).toEqual([
+  expect(options.map((o) => o.getAttribute("aria-label"))).toEqual([
     "Section: Section A",
     "Rectangle: Rect 1",
     "Sticky note: Sticky 1",
@@ -57,7 +57,7 @@ it("RV25-09: object list follows compareOrder, not array order", () => {
       <Board.ObjectList />
     </BoardProvider>,
   );
-  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+  expect(screen.getAllByRole("option").map((o) => o.getAttribute("aria-label"))).toEqual([
     "Rectangle: A",
     "Rectangle: B",
   ]);

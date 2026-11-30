@@ -39,6 +39,13 @@ import {
   searchKey,
   useSearchController,
 } from "./board-search";
+import {
+  SectionsContext,
+  SectionsOverlay,
+  useSections,
+  useSectionsController,
+} from "./board-sections";
+import { sectionsCss } from "./sections-styles";
 import { searchCss } from "./search-styles";
 import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
@@ -116,6 +123,7 @@ export function BoardRoot({
   const phoneLayout = usePhoneLayout();
   const root = useRef<HTMLDivElement>(null);
   const search = useSearchController(editor, root);
+  const sections = useSectionsController(editor, root, presence?.stopFollowing);
   const session = editor.session;
   useSyncExternalStore(
     useCallback((listener) => session.subscribeStatus(listener), [session]),
@@ -197,6 +205,7 @@ export function BoardRoot({
         className="blanco-root"
         data-blanco-board=""
         data-blanco-phone={phoneLayout ? "" : undefined}
+        data-blanco-sections={sections.mode}
         onCompositionStart={(event) => {
           if (
             event.target instanceof Element &&
@@ -245,7 +254,27 @@ export function BoardRoot({
             isTextInput(target)
           )
             return;
+          if (sections.mode === "present") {
+            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
+              editor.execute(
+                "core.sections.present",
+                { action: event.key === "ArrowRight" ? "next" : "previous" },
+                "keyboard",
+              );
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              sections.close();
+            }
+            return;
+          }
+          if (sections.mode === "focused" && event.key === "Escape") {
+            event.preventDefault();
+            sections.list();
+            return;
+          }
           if (
+            sections.mode === "closed" &&
             event.key === searchKey &&
             !event.ctrlKey &&
             !event.metaKey &&
@@ -315,9 +344,13 @@ export function BoardRoot({
           {chromeCss}
           {phoneCss}
           {searchCss}
+          {sectionsCss}
         </style>
         <SearchContext.Provider value={search}>
-          {children}
+          <SectionsContext.Provider value={sections}>
+            {children}
+            {sections.mode !== "closed" && <SectionsOverlay editor={editor} root={root} />}
+          </SectionsContext.Provider>
           {search.state && (
             <SearchOverlay editor={editor} root={root} stopFollowing={presence?.stopFollowing} />
           )}
@@ -372,6 +405,7 @@ export function Header({
   readonly className?: string;
   readonly leading?: ReactNode;
 }): ReactNode {
+  const sections = useSections();
   const { editor, status, role, problem } = useChrome();
   const session = editor.session;
   const title = useSyncExternalStore(
@@ -386,7 +420,7 @@ export function Header({
       {leading}
       <span className="blanco-brand">Blanco</span>
       <h1>{title || "Untitled board"}</h1>
-      <SearchTrigger />
+      <SearchTrigger disabled={sections.mode !== "closed"} />
       <span>{shared ? "Shared document" : "Local document"}</span>
       {role === "commenter" && <span className="blanco-role">Comment only</span>}
       {role === "viewer" && label !== "View only" && <span className="blanco-role">View only</span>}

@@ -32,7 +32,8 @@ export const searchCss = `
   box-sizing: border-box;
   color: ${color["text.primary"]};
   gap: ${String(gap)}px;
-  inset-block-start: ${String(size["header.height"] + size.space["5"])}px;
+  --search-top: calc(var(--search-header-bottom) + ${String(gap)}px);
+  inset-block-start: var(--search-top);
   inset-inline-end: ${String(gap)}px;
   max-inline-size: calc(100% - ${String(gap * 2)}px);
   padding: ${String(gap)}px;
@@ -44,7 +45,7 @@ export const searchCss = `
   display: flex;
   flex-direction: column;
   inline-size: ${String(size["inspector.width"] + size.space["6"] * 4)}px;
-  max-block-size: min(80dvh, calc(100% - ${String(size["header.height"] + size.space["5"] + gap)}px));
+  max-block-size: min(80dvh, calc(100% - var(--search-top) - ${String(gap)}px));
   overflow: auto;
 }
 .blanco-search-heading, .blanco-search-result {

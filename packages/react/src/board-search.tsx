@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { boardElements, useHeaderClearance } from "./board-dom";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
 
@@ -46,13 +47,6 @@ export function useSearchState(): SearchController {
 export function useBoardSearchTarget(): Id | null {
   const { state } = useSearchState();
   return state?.kind === "result" ? state.match.id : null;
-}
-
-function scoped(root: HTMLElement | null, selector: string): HTMLElement | undefined {
-  if (!root) return undefined;
-  return [...root.querySelectorAll<HTMLElement>(selector)].find(
-    (element) => element.closest("[data-blanco-board]") === root,
-  );
 }
 
 export function useSearchController(
@@ -95,13 +89,13 @@ export function useSearchController(
       const opener =
         saved?.opener?.isConnected && saved.opener.getClientRects().length
           ? saved.opener
-          : scoped(root.current, ".blanco-search-trigger");
+          : boardElements(root.current, ".blanco-search-trigger")[0];
       opener?.focus({ preventScroll: true });
     },
   };
 }
 
-export function SearchTrigger(): ReactNode {
+export function SearchTrigger({ disabled }: { readonly disabled?: boolean } = {}): ReactNode {
   const search = useSearchState();
   return (
     <button
@@ -110,6 +104,7 @@ export function SearchTrigger(): ReactNode {
       aria-haspopup="dialog"
       aria-expanded={search.state !== null}
       aria-keyshortcuts={searchKey}
+      disabled={disabled}
       title="Search board (/)"
       onClick={search.open}
     >
@@ -140,11 +135,13 @@ export function SearchOverlay({
   const match = search.state?.kind === "result" ? search.state.match : null;
   const focusTargets = useFocusTargets();
   const back = useRef<HTMLButtonElement>(null);
+  const clear = useHeaderClearance(root);
+  const position = { "--search-header-bottom": `${String(clear)}px` } as CSSProperties;
 
   useLayoutEffect(() => {
     if (!match) return;
     stopFollowing?.();
-    const canvas = scoped(root.current, "[data-blanco-stage]");
+    const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
     // The host may expose its own focus target instead of mounting Board.Canvas.
     if (!canvas) {
       editor.execute("core.select.set", { ids: [match.id] }, "menu");
@@ -181,7 +178,7 @@ export function SearchOverlay({
 
   if (match) {
     return (
-      <section className="blanco-search-result" aria-label="Search result">
+      <section className="blanco-search-result" style={position} aria-label="Search result">
         <button type="button" ref={back} onClick={search.back}>
           Back
         </button>
@@ -192,15 +189,17 @@ export function SearchOverlay({
       </section>
     );
   }
-  return <SearchPanel editor={editor} search={search} />;
+  return <SearchPanel editor={editor} search={search} position={position} />;
 }
 
 function SearchPanel({
   editor,
   search,
+  position,
 }: {
   readonly editor: Editor;
   readonly search: SearchController;
+  readonly position: CSSProperties;
 }): ReactNode {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<Id | null>(null);
@@ -214,6 +213,7 @@ function SearchPanel({
   );
   const area = useVisualArea();
   const style = {
+    ...position,
     "--search-visible-height": `${String(area.height)}px`,
     "--search-keyboard": `${String(area.bottom)}px`,
   } as CSSProperties;

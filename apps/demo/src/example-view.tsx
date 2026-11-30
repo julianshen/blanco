@@ -8,7 +8,7 @@ import { OrgChartSurface } from "@blanco/plugin-org";
 import { rackPlanTool } from "@blanco/plugin-rack";
 import { createSequenceCanvasSession, sequenceTimelineTool } from "@blanco/plugin-sequence";
 import { WorkshopBoardSurface } from "@blanco/plugin-workshop";
-import { Board, useBoardSearchTarget, useEditor } from "@blanco/react";
+import { Board, useBoardSearchTarget, useBoardSectionTarget, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { useState, type ReactNode } from "react";
@@ -71,6 +71,7 @@ export function ExampleContents({
   primary = false,
   showKanbanCanvas = false,
   insertActions,
+  footerActions,
   moreActions,
 }: {
   readonly example: ExampleView;
@@ -79,13 +80,16 @@ export function ExampleContents({
   readonly primary?: boolean;
   readonly showKanbanCanvas?: boolean;
   readonly insertActions?: ReactNode;
+  readonly footerActions?: ReactNode;
   readonly moreActions?: ReactNode;
 }): ReactNode {
   const editor = useEditor();
   const [canvas, setCanvas] = useState(false);
   const custom = diagram(editor, example);
   const searchTarget = useBoardSearchTarget();
-  const showingDiagram = custom !== null && !canvas && searchTarget === null;
+  const sectionTarget = useBoardSectionTarget();
+  const showingDiagram =
+    custom !== null && !canvas && searchTarget === null && sectionTarget === null;
   const toggle =
     custom === null || (example.kanban && !showKanbanCanvas) ? null : (
       <button
@@ -104,7 +108,7 @@ export function ExampleContents({
       {toggle}
     </>
   );
-  return showingDiagram ? (
+  const contents = showingDiagram ? (
     <>
       <div className="demo-diagram-toggle">{toggle}</div>
       <main
@@ -125,7 +129,6 @@ export function ExampleContents({
       ) : (
         <Board.Phone moreActions={more} />
       )}
-      {primary && <div className="demo-desktop-actions">{insertActions}</div>}
       <main id={primary ? "board" : undefined} className={canvasClassName}>
         {canvasVisible && (
           <>
@@ -138,6 +141,18 @@ export function ExampleContents({
         <ActivityInspector />
       </div>
       <div className="demo-diagram-toggle">{toggle}</div>
+    </>
+  );
+  return (
+    <>
+      {contents}
+      <div className="demo-board-navigation">
+        <Board.Sections />
+        {primary && !showingDiagram && insertActions && (
+          <div className="demo-desktop-actions">{insertActions}</div>
+        )}
+        {footerActions}
+      </div>
     </>
   );
 }

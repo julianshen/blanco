@@ -1,8 +1,14 @@
+import { orderedSections, reconcilePresentation } from "./sections";
 import { validateObjectInput } from "./object-commands";
 import { runCleanups } from "./cleanup";
 import type { Cleanup, Id, JsonValue, Op, Result, Role } from "@blanco/model";
 import type { Receipt, Session } from "@blanco/session";
-import { createCorePlugin, VIEW_COMMAND_IDS, validateCoreInput } from "./commands";
+import {
+  createCorePlugin,
+  VIEW_COMMAND_IDS,
+  presentationView,
+  validateCoreInput,
+} from "./commands";
 import type {
   Availability,
   Camera,
@@ -26,6 +32,7 @@ const INITIAL_VIEW: ViewState = {
   tool: "core.select",
   groupPath: [],
   following: null,
+  presentation: null,
 };
 
 function roleRank(role: Role): number {
@@ -66,7 +73,8 @@ type ViewDep =
   | "tool"
   | "focus"
   | "following"
-  | "previousCamera";
+  | "previousCamera"
+  | "presentation";
 
 interface CachedAvailability {
   readonly result: Availability;
@@ -173,6 +181,7 @@ export const createEditor: CreateEditor = (
       if (prev.tool !== viewState.tool) changedDeps.push("tool");
       if (prev.focus !== viewState.focus) changedDeps.push("focus");
       if (prev.following !== viewState.following) changedDeps.push("following");
+      if (prev.presentation !== viewState.presentation) changedDeps.push("presentation");
       invalidateViewDeps(changedDeps);
     }
     for (const listener of [...viewListeners]) {
@@ -288,7 +297,15 @@ export const createEditor: CreateEditor = (
     const nextGroupPath =
       firstMissing === -1 ? viewState.groupPath : viewState.groupPath.slice(0, firstMissing);
 
-    if (
+    const cursor = viewState.presentation;
+    if (cursor) {
+      const order = orderedSections(change.snapshot.scene).map(({ id }) => id);
+      setView({
+        selection: nextSelection,
+        groupPath: nextGroupPath,
+        ...presentationView(commandContext(), reconcilePresentation(cursor, order)),
+      });
+    } else if (
       nextSelection.length !== viewState.selection.length ||
       nextGroupPath.length !== viewState.groupPath.length
     ) {
@@ -339,6 +356,10 @@ export const createEditor: CreateEditor = (
       get groupPath() {
         deps.add("groupPath");
         return baseView.groupPath;
+      },
+      get presentation() {
+        deps.add("presentation");
+        return baseView.presentation;
       },
       get following() {
         deps.add("following");
@@ -417,7 +438,11 @@ export const createEditor: CreateEditor = (
     setViewport(size) {
       const changed = viewport?.width !== size.width || viewport.height !== size.height;
       viewport = size;
-      if (changed) invalidateViewDeps(["viewport"]);
+      if (changed) {
+        invalidateViewDeps(["viewport"]);
+        const cursor = viewState.presentation;
+        if (cursor) setView(presentationView(commandContext(), cursor));
+      }
     },
     preview: () => currentPreview,
     subscribePreview(listener): Cleanup {

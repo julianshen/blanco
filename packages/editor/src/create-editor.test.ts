@@ -17,6 +17,7 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
       tool: "core.select",
       groupPath: [],
       following: null,
+      presentation: null,
     });
 
     a.execute("core.view.pan", { dx: 50, dy: -20 }, "toolbar");

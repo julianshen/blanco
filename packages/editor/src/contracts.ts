@@ -34,6 +34,12 @@ export interface Camera {
   readonly offsetY: number;
 }
 
+export interface PresentationCursor {
+  readonly id: Id;
+  readonly order: readonly Id[];
+  readonly previous: Pick<ViewState, "camera" | "selection">;
+}
+
 /** Per-view state. Never shared between editors. [arch p4] */
 export interface ViewState {
   readonly camera: Camera;
@@ -43,6 +49,7 @@ export interface ViewState {
   /** The group currently entered, innermost last. [product p5 E-02] */
   readonly groupPath: readonly Id[];
   readonly following: Id | null;
+  readonly presentation: PresentationCursor | null;
 }
 
 /** Why a command cannot run now. Shown in the panel. [arch p8] */
