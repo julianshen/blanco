@@ -388,7 +388,7 @@ it("TASK-60: the draft banner names the remote deleter and the pre-delete object
   expect(screen.getByRole("alert").textContent).toContain("Yuki deleted Walking time");
 });
 
-it("TASK-60: phone attribution keeps the focused field and stays in its own provider", () => {
+it("TASK60-02: phone attribution stays isolated when the second provider re-renders", () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: () => undefined,
@@ -439,7 +439,12 @@ it("TASK-60: phone attribution keeps the focused field and stays in its own prov
     });
   });
   expect(first.getByText("Ian just updated this sticky note.")).toBeTruthy();
+  act(() => {
+    b.emitScene(makeScene([{ ...node, texts: { ...node.texts, body: "Second view updated" } }]));
+  });
+  expect(second.getByRole("dialog", { name: /Second view updated/ })).toBeTruthy();
   expect(second.queryByText(/Ian just updated/)).toBeNull();
+  expect(first.getByText("Ian just updated this sticky note.")).toBeTruthy();
   expect(first.getByRole("textbox", { name: "title" })).toBe(input);
   expect(document.activeElement).toBe(input);
 });

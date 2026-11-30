@@ -342,3 +342,40 @@ it("TASK-60: desktop attribution follows the affected object, keeps focus, and e
     vi.useRealTimers();
   }
 });
+
+it("TASK60-03: a local edit clears only the affected object's remote caption", () => {
+  vi.useFakeTimers();
+  try {
+    const node = makeNode("s1", { type: "core.sticky", texts: { body: "Hello" } });
+    const other = makeNode("s2", { type: "core.sticky", texts: { body: "Other" } });
+    const { fake } = renderInspector([node, other]);
+    const remote = { ...node, pose: { ...node.pose, x: 10 } };
+    act(() => {
+      fake.emitScene(makeScene([remote, other]), {
+        source: "remote",
+        affected: [node.id],
+        attribution: { actor: { id: "ian", name: "Ian" } },
+      });
+    });
+    expect(screen.getByText("Ian just updated this sticky note.")).toBeTruthy();
+
+    const changedOther = { ...other, pose: { ...other.pose, x: 20 } };
+    act(() => {
+      fake.emitScene(makeScene([remote, changedOther]), {
+        source: "local",
+        affected: [other.id],
+      });
+    });
+    expect(screen.getByText("Ian just updated this sticky note.")).toBeTruthy();
+
+    act(() => {
+      fake.emitScene(makeScene([{ ...remote, pose: { ...remote.pose, x: 30 } }, changedOther]), {
+        source: "local",
+        affected: [node.id],
+      });
+    });
+    expect(screen.queryByText("Ian just updated this sticky note.")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

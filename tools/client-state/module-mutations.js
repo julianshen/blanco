@@ -21,7 +21,7 @@ export function isTypedArray(name) {
   );
 }
 
-function unwrap(node) {
+export function unwrap(node) {
   if (
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
@@ -124,6 +124,14 @@ export function inspectModuleMutations(program, source, bindings, report) {
     return bindings.get(symbol);
   }
 
+  function retainedWrite(site, binding) {
+    if (!binding.closures) return true;
+    for (let parent = site.parent; parent; parent = parent.parent) {
+      if (binding.closures.has(parent)) return true;
+    }
+    return false;
+  }
+
   function write(site, target) {
     const root = origin(target);
     if (root?.global) {
@@ -134,7 +142,7 @@ export function inspectModuleMutations(program, source, bindings, report) {
         text.startsWith(`${root.global}[`);
       const name = explicit ? text : root.global;
       report(site, name, "global state write");
-    } else if (root) {
+    } else if (root && retainedWrite(site, root)) {
       report(site, root.name, "module state mutated");
     }
   }
@@ -142,6 +150,11 @@ export function inspectModuleMutations(program, source, bindings, report) {
   function assigned(site, target) {
     const node = unwrap(target);
     if (isAccess(node)) write(site, node);
+    if (ts.isIdentifier(node)) {
+      const binding = bindings.get(checker.getSymbolAtLocation(node));
+      if (binding?.closures && retainedWrite(site, binding))
+        report(site, binding.name, "module state mutated");
+    }
     if (ts.isArrayLiteralExpression(node)) {
       for (const element of node.elements) assigned(site, element);
     }

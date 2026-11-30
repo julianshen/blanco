@@ -342,3 +342,30 @@ an imported array and mutating a local copy is allowed.
 | `npx prettier --check tools/client-state docs/tasks/reports/TASK-52-codex.md` | All matched files use Prettier code style.                                  |
 
 The live scan had no hits to list. No production code or allowlist changed.
+
+## Fixes (closure capture)
+
+The scanner now follows a callable value retained by a module initializer. It identifies
+captured factory locals and parameters, then reports writes made by a retained closure or
+a directly resolved helper that the closure calls. It follows aliases, including an
+imported factory reached through a re-export. Construction-only mutation and a factory
+that creates a fresh closure per invocation stay allowed.
+
+The first red run reported `5 failed | 5 passed | 49 skipped`. The five misses were an
+IIFE's listener array, its writable local counter, an exported singleton's object state,
+a captured parameter, and a named helper that mutated captured state. The cross-module
+fixture subsequently failed on the file-local implementation with `expected [] to deeply
+equal [ Array(1) ]`. Both runs included guards for ordinary and nested per-instance
+factories. The exported closure that only reads an IIFE-built table also stays clean.
+
+| Check                                                                                      | Result                                              |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `npx --no-install vitest run tools/client-state --no-color`                                | 61 tests passed, including the whole-tree test.     |
+| Direct `clientModuleState(process.cwd())` scan                                             | 0 findings across the scanned packages and plugins. |
+| `npx --no-install eslint tools/client-state --max-warnings 0`                              | Exit 0, no diagnostics.                             |
+| `npx --no-install prettier --check tools/client-state docs/tasks/reports/TASK-52-codex.md` | All matched files use Prettier code style.          |
+
+The analysis follows statically identifiable factory returns and calls. Dynamic closure
+escape through arbitrary assignments, external higher-order helpers, or computed calls
+still needs separate analysis. No real hits to list. Production code and allowlists
+were untouched for this fix.

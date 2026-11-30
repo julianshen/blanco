@@ -1,5 +1,6 @@
 import path from "node:path";
 import ts from "typescript";
+import { createClosureInspector } from "./module-closures.js";
 import { inspectModuleMutations, isTypedArray } from "./module-mutations.js";
 
 const clientPackages = ["editor", "konva", "react", "export", "local", "shared-client"];
@@ -11,7 +12,7 @@ function declaredInStandardLibrary(program, symbol) {
   );
 }
 
-function inspectModuleBindings(program, source, bindings, report) {
+function inspectModuleBindings(program, source, bindings, report, inspectRetained) {
   const checker = program.getTypeChecker();
 
   function inspectCollection(type, name, declaration, ancestors, instance = false) {
@@ -102,6 +103,7 @@ function inspectModuleBindings(program, source, bindings, report) {
       const name = `${node.name?.getText(source) ?? "class"}.${member.name.getText(source)}`;
       if (!(flags & ts.ModifierFlags.Readonly)) report(member, name, "writable static field");
       remember(member.name, name, member);
+      if (member.initializer) inspectRetained(member.initializer);
     }
   }
 
@@ -126,10 +128,13 @@ function inspectModuleBindings(program, source, bindings, report) {
       for (const declaration of node.declarations) {
         const name = declaration.name.getText(source);
         if (!immutable && (direct || hoisted)) report(declaration, name, "writable module binding");
-        if (immutable && direct && declaration.initializer)
-          remember(declaration.name, name, declaration);
+        if (direct && declaration.initializer) {
+          if (immutable) remember(declaration.name, name, declaration);
+          inspectRetained(declaration.initializer);
+        }
       }
     }
+    if (ts.isExportAssignment(node)) inspectRetained(node.expression);
     if (ts.isExportAssignment(node) && !node.isExportEquals) {
       const value = ts.skipParentheses(node.expression);
       if (ts.isObjectLiteralExpression(value) || ts.isArrayLiteralExpression(value))
@@ -146,6 +151,11 @@ function inspectModuleBindings(program, source, bindings, report) {
 function inspectModules(program, sources) {
   const modules = sources.filter((source) => !source.isDeclarationFile);
   const bindings = new Map();
+  const inspectRetained = createClosureInspector(
+    program.getTypeChecker(),
+    new Set(modules),
+    bindings,
+  );
   const findings = new Set();
   const reporter = (source) => (site, name, reason) => {
     const { line, character } = source.getLineAndCharacterOfPosition(site.getStart(source));
@@ -153,7 +163,8 @@ function inspectModules(program, sources) {
   };
 
   // Collect each declaration before following writes from its importing modules.
-  for (const source of modules) inspectModuleBindings(program, source, bindings, reporter(source));
+  for (const source of modules)
+    inspectModuleBindings(program, source, bindings, reporter(source), inspectRetained);
   for (const source of modules) inspectModuleMutations(program, source, bindings, reporter(source));
   return [...findings];
 }

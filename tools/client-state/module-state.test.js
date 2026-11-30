@@ -291,6 +291,109 @@ it.each([
     [],
   ],
 ])("TASK53-01: %s", (_name, modules, expected) => {
+  expect(checkModules(modules)).toEqual(expected);
+});
+
+it.each([
+  [
+    "a module object and array captured through a handler-local alias",
+    `const box = { count: 0 };
+     const listeners: Array<() => void> = [];
+     export function subscribe(listener: () => void) {
+       return () => { const list = listeners; list.push(listener); box.count++; };
+     }`,
+    [
+      "/fixture.ts:4:47: listeners: module state mutated",
+      "/fixture.ts:4:68: box: module state mutated",
+    ],
+  ],
+  [
+    "an IIFE returning a closure that mutates its private listener array",
+    `export const listen = (() => {
+       const listeners: Array<() => void> = [];
+       return (listener: () => void) => { listeners.push(listener); };
+     })();`,
+    ["/fixture.ts:3:43: listeners: module state mutated"],
+  ],
+  [
+    "an IIFE returning a named closure over a writable local",
+    `export const next = (function () {
+       let count = 0;
+       function step() { return ++count; }
+       return step;
+     })();`,
+    ["/fixture.ts:3:33: count: module state mutated"],
+  ],
+  [
+    "a module-initialized factory retaining object state in an exported method",
+    `function create() {
+       const state = { count: 0 };
+       return { increment() { state.count += 1; } };
+     }
+     export const singleton = create();`,
+    ["/fixture.ts:3:31: state: module state mutated"],
+  ],
+  [
+    "a parameter retained by a module-initialized callback",
+    `const listeners: Array<() => void> = [];
+     export default ((list: Array<() => void>) => {
+       return (listener: () => void) => { list.push(listener); };
+     })(listeners);`,
+    ["/fixture.ts:3:43: list: module state mutated"],
+  ],
+  [
+    "an escaped closure calling a named helper that writes captured state",
+    `export const next = (() => {
+       let count = 0;
+       const increment = () => { count += 1; };
+       return () => { increment(); return count; };
+     })();`,
+    [expect.stringMatching(/count: module state mutated$/)],
+  ],
+  [
+    "a factory returning a per-instance closure",
+    `export function create() {
+       let count = 0;
+       const listeners: Array<() => void> = [];
+       return (listener: () => void) => { listeners.push(listener); return ++count; };
+     }`,
+    [],
+  ],
+  [
+    "an IIFE inside a factory creating per-instance state",
+    `export const create = () => (() => {
+       let count = 0;
+       return () => ++count;
+     })();`,
+    [],
+  ],
+  [
+    "a module IIFE creating only the factory, with per-instance state inside it",
+    `export const create = (() => {
+       const initial = 0;
+       return () => {
+         let count = initial;
+         const state = { count: initial };
+         return () => { state.count++; return ++count; };
+       };
+     })();`,
+    [],
+  ],
+  [
+    "writes that only assemble initialization state before the reader escapes",
+    `export const read = (() => {
+       let count = 0;
+       const entries: number[] = [];
+       [1, 2].forEach((item) => { entries.push(item); count++; });
+       return () => count + entries.length;
+     })();`,
+    [],
+  ],
+])("closure capture: %s", (_name, source, expected) => {
+  expect(check(source)).toEqual(expected);
+});
+
+function checkModules(modules) {
   const root = mkdtempSync(path.join(tmpdir(), "blanco-client-state-"));
   try {
     const source = path.join(root, "packages", "react", "src");
@@ -298,8 +401,29 @@ it.each([
     for (const [filename, contents] of Object.entries(modules)) {
       writeFileSync(path.join(source, filename), contents);
     }
-    expect(clientModuleState(root)).toEqual(expected);
+    return clientModuleState(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+it.each([
+  [
+    "a retained factory call through a re-export",
+    'import { makeCounter } from "./barrel"; export const count = makeCounter();',
+    ["packages/react/src/factory.ts:2:16: count: module state mutated"],
+  ],
+  [
+    "an imported factory called only per instance",
+    'import { makeCounter } from "./barrel"; export const create = () => makeCounter();',
+    [],
+  ],
+])("closure capture: %s", (_name, consumer, expected) => {
+  expect(
+    checkModules({
+      "factory.ts": "export function create() { let count = 0;\n  return () => ++count; }",
+      "barrel.ts": 'export { create as makeCounter } from "./factory";',
+      "consumer.ts": consumer,
+    }),
+  ).toEqual(expected);
 });

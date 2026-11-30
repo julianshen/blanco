@@ -194,3 +194,30 @@ test("hard rule 12: Sequence phone Move up matches the event drag and keeps endp
   await expect.poll(order).toBe(true);
   expect((await scene())?.find(({ id }) => id === "ev-lookup")?.props).toEqual(before.props);
 });
+
+for (const { example, group, label, name } of [
+  {
+    example: "Brainstorming and dot voting",
+    group: '[data-workshop-theme="theme"]',
+    label: "Make walking easier",
+    name: /^Make walking easier/,
+  },
+  {
+    example: "Swimlane flowchart",
+    group: '[data-flow-lane="review"]',
+    label: "Route review",
+    name: /^Route review/,
+  },
+]) {
+  test(`TASK62-01: ${example} panel trigger has its visible label and a 44px phone target`, async ({
+    page,
+  }) => {
+    await openExample(page, example);
+    const trigger = page.locator(group).getByRole("button").filter({ hasText: label });
+    await expect(trigger).toHaveText(label);
+    await expect(trigger).toHaveAccessibleName(name);
+    await target(trigger, label);
+    await trigger.tap();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+}

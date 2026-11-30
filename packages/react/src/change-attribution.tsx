@@ -90,8 +90,17 @@ export function createChangeAttributionStore(editor: Editor): ChangeAttributionS
         }
       }
     }
-    const attribution = change.attribution;
-    if (change.source === "local" || !attribution || !change.affected.length) return;
+    const { affected, attribution, source } = change;
+    if (!affected.length) return;
+    if (source === "local") {
+      if (!affected.some((id) => updates.has(id))) return;
+      const remaining = new Map(updates);
+      for (const id of affected) remaining.delete(id);
+      updates = remaining;
+      announce();
+      return;
+    }
+    if (!attribution) return;
 
     const name = attribution.actor.name.trim() || attribution.actor.id;
     const update = { name, verb: historyVerb(attribution.description) };
@@ -99,7 +108,7 @@ export function createChangeAttributionStore(editor: Editor): ChangeAttributionS
     const changed = new Map(updates);
     const removed = new Map(deletions);
     const expiring: Id[] = [];
-    for (const id of change.affected) {
+    for (const id of affected) {
       if (live.has(id)) {
         changed.set(id, update);
         expiring.push(id);
