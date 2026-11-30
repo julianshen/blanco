@@ -66,13 +66,13 @@ Tests       1262 passed (1262)
 Duration    53.74s
 exit 0
 
-$ npm run e2e:shared -w apps/demo -- --output /tmp/blanco-task82-shared-output
+$ npm run e2e:shared -w apps/demo -- --output /tmp/blanco-task82-shared-final
 Running 25 tests using 1 worker
-25 passed (1.7m)
+25 passed (1.3m)
 exit 0
 
 $ npm run e2e:shared -w apps/demo -- shared-versions.test.ts --output /tmp/blanco-task82-final
-2 passed (7.7s)
+2 passed (7.5s)
 exit 0
 ```
 
@@ -89,3 +89,33 @@ Running 178 tests using 1 worker
 178 passed (2.0m)
 exit 0
 ```
+
+## Mutation evidence
+
+Each row changed one behavior in a disposable copy. All 18 listed regressions produced one
+targeted failure with exit 1. The browser mutations used
+`npm run e2e:shared -w apps/demo -- shared-versions.test.ts -g "<desktop or phone test>"`.
+The schema mutation used `npm run test -- contracts-draft/verify.test.ts -t TASK-82`.
+
+| Mutation                                                  | Observed failure                                                 |
+| --------------------------------------------------------- | ---------------------------------------------------------------- |
+| Deny the editor's create control                          | Yuki's Version name field was absent.                            |
+| List in server order                                      | The earlier version appeared first after reopening the panel.    |
+| Drop the author's name                                    | Ian's list no longer showed Yuki as author.                      |
+| Render Restore for editors                                | Yuki saw one Restore button where the test expected zero.        |
+| Restore immediately from the row                          | No preview request arrived.                                      |
+| Omit the object diff                                      | The Changed objects list was absent.                             |
+| Omit the asset diff                                       | The Changed assets list was absent.                              |
+| Send the current board watermark instead of the preview's | The stale confirmation returned 200 where the test expected 409. |
+| Break the Preview again action                            | No fresh preview response arrived.                               |
+| Pin the wrong pre-restore checkpoint                      | Previewing Before restore lacked the newer card title.           |
+| Suppress reset broadcast                                  | The owner's board kept the newer card title.                     |
+| Suppress the later-epoch notice                           | The connected viewer's notice remained empty.                    |
+| Skip old-epoch draft isolation                            | Yuki had no Drafts review action after reconnecting.             |
+| Remove Versions from phone More                           | Tapping Versions under More timed out.                           |
+| Shrink phone controls to 24 px                            | The button height check failed against the 44 px minimum.        |
+| Move the phone sheet to the top                           | The bottom sheet position check failed.                          |
+| Insert a visible image without an accessible name         | axe reported `image-alt`.                                        |
+| Make `expectedSeq` optional on restore                    | The schema accepted a restore payload missing its sequence.      |
+
+The browser screenshots were retained and the disposable copies were deleted.
