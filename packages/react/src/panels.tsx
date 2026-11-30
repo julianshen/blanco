@@ -1,3 +1,4 @@
+import { AttributionLine } from "./change-attribution";
 import {
   createElement,
   useCallback,
@@ -726,7 +727,7 @@ export function InspectorContent({
   readonly surface: PanelProps["surface"];
   readonly missingContent?: ReactNode;
 }): ReactNode {
-  const { editor, role, panelStore } = useBoardContext();
+  const { editor, role, panelStore, attribution } = useBoardContext();
   const scene = useScene(editor);
   const panels = usePanelStore(panelStore);
   const selectedNodes = selection
@@ -762,6 +763,9 @@ export function InspectorContent({
         if (focused && nodeExists(editor, focused.node.id)) setFocused(undefined);
       }}
     >
+      {surface === "sidebar" && (
+        <AttributionLine editor={editor} nodes={selectedNodes} store={attribution} />
+      )}
       {Panel ? (
         <Panel editor={editor} selection={selection} surface={surface} />
       ) : missingContent && !retained ? (

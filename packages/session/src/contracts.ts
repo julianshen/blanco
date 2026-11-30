@@ -8,6 +8,7 @@
 
 import type {
   AckOutcome,
+  Actor,
   Capability,
   Cleanup,
   ExportPolicy,
@@ -64,6 +65,11 @@ export interface Change {
   readonly source: ChangeSource;
   readonly affected: readonly Id[];
   readonly snapshot: Snapshot;
+  /** Remote authority author, including on a correction when known. [arch p16; draft] */
+  readonly attribution?: {
+    readonly actor: Actor;
+    readonly description?: string;
+  };
 }
 
 /** Connection and save state for the header. [product p10; arch p13 Figure 2] */

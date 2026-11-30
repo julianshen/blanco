@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type {
+  Actor,
   Capability,
   Cleanup,
   Op,
@@ -462,4 +463,10 @@ describe("deliberately broken fakes fail their targeted contract cases", () => {
       "arch p11: rejected transaction leaves snapshot unchanged and settles ok false with problem",
     );
   });
+});
+
+it("TASK-60: Change accepts plain optional actor and history attribution", () => {
+  expectTypeOf<Change["attribution"]>().toEqualTypeOf<
+    { readonly actor: Actor; readonly description?: string } | undefined
+  >();
 });

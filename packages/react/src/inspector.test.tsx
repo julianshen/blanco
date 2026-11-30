@@ -303,3 +303,42 @@ it("RV25-11: presentation cleanup failures are isolated on unmount", () => {
   }).not.toThrow();
   expect(goodCleanup).toHaveBeenCalledTimes(1);
 });
+
+it("TASK-60: desktop attribution follows the affected object, keeps focus, and expires", () => {
+  vi.useFakeTimers();
+  try {
+    const node = makeNode("s1", { type: "core.sticky", texts: { body: "hello" } });
+    const { fake } = renderInspector([node]);
+    const input = screen.getByLabelText<HTMLTextAreaElement>("body");
+    act(() => {
+      input.focus();
+      fake.emitScene(makeScene([node]), { source: "local", affected: [node.id] });
+    });
+    expect(screen.queryByText(/just updated/)).toBeNull();
+    act(() => {
+      fake.emitScene(makeScene([node]), {
+        source: "remote",
+        affected: ["other"],
+        attribution: { actor: { id: "ian", name: "Ian" } },
+      });
+    });
+    expect(screen.queryByText(/Ian just/)).toBeNull();
+    act(() => {
+      fake.emitScene(makeScene([{ ...node, pose: { ...node.pose, x: 32 } }]), {
+        source: "remote",
+        affected: [node.id],
+        attribution: { actor: { id: "ian", name: "Ian" }, description: "Move object" },
+      });
+    });
+    expect(screen.getByText("Ian just moved this sticky note.")).toBeTruthy();
+    expect(screen.getByLabelText("body")).toBe(input);
+    expect(document.activeElement).toBe(input);
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(screen.queryByText(/Ian just/)).toBeNull();
+    expect(document.activeElement).toBe(input);
+  } finally {
+    vi.useRealTimers();
+  }
+});

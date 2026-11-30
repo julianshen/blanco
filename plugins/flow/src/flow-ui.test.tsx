@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
-import type { Op, Scene, SceneEdge, SceneNode } from "@blanco/model";
+import { sha256Utf8, type Op, type Scene, type SceneEdge, type SceneNode } from "@blanco/model";
+import type { PanelProps, PresentationPlugin, PresentationRegistry } from "@blanco/react";
 import { runTransaction } from "@blanco/rules";
 import { FlowChartSurface, FlowStepInspector, createFlowPlugin } from "./index";
 
@@ -116,40 +117,49 @@ function openFlowFixture() {
   const textContent = (nodeId: string, field: string): string =>
     scene.nodes.find((n) => n.id === nodeId)?.texts[field] ?? "";
 
+  const ruleSet = rules.value;
+  const submitted: (readonly Op[])[] = [];
+  function apply(
+    ops: readonly Op[],
+    source: TestChange["source"],
+  ): ReturnType<TestSession["submit"]> {
+    const outcome = runTransaction(ruleSet, {
+      context: { actorId: "u1", role: "owner", scene, now: 100, readPrivate: () => null },
+      ops,
+      env: { requestId: "t" },
+    });
+    if (!outcome.ok) return outcome;
+    seq += 1;
+    scene = outcome.value.applied.scene;
+    currentSnapshot = { seq, epoch: 0, pendingIds: [] as const, scene };
+    const change: TestChange = {
+      source,
+      affected: outcome.value.applied.affected,
+      snapshot: currentSnapshot,
+    };
+    for (const listener of listeners) listener(change);
+    return {
+      ok: true as const,
+      value: {
+        txnId: `tx-${String(seq)}`,
+        affected: outcome.value.applied.affected,
+        local: "persisted" as const,
+        settled: Promise.resolve({
+          ok: true as const,
+          value: { seq, epoch: 0, outcome: "applied" as const, skipped: [] },
+        }),
+      },
+    };
+  }
   const session: TestSession = {
     boardId: "flow-1",
     role: "owner",
     capabilities: [],
     snapshot: () => currentSnapshot,
     status: () => localStatus,
-    submit(ops: readonly Op[]) {
-      const outcome = runTransaction(rules.value, {
-        context: { actorId: "u1", role: "owner", scene, now: 100, readPrivate: () => null },
-        ops,
-        env: { requestId: "t" },
-      });
-      if (!outcome.ok) return outcome;
-      seq += 1;
-      scene = outcome.value.applied.scene;
-      currentSnapshot = { seq, epoch: 0, pendingIds: [] as const, scene };
-      const change: TestChange = {
-        source: "local",
-        affected: outcome.value.applied.affected,
-        snapshot: currentSnapshot,
-      };
-      for (const listener of listeners) listener(change);
-      return {
-        ok: true as const,
-        value: {
-          txnId: `tx-${String(seq)}`,
-          affected: outcome.value.applied.affected,
-          local: "persisted" as const,
-          settled: Promise.resolve({
-            ok: true as const,
-            value: { seq, epoch: 0, outcome: "applied" as const, skipped: [] },
-          }),
-        },
-      };
+    submit(ops) {
+      submitted.push(ops);
+      return apply(ops, "local");
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -168,7 +178,12 @@ function openFlowFixture() {
           const cur = textContent(nodeId, field);
           const next = `${cur.slice(0, Number(from))}${insert}${cur.slice(Number(to))}`;
           return session.submit([
-            { op: "field.set", target: "node", id: nodeId, path: ["texts", field], value: next },
+            {
+              op: "text.replaceIf",
+              at: { nodeId, field },
+              expectedHash: sha256Utf8(cur),
+              text: next,
+            },
           ]);
         },
         subscribe: () => () => undefined,
@@ -185,7 +200,13 @@ function openFlowFixture() {
   };
 
   const editor = createEditor(session, { plugins: [plugin], newId: () => "id" });
-  return { session, editor };
+  return {
+    session,
+    editor,
+    plugin,
+    submitted,
+    remote: (ops: readonly Op[]) => apply(ops, "remote"),
+  };
 }
 
 describe("TASK-34 U-05 swimlane flowchart UI", () => {
@@ -248,4 +269,97 @@ describe("TASK-34 U-05 swimlane flowchart UI", () => {
     editor.dispose();
     await session.close();
   });
+});
+
+function getPanel(plugin: PresentationPlugin, node: SceneNode, surface: PanelProps["surface"]) {
+  const panels: Parameters<PresentationRegistry["registerPanel"]>[1][] = [];
+  const registration = plugin.present({
+    registerView: () => ({ ok: true, value: () => undefined }),
+    registerPanel(_id, panel) {
+      if (panel.appliesTo([node])) panels.push(panel);
+      return { ok: true, value: () => undefined };
+    },
+  });
+  if (!registration.ok) throw new Error(registration.problem.message);
+  registration.value();
+  expect(panels).toHaveLength(1);
+  const Panel = panels[0]?.[surface];
+  if (!Panel) throw new Error("Missing registered panel");
+  return Panel;
+}
+
+it.each(["sidebar", "sheet"] as const)(
+  "TASK-62: lane %s preserves title composition and shows the role read-only",
+  async (surface) => {
+    const { session, editor, plugin, submitted, remote } = openFlowFixture();
+    const lane = session.snapshot().scene.nodes.find(({ id }) => id === "lane-author")!;
+    try {
+      const Panel = getPanel(plugin, lane, surface);
+      render(<Panel editor={editor} selection={[lane.id]} surface={surface} />);
+      const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Title" });
+      expect(title.value).toBe("Author");
+      expect(screen.getByText("Responsible role")).toBeTruthy();
+      expect(screen.getByText("Author")).toBeTruthy();
+      expect(screen.getAllByRole("textbox")).toEqual([title]);
+      expect(screen.getByText("Revise content")).toBeTruthy();
+      title.focus();
+      title.setSelectionRange(6, 6);
+      fireEvent.compositionStart(title);
+      fireEvent.input(title, { target: { value: "Author 部" } });
+      act(() => {
+        expect(
+          remote([
+            {
+              op: "node.place",
+              id: lane.id,
+              parentId: null,
+              order: lane.order,
+              pose: { ...lane.pose, x: 80 },
+            },
+          ]).ok,
+        ).toBe(true);
+      });
+      expect(screen.getByRole("textbox", { name: "Title" })).toBe(title);
+      expect(document.activeElement).toBe(title);
+      expect(title.value).toBe("Author 部");
+      expect(submitted).toEqual([]);
+      fireEvent.compositionEnd(title, { data: " 部" });
+      expect(submitted).toEqual([
+        [
+          {
+            op: "text.replaceIf",
+            at: { nodeId: lane.id, field: "title" },
+            expectedHash: sha256Utf8("Author"),
+            text: "Author 部",
+          },
+        ],
+      ]);
+      fireEvent.input(title, { target: { value: "" } });
+      fireEvent.blur(title);
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toContain("title must be string");
+      });
+      expect(session.snapshot().scene.nodes.find(({ id }) => id === lane.id)?.texts["title"]).toBe(
+        "Author 部",
+      );
+    } finally {
+      cleanup();
+      editor.dispose();
+      await session.close();
+    }
+  },
+);
+
+it("TASK-62: selecting a lane heading changes selection without a transaction", async () => {
+  const { editor, session, submitted } = openFlowFixture();
+  try {
+    render(<FlowChartSurface editor={editor} />);
+    fireEvent.click(screen.getByRole("button", { name: "Author" }));
+    expect(editor.view().selection).toEqual(["lane-author"]);
+    expect(submitted).toEqual([]);
+  } finally {
+    cleanup();
+    editor.dispose();
+    await session.close();
+  }
 });

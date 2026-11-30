@@ -3,7 +3,12 @@ import type { Cleanup, Id, Result } from "@blanco/model";
 import type { PanelProps, PresentationPlugin } from "@blanco/react";
 import { WORKSHOP_MANIFEST, createWorkshopRules, workshopShapes } from "./rules";
 import { CANDIDATE, ROUND, STICKY, THEME, VOTE, voteBlockReason } from "./workshop-data";
-import { WorkshopRoundInspector, WorkshopStickyInspector } from "./inspector";
+import {
+  WorkshopCandidateInspector,
+  WorkshopRoundInspector,
+  WorkshopStickyInspector,
+  WorkshopThemeInspector,
+} from "./inspector";
 import {
   WorkshopCandidateView,
   WorkshopRoundView,
@@ -70,6 +75,7 @@ export function createWorkshopPlugin(options: { readonly actorId?: Id } = {}): P
   const actorId = options.actorId ?? "demo";
   const StickyPanel = (props: PanelProps) => WorkshopStickyInspector({ ...props, actorId });
   const RoundPanel = (props: PanelProps) => WorkshopRoundInspector({ ...props, actorId });
+  const CandidatePanel = (props: PanelProps) => WorkshopCandidateInspector({ ...props, actorId });
   return {
     manifest: WORKSHOP_MANIFEST,
     activate(registry) {
@@ -85,6 +91,20 @@ export function createWorkshopPlugin(options: { readonly actorId?: Id } = {}): P
         () => registry.registerView(STICKY, WorkshopStickyView),
         () => registry.registerView(ROUND, WorkshopRoundView),
         () => registry.registerView(CANDIDATE, WorkshopCandidateView),
+        () =>
+          registry.registerPanel("blanco.workshop.theme-panel", {
+            title: "Theme details",
+            appliesTo: (selection) => selection.length === 1 && selection[0]?.type === THEME,
+            sidebar: WorkshopThemeInspector,
+            sheet: WorkshopThemeInspector,
+          }),
+        () =>
+          registry.registerPanel("blanco.workshop.candidate-panel", {
+            title: "Candidate details",
+            appliesTo: (selection) => selection.length === 1 && selection[0]?.type === CANDIDATE,
+            sidebar: CandidatePanel,
+            sheet: CandidatePanel,
+          }),
         () =>
           registry.registerPanel("blanco.workshop.sticky-panel", {
             title: "Idea & voting",

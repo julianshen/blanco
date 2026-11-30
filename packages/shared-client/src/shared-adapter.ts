@@ -75,6 +75,16 @@ interface Tail {
   checkpointSeq?: number;
 }
 
+type Attribution = NonNullable<Change["attribution"]>;
+
+function attributionOf(commit: CommitFrame): Attribution {
+  const description = "description" in commit ? commit.description : undefined;
+  return copy({
+    actor: commit.actor,
+    ...(typeof description === "string" ? { description } : {}),
+  });
+}
+
 interface Link {
   readonly connection: Connection;
   readonly url: string;
@@ -134,6 +144,7 @@ class SharedSession implements SharedClientSession {
   private readonly pending = new Map<string, Pending>();
   private readonly known = new Map<string, KnownReceipt>();
   private readonly sceneChanges = new Listeners<Change>();
+  private deliveringChanges: Change[] | undefined;
   private readonly statusChanges = new Listeners<SessionStatus>();
   private readonly resourceChanges = new Listeners<{ kind: string; id: Id }>();
   readonly presence: SharedPresence;
@@ -594,7 +605,11 @@ class SharedSession implements SharedClientSession {
     this.draftChanges.emit(this.draftList);
   }
 
-  private replay(source: Change["source"], changed: readonly Id[] = []): void {
+  private replay(
+    source: Change["source"],
+    changed: readonly Id[] = [],
+    attributionById?: ReadonlyMap<Id, Attribution>,
+  ): void {
     this.projectedTombstones.clear();
     for (const id of this.tombstones) this.projectedTombstones.add(id);
     this.privateProjection.clear();
@@ -666,7 +681,7 @@ class SharedSession implements SharedClientSession {
           affected.add(affectedId);
       }
     }
-    this.publish(scene, layers, source, [...affected]);
+    this.publish(scene, layers, source, [...affected], attributionById);
   }
 
   private publish(
@@ -674,6 +689,7 @@ class SharedSession implements SharedClientSession {
     layers: readonly string[],
     source: Change["source"],
     affected: readonly Id[],
+    attributionById?: ReadonlyMap<Id, Attribution>,
   ): void {
     const changed =
       scene !== this.view.scene ||
@@ -690,9 +706,52 @@ class SharedSession implements SharedClientSession {
       });
     }
     this.refreshStatus();
-    if (changed) this.sceneChanges.emit({ source, affected: copy(affected), snapshot: this.view });
+    if (changed) this.publishChanges(source, affected, attributionById);
     this.announceDrafts();
     if (this.link) this.watchReceipts(this.link);
+  }
+
+  private publishChanges(
+    source: Change["source"],
+    affected: readonly Id[],
+    attributionById: ReadonlyMap<Id, Attribution> | undefined,
+  ): void {
+    const snapshot = this.view;
+    if (!attributionById?.size) {
+      this.emitChanges([{ source, affected: copy(affected), snapshot }]);
+      return;
+    }
+    // Catch-up publishes the rebased snapshot once. Partition the affected IDs so each
+    // notification still identifies the actual author of those objects.
+    const groups = new Map<Attribution | undefined, Id[]>();
+    for (const id of affected) {
+      const attribution = attributionById.get(id);
+      const group = groups.get(attribution);
+      if (group) group.push(id);
+      else groups.set(attribution, [id]);
+    }
+    this.emitChanges(
+      [...groups].map(([attribution, ids]) => ({
+        source,
+        affected: copy(ids),
+        snapshot,
+        ...(attribution ? { attribution } : {}),
+      })),
+    );
+  }
+
+  private emitChanges(changes: Change[]): void {
+    if (this.deliveringChanges) {
+      this.deliveringChanges.push(...changes);
+      return;
+    }
+    // A listener can submit another transaction. Deliver the current batch first.
+    this.deliveringChanges = changes;
+    try {
+      for (const change of changes) this.sceneChanges.emit(change);
+    } finally {
+      this.deliveringChanges = undefined;
+    }
   }
 
   private refreshStatus(): void {
@@ -1113,17 +1172,25 @@ class SharedSession implements SharedClientSession {
       return;
     }
     const affected = new Set(checkpointAffected);
+    const attributionById = new Map<Id, Attribution>();
     let source: Change["source"] = checkpointAffected ? "correction" : "remote";
     let commit = tail.commits.get(this.seq + 1);
     while (commit) {
       tail.commits.delete(commit.seq);
-      if (!this.installCommit(commit, affected)) {
+      const changed = this.installCommit(commit);
+      if (!changed) {
         this.retryFromCheckpoint();
-        this.replay(source, [...affected]);
+        this.replay(source, [...affected], attributionById);
         return;
       }
-      if (commit.actor.id === this.options.actor.id && this.known.has(commit.txnId))
-        source = "correction";
+      const own = commit.actor.id === this.options.actor.id;
+      const attribution = own ? undefined : attributionOf(commit);
+      for (const id of changed) {
+        affected.add(id);
+        if (attribution) attributionById.set(id, attribution);
+        else attributionById.delete(id);
+      }
+      if (own && this.known.has(commit.txnId)) source = "correction";
       commit = tail.commits.get(this.seq + 1);
     }
     const becameLive = !link.live;
@@ -1136,7 +1203,7 @@ class SharedSession implements SharedClientSession {
       delete link.timer;
     }
     if (tail.commits.size) this.retry();
-    this.replay(source, [...affected]);
+    this.replay(source, [...affected], attributionById);
     if (becameLive && this.isLive(link)) {
       this.presence.ready((frame) => {
         this.send(link, frame);
@@ -1161,18 +1228,17 @@ class SharedSession implements SharedClientSession {
     return true;
   }
 
-  private installCommit(commit: CommitFrame, affected: Set<Id>): boolean {
+  private installCommit(commit: CommitFrame): readonly Id[] | undefined {
     const result = applyOps(this.confirmed, commit.ops, {
       requestId: commit.txnId,
       isTombstoned: (id) => this.tombstones.has(id),
     });
-    if (!result.ok) return false;
+    if (!result.ok) return undefined;
     this.confirmed = copy(result.value.scene);
     this.seq = commit.seq;
     for (const id of result.value.removed) this.tombstones.add(id);
-    for (const id of result.value.affected) affected.add(id);
     const entry = this.pending.get(commit.txnId);
     if (entry && commit.actor.id === this.options.actor.id) entry.committed = commit.seq;
-    return true;
+    return result.value.affected;
   }
 }

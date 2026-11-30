@@ -50,7 +50,7 @@ export interface FakeSessionControl {
   readonly session: Session;
   readonly submitted: { readonly ops: readonly Op[]; readonly options?: SubmitOptions }[];
   readonly closeCalls: () => number;
-  emitScene(next: Scene): void;
+  emitScene(next: Scene, change?: Omit<Change, "snapshot">): void;
 }
 
 export function createFakeSession(
@@ -148,11 +148,11 @@ export function createFakeSession(
     session,
     submitted,
     closeCalls: () => closes,
-    emitScene(next: Scene) {
+    emitScene(next: Scene, change = { source: "remote", affected: [] }) {
       currentScene = next;
       const snap = snapshot();
       for (const listener of [...listeners]) {
-        listener({ source: "remote", affected: [], snapshot: snap });
+        listener({ ...change, snapshot: snap });
       }
     },
   };

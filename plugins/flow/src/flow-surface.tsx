@@ -148,7 +148,16 @@ export function FlowChartSurface({ editor }: { readonly editor: Editor }): React
             }}
           >
             <div style={{ display: "grid", gap: size.space["1"] }}>
-              <strong>{laneTitle(lane)}</strong>
+              <button
+                type="button"
+                aria-pressed={selection.includes(lane.id)}
+                onClick={() => {
+                  editor.execute("core.select.set", { ids: [lane.id] }, "host");
+                }}
+                style={{ textAlign: "start" }}
+              >
+                <strong>{laneTitle(lane)}</strong>
+              </button>
               {responsibleRoleOf(lane) && (
                 <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
                   Role: {responsibleRoleOf(lane)}

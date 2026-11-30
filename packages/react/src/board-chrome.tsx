@@ -1,3 +1,4 @@
+import type { ChangeAttributionStore } from "./change-attribution";
 import type { ViewPresence } from "./presence";
 import { PresenceAvatars } from "./presence-ui";
 import {
@@ -81,6 +82,7 @@ const actionNames = Object.keys(tools) as Action[];
 
 interface BoardRootProps {
   readonly editor: Editor;
+  readonly attribution: ChangeAttributionStore;
   readonly presence: ViewPresence | undefined;
   readonly phone: PhoneInteraction;
   readonly role: Role;
@@ -93,6 +95,7 @@ interface BoardRootProps {
 /** Provider-owned keyboard dispatch and transient command feedback. [product p5, D-05] */
 export function BoardRoot({
   editor,
+  attribution,
   phone,
   presence,
   role,
@@ -272,6 +275,7 @@ export function BoardRoot({
         {session.drafts && (
           <DraftsReview
             editor={editor}
+            attribution={attribution}
             port={session.drafts}
             writable={writable}
             phone={phoneLayout}

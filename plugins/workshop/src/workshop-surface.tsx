@@ -237,7 +237,16 @@ export function WorkshopBoardSurface({
                 background: isDropTarget ? color["surface.primarySubtle"] : color["surface.panel"],
               }}
             >
-              <strong>{theme.texts["title"] ?? "Theme"}</strong>
+              <button
+                type="button"
+                aria-pressed={selection.includes(theme.id)}
+                onClick={() => {
+                  editor.execute("core.select.set", { ids: [theme.id] }, "host");
+                }}
+                style={{ textAlign: "start" }}
+              >
+                <strong>{theme.texts["title"] ?? "Theme"}</strong>
+              </button>
               {ideas.map((idea) => {
                 const candidate = round ? candidateFor(scene, round.id, idea.id) : undefined;
                 const total = totalVotes(candidate);
@@ -323,6 +332,18 @@ export function WorkshopBoardSurface({
                           </button>
                         </div>
                       </div>
+                    )}
+                    {candidate && (
+                      <button
+                        type="button"
+                        aria-label={`Candidate details for ${idea.texts["body"] ?? idea.id}`}
+                        aria-pressed={selection.includes(candidate.id)}
+                        onClick={() => {
+                          editor.execute("core.select.set", { ids: [candidate.id] }, "host");
+                        }}
+                      >
+                        Candidate details
+                      </button>
                     )}
                   </div>
                 );

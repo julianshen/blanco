@@ -1,3 +1,4 @@
+import type { ChangeAttributionStore } from "./change-attribution";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene } from "@blanco/model";
 import type { Draft, DraftPort } from "@blanco/session";
@@ -201,16 +202,19 @@ function DraftRow({
 /** [draft] Isolated work is reviewed outside the editor's mutation and history paths. */
 export function DraftsReview({
   editor,
+  attribution,
   port,
   writable,
   phone,
 }: {
   readonly editor: Editor;
+  readonly attribution: ChangeAttributionStore;
   readonly port: DraftPort;
   readonly writable: boolean;
   readonly phone: boolean;
 }): ReactNode {
   const drafts = useDrafts(port);
+  const deletions = useSyncExternalStore(attribution.subscribe, attribution.deletions);
   const session = editor.session;
   const scene = useSyncExternalStore(
     useCallback((listener) => session.subscribe(listener), [session]),
@@ -275,7 +279,11 @@ export function DraftsReview({
         if (!settled.ok) fail(settled.problem.message);
       });
   };
-  const target = banner ? objectName(editor, scene, banner.affected) : "";
+  const deletion =
+    banner?.problem.code === "DELETED"
+      ? banner.affected.map((id) => deletions.get(id)).find((item) => item?.epoch === banner.epoch)
+      : undefined;
+  const target = banner && !deletion ? objectName(editor, scene, banner.affected) : "";
   const Surface = phone ? "section" : "aside";
   return (
     <div
@@ -317,8 +325,9 @@ export function DraftsReview({
         >
           <p>
             {description(banner)}
-            {target ? ` · ${target}` : ""}. {draftReason(banner)}. Your draft is kept here. Review
-            the draft to keep your work. ({banner.problem.code})
+            {target ? ` · ${target}` : ""}.{" "}
+            {deletion ? `${deletion.name} deleted ${deletion.object}` : draftReason(banner)}. Your
+            draft is kept here. Review the draft to keep your work. ({banner.problem.code})
           </p>
           <button
             ref={trigger}

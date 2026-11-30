@@ -10,6 +10,7 @@ import type { BoardProviderProps, PresentationPlugin } from "./contracts";
 import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
 import type { FocusTargets } from "./focus-targets";
 import { createViewPresence, type ViewPresence } from "./presence";
+import { createChangeAttributionStore, type ChangeAttributionStore } from "./change-attribution";
 
 export interface ShapeStore {
   get(id: Id): SceneNode | undefined;
@@ -19,6 +20,7 @@ export interface ShapeStore {
 
 interface BoardContextValue {
   readonly editor: Editor;
+  readonly attribution: ChangeAttributionStore;
   readonly shapeStore: ShapeStore;
   readonly panelStore: PanelStore;
   readonly onProblem: ((problem: Problem) => void) | undefined;
@@ -111,6 +113,7 @@ export function createShapeStore(editor: Editor): ShapeStore {
 
 interface Instance {
   editor: Editor;
+  attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
@@ -166,6 +169,7 @@ function createInstance(
   }
   return {
     editor,
+    attribution: createChangeAttributionStore(editor),
     phone,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
@@ -208,6 +212,7 @@ function createInstance(
 
 function disposeInstance(instance: Instance): void {
   instance.disposeFocusTargets();
+  instance.attribution.dispose();
   instance.presence?.dispose();
   try {
     instance.disposePresentation();
@@ -263,6 +268,7 @@ export function BoardProvider(
       ready
         ? {
             editor: active.editor,
+            attribution: active.attribution,
             phone: active.phone,
             shapeStore: active.shapeStore,
             panelStore: active.panelStore,
@@ -281,6 +287,7 @@ export function BoardProvider(
     <BoardContext.Provider value={value}>
       <BoardRoot
         editor={value.editor}
+        attribution={value.attribution}
         phone={value.phone}
         presence={value.presence}
         role={effectiveRole(session.role, role)}

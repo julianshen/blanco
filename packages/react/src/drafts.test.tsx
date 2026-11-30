@@ -369,3 +369,77 @@ it("TASK48-C03: a discard request leaves the row until the draft port removes it
   });
   expect(within(panel).queryByRole("heading", { name: "Edit keep" })).toBeNull();
 });
+
+it("TASK-60: the draft banner names the remote deleter and the pre-delete object", () => {
+  const f = fixture();
+  render(
+    <BoardProvider session={f.session} plugins={plugins}>
+      <Board.Header />
+    </BoardProvider>,
+  );
+  act(() => {
+    f.emitScene(makeScene([]), {
+      source: "remote",
+      affected: [node.id],
+      attribution: { actor: { id: "yuki", name: "Yuki" } },
+    });
+    f.emit([draft("title", "DELETED")]);
+  });
+  expect(screen.getByRole("alert").textContent).toContain("Yuki deleted Walking time");
+});
+
+it("TASK-60: phone attribution keeps the focused field and stays in its own provider", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const a = fixture();
+  const b = fixture();
+  function Open({ label }: { readonly label: string }) {
+    const editor = useEditor();
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          editor.execute("core.select.set", { ids: [node.id] }, "host");
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+  render(
+    <>
+      <div data-testid="first">
+        <BoardProvider session={a.session} plugins={plugins}>
+          <Open label="Open first" />
+          <Board.Phone followSelection />
+        </BoardProvider>
+      </div>
+      <div data-testid="second">
+        <BoardProvider session={b.session} plugins={plugins}>
+          <Open label="Open second" />
+          <Board.Phone followSelection />
+        </BoardProvider>
+      </div>
+    </>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open first" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open second" }));
+  const first = within(screen.getByTestId("first"));
+  const second = within(screen.getByTestId("second"));
+  const input = first.getByRole<HTMLInputElement>("textbox", { name: "title" });
+  act(() => {
+    input.focus();
+    a.emitScene(makeScene([{ ...node, props: { count: 2 } }]), {
+      source: "correction",
+      affected: [node.id],
+      attribution: { actor: { id: "ian", name: " Ian " } },
+    });
+  });
+  expect(first.getByText("Ian just updated this sticky note.")).toBeTruthy();
+  expect(second.queryByText(/Ian just updated/)).toBeNull();
+  expect(first.getByRole("textbox", { name: "title" })).toBe(input);
+  expect(document.activeElement).toBe(input);
+});

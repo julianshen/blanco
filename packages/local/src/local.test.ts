@@ -192,6 +192,7 @@ it("arch p12: second write failure rolls back the pending suffix once and preser
   failing = true;
   const corrections: string[][] = [];
   session.subscribe((change) => {
+    expect(change).not.toHaveProperty("attribution");
     if (change.source === "correction") corrections.push([...change.affected]);
   });
   const first = value(session.submit(set(1))),

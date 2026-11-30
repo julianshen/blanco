@@ -9,6 +9,7 @@ export const controlsCss = `
 [data-workshop-ui] input,
 [data-workshop-ui] select {
   font: inherit;
+  min-width: ${String(size["target.min"])}px;
   min-height: ${String(size["target.min"])}px;
   border-radius: ${String(size.radius.sm)}px;
 }

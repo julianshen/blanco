@@ -137,8 +137,10 @@ Needed before or during frontend work:
   authority-only restore operation on the wire would avoid the full reset.
 - Undo of private rule writes, such as a Workshop vote budget, on the reference server
   (TASK56-CP-04, R-19).
-- Commit attribution in a session `Change`, so the UI can name who deleted or changed an object
-  ("Yuki deleted TR-46", design-system copy rules; TASK48-C02).
+- History descriptions on the wire, so attribution captions use the real verb (TASK60-01,
+  briefed as TASK-61).
+- Domain commands for Flow lane responsible role, Workshop candidate links and theme membership,
+  and Org department nesting; their panels show them read-only (TASK62-03, TASK-59).
 
 Parked with the backend:
 

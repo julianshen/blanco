@@ -3,7 +3,7 @@ import type { Cleanup, Result } from "@blanco/model";
 import type { PresentationPlugin } from "@blanco/react";
 import { FLOW_MANIFEST, createFlowRules, flowShapes } from "./rules";
 import { ACTIVITY, DECISION, END, INSERT_STEP, LANE, SET_LANE, STEP_TYPES } from "./flow-data";
-import { FlowStepInspector } from "./inspector";
+import { FlowLaneInspector, FlowStepInspector } from "./inspector";
 import { FlowLaneView, FlowStepView } from "./views";
 
 export { FlowChartSurface } from "./flow-surface";
@@ -95,6 +95,13 @@ export function createFlowPlugin(): PresentationPlugin {
         () => registry.registerView(ACTIVITY, FlowStepView),
         () => registry.registerView(DECISION, FlowStepView),
         () => registry.registerView(END, FlowStepView),
+        () =>
+          registry.registerPanel("blanco.flow.lane-details", {
+            title: "Lane details",
+            appliesTo: (selection) => selection.length === 1 && selection[0]?.type === LANE,
+            sidebar: FlowLaneInspector,
+            sheet: FlowLaneInspector,
+          }),
         () =>
           registry.registerPanel("blanco.flow.step-details", {
             title: "Decision & step details",

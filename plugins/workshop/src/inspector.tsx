@@ -7,6 +7,7 @@ import {
   CANDIDATE,
   ROUND,
   STICKY,
+  THEME,
   VOTE,
   actorVotes,
   canEdit,
@@ -91,25 +92,9 @@ function StickyDetails({
 }): ReactNode {
   const status = useStatus(editor);
   const [problem, setProblem] = useState("");
-  const review = useBoundConfirmation(editor, sticky.id);
-  const [draft, setDraft] = useState<{ readonly roundId: Id; readonly delta: 1 | -1 } | null>(null);
   const writable = canEdit(editor, sticky.id) && status !== "read-only";
   const themes = themesOf(scene);
   const round = activeRound(scene);
-  const candidate = round ? candidateFor(scene, round.id, sticky.id) : undefined;
-  const shared = hasSharedVoting(editor);
-  const practice = round ? isLocalPractice(round) : false;
-  const closed = round ? isRoundClosed(round) : false;
-  const voteBlock = round ? voteBlockReason(editor.session, round, status) : undefined;
-  const canVoteHere = Boolean(round && candidate && writable && !voteBlock);
-  const pending =
-    review.pending && draft?.roundId === round?.id && candidate && !closed
-      ? (draft?.delta ?? null)
-      : null;
-  if (draft && pending === null) setDraft(null);
-  const remaining = round ? remainingPoints(scene, round, actorId) : 0;
-  const mine = actorVotes(candidate, actorId);
-  const total = totalVotes(candidate);
 
   const setField = (path: readonly string[], value: string | null): void => {
     const result = editor.execute("core.field.set", fieldInput(sticky.id, path, value), "toolbar");
@@ -123,61 +108,12 @@ function StickyDetails({
     });
   };
 
-  const castVote = (delta: 1 | -1): void => {
-    if (!round) return;
-    const result = editor.execute(
-      VOTE,
-      voteInput(round.id, sticky.id, delta),
-      surface === "sheet" ? "touch" : "toolbar",
-    );
-    if (!result.ok) {
-      setProblem(result.problem.message);
-      return;
-    }
-    setDraft(null);
-    setProblem("");
-    void result.value.receipt?.settled.then((settled) => {
-      if (!settled.ok) setProblem(settled.problem.message);
-    });
-  };
-
-  const chooseVote = (delta: 1 | -1): void => {
-    if (!round) return;
-    if (surface !== "sheet") {
-      castVote(delta);
-      return;
-    }
-    const roundId = round.id;
-    if (
-      review.open((live) => {
-        const active = activeRound(live);
-        if (active?.id !== roundId) return null;
-        return [active, candidateFor(live, roundId, sticky.id)?.id];
-      })
-    )
-      setDraft({ roundId, delta });
-  };
-  const allowedDelta = (delta: 1 | -1): boolean =>
-    canVoteHere && (delta === 1 ? remaining > 0 : mine > 0);
-
-  const startLocalPractice = (): void => {
-    if (!round) return;
-    const result = editor.execute(
-      "core.field.set",
-      fieldInput(round.id, ["localPractice"], true),
-      "toolbar",
-    );
-    if (!result.ok) setProblem(result.problem.message);
-    else setProblem("");
-  };
-
   return (
     <div
       data-workshop-ui=""
       style={{ display: "grid", gap: size.space["3"], fontSize: typography.body.size }}
     >
       <style>{controlsCss}</style>
-      {review.problem && <p role="alert">{review.problem}</p>}
       <StickyBodyInput editor={editor} stickyId={sticky.id} writable={writable} />
       <label style={labelCss}>
         <span>Theme</span>
@@ -197,112 +133,17 @@ function StickyDetails({
         </select>
       </label>
       {round && (
-        <div
-          style={{
-            display: "grid",
-            gap: size.space["2"],
-            padding: size.space["2"],
-            border: `1px solid ${color["border.default"]}`,
-            borderRadius: size.radius.sm,
-          }}
-        >
-          <strong>{round.texts["title"] ?? "Voting round"}</strong>
-          {!shared && practice && (
-            <span
-              style={{
-                fontSize: typography.caption.size,
-                color: color["text.warning"],
-                background: color["surface.warningSubtle"],
-                padding: size.space["1"],
-                borderRadius: size.radius.sm,
-              }}
-            >
-              Local practice round (offline / solo)
-            </span>
-          )}
-          <span aria-label="Points remaining">
-            Points remaining:{" "}
-            {remaining - (pending !== null && allowedDelta(pending) ? pending : 0)}
-          </span>
-          {shared && voteBlock && !closed && <span role="status">{voteBlock}</span>}
-          {candidate ? (
-            <>
-              <span>
-                Your votes: {mine} · Total: {total} {total === 1 ? "vote" : "votes"}
-              </span>
-              {!shared && !practice ? (
-                <div style={{ display: "grid", gap: size.space["1"] }}>
-                  <span
-                    style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}
-                  >
-                    Shared voting is unavailable offline. Start a local practice round to vote.
-                  </span>
-                  <button
-                    type="button"
-                    disabled={!writable || closed || status !== "local"}
-                    onClick={startLocalPractice}
-                  >
-                    Start local practice round
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: "flex", gap: size.space["2"] }}>
-                  <button
-                    type="button"
-                    disabled={!allowedDelta(1)}
-                    aria-pressed={surface === "sheet" ? pending === 1 : undefined}
-                    onClick={() => {
-                      chooseVote(1);
-                    }}
-                  >
-                    +1 vote
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!allowedDelta(-1)}
-                    aria-pressed={surface === "sheet" ? pending === -1 : undefined}
-                    onClick={() => {
-                      chooseVote(-1);
-                    }}
-                  >
-                    Retract vote
-                  </button>
-                  {surface === "sheet" && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={pending === null || !allowedDelta(pending)}
-                        onClick={() => {
-                          if (pending !== null)
-                            review.confirm(() => {
-                              castVote(pending);
-                            });
-                        }}
-                      >
-                        Submit
-                      </button>
-                      {pending !== null && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            review.cancel();
-                            setDraft(null);
-                          }}
-                        >
-                          Cancel vote change
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
-              Not a candidate in this round
-            </span>
-          )}
-        </div>
+        <WorkshopVoting
+          editor={editor}
+          scene={scene}
+          round={round}
+          ideaId={sticky.id}
+          scopeId={sticky.id}
+          actorId={actorId}
+          surface={surface}
+          writable={writable}
+          followActiveRound
+        />
       )}
       {problem && (
         <div
@@ -317,6 +158,206 @@ function StickyDetails({
           {problem}
         </div>
       )}
+    </div>
+  );
+}
+
+function WorkshopVoting({
+  editor,
+  scene,
+  round,
+  ideaId,
+  scopeId,
+  actorId,
+  surface,
+  writable,
+  followActiveRound = false,
+}: {
+  readonly editor: Editor;
+  readonly scene: Scene;
+  readonly round: SceneNode;
+  readonly ideaId: Id;
+  readonly scopeId: Id;
+  readonly actorId: Id;
+  readonly surface: PanelProps["surface"];
+  readonly writable: boolean;
+  readonly followActiveRound?: boolean;
+}): ReactNode {
+  const status = useStatus(editor);
+  const [problem, setProblem] = useState("");
+  const review = useBoundConfirmation(editor, scopeId);
+  const [draft, setDraft] = useState<{ readonly roundId: Id; readonly delta: 1 | -1 } | null>(null);
+  const candidate = candidateFor(scene, round.id, ideaId);
+  const shared = hasSharedVoting(editor);
+  const practice = isLocalPractice(round);
+  const closed = isRoundClosed(round);
+  const voteBlock = voteBlockReason(editor.session, round, status);
+  const canVoteHere = Boolean(candidate && writable && !voteBlock);
+  const pending =
+    review.pending && candidate && !closed && draft?.roundId === round.id ? draft.delta : null;
+  if (draft !== null && pending === null) setDraft(null);
+  const remaining = remainingPoints(scene, round, actorId);
+  const mine = actorVotes(candidate, actorId);
+  const total = totalVotes(candidate);
+
+  const castVote = (delta: 1 | -1): void => {
+    const live = editor.session.snapshot().scene;
+    const liveCandidate = candidateFor(live, round.id, ideaId);
+    if (!candidate || liveCandidate?.id !== candidate.id) {
+      setProblem("The voting candidate is unavailable");
+      return;
+    }
+    const result = editor.execute(
+      VOTE,
+      voteInput(round.id, ideaId, delta),
+      surface === "sheet" ? "touch" : "toolbar",
+    );
+    if (!result.ok) {
+      setProblem(result.problem.message);
+      return;
+    }
+    setDraft(null);
+    setProblem("");
+    void result.value.receipt?.settled.then((settled) => {
+      if (!settled.ok) setProblem(settled.problem.message);
+    });
+  };
+
+  const chooseVote = (delta: 1 | -1): void => {
+    if (surface !== "sheet") {
+      castVote(delta);
+      return;
+    }
+    const roundId = round.id;
+    if (
+      review.open((live) => {
+        const current = followActiveRound
+          ? activeRound(live)
+          : live.nodes.find((node) => node.id === roundId && node.type === ROUND);
+        if (current?.id !== roundId) return null;
+        return [current, candidatesOf(live, roundId)];
+      })
+    )
+      setDraft({ roundId, delta });
+  };
+  const allowedDelta = (delta: 1 | -1): boolean =>
+    canVoteHere && (delta === 1 ? remaining > 0 : mine > 0);
+
+  const startLocalPractice = (): void => {
+    const result = editor.execute(
+      "core.field.set",
+      fieldInput(round.id, ["localPractice"], true),
+      "toolbar",
+    );
+    if (!result.ok) setProblem(result.problem.message);
+    else setProblem("");
+  };
+
+  return (
+    <div
+      style={{
+        display: "grid",
+        gap: size.space["2"],
+        padding: size.space["2"],
+        border: `1px solid ${color["border.default"]}`,
+        borderRadius: size.radius.sm,
+      }}
+    >
+      {followActiveRound && <strong>{round.texts["title"] ?? "Voting round"}</strong>}
+      {review.problem && <p role="alert">{review.problem}</p>}
+      {!shared && practice && (
+        <span
+          style={{
+            fontSize: typography.caption.size,
+            color: color["text.warning"],
+            background: color["surface.warningSubtle"],
+            padding: size.space["1"],
+            borderRadius: size.radius.sm,
+          }}
+        >
+          Local practice round (offline / solo)
+        </span>
+      )}
+      <span aria-label="Points remaining">
+        Points remaining: {remaining - (pending !== null && allowedDelta(pending) ? pending : 0)}
+      </span>
+      {voteBlock && (shared || closed) && <span role="status">{voteBlock}</span>}
+      {candidate ? (
+        <>
+          <span>
+            Your votes: {mine} · Total: {total} {total === 1 ? "vote" : "votes"}
+          </span>
+          {!shared && !practice ? (
+            <div style={{ display: "grid", gap: size.space["1"] }}>
+              <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
+                Shared voting is unavailable offline. Start a local practice round to vote.
+              </span>
+              <button
+                type="button"
+                disabled={!writable || closed || status !== "local"}
+                onClick={startLocalPractice}
+              >
+                Start local practice round
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: size.space["2"] }}>
+              <button
+                type="button"
+                disabled={!allowedDelta(1)}
+                aria-pressed={surface === "sheet" ? pending === 1 : undefined}
+                onClick={() => {
+                  chooseVote(1);
+                }}
+              >
+                +1 vote
+              </button>
+              <button
+                type="button"
+                disabled={!allowedDelta(-1)}
+                aria-pressed={surface === "sheet" ? pending === -1 : undefined}
+                onClick={() => {
+                  chooseVote(-1);
+                }}
+              >
+                Retract vote
+              </button>
+              {surface === "sheet" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={pending === null || !allowedDelta(pending)}
+                    onClick={() => {
+                      if (pending !== null)
+                        review.confirm(() => {
+                          castVote(pending);
+                        });
+                    }}
+                  >
+                    Submit
+                  </button>
+                  {pending !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        review.cancel();
+                        setDraft(null);
+                      }}
+                    >
+                      Cancel vote change
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
+          Not a candidate in this round
+        </span>
+      )}
+      {problem && <p role="alert">{problem}</p>}
     </div>
   );
 }
@@ -479,3 +520,115 @@ const labelCss: CSSProperties = {
   display: "grid",
   gap: size.space["1"],
 };
+
+/** Edit a theme title and show the ideas whose theme ID points to this theme. */
+export function WorkshopThemeInspector({ editor, selection }: PanelProps): ReactNode {
+  const scene = useScene(editor);
+  const status = useStatus(editor);
+  const theme =
+    selection.length === 1
+      ? scene.nodes.find((node) => node.id === selection[0] && node.type === THEME)
+      : undefined;
+  if (!theme) return null;
+
+  const ideas = stickiesOf(scene, theme.id);
+  return (
+    <div
+      data-workshop-ui=""
+      style={{ display: "grid", gap: size.space["3"], fontSize: typography.body.size }}
+    >
+      <style>{controlsCss}</style>
+      <ThemeTitleInput
+        key={theme.id}
+        editor={editor}
+        id={theme.id}
+        writable={status !== "read-only" && canEdit(editor, theme.id)}
+      />
+      <div style={labelCss}>
+        <strong>Ideas</strong>
+        {ideas.length > 0 ? (
+          <ul style={{ marginBlock: 0, paddingInlineStart: size.space["4"] }}>
+            {ideas.map((idea) => (
+              <li key={idea.id}>{idea.texts["body"] ?? idea.id}</li>
+            ))}
+          </ul>
+        ) : (
+          <span>No ideas in this theme</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ThemeTitleInput({
+  editor,
+  id,
+  writable,
+}: {
+  readonly editor: Editor;
+  readonly id: Id;
+  readonly writable: boolean;
+}): ReactNode {
+  const text = useBoundText<HTMLInputElement>(editor, { nodeId: id, field: "title" }, { writable });
+  return (
+    <label style={labelCss}>
+      <span>Title</span>
+      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      {text.problem && <span role="alert">{text.problem}</span>}
+    </label>
+  );
+}
+
+/** Show the candidate's fixed round and idea; vote only through the existing domain command. */
+export function WorkshopCandidateInspector({
+  editor,
+  selection,
+  actorId = "demo",
+  surface,
+}: PanelProps & { readonly actorId?: Id }): ReactNode {
+  const scene = useScene(editor);
+  const status = useStatus(editor);
+  const candidate =
+    selection.length === 1
+      ? scene.nodes.find((node) => node.id === selection[0] && node.type === CANDIDATE)
+      : undefined;
+  if (!candidate) return null;
+
+  const round = scene.nodes.find(
+    (node) => node.id === candidate.props["roundId"] && node.type === ROUND,
+  );
+  const idea = scene.nodes.find(
+    (node) => node.id === candidate.props["ideaId"] && node.type === STICKY,
+  );
+  return (
+    <div
+      data-workshop-ui=""
+      style={{ display: "grid", gap: size.space["3"], fontSize: typography.body.size }}
+    >
+      <style>{controlsCss}</style>
+      <div style={labelCss}>
+        <strong>Idea</strong>
+        <span>{idea?.texts["body"] ?? "Idea unavailable"}</span>
+      </div>
+      <div style={labelCss}>
+        <strong>Voting round</strong>
+        <span>{round?.texts["title"] ?? "Round unavailable"}</span>
+      </div>
+      {idea && round && candidateFor(scene, round.id, idea.id)?.id === candidate.id ? (
+        <WorkshopVoting
+          key={candidate.id}
+          editor={editor}
+          scene={scene}
+          round={round}
+          ideaId={idea.id}
+          scopeId={candidate.id}
+          actorId={actorId}
+          surface={surface}
+          writable={status !== "read-only" && canEdit(editor, candidate.id)}
+        />
+      ) : (
+        <span>Total: {totalVotes(candidate)} votes</span>
+      )}
+    </div>
+  );
+}

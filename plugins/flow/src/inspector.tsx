@@ -327,3 +327,63 @@ const labelCss: CSSProperties = {
   display: "grid",
   gap: size.space["1"],
 };
+
+/** Lane title and membership on both surfaces. The role has no atomic lane-wide edit command. */
+export function FlowLaneInspector({ editor, selection }: PanelProps): ReactNode {
+  const scene = useScene(editor);
+  const status = useStatus(editor);
+  const lane =
+    selection.length === 1 ? lanesOf(scene).find(({ id }) => id === selection[0]) : undefined;
+  if (!lane) return null;
+
+  const steps = stepsOf(scene, lane.id);
+  return (
+    <div
+      data-flow-ui=""
+      style={{ display: "grid", gap: size.space["3"], fontSize: typography.body.size }}
+    >
+      <style>{controlsCss}</style>
+      <LaneTitleInput
+        key={lane.id}
+        editor={editor}
+        id={lane.id}
+        writable={status !== "read-only" && canEdit(editor, lane.id)}
+      />
+      <div style={labelCss}>
+        <strong>Responsible role</strong>
+        <span>{responsibleRoleOf(lane) || "Unassigned"}</span>
+      </div>
+      <div style={labelCss}>
+        <strong>Steps</strong>
+        {steps.length > 0 ? (
+          <ul style={{ marginBlock: 0, paddingInlineStart: size.space["4"] }}>
+            {steps.map((step) => (
+              <li key={step.id}>{stepLabel(step)}</li>
+            ))}
+          </ul>
+        ) : (
+          <span>None</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LaneTitleInput({
+  editor,
+  id,
+  writable,
+}: {
+  readonly editor: Editor;
+  readonly id: Id;
+  readonly writable: boolean;
+}): ReactNode {
+  const text = useBoundText<HTMLInputElement>(editor, { nodeId: id, field: "title" }, { writable });
+  return (
+    <label style={labelCss}>
+      <span>Title</span>
+      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      {text.problem && <span role="alert">{text.problem}</span>}
+    </label>
+  );
+}

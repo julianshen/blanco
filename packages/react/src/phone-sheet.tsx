@@ -1,3 +1,5 @@
+import { AttributionLine } from "./change-attribution";
+import { useBoardContext } from "./board-provider";
 import type { Editor } from "@blanco/editor";
 import { applyTransform, worldToScreen } from "@blanco/geometry";
 import type { Id, SceneNode } from "@blanco/model";
@@ -44,6 +46,7 @@ export function PhoneSheet({
   readonly hidden: boolean;
   readonly restoreFocus: () => void;
 }): ReactNode {
+  const { attribution } = useBoardContext();
   const dialog = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
@@ -150,6 +153,7 @@ export function PhoneSheet({
           {name}
         </h2>
       </header>
+      {node && <AttributionLine editor={editor} nodes={[node]} store={attribution} />}
       <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>
         <InspectorContent
           selection={[target]}

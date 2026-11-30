@@ -12,7 +12,7 @@ import {
   type ServerFrame,
 } from "@blanco/model";
 import { coreRules, coreShapes, createRuleSet } from "@blanco/rules";
-import { defineAdapterContract, type Receipt, type Session } from "@blanco/session";
+import { defineAdapterContract, type Change, type Receipt, type Session } from "@blanco/session";
 import { createMemoryPendingStore, createSharedAdapter } from "./index";
 import { createAuthority, type Authority } from "./testing/authority";
 
@@ -1016,4 +1016,102 @@ it("TASK48-C01: isolation records the clock time and lists drafts newest first, 
   await h.flush();
   expect(reopened.drafts?.list()).toMatchObject(expected);
   await reopened.close();
+});
+
+it("TASK-60: a remote commit carries its actor and optional history description", async () => {
+  const h = setup();
+  const a = await open(h);
+  await h.flush();
+  const changes: Change[] = [];
+  const stop = a.subscribe((change) => {
+    changes.push(change);
+  });
+  try {
+    h.remote([place("card", 50)]);
+    const remote = h.take((f) => f.t === "commit");
+    Object.assign(remote.frame, { description: "Move object" });
+    remote.deliver();
+    expect(changes.at(-1)).toMatchObject({
+      source: "remote",
+      affected: ["card"],
+      attribution: { actor: { id: "remote", name: "Remote" }, description: "Move object" },
+    });
+    changes.length = 0;
+    const own = must(a.submit([place("other", 80)], { description: "Move object" }));
+    await h.flush();
+    expect(await outcome(own)).toBe("applied");
+    expect(changes.some(({ source }) => source === "local")).toBe(true);
+    expect(changes.every((change) => !("attribution" in change))).toBe(true);
+  } finally {
+    stop();
+    await a.close();
+  }
+});
+
+it.each([false, true])(
+  "TASK-60: buffered remote commits keep each author when a subscriber submits=%s",
+  async (submitDuringDelivery) => {
+    const h = setup();
+    const [a, b] = await pair(h);
+    const changes: Change[] = [];
+    let submitted = false;
+    const stop = a.subscribe((change) => {
+      changes.push(change);
+      if (submitDuringDelivery && !submitted && change.attribution?.actor.id === "remote") {
+        submitted = true;
+        must(a.submit([place("card", 125)]));
+      }
+    });
+    try {
+      h.disconnect("a");
+      h.remote([place("card", 70)]);
+      must(b.submit([place("other", 90)]));
+      await h.flush();
+      await h.reconnect();
+      expect(a.snapshot().seq).toBe(submitDuringDelivery ? 3 : 2);
+      expect(changes.filter(({ attribution }) => attribution !== undefined)).toEqual([
+        expect.objectContaining({
+          affected: ["card"],
+          attribution: { actor: { id: "remote", name: "Remote" } },
+        }),
+        expect.objectContaining({
+          affected: ["other"],
+          attribution: { actor: h.accepted[1]?.actor },
+        }),
+      ]);
+      expect(changes.slice(0, 2).map(({ source }) => source)).toEqual(["remote", "remote"]);
+    } finally {
+      stop();
+      await a.close();
+      await b.close();
+    }
+  },
+);
+
+it("TASK-60: a remote commit applied with a checkpoint keeps its author on the correction", async () => {
+  const h = setup();
+  h.holdCheckpoints();
+  const a = await open(h);
+  const changes: Change[] = [];
+  const stop = a.subscribe((change) => {
+    changes.push(change);
+  });
+  try {
+    await h.flush();
+    h.remote([place("card", 70)]);
+    await h.flush();
+    h.releaseCheckpoint(1);
+    await h.flush();
+    expect(a.snapshot().seq).toBe(1);
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        source: "correction",
+        affected: ["card"],
+        attribution: { actor: { id: "remote", name: "Remote" } },
+      }),
+    );
+  } finally {
+    stop();
+    await a.close();
+  }
 });
