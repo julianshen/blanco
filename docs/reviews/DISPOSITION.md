@@ -133,6 +133,8 @@ Needed before or during frontend work:
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 - Plugin panels for every plugin shape: Org departments and people, Workshop themes and
   candidates and Flow lanes fall back to the generic inspector (TASK57-C03, P-04).
+- Undo of a deletion is published through `reset` with a checkpoint (TASK-56 ruling). A dedicated
+  authority-only restore operation on the wire would avoid the full reset.
 - Undo of private rule writes, such as a Workshop vote budget, on the reference server
   (TASK56-CP-04, R-19).
 - Commit attribution in a session `Change`, so the UI can name who deleted or changed an object
