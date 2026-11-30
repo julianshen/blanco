@@ -48,7 +48,7 @@ Updated 2026-11-28 after the working-draft revision. Revision IDs refer to
 | OD-04 | provisional           | R-11                                                                                                                         |
 | OD-05 | provisional           | R-12                                                                                                                         |
 | OD-06 | decided               | Vite for `apps/demo` (coordinator, 2026-11-29, TASK-16).                                                                     |
-| OD-07 | open, narrowed        | Server framework and DB client. No migration tool needed: the backend is demo-grade (R-22).                                  |
+| OD-07 | decided               | Owner, 2026-11-30: `node:http` with `ws`, and embedded PGlite behind a storage port. No migration tool (R-22).               |
 | OD-08 | decided for the draft | Ajv 8, used by `contracts-draft/verify.test.ts`. Revisit when packages need runtime validation.                              |
 | OD-09 | open                  | Service worker tooling                                                                                                       |
 | OD-10 | open                  | Spatial index and ZIP libraries                                                                                              |
