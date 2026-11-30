@@ -11,6 +11,10 @@ export interface Config {
   readonly tokenTtlMs: number;
   readonly checkpointCommits: number;
   readonly checkpointBytes: number;
+  /** Directory for uploaded asset bytes. */
+  readonly assetDir: string;
+  /** Reference presence expiry: about 30 s without an update [arch p18]. */
+  readonly presenceExpiryMs: number;
   /** HMAC key for invite secrets. Required at startup. */
   readonly inviteSecretKey: string;
 }
@@ -43,6 +47,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     tokenTtlMs: integerValue(env["TOKEN_TTL_MS"], 12 * 60 * 60_000),
     checkpointCommits: integerValue(env["CHECKPOINT_COMMITS"], 500),
     checkpointBytes: integerValue(env["CHECKPOINT_BYTES"], 5 * 1024 * 1024),
+    assetDir: resolve(env["ASSET_DIR"] ?? ".data/assets"),
+    presenceExpiryMs: integerValue(env["PRESENCE_EXPIRY_MS"], 30_000),
     inviteSecretKey: env["INVITE_SECRET_KEY"] ?? "",
   };
 }

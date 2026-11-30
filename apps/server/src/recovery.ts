@@ -1,6 +1,7 @@
 import { canonicalDigestSync } from "@blanco/model";
 import type { Checkpoint, Id, Op, Scene } from "@blanco/model";
 import type { BoardRecord } from "./storage.ts";
+import { engineStateToCheckpoint, type EngineState } from "./text-engine.ts";
 
 export interface CheckpointLimits {
   readonly commits: number;
@@ -29,6 +30,7 @@ export function buildCheckpoint(
   board: BoardRecord,
   scene: Scene,
   tombstones: ReadonlySet<Id>,
+  engine: EngineState = new Map(),
 ): Checkpoint {
   return {
     format: "blanco-checkpoint",
@@ -41,7 +43,7 @@ export function buildCheckpoint(
     digest: canonicalDigestSync(scene),
     scene,
     tombstones: [...tombstones].sort(),
-    engineState: [],
+    engineState: engineStateToCheckpoint(engine),
   };
 }
 

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { canonicalDigestSync } from "@blanco/model";
+import { canonicalDigestSync, LIMITS } from "@blanco/model";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Actor, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
 import type { Config } from "./config.ts";
@@ -26,6 +26,8 @@ import {
 import type { Validators } from "./validation.ts";
 import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import { problem, statusFor } from "./problems.ts";
+import type { AssetStore } from "./assets.ts";
+import { imageSize, isAssetMediaType } from "./assets.ts";
 
 export const API_PREFIX = "/api/v1";
 const TENANT_ID = "demo";
@@ -50,11 +52,14 @@ const INVITE_PATH = /^\/api\/v1\/boards\/([^/]+)\/invites\/([^/]+)$/;
 const REDEEM_PATH = /^\/api\/v1\/invites\/redeem$/;
 const MEMBERS_PATH = /^\/api\/v1\/boards\/([^/]+)\/members$/;
 const MEMBER_PATH = /^\/api\/v1\/boards\/([^/]+)\/members\/([^/]+)$/;
+const ASSETS_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets$/;
+const ASSET_CONTENT_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets\/([^/]+)\/content$/;
+const ASSET_PATH = /^\/api\/v1\/boards\/([^/]+)\/assets\/([^/]+)$/;
 const INVITE_CREATE_ROUTE = "POST /boards/{boardId}/invites";
 const INVITE_REDEEM_ROUTE = "POST /invites/redeem";
 const MEMBER_ROLE_ROUTE = "PATCH /boards/{boardId}/members/{memberId}";
 const MEMBER_REMOVE_ROUTE = "DELETE /boards/{boardId}/members/{memberId}";
-const CORS_METHODS = "GET, POST, PATCH, DELETE, OPTIONS";
+const CORS_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
 const CORS_HEADERS = "authorization, content-type, idempotency-key";
 
 export interface Clock {
@@ -71,6 +76,7 @@ export interface HttpDeps {
   readonly submit: SubmitService;
   readonly resetBus: ResetBus;
   readonly aclBus: AclBus;
+  readonly assetStore: AssetStore;
 }
 
 type BodyResult =
@@ -184,6 +190,58 @@ function readJsonBody(
       });
     });
   });
+}
+
+type BytesResult =
+  | { readonly ok: true; readonly value: Uint8Array }
+  | { readonly ok: false; readonly status: number; readonly problem: Problem };
+
+function readRawBody(request: IncomingMessage, limit: number, id: string): Promise<BytesResult> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let tooLarge = false;
+    request.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > limit) {
+        tooLarge = true;
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      if (tooLarge) {
+        resolve({
+          ok: false,
+          status: statusFor("TOO_LARGE"),
+          problem: problem("TOO_LARGE", "The asset is too large", id),
+        });
+        return;
+      }
+      resolve({ ok: true, value: new Uint8Array(Buffer.concat(chunks)) });
+    });
+    request.on("error", () => {
+      resolve({
+        ok: false,
+        status: statusFor("VALIDATION"),
+        problem: problem("VALIDATION", "The asset could not be read", id),
+      });
+    });
+  });
+}
+
+function sendBytes(
+  response: ServerResponse,
+  status: number,
+  bytes: Uint8Array,
+  mediaType: string,
+): void {
+  response.writeHead(status, {
+    "content-type": mediaType,
+    "content-length": String(bytes.byteLength),
+    "cache-control": "private, max-age=60",
+  });
+  response.end(Buffer.from(bytes));
 }
 
 function unauthenticated(id: string): Problem {
@@ -1213,6 +1271,215 @@ async function removeMember(
   sendJson(response, 200, { memberId } satisfies HttpBodies["removeMemberResponse"]);
 }
 
+function assetContentPath(boardId: string, assetId: string): string {
+  return `${API_PREFIX}/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(assetId)}/content`;
+}
+
+async function reserveAsset(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "editor")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Role cannot upload assets", id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  if (!key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", id));
+    return;
+  }
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  if (!deps.validators.validate("reserveAssetRequest", body.value).ok) {
+    sendProblem(response, problem("VALIDATION", "The asset reservation is invalid", id));
+    return;
+  }
+  const input = body.value as HttpBodies["reserveAssetRequest"];
+  if (!isAssetMediaType(input.mediaType)) {
+    sendProblem(
+      response,
+      problem("VALIDATION", "The media type is not supported", id, [input.assetId]),
+    );
+    return;
+  }
+  if (input.bytes > LIMITS.assetBytes) {
+    sendProblem(response, problem("TOO_LARGE", "The asset is too large", id, [input.assetId]));
+    return;
+  }
+  const result = await deps.storage.reserveAsset({
+    boardId,
+    actorId: actor.id,
+    assetId: input.assetId,
+    sha256: input.sha256,
+    mediaType: input.mediaType,
+    size: input.bytes,
+    name: input.name ?? input.assetId,
+    contentPath: assetContentPath(boardId, input.assetId),
+    idempotency: idempotency(
+      actor,
+      `POST /boards/${boardId}/assets`,
+      key,
+      bodyDigest(body.value),
+      201,
+      undefined,
+    ),
+  });
+  if (result.kind === "asset-conflict") {
+    sendProblem(
+      response,
+      problem("CONFLICT", "The asset id was used with different upload metadata", id, [
+        input.assetId,
+      ]),
+    );
+    return;
+  }
+  if (result.kind === "id-reuse") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  sendJson(response, result.status, result.response);
+}
+
+async function putAssetContent(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  assetId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "editor")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Role cannot upload assets", id));
+    return;
+  }
+  const asset = await deps.storage.getAsset(boardId, assetId);
+  if (!asset) {
+    sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
+    return;
+  }
+  const body = await readRawBody(request, LIMITS.assetBytes, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const digest = createHash("sha256").update(body.value).digest("hex");
+  if (asset.state === "ready") {
+    if (digest === asset.sha256 && body.value.byteLength === asset.size) {
+      response.writeHead(204);
+      response.end();
+    } else {
+      sendProblem(
+        response,
+        problem("CONFLICT", "The stored asset has different bytes", id, [assetId]),
+      );
+    }
+    return;
+  }
+  if (digest !== asset.sha256 || body.value.byteLength !== asset.size) {
+    sendProblem(
+      response,
+      problem("VALIDATION", "The bytes do not match the reservation", id, [assetId]),
+    );
+    return;
+  }
+  const size = imageSize(asset.mediaType, body.value);
+  if (!size) {
+    sendProblem(
+      response,
+      problem("VALIDATION", "The image dimensions are unreadable", id, [assetId]),
+    );
+    return;
+  }
+  try {
+    await deps.assetStore.put(asset.objectKey, body.value);
+  } catch {
+    sendProblem(
+      response,
+      problem("UNAVAILABLE", "The object store is unavailable", id, undefined, true),
+    );
+    return;
+  }
+  const ready = await deps.storage.markAssetReady(boardId, assetId, size.width, size.height);
+  if (!ready) {
+    sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
+    return;
+  }
+  response.writeHead(204);
+  response.end();
+}
+
+async function getAsset(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  assetId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  const policy = found.board.exportPolicy.image;
+  if (policy === "none" || !roleAtLeast(found.role, policy)) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Export policy denies this image", id));
+    return;
+  }
+  const asset = await deps.storage.getAsset(boardId, assetId);
+  if (!asset) {
+    sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
+    return;
+  }
+  if (asset.state !== "ready") {
+    sendProblem(response, problem("CONFLICT", "The asset is not ready", id, [assetId]));
+    return;
+  }
+  const bytes = await deps.assetStore.read(asset.objectKey);
+  if (!bytes) {
+    sendProblem(
+      response,
+      problem("UNAVAILABLE", "The object store is unavailable", id, undefined, true),
+    );
+    return;
+  }
+  sendBytes(response, 200, bytes, asset.mediaType);
+}
+
 async function handle(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -1331,6 +1598,35 @@ async function handle(
       await removeMember(deps, request, response, id, boardId, memberId);
       return;
     }
+  }
+  const assetsRoute = ASSETS_PATH.exec(path);
+  if (assetsRoute && method === "POST") {
+    await reserveAsset(deps, request, response, id, decodeURIComponent(assetsRoute[1] ?? ""));
+    return;
+  }
+  const contentRoute = ASSET_CONTENT_PATH.exec(path);
+  if (contentRoute && method === "PUT") {
+    await putAssetContent(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(contentRoute[1] ?? ""),
+      decodeURIComponent(contentRoute[2] ?? ""),
+    );
+    return;
+  }
+  const assetRoute = ASSET_PATH.exec(path);
+  if (assetRoute && method === "GET") {
+    await getAsset(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(assetRoute[1] ?? ""),
+      decodeURIComponent(assetRoute[2] ?? ""),
+    );
+    return;
   }
   const board = BOARD_PATH.exec(path);
   if (board && method === "GET") {

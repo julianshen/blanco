@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import type {
+  AssetMediaType,
   Checkpoint,
   Engine,
   ExportPolicy,
@@ -131,6 +132,44 @@ export interface VersionRecord {
   readonly epoch: number;
   readonly seq: number;
 }
+
+export interface AssetRecord {
+  readonly boardId: string;
+  readonly id: string;
+  readonly sha256: string;
+  readonly mediaType: AssetMediaType;
+  readonly size: number;
+  readonly width: number;
+  readonly height: number;
+  readonly name: string;
+  readonly state: "pending" | "ready";
+  readonly objectKey: string;
+  readonly uploadKey: string;
+  readonly createdBy: string;
+  readonly createdAt: number;
+}
+
+export interface ReserveAssetInput {
+  readonly boardId: string;
+  readonly actorId: string;
+  readonly assetId: string;
+  readonly sha256: string;
+  readonly mediaType: AssetMediaType;
+  readonly size: number;
+  readonly name: string;
+  readonly contentPath: string;
+  readonly idempotency: Omit<IdempotencyWrite, "response">;
+}
+
+export type ReserveAssetResult =
+  | {
+      readonly kind: "created";
+      readonly status: number;
+      readonly response: unknown;
+    }
+  | { readonly kind: "replayed"; readonly status: number; readonly response: unknown }
+  | { readonly kind: "asset-conflict" }
+  | { readonly kind: "id-reuse" };
 
 export interface IdempotencyWrite {
   readonly tenantId: string;
@@ -346,6 +385,14 @@ export interface StoragePort {
   getLatestCheckpoint(boardId: string, epoch: number): Promise<CheckpointRecord | undefined>;
   getCheckpoint(boardId: string, epoch: number, seq: number): Promise<CheckpointRecord | undefined>;
   putCheckpoint(input: CheckpointInput): Promise<CheckpointRecord>;
+  reserveAsset(input: ReserveAssetInput): Promise<ReserveAssetResult>;
+  getAsset(boardId: string, assetId: string): Promise<AssetRecord | undefined>;
+  markAssetReady(
+    boardId: string,
+    assetId: string,
+    width: number,
+    height: number,
+  ): Promise<AssetRecord | undefined>;
   createVersion(input: CreateVersionInput): Promise<CreateVersionResult>;
   listVersions(boardId: string): Promise<readonly VersionRecord[]>;
   getVersion(boardId: string, versionId: string): Promise<VersionRecord | undefined>;
@@ -439,6 +486,22 @@ interface VersionRow {
   readonly created_at: string | Date;
   readonly epoch: number | string;
   readonly seq: number | string;
+}
+
+interface AssetRow {
+  readonly board_id: string;
+  readonly id: string;
+  readonly sha256: Uint8Array;
+  readonly media_type: AssetMediaType;
+  readonly size_bytes: number | string;
+  readonly width: number | string;
+  readonly height: number | string;
+  readonly name: string;
+  readonly state: "pending" | "ready";
+  readonly object_key: string;
+  readonly upload_key: string;
+  readonly created_by: string;
+  readonly created_at: string | Date;
 }
 
 interface HistoryLinkRow {
@@ -580,6 +643,24 @@ async function writeIdempotency(tx: SqlRunner, input: IdempotencyWrite): Promise
   );
 }
 
+function assetRecord(row: AssetRow): AssetRecord {
+  return {
+    boardId: row.board_id,
+    id: row.id,
+    sha256: Buffer.from(bytes(row.sha256)).toString("hex"),
+    mediaType: row.media_type,
+    size: Number(row.size_bytes),
+    width: Number(row.width),
+    height: Number(row.height),
+    name: row.name,
+    state: row.state,
+    objectKey: row.object_key,
+    uploadKey: row.upload_key,
+    createdBy: row.created_by,
+    createdAt: millis(row.created_at),
+  };
+}
+
 function checkpointRecord(row: CheckpointRow): CheckpointRecord {
   return {
     id: row.id,
@@ -606,6 +687,9 @@ function versionRecord(row: VersionRow): VersionRecord {
     seq: Number(row.seq),
   };
 }
+
+const ASSET_COLUMNS =
+  "id, board_id, sha256, media_type, size_bytes, width, height, name, state, object_key, upload_key, created_by, created_at";
 
 class RestoreConflict extends Error {}
 
@@ -1220,6 +1304,116 @@ export class PgliteStorage implements StoragePort {
     const stored = await this.getCheckpoint(input.boardId, input.epoch, input.seq);
     if (!stored) throw new Error("The checkpoint could not be stored");
     return stored;
+  }
+
+  async reserveAsset(input: ReserveAssetInput): Promise<ReserveAssetResult> {
+    let idempotencyConflict: unknown;
+    try {
+      const result = await this.#db.transaction(async (tx) => {
+        const existing = await tx.query<AssetRow>(
+          `SELECT ${ASSET_COLUMNS} FROM assets
+           WHERE board_id = $1 AND id = $2 FOR UPDATE`,
+          [input.boardId, input.assetId],
+        );
+        let asset: AssetRecord;
+        const row = existing.rows[0];
+        if (row) {
+          asset = assetRecord(row);
+          if (
+            asset.sha256 !== input.sha256 ||
+            asset.size !== input.size ||
+            asset.mediaType !== input.mediaType
+          )
+            return { kind: "asset-conflict" as const };
+        } else {
+          const ready = await tx.query<AssetRow>(
+            `SELECT ${ASSET_COLUMNS} FROM assets
+             WHERE board_id = $1 AND sha256 = $2 AND size_bytes = $3
+               AND media_type = $4 AND state = 'ready' LIMIT 1`,
+            [input.boardId, Buffer.from(input.sha256, "hex"), input.size, input.mediaType],
+          );
+          const copy = ready.rows[0];
+          const state = copy ? "ready" : "pending";
+          const objectKey = copy?.object_key ?? `${input.boardId}/${input.sha256}`;
+          const width = copy ? Number(copy.width) : 0;
+          const height = copy ? Number(copy.height) : 0;
+          await tx.query(
+            `INSERT INTO assets
+               (id, board_id, sha256, media_type, size_bytes, width, height, name, state,
+                object_key, upload_key, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [
+              input.assetId,
+              input.boardId,
+              Buffer.from(input.sha256, "hex"),
+              input.mediaType,
+              input.size,
+              width,
+              height,
+              input.name,
+              state,
+              objectKey,
+              input.assetId,
+              input.actorId,
+            ],
+          );
+          const inserted = await tx.query<AssetRow>(
+            `SELECT ${ASSET_COLUMNS} FROM assets WHERE board_id = $1 AND id = $2`,
+            [input.boardId, input.assetId],
+          );
+          const created = inserted.rows[0];
+          if (!created) throw new Error("The asset could not be stored");
+          asset = assetRecord(created);
+        }
+        const response = {
+          assetId: asset.id,
+          status: asset.state,
+          contentPath: input.contentPath,
+        };
+        await writeIdempotency(tx, { ...input.idempotency, response });
+        return { kind: "created" as const, status: 201, response };
+      });
+      if (result.kind !== "asset-conflict") return result;
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      idempotencyConflict = error;
+    }
+    const { tenantId, actorId, route, requestKey, payloadDigest } = input.idempotency;
+    const prior = await this.findIdempotency(tenantId, actorId, route, requestKey);
+    if (!prior) {
+      if (idempotencyConflict !== undefined)
+        throw new Error("Missing asset reservation receipt after an idempotency conflict", {
+          cause: idempotencyConflict,
+        });
+      return { kind: "asset-conflict" };
+    }
+    if (!sameBytes(prior.payloadDigest, payloadDigest)) return { kind: "id-reuse" };
+    return { kind: "replayed", status: prior.status, response: prior.response };
+  }
+
+  async getAsset(boardId: string, assetId: string): Promise<AssetRecord | undefined> {
+    const result = await this.#db.query<AssetRow>(
+      `SELECT ${ASSET_COLUMNS} FROM assets WHERE board_id = $1 AND id = $2`,
+      [boardId, assetId],
+    );
+    const row = result.rows[0];
+    return row ? assetRecord(row) : undefined;
+  }
+
+  async markAssetReady(
+    boardId: string,
+    assetId: string,
+    width: number,
+    height: number,
+  ): Promise<AssetRecord | undefined> {
+    const result = await this.#db.query<AssetRow>(
+      `UPDATE assets SET state = 'ready', width = $3, height = $4
+       WHERE board_id = $1 AND id = $2
+       RETURNING ${ASSET_COLUMNS}`,
+      [boardId, assetId, width, height],
+    );
+    const row = result.rows[0];
+    return row ? assetRecord(row) : undefined;
   }
 
   async createVersion(input: CreateVersionInput): Promise<CreateVersionResult> {

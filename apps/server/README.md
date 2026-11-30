@@ -1,6 +1,6 @@
 # @blanco/server
 
-Demo-grade reference service, `PLAN-server` S3. It uses `node:http` with `ws`, PGlite behind an
+Demo-grade reference service, `PLAN-server` S4. It uses `node:http` with `ws`, PGlite behind an
 in-process storage port, and Ajv 8 against the draft schemas in `contracts-draft/`. Scaling,
 migrations, backups and quotas are out of scope (R-22).
 
@@ -111,6 +111,8 @@ existing database: the schema is applied only when `boards` is absent.
 | `TOKEN_TTL_MS`          | `43200000`     | Demo bearer token lifetime (12 hours).                          |
 | `CHECKPOINT_COMMITS`    | `500`          | Checkpoint after this many commits [arch p19].                  |
 | `CHECKPOINT_BYTES`      | `5242880`      | Checkpoint after this many submitted operation bytes.           |
+| `ASSET_DIR`             | `.data/assets` | Directory for uploaded asset bytes.                             |
+| `PRESENCE_EXPIRY_MS`    | `30000`        | Publish `value=null` after this long without an update.         |
 | `INVITE_SECRET_KEY`     | required       | HMAC key for invite secrets; use a long random value.           |
 
 ## Demo identities
@@ -142,13 +144,19 @@ the creation response, and redemption takes it in the JSON body.
 | `GET /api/v1/boards/{id}/members`     | Any member; member IDs and roles.                                      |
 | `PATCH …/members/{memberId}`          | Owner only; keeps at least one owner and notifies open sockets.        |
 | `DELETE …/members/{memberId}`         | Owner only; keeps at least one owner and disconnects the member.       |
+| `POST /api/v1/boards/{id}/assets`     | Editor or owner; reserves an asset and returns `201` pending or ready. |
+| `PUT …/assets/{assetId}/content`      | Editor or owner; digest, size and image checks, safe to retry.         |
+| `GET …/assets/{assetId}`              | Any member; rechecks the role and image export policy.                 |
 
 The ticket response advertises the WebSocket path in `channels.ws` as
 `/api/v1/boards/{id}/ws`. Send `hello` first; a `hello` with `epoch=0` or another epoch gets
 `reset`, the checkpoint at the state URL, the commits after it, then `ready`. A matching epoch with
 `since` gets the missing commits and `ready`. `ping` gets `pong`. `submit` is durably acknowledged
 with an `ack` after the database commit and broadcast as an ordered `commit`; `history.undo` and
-`history.redo` are server-checked. `presence.set` is accepted and ignored until S4.
+`history.redo` are server-checked. `text.edit` merges into one Yjs document per named field and
+broadcasts a normalized update; checkpoints carry those documents. `presence.set` is relayed to the
+other sockets in the room after adding `actor` and `sessionId`, limited to 4 KiB and 15 updates/s,
+and answered with `value=null` on disconnect and after the expiry interval.
 
 ## Draft gaps
 
@@ -157,3 +165,8 @@ with an `ack` after the database commit and broadcast as an ordered `commit`; `h
 - `demo/sessions` is POST-only in the OpenAPI document, so the identity list lives in this README.
 - The problem registry has no `NOT_IMPLEMENTED` code; `submit` uses `UNAVAILABLE` with
   `retryable: false`.
+- The draft OpenAPI document has no body for `putAssetContent` or `getAsset`; the server answers
+  `204` with no body for a successful upload and raw image bytes for a read.
+- The shared client in `packages/shared-client` does not send `text.edit` and its asset port is a
+  stub, so the desktop demo edits text through `text.replaceIf` and cannot display shared images
+  yet. The server capabilities and routes are ready for a client that implements them.

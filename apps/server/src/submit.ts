@@ -10,6 +10,7 @@ import type {
   Problem,
   RejectFrame,
   Scene,
+  SceneAsset,
   Txn,
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
@@ -33,6 +34,7 @@ import {
 } from "./recovery.ts";
 import { planInverse } from "./undo.ts";
 import type { ResetBus } from "./events.ts";
+import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
 
 export interface SubmitInput {
   readonly boardId: string;
@@ -66,6 +68,7 @@ interface RoomProjection {
   scene: Scene;
   tombstones: Set<Id>;
   readonly privateState: Map<string, JsonValue>;
+  engineState: EngineState;
   commitsSince: number;
   bytesSince: number;
   needsReset: boolean;
@@ -185,33 +188,71 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
   const sameIds = (left: ReadonlySet<Id>, right: ReadonlySet<Id>): boolean =>
     left.size === right.size && [...left].every((id) => right.has(id));
 
+  const attachmentsFor = async (
+    boardId: string,
+    ops: readonly Op[],
+  ): Promise<Map<Id, SceneAsset>> => {
+    const attachments = new Map<Id, SceneAsset>();
+    for (const op of ops) {
+      if (op.op !== "asset.attach" || attachments.has(op.assetId)) continue;
+      const asset = await deps.storage.getAsset(boardId, op.assetId);
+      if (asset?.state === "ready")
+        attachments.set(asset.id, {
+          id: asset.id,
+          sha256: asset.sha256,
+          name: asset.name,
+          mediaType: asset.mediaType,
+          size: asset.size,
+          width: asset.width,
+          height: asset.height,
+        });
+    }
+    return attachments;
+  };
+
   /** Verify the complete durable prefix before making a checkpoint addressable. */
-  const durableMatches = async (board: BoardRecord, room: RoomProjection): Promise<boolean> => {
+  const replayDurable = async (
+    board: BoardRecord,
+    room: RoomProjection,
+  ): Promise<
+    | { readonly scene: Scene; readonly tombstones: Set<Id>; readonly engine: EngineState }
+    | undefined
+  > => {
     const previous = await deps.storage.getLatestCheckpoint(board.id, board.epoch);
-    if (previous && !validCheckpoint(previous, board)) return false;
+    if (previous && !validCheckpoint(previous, board)) return undefined;
     let durable = previous?.document.scene ?? emptyScene(board.id, board.title);
     const tombstones = new Set(previous?.document.tombstones);
+    const engine = new RoomTextEngine(
+      engineStateFromCheckpoint(previous?.document.engineState ?? []),
+      board.engine,
+    );
     const since = previous?.seq ?? 0;
     let seq = since;
     for (const commit of await deps.storage.loadCommits(board.id, board.epoch)) {
       if (commit.seq <= since) continue;
       if (commit.boardId !== board.id || commit.epoch !== board.epoch || commit.seq !== seq + 1)
-        return false;
+        return undefined;
       for (const id of commit.restored) tombstones.delete(id);
+      const attachments = await attachmentsFor(board.id, commit.ops);
       const applied = applyOps(durable, commit.ops, {
         requestId: commit.txnId,
         isTombstoned: (id) => tombstones.has(id),
+        textEngine: (current, op) => engine.apply(current, op),
+        assetInfo: (assetId) => attachments.get(assetId),
       });
-      if (!applied.ok) return false;
+      if (!applied.ok) return undefined;
+      engine.reconcile(commit.ops, applied.value.scene);
       seq = commit.seq;
       durable = applied.value.scene;
       for (const id of applied.value.removed) tombstones.add(id);
     }
-    return (
-      seq === board.head &&
-      canonicalDigestSync(durable) === canonicalDigestSync(room.scene) &&
-      sameIds(tombstones, room.tombstones)
-    );
+    if (
+      seq !== board.head ||
+      canonicalDigestSync(durable) !== canonicalDigestSync(room.scene) ||
+      !sameIds(tombstones, room.tombstones)
+    )
+      return undefined;
+    return { scene: durable, tombstones, engine: engine.state };
   };
 
   const writeCheckpoint = async (
@@ -219,11 +260,13 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     room: RoomProjection,
   ): Promise<CheckpointRecord | undefined> => {
     const head = { ...board, head: room.head };
-    if (!(await durableMatches(head, room))) {
+    const replay = await replayDurable(head, room);
+    if (!replay) {
       process.stderr.write("Checkpoint verification failed\n");
       return undefined;
     }
-    const document = buildCheckpoint(head, room.scene, room.tombstones);
+    room.engineState = replay.engine;
+    const document = buildCheckpoint(head, replay.scene, replay.tombstones, replay.engine);
     const stateUrl = statePath(board.id, board.epoch, room.head);
     const notify = room.needsReset;
     const stored = await deps.storage.putCheckpoint({
@@ -271,6 +314,10 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     let commitsSince = 0;
     let bytesSince = 0;
     let needsReset = false;
+    const engine = new RoomTextEngine(
+      engineStateFromCheckpoint(useCheckpoint?.document.engineState ?? []),
+      board.engine,
+    );
     if (useCheckpoint) {
       scene = useCheckpoint.document.scene;
       for (const id of useCheckpoint.document.tombstones) tombstones.add(id);
@@ -279,12 +326,16 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       if (commit.seq <= checkpointSeq) continue;
       needsReset ||= commit.restored.length > 0;
       for (const id of commit.restored) tombstones.delete(id);
+      const attachments = await attachmentsFor(boardId, commit.ops);
       const applied = applyOps(scene, commit.ops, {
         requestId: commit.txnId,
         isTombstoned: (id) => tombstones.has(id),
+        textEngine: (current, op) => engine.apply(current, op),
+        assetInfo: (assetId) => attachments.get(assetId),
       });
       if (!applied.ok)
         throw new Error(`Could not replay ${commit.txnId}: ${applied.problem.message}`);
+      engine.reconcile(commit.ops, applied.value.scene);
       scene = applied.value.scene;
       for (const id of applied.value.removed) tombstones.add(id);
       commitsSince += 1;
@@ -296,6 +347,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       head: board.head,
       scene,
       tombstones,
+      engineState: engine.state,
       privateState,
       commitsSince,
       bytesSince,
@@ -539,6 +591,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           };
         }
         const restored = new Set(history?.restored ?? []);
+        const attachments = await attachmentsFor(input.boardId, ops);
+        const engine = new RoomTextEngine(room.engineState, board.engine);
         const result = runTransaction(deps.rules, {
           context: {
             scene: room.scene,
@@ -551,9 +605,13 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           env: {
             requestId: input.requestId,
             isTombstoned: (id) => room.tombstones.has(id) && !restored.has(id),
+            textEngine: (current, op) => engine.apply(current, op),
+            assetInfo: (assetId) => attachments.get(assetId),
           },
         });
         if (!result.ok) return await reject(input, board.epoch, result.problem);
+        engine.reconcile(result.value.normalized, result.value.applied.scene);
+        const normalized = engine.normalize(result.value.normalized);
         const seq = board.head + 1;
         const { description } = input.txn;
         const commit: CommitFrame = {
@@ -563,7 +621,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           txnId: input.txn.id,
           actor: input.actor,
           at: deps.clock.now(),
-          ops: result.value.normalized,
+          ops: normalized,
           ...(description === undefined ? {} : { description }),
         };
         const ack: AckFrame = {
@@ -599,7 +657,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             seq,
             txnId: input.txn.id,
             actorId: input.actor.id,
-            ops: result.value.normalized,
+            ops: normalized,
             ...(description === undefined ? {} : { description }),
             undo: result.value.applied.inverse,
             removed: result.value.applied.removed,
@@ -634,12 +692,13 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         room.head = seq;
         room.scene = result.value.applied.scene;
         room.tombstones = postTombstones;
+        room.engineState = engine.state;
         for (const write of result.value.privateWrites) {
           if (write.value === null) room.privateState.delete(write.key);
           else room.privateState.set(write.key, write.value);
         }
         room.commitsSince += 1;
-        room.bytesSince += opsBytes(result.value.normalized);
+        room.bytesSince += opsBytes(normalized);
         room.needsReset = needsReset;
         // A verified reset covers the restoration and any later commits made while it
         // was unavailable. A socket must never see a commit past a missing sequence.

@@ -47,3 +47,28 @@ cursor and selection; an image uploads and appears for both. One mutation per gu
 
 `docs/tasks/reports/TASK-70-<agent>.md`, Prettier-formatted, with `npm run check` output and the
 shared-server suite result. State that physical devices and hardware IME are not verified.
+
+## Rulings on verification (TASK70-V01 to V04, `reports/TASK-70-verify-codex.md`)
+
+- **V01 (hard rule 1, R-12):** after integrating a `text.edit` update into the isolated copy, the
+  document must hold exactly one root, the field's, and that root must be text with string content
+  only. Anything else (a map or array under the field's name, another root, embedded types) rejects
+  the transaction with `VALIDATION` and commits nothing. Checkpoint and restart can then never
+  recover non-text state. Keep the codex probe as a regression test.
+- **V02:** the server's field-document key must be injective over `TextAddress`. Build it from the
+  structured parts (for example `JSON.stringify([kind, ownerId, partId ?? null, field])`), not by
+  joining with `:`. Owner ids and fields may contain `:`. The wire shape is unchanged; this is
+  server-internal. Test with `{nodeId: "a:b", field: "c"}` against `{nodeId: "a", field: "b:c"}`.
+- **V03 (drop obsolete presence first):** over 15 values per second from one sender, keep the
+  latest and deliver it when the window allows; never leave peers on an older value than the
+  sender's last. A sender's explicit `null` goes through the same coalescing and is never lost as
+  the final state. For a receiver whose socket is backed up, replace that sender's undelivered
+  presence instead of queueing more. Tests: a 20-value burst ends with peers holding value 20; a
+  stalled receiver gets only the latest value after it drains.
+- **V04:** reuse a stored object only when digest, byte size and media type all match the new
+  reservation; otherwise the reservation stays `pending` and goes through the normal upload. `PUT`
+  rejects bytes whose length differs from the declared size. `GET` serves the media type that was
+  verified with the bytes. Test the PNG-then-JPEG probe.
+
+Rework by Codex (the verifier) in `apps/server/` only, test first; OpenCode or the coordinator
+re-verifies.

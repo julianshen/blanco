@@ -3,7 +3,14 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import { LIMITS } from "@blanco/model";
-import type { ClientFrame, Problem, ProblemCode, Role, ServerFrame } from "@blanco/model";
+import type {
+  ClientFrame,
+  PresenceFrame,
+  Problem,
+  ProblemCode,
+  Role,
+  ServerFrame,
+} from "@blanco/model";
 import { DEMO_IDENTITIES } from "./auth.ts";
 import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import type { Config } from "./config.ts";
@@ -32,9 +39,20 @@ interface SessionState {
   actorId?: string;
   actorName?: string;
   role?: Role;
+  sessionId?: string;
   phase: "new" | "handshaking" | "ready";
   queue: Promise<void>;
+  presenceWindow: number[];
+  pendingPresence?: PresenceFrame | undefined;
+  presenceRateTimer?: ReturnType<typeof setTimeout> | undefined;
+  presenceActive: boolean;
+  presenceTimer?: ReturnType<typeof setTimeout> | undefined;
+  readonly outboundPresence: Map<string, PresenceFrame>;
+  presenceDrainTimer?: ReturnType<typeof setTimeout> | undefined;
 }
+
+const PRESENCE_WINDOW_MS = 1_000;
+const PRESENCE_DRAIN_POLL_MS = 20;
 
 function actorName(id: string): string {
   return DEMO_IDENTITIES.find((identity) => identity.id === id)?.name ?? id;
@@ -105,9 +123,96 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
     }
   });
 
+  const flushOutboundPresence = (socket: WebSocket, state: SessionState): void => {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    for (const [sessionId, frame] of state.outboundPresence) {
+      if (socket.bufferedAmount > 0) break;
+      state.outboundPresence.delete(sessionId);
+      sendFrame(socket, frame);
+    }
+    if (state.outboundPresence.size === 0 || state.presenceDrainTimer !== undefined) return;
+    // ws exposes the buffered byte count; retry once the reliable writes have drained.
+    state.presenceDrainTimer = setTimeout(() => {
+      state.presenceDrainTimer = undefined;
+      flushOutboundPresence(socket, state);
+    }, PRESENCE_DRAIN_POLL_MS);
+    state.presenceDrainTimer.unref();
+  };
+
+  const relayPresence = (socket: WebSocket, boardId: string, frame: PresenceFrame): void => {
+    for (const client of rooms.get(boardId) ?? []) {
+      if (client === socket || client.readyState !== WebSocket.OPEN) continue;
+      const peer = states.get(client);
+      if (!peer) continue;
+      peer.outboundPresence.set(frame.sessionId, frame);
+      flushOutboundPresence(client, peer);
+    }
+  };
+
+  const expirePresence = (socket: WebSocket, state: SessionState): void => {
+    clearTimeout(state.presenceTimer);
+    state.presenceTimer = undefined;
+    clearTimeout(state.presenceRateTimer);
+    state.presenceRateTimer = undefined;
+    state.pendingPresence = undefined;
+    if (!state.presenceActive) return;
+    state.presenceActive = false;
+    const actor = state.actorId;
+    const sessionId = state.sessionId;
+    if (actor === undefined || sessionId === undefined) return;
+    relayPresence(socket, state.boardId, {
+      t: "presence.set",
+      actor: { id: actor, name: state.actorName ?? actor },
+      sessionId,
+      value: null,
+    });
+  };
+
+  const flushPendingPresence = (socket: WebSocket, state: SessionState): void => {
+    const frame = state.pendingPresence;
+    if (!frame || socket.readyState !== WebSocket.OPEN) return;
+    const now = deps.clock.now();
+    state.presenceWindow = state.presenceWindow.filter((at) => now - at < PRESENCE_WINDOW_MS);
+    const oldest = state.presenceWindow[0];
+    if (oldest !== undefined && state.presenceWindow.length >= LIMITS.presencePerSecond) {
+      state.presenceRateTimer ??= setTimeout(
+        () => {
+          state.presenceRateTimer = undefined;
+          flushPendingPresence(socket, state);
+        },
+        oldest + PRESENCE_WINDOW_MS - now,
+      );
+      state.presenceRateTimer.unref();
+      return;
+    }
+    clearTimeout(state.presenceRateTimer);
+    state.presenceRateTimer = undefined;
+    state.pendingPresence = undefined;
+    state.presenceWindow.push(now);
+    state.presenceActive = frame.value !== null;
+    relayPresence(socket, state.boardId, frame);
+  };
+
+  const queuePresence = (socket: WebSocket, state: SessionState, frame: PresenceFrame): void => {
+    state.pendingPresence = frame;
+    clearTimeout(state.presenceTimer);
+    state.presenceTimer = undefined;
+    if (frame.value !== null) {
+      state.presenceTimer = setTimeout(() => {
+        expirePresence(socket, state);
+      }, deps.config.presenceExpiryMs);
+      state.presenceTimer.unref();
+    }
+    flushPendingPresence(socket, state);
+  };
+
   const leave = (socket: WebSocket): void => {
     const state = states.get(socket);
     if (!state) return;
+    expirePresence(socket, state);
+    clearTimeout(state.presenceDrainTimer);
+    state.presenceDrainTimer = undefined;
+    state.outboundPresence.clear();
     const room = rooms.get(state.boardId);
     room?.delete(socket);
     if (room?.size === 0) rooms.delete(state.boardId);
@@ -192,6 +297,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
           state.actorId = consumed.actorId;
           state.actorName = actorName(consumed.actorId);
           state.role = member.role;
+          state.sessionId = deps.newId();
           sendFrame(socket, {
             t: "welcome",
             epoch: board.epoch,
@@ -201,7 +307,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
             engine: board.engine,
             rulesVersion: board.rulesVersion,
             actor: { id: consumed.actorId, name: state.actorName },
-            sessionId: deps.newId(),
+            sessionId: state.sessionId,
           });
           const since = checkpoint?.seq ?? cursor;
           if (checkpoint) {
@@ -253,8 +359,32 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
         sendFrame(socket, "ack" in outcome ? outcome.ack : outcome.reject);
         return;
       }
-      case "presence.set":
+      case "presence.set": {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (
+          state.actorId === undefined ||
+          state.actorName === undefined ||
+          state.sessionId === undefined
+        ) {
+          closeWithProblem(socket, "UNAUTHENTICATED", "hello must complete first", requestId);
+          return;
+        }
+        const bytes = Buffer.byteLength(JSON.stringify(typed.value), "utf8");
+        if (bytes > LIMITS.presenceBytes) {
+          sendFrame(socket, {
+            t: "error",
+            problem: problem("TOO_LARGE", "Presence exceeds 4 KiB", requestId),
+          });
+          return;
+        }
+        queuePresence(socket, state, {
+          t: "presence.set",
+          actor: { id: state.actorId, name: state.actorName },
+          sessionId: state.sessionId,
+          value: typed.value,
+        });
         return;
+      }
     }
   };
 
@@ -280,7 +410,14 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
       return;
     }
     wss.handleUpgrade(request, socket, head, (webSocket) => {
-      const state: SessionState = { boardId, phase: "new", queue: Promise.resolve() };
+      const state: SessionState = {
+        boardId,
+        phase: "new",
+        queue: Promise.resolve(),
+        presenceWindow: [],
+        presenceActive: false,
+        outboundPresence: new Map(),
+      };
       states.set(webSocket, state);
       webSocket.on("message", (data: Buffer, isBinary: boolean) => {
         state.queue = state.queue

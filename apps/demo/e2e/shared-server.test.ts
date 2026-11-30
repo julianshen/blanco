@@ -3,7 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha256Utf8, type Checkpoint, type HttpBodies } from "@blanco/model";
+import {
+  sha256Hex,
+  sha256Utf8,
+  type Checkpoint,
+  type HttpBodies,
+  type PresenceFrame,
+  type ServerFrame,
+} from "@blanco/model";
 import { expect, test as base, type Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
@@ -201,6 +208,19 @@ async function fixture(service: Service): Promise<string> {
   await service.provisionMembers(boardId);
   await service.start();
   await seedKanban(service.server, boardId);
+  return boardId;
+}
+
+async function membersFixture(service: Service): Promise<string> {
+  const { token } = await identity(service.server, "ian");
+  const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+    token,
+    key: "create-members-fixture",
+    body: { title: "Shared planning" },
+  });
+  await service.stop();
+  await service.provisionMembers(boardId);
+  await service.start();
   return boardId;
 }
 
@@ -659,4 +679,167 @@ test("B-01 TASK-71: the rendered QR code decodes to the invite link", async ({ p
     const decoded = jsQR(new Uint8ClampedArray(data), width, height);
     expect(decoded?.data).toBe(link);
   }
+});
+
+function presenceFrom(frames: readonly ServerFrame[], actor: string): PresenceFrame[] {
+  return frames.filter(
+    (frame): frame is PresenceFrame => frame.t === "presence.set" && frame.actor.id === actor,
+  );
+}
+
+test("C-07 S4: each browser sees the other's selection, cursor and avatar", async ({
+  browser,
+  service,
+}, testInfo) => {
+  const room = await membersFixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  try {
+    const ianWire = await join(ian, service, room, "ian");
+    const yukiWire = await join(yuki, service, room, "yuki");
+    await ian.getByRole("button", { name: "Sticky note", exact: true }).click();
+    await expect
+      .poll(() =>
+        ianWire.sent.find(
+          (frame) => frame.t === "submit" && frame.txn.ops.some((op) => op.op === "node.add"),
+        ),
+      )
+      .toBeTruthy();
+    const added = ianWire.sent.find(
+      (frame) => frame.t === "submit" && frame.txn.ops.some((op) => op.op === "node.add"),
+    );
+    const nodeId =
+      added?.t === "submit" ? added.txn.ops.find((op) => op.op === "node.add") : undefined;
+    if (nodeId?.op !== "node.add") throw new Error("Missing inserted sticky");
+    await expect
+      .poll(
+        () =>
+          presenceFrom(yukiWire.received, "ian").find((frame) =>
+            frame.value?.selection.includes(nodeId.node.id),
+          ) !== undefined,
+      )
+      .toBe(true);
+    await expect(ian.locator('[data-blanco-avatar="yuki"]')).toBeVisible();
+    await expect(yuki.locator('[data-blanco-avatar="ian"]')).toBeVisible();
+
+    const stage = yuki.locator("[data-blanco-stage]");
+    await expect(stage).toHaveCount(1);
+    const box = await stage.boundingBox();
+    if (!box) throw new Error("The whiteboard has no bounds");
+    await yuki.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await expect
+      .poll(
+        () =>
+          presenceFrom(ianWire.received, "yuki").find((frame) => frame.value?.cursor !== undefined)
+            ?.value?.cursor,
+      )
+      .toBeTruthy();
+    await testInfo.attach("presence-frames", {
+      body: JSON.stringify(
+        {
+          ian: presenceFrom(ianWire.received, "ian"),
+          yuki: presenceFrom(yukiWire.received, "yuki"),
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+  } finally {
+    await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+test("C-07 S4: two browsers edit one sticky title and converge", async ({
+  browser,
+  service,
+}, testInfo) => {
+  const room = await fixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  try {
+    const ianWire = await join(ian, service, room, "ian");
+    const yukiWire = await join(yuki, service, room, "yuki");
+    await editTitle(ian, "Walking time", "Walking time by Ian");
+    await expect(card(yuki, "Walking time by Ian")).toBeVisible();
+    await editTitle(yuki, "Walking time by Ian", "Walking time by Ian and Yuki");
+    await expect(card(ian, "Walking time by Ian and Yuki")).toBeVisible();
+    await expect(ian.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await expect(yuki.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    const operations = [...ianWire.sent, ...yukiWire.sent].flatMap((frame) =>
+      frame.t === "submit" ? frame.txn.ops.map((op) => op.op) : [],
+    );
+    expect(operations).toContain("text.replaceIf");
+    expect(operations).not.toContain("text.edit");
+    await testInfo.attach("text-client-frames", {
+      body: JSON.stringify(
+        {
+          capabilities: ianWire.received.find((frame) => frame.t === "welcome")?.capabilities,
+          operations,
+          ian: ianWire.sent,
+          yuki: yukiWire.sent,
+        },
+        null,
+        2,
+      ),
+      contentType: "application/json",
+    });
+  } finally {
+    await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+test("S4: an uploaded image is readable by both members and stays inside its room", async ({
+  service,
+}, testInfo) => {
+  const room = await fixture(service);
+  const ian = await identity(service.server, "ian");
+  const yuki = await identity(service.server, "yuki");
+  const png = new Uint8Array(
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  const sha256 = sha256Hex(png);
+  const reservation = await request<HttpBodies["assetReservation"]>(
+    service.server,
+    `/boards/${room}/assets`,
+    {
+      token: ian.token,
+      key: "e2e-reserve-asset",
+      body: { assetId: "e2e-pixel", sha256, mediaType: "image/png", bytes: png.byteLength },
+    },
+  );
+  expect(reservation).toMatchObject({ assetId: "e2e-pixel", status: "pending" });
+  const upload = await fetch(`${service.server}/api/v1/boards/${room}/assets/e2e-pixel/content`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${ian.token}` },
+    body: png,
+  });
+  expect(upload.status).toBe(204);
+  for (const session of [ian, yuki]) {
+    const response = await fetch(`${service.server}/api/v1/boards/${room}/assets/e2e-pixel`, {
+      headers: { authorization: `Bearer ${session.token}` },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(new Uint8Array(await response.arrayBuffer())).equals(Buffer.from(png))).toBe(
+      true,
+    );
+  }
+  const { token } = ian;
+  const other = await request<HttpBodies["board"]>(service.server, "/boards", {
+    token,
+    key: "e2e-other-room",
+    body: { title: "Another room" },
+  });
+  const denied = await fetch(`${service.server}/api/v1/boards/${other.boardId}/assets/e2e-pixel`, {
+    headers: { authorization: `Bearer ${ian.token}` },
+  });
+  expect(denied.status).toBe(404);
+  await testInfo.attach("asset-http", {
+    body: JSON.stringify({ reservation, upload: upload.status, denied: denied.status }, null, 2),
+    contentType: "application/json",
+  });
 });

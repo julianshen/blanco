@@ -17,6 +17,8 @@ import { createSubmitService } from "./submit.ts";
 import type { WebSocketGateway } from "./ws.ts";
 import { attachWebSocket } from "./ws.ts";
 import { AclBus, ResetBus } from "./events.ts";
+import type { AssetStore } from "./assets.ts";
+import { createFileAssetStore } from "./assets.ts";
 
 export interface ServerOptions {
   readonly config?: Partial<Config>;
@@ -26,6 +28,7 @@ export interface ServerOptions {
   readonly validators?: Validators;
   readonly auth?: Auth;
   readonly rules?: RuleSet;
+  readonly assetStore?: AssetStore;
 }
 
 export interface RunningServer {
@@ -57,6 +60,8 @@ function mergeConfig(overrides: Partial<Config> | undefined): Config {
     tokenTtlMs: overrides.tokenTtlMs ?? base.tokenTtlMs,
     checkpointCommits: overrides.checkpointCommits ?? base.checkpointCommits,
     checkpointBytes: overrides.checkpointBytes ?? base.checkpointBytes,
+    assetDir: overrides.assetDir ?? base.assetDir,
+    presenceExpiryMs: overrides.presenceExpiryMs ?? base.presenceExpiryMs,
     inviteSecretKey: overrides.inviteSecretKey ?? base.inviteSecretKey,
   };
 }
@@ -72,6 +77,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const validators = options.validators ?? (await createValidators());
   const auth = options.auth ?? createAuth();
   const rules = options.rules ?? createServerRuleSet();
+  const assetStore = options.assetStore ?? createFileAssetStore(config.assetDir);
   const resetBus = new ResetBus();
   const aclBus = new AclBus();
   const submit = createSubmitService({
@@ -95,6 +101,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     submit,
     resetBus,
     aclBus,
+    assetStore,
   });
   const server = createServer(handler);
   const gateway: WebSocketGateway = attachWebSocket(server, {

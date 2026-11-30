@@ -529,7 +529,7 @@ describe("S2 submit pipeline", () => {
     }
   });
 
-  it("welcome advertises only the S3 capabilities", async () => {
+  it("welcome advertises the S3 and S4 capabilities", async () => {
     const session = await demoSession(server, "ian");
     const created = await createBoard(server, session.token);
     const ticket = await issueTicket(server, session.token, created.board.boardId);
@@ -544,7 +544,7 @@ describe("S2 submit pipeline", () => {
         t: "welcome",
         role: "owner",
         engine: "yjs-v1",
-        capabilities: ["offlineQueue", "history"],
+        capabilities: ["offlineQueue", "history", "richTextMerge", "presence", "assets"],
       });
     } finally {
       recorder.stop();

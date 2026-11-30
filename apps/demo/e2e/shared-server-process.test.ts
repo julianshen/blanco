@@ -97,6 +97,7 @@ export async function launchSharedServer(): Promise<SharedServerFixture> {
         HOST: "127.0.0.1",
         PORT: String(serverPort),
         DATABASE_URL: database,
+        ASSET_DIR: join(dir, "assets"),
         DEMO_IDENTITY_ENABLED: "1",
         INVITE_SECRET_KEY: inviteSecretKey,
         ALLOWED_ORIGINS: origin,

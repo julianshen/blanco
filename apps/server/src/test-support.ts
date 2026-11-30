@@ -13,6 +13,7 @@ import { startServer } from "./server.ts";
 import type { StoragePort } from "./storage.ts";
 import type { RuleSet } from "@blanco/rules";
 import type { BodyName } from "./validation.ts";
+import type { AssetStore } from "./assets.ts";
 
 export const ALLOWED_ORIGIN = "http://allowed.example";
 
@@ -45,8 +46,10 @@ export async function startTestServer(
     readonly clock?: Clock;
     readonly storage?: StoragePort;
     readonly rules?: RuleSet;
+    readonly assetStore?: AssetStore;
   } = {},
 ): Promise<RunningServer> {
+  const assetDir = await mkdtemp(join(tmpdir(), "blanco-assets-"));
   return await startServer({
     config: {
       port: 0,
@@ -57,12 +60,14 @@ export async function startTestServer(
       allowedOrigins: [ALLOWED_ORIGIN],
       ticketTtlMs: 60_000,
       tokenTtlMs: 60_000,
+      assetDir,
       inviteSecretKey: "test-invite-secret-key",
       ...options.config,
     },
     ...(options.clock ? { clock: options.clock } : {}),
     ...(options.storage ? { storage: options.storage } : {}),
     ...(options.rules ? { rules: options.rules } : {}),
+    ...(options.assetStore ? { assetStore: options.assetStore } : {}),
   });
 }
 
@@ -96,6 +101,10 @@ function delegate(base: StoragePort): StoragePort {
     getLatestCheckpoint: (boardId, epoch) => base.getLatestCheckpoint(boardId, epoch),
     getCheckpoint: (boardId, epoch, seq) => base.getCheckpoint(boardId, epoch, seq),
     putCheckpoint: (input) => base.putCheckpoint(input),
+    reserveAsset: (input) => base.reserveAsset(input),
+    getAsset: (boardId, assetId) => base.getAsset(boardId, assetId),
+    markAssetReady: (boardId, assetId, width, height) =>
+      base.markAssetReady(boardId, assetId, width, height),
     createVersion: (input) => base.createVersion(input),
     listVersions: (boardId) => base.listVersions(boardId),
     getVersion: (boardId, versionId) => base.getVersion(boardId, versionId),
