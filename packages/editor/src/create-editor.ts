@@ -47,7 +47,43 @@ function effectiveRole(session: Session, narrowed?: Role): Role {
 
 function isReadOnlyView(session: Session, narrowed?: Role): boolean {
   const role = effectiveRole(session, narrowed);
-  return role === "viewer" || role === "commenter" || session.status().kind === "read-only";
+  const kind = session.status().kind;
+  return (
+    role === "viewer" ||
+    role === "commenter" ||
+    kind === "read-only" ||
+    kind === "closed" ||
+    kind === "opening"
+  );
+}
+
+type ViewDep =
+  | "cameraZoom"
+  | "cameraTranslate"
+  | "viewport"
+  | "selection"
+  | "groupPath"
+  | "tool"
+  | "focus"
+  | "following"
+  | "previousCamera";
+
+interface CachedAvailability {
+  readonly result: Availability;
+  readonly deps: ReadonlySet<ViewDep>;
+  readonly historyTarget?: string | null;
+}
+
+function canonicalInputKey(value: JsonValue | undefined): string {
+  if (value === undefined) return "undefined";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalInputKey(item)).join(",")}]`;
+  const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalInputKey(v)}`).join(",")}}`;
+}
+
+function sameIds(a: readonly Id[], b: readonly Id[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
 /**
@@ -74,6 +110,8 @@ export const createEditor: CreateEditor = (
   const previewListeners = new Set<(preview: Preview | null) => void>();
   const availabilityListeners = new Set<() => void>();
   const registry = createEditorRegistry();
+  const availabilityCache = new Map<string, Map<string, CachedAvailability>>();
+  let activeAvailabilityDeps: Set<ViewDep> | null = null;
   let availabilityPending = false;
 
   const notifyAvailability = (): void => {
@@ -88,11 +126,24 @@ export const createEditor: CreateEditor = (
     });
   };
 
-  const notifyView = (): void => {
+  const invalidateAllAvailability = (): void => {
+    availabilityCache.clear();
     notifyAvailability();
-    for (const listener of [...viewListeners]) {
-      listener(viewState);
+  };
+
+  const invalidateViewDeps = (changedDeps: readonly ViewDep[]): void => {
+    if (changedDeps.length === 0) return;
+    let cleared = false;
+    for (const [commandId, byInput] of availabilityCache) {
+      for (const [inputKey, entry] of byInput) {
+        if (changedDeps.some((dep) => entry.deps.has(dep))) {
+          byInput.delete(inputKey);
+          cleared = true;
+        }
+      }
+      if (byInput.size === 0) availabilityCache.delete(commandId);
     }
+    if (cleared) notifyAvailability();
   };
 
   const setPreview = (preview: Preview | null): void => {
@@ -105,8 +156,28 @@ export const createEditor: CreateEditor = (
 
   const setView = (patch: Partial<ViewState>): void => {
     if (disposed) return;
+    const prev = viewState;
     viewState = { ...viewState, ...patch };
-    notifyView();
+    if (!sameIds(prev.selection, viewState.selection)) {
+      invalidateAllAvailability();
+    } else {
+      const changedDeps: ViewDep[] = [];
+      if (prev.camera.zoom !== viewState.camera.zoom) changedDeps.push("cameraZoom");
+      if (
+        prev.camera.offsetX !== viewState.camera.offsetX ||
+        prev.camera.offsetY !== viewState.camera.offsetY
+      ) {
+        changedDeps.push("cameraTranslate");
+      }
+      if (!sameIds(prev.groupPath, viewState.groupPath)) changedDeps.push("groupPath");
+      if (prev.tool !== viewState.tool) changedDeps.push("tool");
+      if (prev.focus !== viewState.focus) changedDeps.push("focus");
+      if (prev.following !== viewState.following) changedDeps.push("following");
+      invalidateViewDeps(changedDeps);
+    }
+    for (const listener of [...viewListeners]) {
+      listener(viewState);
+    }
   };
 
   const commandContext = (): CommandContext => ({
@@ -171,13 +242,19 @@ export const createEditor: CreateEditor = (
   };
 
   const corePlugin = createCorePlugin({
-    hasPreviousCamera: () => previousCamera !== null,
+    hasPreviousCamera: () => {
+      activeAvailabilityDeps?.add("previousCamera");
+      return previousCamera !== null;
+    },
     pushPreviousCamera: (camera) => {
+      const wasPresent = previousCamera !== null;
       previousCamera = camera;
+      if (!wasPresent) invalidateViewDeps(["previousCamera"]);
     },
     popPreviousCamera: () => {
       const cam = previousCamera;
       previousCamera = null;
+      if (cam !== null) invalidateViewDeps(["previousCamera"]);
       return cam;
     },
     hasTool: (toolId) => registry.tools.has(toolId),
@@ -194,8 +271,13 @@ export const createEditor: CreateEditor = (
     }
   };
 
-  registry.activateBuiltIn(corePlugin, session, handleToolRemoved, notifyAvailability);
-  registry.activateAll(options.plugins, session, handleToolRemoved, notifyAvailability);
+  const onRegistryChange = (removedCommandId?: string): void => {
+    if (removedCommandId !== undefined) availabilityCache.delete(removedCommandId);
+    invalidateAllAvailability();
+  };
+
+  registry.activateBuiltIn(corePlugin, session, handleToolRemoved, onRegistryChange);
+  registry.activateAll(options.plugins, session, handleToolRemoved, onRegistryChange);
 
   const unsubscribeSession = session.subscribe((change) => {
     if (disposed) return;
@@ -211,26 +293,109 @@ export const createEditor: CreateEditor = (
       nextGroupPath.length !== viewState.groupPath.length
     ) {
       setView({ selection: nextSelection, groupPath: nextGroupPath });
-    } else {
-      notifyAvailability();
     }
+    invalidateAllAvailability();
   });
   const unsubscribeStatus = session.subscribeStatus(() => {
-    notifyAvailability();
+    invalidateAllAvailability();
   });
   const unsubscribeHistory = session.history?.subscribe(() => {
-    notifyAvailability();
+    invalidateAllAvailability();
   });
+
+  const recordingContext = (deps: Set<ViewDep>): CommandContext => {
+    const base = commandContext();
+    const baseView = base.view;
+    const recordedCamera: Camera = {
+      get zoom() {
+        deps.add("cameraZoom");
+        return baseView.camera.zoom;
+      },
+      get offsetX() {
+        deps.add("cameraTranslate");
+        return baseView.camera.offsetX;
+      },
+      get offsetY() {
+        deps.add("cameraTranslate");
+        return baseView.camera.offsetY;
+      },
+    };
+    const recordedView: ViewState = {
+      get camera() {
+        return recordedCamera;
+      },
+      get selection() {
+        deps.add("selection");
+        return baseView.selection;
+      },
+      get focus() {
+        deps.add("focus");
+        return baseView.focus;
+      },
+      get tool() {
+        deps.add("tool");
+        return baseView.tool;
+      },
+      get groupPath() {
+        deps.add("groupPath");
+        return baseView.groupPath;
+      },
+      get following() {
+        deps.add("following");
+        return baseView.following;
+      },
+    };
+    return {
+      ...base,
+      view: recordedView,
+      get viewport() {
+        deps.add("viewport");
+        return base.viewport;
+      },
+    };
+  };
 
   const checkAvailability = (commandId: string, input: JsonValue): Availability => {
     const def = registry.commands.get(commandId);
     if (def === undefined) {
       return { available: false, reason: `Unknown command ${commandId}` };
     }
-    if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlyView(session, options.role)) {
-      return { available: false, reason: "Session is read-only" };
+    const inputKey = canonicalInputKey(input);
+    const currentHistoryTarget =
+      commandId === "core.history.undo"
+        ? (session.history?.undoTarget() ?? null)
+        : commandId === "core.history.redo"
+          ? (session.history?.redoTarget() ?? null)
+          : undefined;
+    let byInput = availabilityCache.get(commandId);
+    const cached = byInput?.get(inputKey);
+    if (cached !== undefined && cached.historyTarget === currentHistoryTarget) {
+      return cached.result;
     }
-    return def.availability(commandContext(), input);
+
+    const deps = new Set<ViewDep>();
+    let result: Availability;
+    if (!VIEW_COMMAND_IDS.has(commandId) && isReadOnlyView(session, options.role)) {
+      result = { available: false, reason: "Session is read-only" };
+    } else {
+      const previousDeps = activeAvailabilityDeps;
+      activeAvailabilityDeps = deps;
+      try {
+        result = def.availability(recordingContext(deps), input);
+      } finally {
+        activeAvailabilityDeps = previousDeps;
+      }
+    }
+    if (!byInput) {
+      byInput = new Map();
+      availabilityCache.set(commandId, byInput);
+    }
+    byInput.set(inputKey, {
+      result,
+      deps,
+      ...(currentHistoryTarget !== undefined ? { historyTarget: currentHistoryTarget } : {}),
+    });
+    return result;
   };
 
   return {
@@ -250,7 +415,9 @@ export const createEditor: CreateEditor = (
     },
     pluginStatus: () => [...registry.statuses],
     setViewport(size) {
+      const changed = viewport?.width !== size.width || viewport.height !== size.height;
       viewport = size;
+      if (changed) invalidateViewDeps(["viewport"]);
     },
     preview: () => currentPreview,
     subscribePreview(listener): Cleanup {

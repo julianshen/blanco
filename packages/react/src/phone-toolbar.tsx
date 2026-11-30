@@ -1,16 +1,20 @@
-import type { Editor } from "@blanco/editor";
+import type { Availability, Editor } from "@blanco/editor";
 import type { Id, JsonValue, Scene } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
+  type ButtonHTMLAttributes,
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
@@ -57,6 +61,69 @@ function useVisualArea(): VisualArea {
   return area;
 }
 
+function reasonFor(availability: Availability | undefined): string | undefined {
+  if (!availability) return "Checking availability";
+  return availability.available ? undefined : availability.reason;
+}
+
+function selectedNodes(scene: Scene, selection: readonly Id[]): Id[] {
+  return selection.filter((id) => scene.nodes.some((node) => node.id === id));
+}
+
+function readPhoneAvailability(editor: Editor) {
+  const ids = selectedNodes(editor.session.snapshot().scene, editor.view().selection);
+  return {
+    sticky: editor.availability("core.node.create", { type: "core.sticky" }),
+    duplicate: editor.availability("core.node.duplicate", { ids }),
+    delete: editor.availability("core.node.delete", { ids }),
+    align: editor.availability("core.arrange.align", { ids, mode: "left" }),
+    group: editor.availability("core.group.create", { ids }),
+  };
+}
+
+function readMoreAvailability(editor: Editor, canvasTools: boolean) {
+  return {
+    undo: editor.availability("core.history.undo", {}),
+    redo: editor.availability("core.history.redo", {}),
+    fit: canvasTools ? editor.availability("core.view.fit", { target: "board" }) : undefined,
+  };
+}
+
+type PhoneAvailability = ReturnType<typeof readPhoneAvailability>;
+type MoreAvailability = ReturnType<typeof readMoreAvailability>;
+
+function PhoneActionButton({
+  reason,
+  children,
+  ...props
+}: {
+  readonly reason?: string | undefined;
+  readonly children: ReactNode;
+} & Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "disabled" | "title" | "aria-describedby"
+>): ReactNode {
+  const reasonId = useId();
+  return (
+    <>
+      <button
+        {...props}
+        type="button"
+        disabled={reason !== undefined}
+        title={reason}
+        aria-describedby={reason !== undefined ? reasonId : undefined}
+      >
+        {children}
+      </button>
+      {reason !== undefined && (
+        <span id={reasonId} hidden>
+          {reason}
+        </span>
+      )}
+    </>
+  );
+}
+
 const titles: Readonly<Record<PhoneMenu, string>> = {
   insert: "Insert",
   more: "More",
@@ -72,7 +139,9 @@ function Menu({
   phone,
   scene,
   ids,
-  writable,
+  writeReason,
+  availability,
+  moreAvailability,
   canvasTools,
   create,
   run,
@@ -85,7 +154,9 @@ function Menu({
   readonly phone: PhoneInteraction;
   readonly scene: Scene;
   readonly ids: Id[];
-  readonly writable: boolean;
+  readonly writeReason: string | undefined;
+  readonly availability: PhoneAvailability | undefined;
+  readonly moreAvailability: MoreAvailability | undefined;
   readonly canvasTools: boolean;
   readonly create: (type: string) => void;
   readonly run: (id: string, input: JsonValue) => boolean;
@@ -114,27 +185,25 @@ function Menu({
       entries = (
         <>
           {insertable.map(([type, label]) => (
-            <button
+            <PhoneActionButton
               key={type}
-              type="button"
-              disabled={!writable}
+              reason={writeReason}
               onClick={() => {
                 create(type);
               }}
             >
               {label}
-            </button>
+            </PhoneActionButton>
           ))}
-          <button
-            type="button"
-            disabled={!writable}
+          <PhoneActionButton
+            reason={writeReason}
             onClick={() => {
               phone.mode("connect");
               focusBoard();
             }}
           >
             Connector
-          </button>
+          </PhoneActionButton>
           {insertActions}
         </>
       );
@@ -144,17 +213,17 @@ function Menu({
         <>
           {(["Undo", "Redo"] as const).map((label) => {
             const id = `core.history.${label.toLowerCase()}`;
+            const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
             return (
-              <button
+              <PhoneActionButton
                 key={id}
-                type="button"
-                disabled={!editor.availability(id, {}).available}
+                reason={reasonFor(status)}
                 onClick={() => {
                   if (run(id, {})) phone.update({ menu: null });
                 }}
               >
                 {label}
-              </button>
+              </PhoneActionButton>
             );
           })}
           {canvasTools && (
@@ -186,15 +255,14 @@ function Menu({
           </button>
           {canvasTools && (
             <div className="blanco-phone-camera" role="group" aria-label="Camera">
-              <button
-                type="button"
-                disabled={!editor.availability("core.view.fit", { target: "board" }).available}
+              <PhoneActionButton
+                reason={reasonFor(moreAvailability?.fit)}
                 onClick={() => {
                   if (run("core.view.fit", { target: "board" })) phone.update({ menu: null });
                 }}
               >
                 Fit board
-              </button>
+              </PhoneActionButton>
               {[
                 { label: "Pan left", dx: size["target.min"], dy: 0 },
                 { label: "Pan right", dx: -size["target.min"], dy: 0 },
@@ -231,24 +299,22 @@ function Menu({
     case "arrange":
       entries = (
         <>
-          <button
-            type="button"
-            disabled={!editor.availability("core.arrange.align", { ids, mode: "left" }).available}
+          <PhoneActionButton
+            reason={reasonFor(availability?.align)}
             onClick={() => {
               if (run("core.arrange.align", { ids, mode: "left" })) phone.update({ menu: null });
             }}
           >
             Align left
-          </button>
-          <button
-            type="button"
-            disabled={!editor.availability("core.group.create", { ids }).available}
+          </PhoneActionButton>
+          <PhoneActionButton
+            reason={reasonFor(availability?.group)}
             onClick={() => {
               if (run("core.group.create", { ids })) phone.update({ menu: null });
             }}
           >
             Group
-          </button>
+          </PhoneActionButton>
         </>
       );
       break;
@@ -348,18 +414,27 @@ function PhoneTools({
 }: PhoneToolbarProps): ReactNode {
   const { editor, phone } = useBoardContext();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
-  const view = useSyncExternalStore(
+  const selectionIds = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
-    useCallback(() => editor.view(), [editor]),
+    useCallback(() => editor.view().selection, [editor]),
   );
   const scene = useSyncExternalStore(
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
     useCallback(() => editor.session.snapshot().scene, [editor]),
   );
-  const writable = useSyncExternalStore(
-    useCallback((listener) => editor.subscribeAvailability(listener), [editor]),
-    () => editor.availability("core.node.create", { type: "core.sticky" }).available,
+  const canvasTools = !followSelection;
+  const readAvailability = useCallback(() => readPhoneAvailability(editor), [editor]);
+  const availability = useAvailabilitySnapshot(editor, readAvailability);
+  const readMore = useCallback(
+    () => readMoreAvailability(editor, canvasTools),
+    [editor, canvasTools],
   );
+  const moreAvailability = useAvailabilitySnapshot(
+    editor,
+    state.menu === "more" ? readMore : undefined,
+  );
+  const writeReason = reasonFor(availability?.sticky);
+  const writable = writeReason === undefined;
   const root = useRef<HTMLDivElement>(null);
   const area = useVisualArea();
   const keyboard = area.bottom > 0 && area.height < window.innerHeight;
@@ -387,18 +462,18 @@ function PhoneTools({
   const create = (type: string): void => {
     phone.create(type, stage());
   };
-  const selection = view.selection[0];
+  const selection = selectionIds[0];
   useEffect(() => {
     if (
       followSelection &&
       state.mode === "select" &&
-      view.selection.length === 1 &&
+      selectionIds.length === 1 &&
       selection &&
       selection !== state.target
     )
       phone.inspect(selection);
-  }, [followSelection, phone, selection, state.mode, state.target, view.selection.length]);
-  const ids = view.selection.filter((id) => scene.nodes.some((node) => node.id === id));
+  }, [followSelection, phone, selection, state.mode, state.target, selectionIds.length]);
+  const ids = useMemo(() => selectedNodes(scene, selectionIds), [scene, selectionIds]);
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
   return (
     <div
@@ -427,7 +502,7 @@ function PhoneTools({
         </div>
       ) : state.mode === "multiple" ? (
         <div className="blanco-phone-bar" role="toolbar" aria-label="Selection tools">
-          <span>{String(view.selection.length)} selected</span>
+          <span>{String(selectionIds.length)} selected</span>
           <button
             type="button"
             onClick={() => {
@@ -439,33 +514,30 @@ function PhoneTools({
           </button>
           {writable && (
             <>
-              <button
-                type="button"
-                disabled={ids.length < 2}
+              <PhoneActionButton
+                reason={ids.length < 2 ? "Select at least two objects" : undefined}
                 onClick={() => {
                   phone.update({ menu: "arrange" });
                 }}
               >
                 Arrange
-              </button>
-              <button
-                type="button"
-                disabled={!editor.availability("core.node.duplicate", { ids }).available}
+              </PhoneActionButton>
+              <PhoneActionButton
+                reason={reasonFor(availability?.duplicate)}
                 onClick={() => {
                   run("core.node.duplicate", { ids });
                 }}
               >
                 Duplicate
-              </button>
-              <button
-                type="button"
-                disabled={!editor.availability("core.node.delete", { ids }).available}
+              </PhoneActionButton>
+              <PhoneActionButton
+                reason={reasonFor(availability?.delete)}
                 onClick={() => {
                   run("core.node.delete", { ids });
                 }}
               >
                 Delete
-              </button>
+              </PhoneActionButton>
             </>
           )}
         </div>
@@ -543,8 +615,10 @@ function PhoneTools({
           phone={phone}
           scene={scene}
           ids={ids}
-          writable={writable}
-          canvasTools={!followSelection}
+          writeReason={writeReason}
+          availability={availability}
+          moreAvailability={moreAvailability}
+          canvasTools={canvasTools}
           create={create}
           run={run}
           focusBoard={focusBoard}

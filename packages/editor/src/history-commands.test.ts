@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Receipt, Session, SessionStatus } from "@blanco/session";
+import type { Plugin } from "./contracts";
 import { createEditor } from "./create-editor";
 import { createFakeSession, createTestId } from "./test-fake-session";
 
@@ -184,4 +185,263 @@ it("TASK-20 ruling: subscribeAvailability notifies on view, session, status, his
 
   unsub();
   unsub(); // safe twice
+});
+
+it("TASK-43: camera-only setView does not notify availability listeners; selection, scene, and viewport (when read) do", async () => {
+  const fake = createFakeSession();
+  const editor = createEditor(fake.session, { plugins: [], newId: createTestId() });
+  await Promise.resolve();
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  // Pure translation (pan) must not notify availability listeners
+  editor.execute("core.view.pan", { dx: 120, dy: 80 }, "touch");
+  await Promise.resolve();
+  expect(calls).toBe(0);
+
+  // Selection change notifies
+  editor.execute("core.select.set", { ids: ["n1"] }, "toolbar");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+
+  // Scene change notifies
+  fake.emitScene({ ...fake.session.snapshot().scene, nodes: [] });
+  await Promise.resolve();
+  expect(calls).toBe(2);
+
+  // Viewport change notifies once a command has read viewport geometry
+  expect(editor.availability("core.view.fit", { target: "board" }).available).toBe(false);
+  editor.setViewport({ width: 800, height: 600 });
+  await Promise.resolve();
+  expect(calls).toBe(3);
+});
+
+it("TASK-43: a command whose availability reads view geometry still updates when the view changes", async () => {
+  const fake = createFakeSession();
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.view.avail",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: ["test.view.avail.zoomed"],
+      requires: [],
+      optional: [],
+    },
+    activate: (host) => {
+      host.registerCommand({
+        id: "test.view.avail.zoomed",
+        describe: () => "Zoomed only",
+        availability: (context) =>
+          context.view.camera.zoom > 1
+            ? { available: true }
+            : { available: false, reason: "Zoom in first" },
+        run: () => ({ ok: true, value: { affected: [] } }),
+      });
+      return { ok: true as const, value: () => undefined };
+    },
+  };
+  const editor = createEditor(fake.session, { plugins: [plugin], newId: createTestId() });
+  await Promise.resolve();
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  expect(editor.availability("test.view.avail.zoomed", {})).toEqual({
+    available: false,
+    reason: "Zoom in first",
+  });
+
+  editor.execute("core.view.zoom", { factor: 2, at: { x: 0, y: 0 } }, "toolbar");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+  expect(editor.availability("test.view.avail.zoomed", {})).toEqual({ available: true });
+});
+
+it("RV43-02: focus, following, and core.view.previous presence notify on relevant transitions", async () => {
+  let status: SessionStatus = { kind: "online", pending: 0 };
+  const statusListeners = new Set<(s: SessionStatus) => void>();
+  const fake = createFakeSession();
+  const session: Session = {
+    ...fake.session,
+    status: () => status,
+    subscribeStatus: (l) => {
+      statusListeners.add(l);
+      return () => {
+        statusListeners.delete(l);
+      };
+    },
+  };
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.rv4302",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: ["test.rv4302.focus", "test.rv4302.follow", "test.rv4302.set"],
+      requires: [],
+      optional: [],
+    },
+    activate: (host) => {
+      host.registerCommand({
+        id: "test.rv4302.focus",
+        describe: () => "Focus check",
+        availability: (ctx) =>
+          ctx.view.focus !== null
+            ? { available: true }
+            : { available: false, reason: "No text focus" },
+        run: () => ({ ok: true, value: { affected: [] } }),
+      });
+      host.registerCommand({
+        id: "test.rv4302.follow",
+        describe: () => "Follow check",
+        availability: (ctx) =>
+          ctx.view.following !== null
+            ? { available: true }
+            : { available: false, reason: "Not following" },
+        run: () => ({ ok: true, value: { affected: [] } }),
+      });
+      host.registerCommand({
+        id: "test.rv4302.set",
+        describe: () => "Set view",
+        availability: () => ({ available: true }),
+        run: (ctx, input) => {
+          ctx.setView(input as Parameters<typeof ctx.setView>[0]);
+          return { ok: true, value: { affected: [] } };
+        },
+      });
+      return { ok: true as const, value: () => undefined };
+    },
+  };
+  const editor = createEditor(session, { plugins: [plugin], newId: createTestId() });
+  await Promise.resolve();
+
+  expect(editor.availability("test.rv4302.focus", {}).available).toBe(false);
+  expect(editor.availability("test.rv4302.follow", {}).available).toBe(false);
+  expect(editor.availability("core.view.previous", {}).available).toBe(false);
+
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  editor.execute("test.rv4302.set", { focus: { nodeId: "n1", field: "body" } }, "host");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+  expect(editor.availability("test.rv4302.focus", {}).available).toBe(true);
+
+  editor.execute("test.rv4302.set", { following: "user-2" }, "host");
+  await Promise.resolve();
+  expect(calls).toBe(2);
+  expect(editor.availability("test.rv4302.follow", {}).available).toBe(true);
+
+  // First pan flips previousCamera false -> true
+  editor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
+  await Promise.resolve();
+  expect(calls).toBe(3);
+  expect(editor.availability("core.view.previous", {}).available).toBe(true);
+
+  // Second pan keeps previousCamera true -> true, so no notification
+  editor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
+  await Promise.resolve();
+  expect(calls).toBe(3);
+
+  // Previous view flips previousCamera true -> false
+  editor.execute("core.view.previous", {}, "host");
+  await Promise.resolve();
+  expect(calls).toBe(4);
+  expect(editor.availability("core.view.previous", {}).available).toBe(false);
+
+  // Opening/closed status makes write commands read-only, online restores
+  status = { kind: "opening" };
+  for (const l of [...statusListeners]) l(status);
+  await Promise.resolve();
+  expect(editor.availability("core.node.create", { type: "core.sticky" }).available).toBe(false);
+
+  status = { kind: "closed" };
+  for (const l of [...statusListeners]) l(status);
+  await Promise.resolve();
+  expect(editor.availability("core.node.create", { type: "core.sticky" }).available).toBe(false);
+
+  status = { kind: "online", pending: 0 };
+  for (const l of [...statusListeners]) l(status);
+  await Promise.resolve();
+  expect(editor.availability("core.node.create", { type: "core.sticky" }).available).toBe(true);
+});
+
+it("RV43-03 & RV43-04: per-evaluation view deps ignore zoom-only pan, drop on unregister, and live register/unregister notify", async () => {
+  const fake = createFakeSession();
+  let registry!: Parameters<Plugin["activate"]>[0];
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.rv4303",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: ["test.rv4303.shape"],
+      commands: ["test.rv4303.zoomOnly", "test.rv4303.translate"],
+      requires: [],
+      optional: [],
+    },
+    activate: (host) => {
+      registry = host;
+      return { ok: true as const, value: () => undefined };
+    },
+  };
+  const editor = createEditor(fake.session, { plugins: [plugin], newId: createTestId() });
+  await Promise.resolve();
+
+  let calls = 0;
+  editor.subscribeAvailability(() => {
+    calls += 1;
+  });
+
+  // Live register notifies
+  const regZoom = registry.registerCommand({
+    id: "test.rv4303.zoomOnly",
+    describe: () => "Zoom only",
+    availability: (ctx) =>
+      ctx.view.camera.zoom > 1 ? { available: true } : { available: false, reason: "Zoom in" },
+    run: () => ({ ok: true, value: { affected: [] } }),
+  });
+  expect(regZoom.ok).toBe(true);
+  await Promise.resolve();
+  expect(calls).toBe(1);
+
+  // Evaluate zoom-only command; pan (translation only) must NOT notify
+  expect(editor.availability("test.rv4303.zoomOnly", {}).available).toBe(false);
+  editor.execute("core.view.pan", { dx: 50, dy: 50 }, "touch");
+  await Promise.resolve();
+  expect(calls).toBe(1);
+
+  // Zoom DOES notify
+  editor.execute("core.view.zoom", { factor: 2, at: { x: 0, y: 0 } }, "toolbar");
+  await Promise.resolve();
+  expect(calls).toBe(2);
+  expect(editor.availability("test.rv4303.zoomOnly", {}).available).toBe(true);
+
+  // Register translation reader, query it, then unregister -> notifies and drops its camera deps
+  const regTrans = registry.registerCommand({
+    id: "test.rv4303.translate",
+    describe: () => "Translate reader",
+    availability: (ctx) =>
+      ctx.view.camera.offsetX > 100 ? { available: true } : { available: false, reason: "Pan" },
+    run: () => ({ ok: true, value: { affected: [] } }),
+  });
+  expect(regTrans.ok).toBe(true);
+  await Promise.resolve();
+  expect(calls).toBe(3);
+
+  expect(editor.availability("test.rv4303.translate", {}).available).toBe(false);
+  if (regTrans.ok) regTrans.value();
+  await Promise.resolve();
+  expect(calls).toBe(4);
+  expect(editor.availability("test.rv4303.translate", {}).available).toBe(false);
+
+  // Panning after translate reader is unregistered must NOT notify
+  editor.execute("core.view.pan", { dx: 25, dy: 0 }, "touch");
+  await Promise.resolve();
+  expect(calls).toBe(4);
 });

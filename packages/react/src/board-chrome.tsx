@@ -15,6 +15,7 @@ import {
 import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Role } from "@blanco/model";
 import type { SessionStatus, Settlement } from "@blanco/session";
+import { useAvailabilitySnapshot } from "./availability";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import {
   actionCommand,
@@ -396,17 +397,28 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
   const trigger = useRef<HTMLButtonElement>(null);
   const firstShape = useRef<HTMLButtonElement>(null);
   const popup = useId();
-  const actions = writable ? actionNames : (["select", "pan"] as const);
-  const states = () =>
-    JSON.stringify({
-      tool: editor.view().tool,
-      actions: actions.map((action) => availability(chrome, action, "core.rect")),
-      shapes: shapeOpen ? shapes.map(([type]) => availability(chrome, "shape", type)) : [],
-    });
-  useSyncExternalStore(
-    useCallback((listener) => editor.subscribeAvailability(listener), [editor]),
-    states,
+  const selected = useSyncExternalStore(
+    useCallback((listener) => editor.subscribeView(listener), [editor]),
+    useCallback(() => editor.view().tool, [editor]),
   );
+  const readAvailability = useCallback(() => {
+    const context = { editor, writable, selectTool };
+    const actions = writable ? actionNames : (["select", "pan"] as const);
+    return {
+      actions: actions.map((action) => ({
+        action,
+        current: action === "shape" ? undefined : availability(context, action, "core.rect"),
+      })),
+      shapes: writable
+        ? shapes.map(([type, name]) => ({
+            type,
+            name,
+            available: availability(context, "shape", type),
+          }))
+        : [],
+    };
+  }, [editor, selectTool, writable]);
+  const snapshot = useAvailabilitySnapshot(editor, readAvailability);
   useEffect(() => {
     if (shapeOpen) firstShape.current?.focus();
   }, [shapeOpen]);
@@ -414,14 +426,12 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
     setShapeOpen(false);
     trigger.current?.focus();
   };
-  const selected = editor.view().tool;
   return (
     <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
       <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
-        {actions.map((action) => {
+        {snapshot?.actions.map(({ action, current }) => {
           const tool = tools[action];
-          const current = availability(chrome, action, "core.rect");
-          const reason = current.available ? undefined : current.reason;
+          const reason = current?.available === false ? current.reason : undefined;
           if (action === "shape")
             return (
               <div
@@ -469,22 +479,19 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
                       }
                     }}
                   >
-                    {shapes.map(([type, name], i) => {
-                      const available = availability(chrome, "shape", type);
-                      return (
-                        <ToolButton
-                          key={type}
-                          name={name}
-                          icon={name}
-                          buttonRef={i === 0 ? firstShape : undefined}
-                          reason={available.available ? undefined : available.reason}
-                          onClick={() => {
-                            run("shape", "toolbar", type);
-                            closeShapes();
-                          }}
-                        />
-                      );
-                    })}
+                    {snapshot.shapes.map(({ type, name, available }, i) => (
+                      <ToolButton
+                        key={type}
+                        name={name}
+                        icon={name}
+                        buttonRef={i === 0 ? firstShape : undefined}
+                        reason={available.available ? undefined : available.reason}
+                        onClick={() => {
+                          run("shape", "toolbar", type);
+                          closeShapes();
+                        }}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
