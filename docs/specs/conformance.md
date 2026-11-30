@@ -1,13 +1,13 @@
 # Hard-rule conformance (OC-10)
 
-Audited main at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). **Covered** means the stated behavior has a direct check and a demonstrated failure when broken. **Partial** means a check exists for part of the rule. **Uncovered** means there is no executable check at the required boundary. Paths and line numbers refer to committed main. The server implements S1 and S2. The client tests use the in-memory authority under `packages/shared-client/src/testing/`. S3 recovery is outside this audit.
+Audited main at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). **Covered** means the stated behavior has a direct check and a demonstrated failure when broken. **Partial** means a check exists for part of the rule. **Uncovered** means there is no executable check at the required boundary. Paths and line numbers refer to committed main. The S3 and TASK-61 rows were re-audited at `682cf38` (S3 `a74a00a`, TASK-61 `302bb6f`). The server implements S1, S2 and S3. The client tests use the in-memory authority under `packages/shared-client/src/testing/`. S4 (text engine, presence relay and assets) remains outside this audit.
 
 ## 1. Ordered structure and field-scoped text
 
 - **Break.** In `packages/shared-client/src/shared-adapter.ts`, `drain` takes the first buffered commit and advances the watermark past a missing `this.seq + 1`. At the engine boundary, keying text state by only the node ID would mix distinct fields when `packages/model/src/apply.ts` `applyOps` processes `text.edit`.
 - **Client ordered replay — covered.** `packages/shared-client/src/shared-adapter.test.ts:288` — “R-13: a live sequence gap reconnects from the contiguous watermark and ignores duplicates”. It sends sequence 2 before 1 and requires the client to remain at sequence 0. [M01](#m01--accept-a-gap-in-the-client).
 - **Client text boundary — partial.** `packages/model/src/apply.test.ts:359` — “R-24: text hash conflicts, missing keys, parts, edges and injected text engines” checks address routing and a stub engine. `packages/shared-client/src/text.ts` `bindText` sends `text.replaceIf`. Add a `packages/shared-client` test for real `text.edit`/engine-state replay of two fields on one node, asserting independent updates and an unchanged structural record.
-- **Server — uncovered.** In `apps/server`, submit two structural changes in one room, assert contiguous server-assigned commit sequences and replay equality, then exercise two Yjs fields on one node and verify updates affect only the addressed field. Use the real authority and its field state.
+- **Server structural replay — partial.** `apps/server/src/submit.test.ts:446` — “ordering: two editors see the same contiguous sequence” requires both editors to receive commits `[1, 2]` and the durable log to hold both. `apps/server/src/recovery.test.ts:181` — “S3: fresh and stale clients get reset, state and ready; incremental gets the missing tail” checks the reset, ordered tail and ready; `:279` — “S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones” replays the checkpoint plus tail to the same scene after restart. TASK-61 keeps the description on the ordered commit and its replay: `apps/server/src/submit.test.ts:1029` — “TASK-61: a described commit broadcasts, persists, and replays its description after restart”. The field-scoped engine text half (two Yjs fields on one node) still waits for S4. [M17](#m17--skip-a-server-commit-sequence).
 
 ## 2. Engine-independent public types
 
@@ -47,20 +47,21 @@ Audited main at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). **Cov
 - **Break.** In `packages/local/src/idb.ts`, `runTx` resolves a write when the body resolves, before IndexedDB fires `complete`. In `packages/shared-client/src/shared-adapter.ts`, `replay` could finalize on an ACK without its authoritative commit prefix, clearing pending UI state too soon. `saveLabel` in `packages/react/src/board-chrome.tsx` consumes these statuses.
 - **Client — covered.** `packages/local/src/idb-backend.test.ts:271` — “hard rule 8: applyTransaction does not resolve until transaction oncomplete fires”. `packages/shared-client/src/shared-adapter.test.ts:121` — “arch p14: ack first cannot settle alone, later delivery converges” and “arch p14: commit first cannot settle alone, later delivery converges”. `packages/react/src/chrome.test.tsx:62` — “hard rule 8: the header follows live durability, tab-only, connection and read-only states”. [M08a](#m08a--resolve-an-indexeddb-write-early) and [M08b](#m08b--settle-on-ack-before-the-commit-prefix).
 - **Server ACK durability in S2 — covered.** `apps/server/src/submit.test.ts:249` — “does not acknowledge or broadcast until the database commit is released” gates the real PGlite transaction after SQL and listens on sender and observer sockets. `:295` — “a failed write rejects retryably and leaves the board unchanged”; `:623` — “TASK51-01: aborted SQL identifies the submitted transaction and its retry commits once”. [M08c](#m08c--broadcast-before-the-server-commit).
-- **Recovery durability — pending S3.** The S2 proof exercises the initial write and ACK boundary. Replay, checkpoint installation and restore need their own tests at the recovery boundary.
+- **Recovery durability — covered for S3.** `apps/server/src/recovery.test.ts:279` — “S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones” covers checkpoint installation, restart replay, receipts and tombstones. `:1065` — “TASK56-05: a checkpoint whose durable replay differs from the live scene is refused” refuses a mismatched checkpoint; `:1449` — “TASK56-10: a deletion-undo checkpoint stays hidden until verified without changing its durable ack” keeps the reset hidden until verification. `:347` — “S3: versions, preview, restore with epoch reset and permanent old-epoch rejection” covers restore; `:798` — “TASK56-01: connected clients get reset then ready before the restored prefix” orders reset and ready before live traffic. The engine checkpoint stays empty until S4. [M13](#m13--publish-a-checkpoint-before-verification).
 
 ## 9. Retry deduplication and digest comparison
 
 - **Break.** In `packages/local/src/adapter.ts`, `makeSession`'s `submit` returns the cached receipt without comparing the payload digest. In `apps/server/src/submit.ts`, `createSubmitService` could replay a receipt for a different payload by dropping its digest comparison.
 - **Client retry and local deduplication — partial.** `packages/local/src/local.test.ts:236` — “hard rule 9: same id returns original receipt and reopened journal prevents id reuse”; `:345` — “hard rule 9: op digest ignores object key order, retains array order and caches synchronous rejection”; `packages/shared-client/src/shared-adapter.test.ts:145` — “TR-46 failure 1: lost ack after own commit retries the identical transaction with a fresh ticket”. Add a `packages/shared-client` test that retries with changed operations and changed dependencies under the same ID, asserts `ID_REUSE` and checks that no second frame leaves the adapter. [M09](#m09--reuse-a-local-receipt-for-another-payload).
 - **Server S2 same-board receipt handling — covered.** `apps/server/src/submit.test.ts:108` — “hard rule 9: the same submit twice commits once and replays the ack”; `:126` — “hard rule 9: a concurrent retry waits for the lock and replays the winner”; `:418` — “hard rule 9: different content or another actor under the same id is ID_REUSE”; `:555` — “hard rule 9: a non-retryable reject is replayed and a different digest is ID_REUSE”; `:733` — “TASK51-03: commit uniqueness collision resolves the durable winner (%s)”. `:338`, “hard rule 9: restart replays the original receipt for a known-shape submit”, checks the original ack on reopening PGlite in S2. [M09b](#m09b--replay-a-server-receipt-for-different-content).
-- **Server board scoping and S3 recovery — partial.** The S2 tests check same-board retries. To pin `(boardId, txnId)`, submit the same ID to two boards through `apps/server` and assert two independent receipts. Checkpoint cutover and restore replay remain pending S3.
+- **Server board scoping — partial; S3 recovery is covered.** Checkpoint cutover and restore replay now have tests: `apps/server/src/recovery.test.ts:279` — “S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones”; `:1334` — “TASK56-05: restart uses a nonempty restored checkpoint at seq 0”; `:347` — “S3: versions, preview, restore with epoch reset and permanent old-epoch rejection”. Receipt replay across restart is in `apps/server/src/submit.test.ts:338` — “hard rule 9: restart replays the original receipt for a known-shape submit”; `:623` — “TASK51-01: aborted SQL identifies the submitted transaction and its retry commits once”; `:876` — “TASK51-07: historical unknown object survives fresh commit, restart and normalized replay”. TASK-61 makes the history description part of transaction identity: `apps/server/src/submit.test.ts:1029` — “TASK-61: a described commit broadcasts, persists, and replays its description after restart” returns `ID_REUSE` when only the description changes under the same ID. Version-creation receipts are board-scoped by `apps/server/src/recovery.test.ts:1150` — “TASK56-07: version idempotency is scoped to the board”, but the submit `(boardId, txnId)` pair still needs a two-board test. [M14](#m14--ignore-the-restart-checkpoint), [M15](#m15--drop-the-description-from-the-transaction-digest).
 
 ## 10. Trusted revalidation and authoritative confirmation
 
 - **Break.** In `packages/rules/src/pipeline.ts`, `runTransaction` admits raw `field.set` for a command-only property by dropping the `planned` guard. In `apps/server/src/rules.ts`, `createServerRuleSet` could configure soft WIP limits and accept a raw edit that violates the server's hard limit.
 - **Client and reusable rules — partial.** `packages/rules/src/pipeline.test.ts:33` — “hard rule 10: raw command-only writes fail, trusted plans pass, read-only never passes”; `plugins/org/src/rules/rules.test.ts:148` — “hard rule 10: raw managerId write is command-only”; `plugins/architecture/src/rules/rules.test.ts:306` — “hard rule 10: raw edge.put cannot create incompatible endpoints or invalid edge metadata”. TASK-55's `packages/rules/src/helpers.test.ts:27`, “arch p10: createRuleSet refuses a shape without owning rules”, and `packages/rules/src/pipeline.test.ts:104`, “arch p10: $op refuses a registered node type without owning rules”, pin registration and writes independently. `packages/shared-client/src/shared-adapter.test.ts:121`, “arch p14: commit first cannot settle alone, later delivery converges”, distinguishes a commit from confirmation. Add an `apps/demo` integration check with the real shared adapter: hold the ACK for an optimistic write, assert the receipt and commit leave the header pending, then release the ACK and require Synced. [M10](#m10--allow-raw-command-only-writes).
 - **Server S2 submission boundary — covered.** `apps/server/src/server.test.ts:185` — “A-05: every board route checks membership and reports the caller's role”; `:371` — “S2: an invalid submit is rejected and never acknowledged”. `apps/server/src/submit.test.ts:174`, “rejects non-members and viewers before any effect”, exercises a raw viewer submit. `:213`, “rejects a raw field.set that breaks a kanban domain rule”, accepts a valid setup, rejects a raw WIP change from the owner and checks it added no commit. `:504`, “arch p18: 101 operations are refused before any effect”, checks the op limit. The held-write proof is in rule 8. [M10b](#m10b--disable-hard-wip-on-the-server).
+- **Server undo revalidation (R-19) — covered.** `apps/server/src/recovery.test.ts:447` — “S3: undo is last-writer aware, grouped, one transaction, author-only and redoable” refuses another actor, skips overlapping writes and redoes; `:536` — “S3: a partially eligible undo reports the skipped field and applies the rest”; `:600` — “S3: a WIP-limit undo is skipped with the rule reason and one transaction” shows the real rules refuse the inverse and the server returns `noop` with the WIP reason; `:926` — “TASK56-03: undo respects later edge property writes in both directions” and `:1020` — “TASK56-04: an atomic two-card WIP swap can be undone as one transaction” cover overlap and aggregate validation; `:578` — “S3: undoing a deletion restores the node and clears its tombstone” covers the authority-only restoration path. [M16](#m16--accept-an-invalid-undo-inverse).
 
 ## 11. Preserve unknown plugin data
 
@@ -84,7 +85,7 @@ Audited main at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). **Cov
 
 ## Mutation evidence
 
-The original proofs ran independently against a disposable copy of `e21be21`. M02b, M03b, M04b, M05b, M08c, M09b, M10b and M11b ran independently against an archive of `e0a3f76`. Both copies were outside the repository with copied workspace dependencies. For each listed proof, the command exited 0 on the baseline and 1 with the mutation. The quoted output is from the failing runs. The main baseline also passed 124 scoped tool and client tests, all 48 S1/S2 server tests, and the nine TASK-52/TASK-53 phone scenarios.
+The original proofs ran independently against a disposable copy of `e21be21`. M02b, M03b, M04b, M05b, M08c, M09b, M10b and M11b ran independently against an archive of `e0a3f76`. M13–M17 ran independently against a disposable copy of `682cf38`. All copies were outside the repository with copied workspace dependencies. For each listed proof, the command exited 0 on the baseline and 1 with the mutation. The quoted output is from the failing runs. The main baseline also passed 124 scoped tool and client tests, all 48 S1/S2 server tests, and the nine TASK-52/TASK-53 phone scenarios. Each M13–M17 command passed 1/1 on the unmodified `682cf38` copy.
 
 ### M01 — Accept a gap in the client
 
@@ -414,4 +415,91 @@ npm run e2e -w @blanco/demo -- e2e/files.test.ts -g TASK52-01 --reporter=line
 Error: expect(received).toBe(expected) // Object.is equality
 > 348 |   expect(canonicalJson(decoded.value.scene)).toBe(canonicalJson(original));
 1 failed
+```
+
+### M13 — Publish a checkpoint before verification
+
+Move the `putCheckpoint` write and reset publication above `durableMatches` in
+`writeCheckpoint`. The in-flight state request sees the checkpoint before its replay is checked.
+
+```sh
+npx --no-install vitest run apps/server/src/recovery.test.ts -t "TASK56-10" --no-color
+```
+
+```text
+FAIL  apps/server/src/recovery.test.ts > TASK56-10: a deletion-undo checkpoint stays hidden until verified without changing its durable ack
+AssertionError: expected 200 to be 404 // Object.is equality
+- 404
++ 200
+```
+
+### M14 — Ignore the restart checkpoint
+
+Set `useCheckpoint` to `undefined` in `ensureRoom`. The restarted room does not reconstruct the
+nonempty seq-0 restored checkpoint, so the follow-up placement is rejected.
+
+```sh
+npx --no-install vitest run apps/server/src/recovery.test.ts -t "TASK56-05: restart uses a nonempty" --no-color
+```
+
+```text
+FAIL  apps/server/src/recovery.test.ts > TASK56-05: restart uses a nonempty restored checkpoint at seq 0
+AssertionError: expected { t: 'reject', txnId: 'touch-a', …(1) } to match object { t: 'ack' }
+  {
+-   "t": "ack",
++   "t": "reject",
+  }
+```
+
+### M15 — Drop the description from the transaction digest
+
+Hash `{ ...txn, description: undefined }` in `digestTxn`. A changed description under the same ID
+replays the prior ack instead of returning `ID_REUSE`.
+
+```sh
+npx --no-install vitest run apps/server/src/submit.test.ts -t "TASK-61: a described commit" --no-color
+```
+
+```text
+FAIL  apps/server/src/submit.test.ts > TASK-61: a described commit broadcasts, persists, and replays its description after restart
+AssertionError: expected [ Array(1) ] to match object [ { t: 'reject', …(1) } ]
+-     "problem": { "code": "ID_REUSE" },
+-     "t": "reject",
++     "t": "ack",
+```
+
+### M16 — Accept an invalid undo inverse
+
+Change `if (aggregate.ok)` in `planInverse` to `if (true)`, so a rule-invalid aggregate inverse is
+planned. The WIP undo reaches the final rule check and is rejected instead of skipped as a no-op.
+
+```sh
+npx --no-install vitest run apps/server/src/recovery.test.ts -t "WIP-limit undo" --no-color
+```
+
+```text
+FAIL  apps/server/src/recovery.test.ts > S3: a WIP-limit undo is skipped with the rule reason and one transaction
+AssertionError: expected { t: 'reject', …(2) } to match object { t: 'ack', outcome: 'noop' }
+-   "outcome": "noop",
+-   "t": "ack",
++   "t": "reject",
+```
+
+### M17 — Skip a server commit sequence
+
+Change `const seq = board.head + 1` to `board.head + 2` in `submit.ts`. Two concurrent editors
+receive sequences `[2, 4]` instead of `[1, 2]`.
+
+```sh
+npx --no-install vitest run apps/server/src/submit.test.ts -t "ordering: two editors" --no-color
+```
+
+```text
+FAIL  apps/server/src/submit.test.ts > S2 submit pipeline > ordering: two editors see the same contiguous sequence
+AssertionError: expected [ 2, 4 ] to deeply equal [ 1, 2 ]
+  [
+-   1,
+    2,
++   4,
+  ]
 ```
