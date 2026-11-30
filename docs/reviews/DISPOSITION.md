@@ -133,6 +133,8 @@ Needed before or during frontend work:
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 - Plugin panels for every plugin shape: Org departments and people, Workshop themes and
   candidates and Flow lanes fall back to the generic inspector (TASK57-C03, P-04).
+- Undo of private rule writes, such as a Workshop vote budget, on the reference server
+  (TASK56-CP-04, R-19).
 - Commit attribution in a session `Change`, so the UI can name who deleted or changed an object
   ("Yuki deleted TR-46", design-system copy rules; TASK48-C02).
 

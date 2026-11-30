@@ -26,6 +26,12 @@ export interface Operation {
   readonly request?: string;
   /** JSON success body, in the same form. Absent when not drafted or not JSON. */
   readonly response?: string;
+  /** Integer query parameters. [draft] */
+  readonly query?: readonly {
+    readonly name: string;
+    readonly required: boolean;
+    readonly minimum: number;
+  }[];
 }
 
 export const OPERATIONS = [
@@ -91,6 +97,10 @@ export const OPERATIONS = [
     idempotent: false,
     also: "Query epoch and seq select a frozen checkpoint.",
     response: "checkpoint.schema.json",
+    query: [
+      { name: "epoch", required: true, minimum: 1 },
+      { name: "seq", required: true, minimum: 0 },
+    ],
   },
   {
     id: "importScene",

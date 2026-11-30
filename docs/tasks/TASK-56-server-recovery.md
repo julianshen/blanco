@@ -60,3 +60,16 @@ Vitest under `apps/server/src`, real PGlite and real WebSocket clients:
 
 `docs/tasks/reports/TASK-56-<agent>.md`, Prettier-formatted, with `npm run check` output, one
 mutation per guarantee in a copy outside the repo, and contract problems found.
+
+## Contract rulings (TASK56-CP-01 to CP-05)
+
+- **CP-01, CP-05:** the server-local `checkpoint_documents` table, `commits.restored` and
+  `history_links` are accepted as server-internal extensions of the demo database (R-22). They are
+  not part of the client contract.
+- **CP-02:** the versions bodies stay server-local `[draft]` interfaces until a client needs them;
+  drafting them belongs with OD2-05.
+- **CP-03:** `epoch` and `seq` are now declared query parameters of `getState` (operation table
+  and generated `openapi.json`).
+- **CP-04:** undo targets the original transaction and redo the undo or the original with a stored
+  history link, as implemented `[draft]`. Undo of private rule writes (a Workshop vote budget) is
+  open and listed in `docs/reviews/DISPOSITION.md`.
