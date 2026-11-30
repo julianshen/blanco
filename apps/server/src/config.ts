@@ -9,6 +9,8 @@ export interface Config {
   readonly demoIdentityEnabled: boolean;
   readonly ticketTtlMs: number;
   readonly tokenTtlMs: number;
+  readonly checkpointCommits: number;
+  readonly checkpointBytes: number;
 }
 
 function booleanValue(value: string | undefined, fallback: boolean): boolean {
@@ -37,5 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     demoIdentityEnabled: booleanValue(env["DEMO_IDENTITY_ENABLED"], false),
     ticketTtlMs: integerValue(env["TICKET_TTL_MS"], 60_000),
     tokenTtlMs: integerValue(env["TOKEN_TTL_MS"], 12 * 60 * 60_000),
+    checkpointCommits: integerValue(env["CHECKPOINT_COMMITS"], 500),
+    checkpointBytes: integerValue(env["CHECKPOINT_BYTES"], 5 * 1024 * 1024),
   };
 }

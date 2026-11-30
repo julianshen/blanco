@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { applyOps } from "@blanco/model";
+import { createHash, randomUUID } from "node:crypto";
+import { applyOps, canonicalDigestSync } from "@blanco/model";
 import type {
   AckFrame,
   Actor,
@@ -16,7 +16,23 @@ import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
 import type { Clock } from "./http.ts";
 import { problem } from "./problems.ts";
-import type { CommitRecord, ReceiptRecord, StoragePort } from "./storage.ts";
+import type {
+  BoardRecord,
+  CheckpointRecord,
+  CommitRecord,
+  HistoryLink,
+  ReceiptRecord,
+  StoragePort,
+} from "./storage.ts";
+import {
+  buildCheckpoint,
+  opsBytes,
+  shouldCheckpoint,
+  statePath,
+  type CheckpointLimits,
+} from "./recovery.ts";
+import { planInverse } from "./undo.ts";
+import type { ResetBus } from "./events.ts";
 
 export interface SubmitInput {
   readonly boardId: string;
@@ -29,6 +45,10 @@ export type SubmitOutcome = { readonly ack: AckFrame } | { readonly reject: Reje
 
 export interface SubmitService {
   withRoomLock<T>(boardId: string, body: () => Promise<T>): Promise<T>;
+  /** Caller holds the room lock. Returns the latest checkpoint, creating one if none exists. */
+  checkpointForReset(boardId: string, minimumSeq?: number): Promise<CheckpointRecord>;
+  /** Caller holds the room lock. Returns a checkpoint at the current head. */
+  ensureCheckpoint(boardId: string): Promise<CheckpointRecord>;
   submit(input: SubmitInput, publish: (commit: CommitFrame) => void): Promise<SubmitOutcome>;
 }
 
@@ -36,14 +56,19 @@ export interface SubmitDeps {
   readonly storage: StoragePort;
   readonly rules: RuleSet;
   readonly clock: Clock;
+  readonly checkpointLimits: CheckpointLimits;
+  readonly resetBus: ResetBus;
 }
 
 interface RoomProjection {
   epoch: number;
   head: number;
   scene: Scene;
-  readonly tombstones: Set<Id>;
+  tombstones: Set<Id>;
   readonly privateState: Map<string, JsonValue>;
+  commitsSince: number;
+  bytesSince: number;
+  needsReset: boolean;
 }
 
 function stableJson(value: unknown): string {
@@ -139,15 +164,121 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     }
   };
 
+  const validCheckpoint = (record: CheckpointRecord, board: BoardRecord): boolean => {
+    const { document } = record;
+    return (
+      record.boardId === board.id &&
+      document.boardId === board.id &&
+      document.scene.id === board.id &&
+      record.epoch === board.epoch &&
+      document.epoch === board.epoch &&
+      document.seq === record.seq &&
+      record.seq >= 0 &&
+      record.seq <= board.head &&
+      document.engine === board.engine &&
+      document.rulesVersion === board.rulesVersion &&
+      record.digest === document.digest &&
+      document.digest === canonicalDigestSync(document.scene)
+    );
+  };
+
+  const sameIds = (left: ReadonlySet<Id>, right: ReadonlySet<Id>): boolean =>
+    left.size === right.size && [...left].every((id) => right.has(id));
+
+  /** Verify the complete durable prefix before making a checkpoint addressable. */
+  const durableMatches = async (board: BoardRecord, room: RoomProjection): Promise<boolean> => {
+    const previous = await deps.storage.getLatestCheckpoint(board.id, board.epoch);
+    if (previous && !validCheckpoint(previous, board)) return false;
+    let durable = previous?.document.scene ?? emptyScene(board.id, board.title);
+    const tombstones = new Set(previous?.document.tombstones);
+    const since = previous?.seq ?? 0;
+    let seq = since;
+    for (const commit of await deps.storage.loadCommits(board.id, board.epoch)) {
+      if (commit.seq <= since) continue;
+      if (commit.boardId !== board.id || commit.epoch !== board.epoch || commit.seq !== seq + 1)
+        return false;
+      for (const id of commit.restored) tombstones.delete(id);
+      const applied = applyOps(durable, commit.ops, {
+        requestId: commit.txnId,
+        isTombstoned: (id) => tombstones.has(id),
+      });
+      if (!applied.ok) return false;
+      seq = commit.seq;
+      durable = applied.value.scene;
+      for (const id of applied.value.removed) tombstones.add(id);
+    }
+    return (
+      seq === board.head &&
+      canonicalDigestSync(durable) === canonicalDigestSync(room.scene) &&
+      sameIds(tombstones, room.tombstones)
+    );
+  };
+
+  const writeCheckpoint = async (
+    board: BoardRecord,
+    room: RoomProjection,
+  ): Promise<CheckpointRecord | undefined> => {
+    const head = { ...board, head: room.head };
+    if (!(await durableMatches(head, room))) {
+      process.stderr.write("Checkpoint verification failed\n");
+      return undefined;
+    }
+    const document = buildCheckpoint(head, room.scene, room.tombstones);
+    const stateUrl = statePath(board.id, board.epoch, room.head);
+    const notify = room.needsReset;
+    const stored = await deps.storage.putCheckpoint({
+      id: randomUUID(),
+      boardId: board.id,
+      epoch: board.epoch,
+      seq: room.head,
+      digest: document.digest,
+      document,
+      ...(notify ? { resetStateUrl: stateUrl } : {}),
+    });
+    room.commitsSince = 0;
+    room.bytesSince = 0;
+    room.needsReset = false;
+    if (notify)
+      deps.resetBus.publish({ boardId: board.id, epoch: board.epoch, seq: stored.seq, stateUrl });
+    return stored;
+  };
+
+  const maybeCheckpoint = async (board: BoardRecord, room: RoomProjection): Promise<void> => {
+    if (
+      !room.needsReset &&
+      !shouldCheckpoint(room.commitsSince, room.bytesSince, deps.checkpointLimits)
+    )
+      return;
+    try {
+      await writeCheckpoint(board, room);
+    } catch {
+      // The commit is already durable. Future checkpoint requests retry.
+      process.stderr.write("Checkpoint write failed\n");
+    }
+  };
+
   const ensureRoom = async (boardId: string): Promise<RoomProjection> => {
     const board = await deps.storage.getBoard(boardId);
     if (!board) throw new Error(`Unknown board ${boardId}`);
     const cached = rooms.get(boardId);
     if (cached?.epoch === board.epoch && cached.head === board.head) return cached;
+    const checkpoint = await deps.storage.getLatestCheckpoint(boardId, board.epoch);
+    const useCheckpoint = checkpoint && validCheckpoint(checkpoint, board) ? checkpoint : undefined;
     const commits = await deps.storage.loadCommits(boardId, board.epoch);
     let scene = emptyScene(board.id, board.title);
     const tombstones = new Set<Id>();
+    const checkpointSeq = useCheckpoint?.seq ?? 0;
+    let commitsSince = 0;
+    let bytesSince = 0;
+    let needsReset = false;
+    if (useCheckpoint) {
+      scene = useCheckpoint.document.scene;
+      for (const id of useCheckpoint.document.tombstones) tombstones.add(id);
+    }
     for (const commit of commits) {
+      if (commit.seq <= checkpointSeq) continue;
+      needsReset ||= commit.restored.length > 0;
+      for (const id of commit.restored) tombstones.delete(id);
       const applied = applyOps(scene, commit.ops, {
         requestId: commit.txnId,
         isTombstoned: (id) => tombstones.has(id),
@@ -156,6 +287,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         throw new Error(`Could not replay ${commit.txnId}: ${applied.problem.message}`);
       scene = applied.value.scene;
       for (const id of applied.value.removed) tombstones.add(id);
+      commitsSince += 1;
+      bytesSince += opsBytes(commit.ops);
     }
     const privateState = new Map(await deps.storage.loadPrivateState(boardId, board.epoch));
     const room: RoomProjection = {
@@ -164,9 +297,34 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       scene,
       tombstones,
       privateState,
+      commitsSince,
+      bytesSince,
+      needsReset,
     };
     rooms.set(boardId, room);
     return room;
+  };
+
+  const ensureCheckpoint = async (boardId: string): Promise<CheckpointRecord> => {
+    const board = await deps.storage.getBoard(boardId);
+    if (!board) throw new Error(`Unknown board ${boardId}`);
+    const room = await ensureRoom(boardId);
+    const existing = await deps.storage.getLatestCheckpoint(boardId, board.epoch);
+    if (existing?.seq === board.head && validCheckpoint(existing, board)) return existing;
+    const stored = await writeCheckpoint(board, room);
+    if (!stored) throw new Error("The checkpoint could not be verified against the durable tail");
+    return stored;
+  };
+
+  const checkpointForReset = async (boardId: string, minimumSeq = 0): Promise<CheckpointRecord> => {
+    const board = await deps.storage.getBoard(boardId);
+    if (!board) throw new Error(`Unknown board ${boardId}`);
+    const existing = await deps.storage.getLatestCheckpoint(boardId, board.epoch);
+    if (existing && existing.seq >= minimumSeq && validCheckpoint(existing, board)) return existing;
+    const room = await ensureRoom(boardId);
+    const stored = await writeCheckpoint(board, room);
+    if (!stored) throw new Error("The checkpoint could not be verified against the durable tail");
+    return stored;
   };
 
   const matches = (input: SubmitInput, receipt: ReceiptRecord, digest: Uint8Array): boolean =>
@@ -213,6 +371,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
 
   return {
     withRoomLock: withLock,
+    checkpointForReset,
+    ensureCheckpoint,
     async submit(input, publish) {
       const member = await deps.storage.getMember(input.boardId, input.actor.id);
       if (!member) {
@@ -287,6 +447,98 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           }
         }
         const room = await ensureRoom(input.boardId);
+        const historyOp = input.txn.ops.find(
+          (op): op is Extract<Op, { op: "history.undo" | "history.redo" }> =>
+            op.op === "history.undo" || op.op === "history.redo",
+        );
+        if (historyOp && input.txn.ops.length !== 1)
+          return await reject(
+            input,
+            board.epoch,
+            problem("VALIDATION", "A history operation must be alone", input.requestId),
+          );
+        let ops = input.txn.ops;
+        let history:
+          | {
+              readonly outcome: "applied" | "partial" | "noop";
+              readonly skipped: readonly {
+                readonly id: Id;
+                readonly field: string;
+                readonly reason: string;
+              }[];
+              readonly restored: readonly Id[];
+              readonly targetTxnId: Id;
+              readonly kind: "undo" | "redo";
+            }
+          | undefined;
+        if (historyOp) {
+          const target = await deps.storage.findCommit(input.boardId, historyOp.txnId);
+          if (!target)
+            return await reject(
+              input,
+              board.epoch,
+              problem("RULE_VIOLATION", "Nothing to undo", input.requestId),
+            );
+          if (target.epoch !== board.epoch)
+            return await reject(
+              input,
+              board.epoch,
+              problem("STALE_EPOCH", "The transaction belongs to another epoch", input.requestId),
+            );
+          let effective = target;
+          if (historyOp.op === "history.redo") {
+            const direct = await deps.storage.getHistoryLink(input.boardId, target.txnId);
+            let undoCommitId = direct?.kind === "undo" ? direct.txnId : undefined;
+            if (!undoCommitId) {
+              const undo = await deps.storage.getUndoLinkForTarget(input.boardId, target.txnId);
+              undoCommitId = undo?.txnId;
+            }
+            if (!undoCommitId)
+              return await reject(
+                input,
+                board.epoch,
+                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
+              );
+            const undoCommit = await deps.storage.findCommit(input.boardId, undoCommitId);
+            if (!undoCommit)
+              return await reject(
+                input,
+                board.epoch,
+                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
+              );
+            if (undoCommit.epoch !== board.epoch)
+              return await reject(
+                input,
+                board.epoch,
+                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
+              );
+            effective = undoCommit;
+          }
+          const later = (await deps.storage.loadCommits(input.boardId, board.epoch)).filter(
+            (commit) => commit.seq > effective.seq,
+          );
+          const plan = planInverse({
+            target: effective,
+            later,
+            scene: room.scene,
+            tombstones: room.tombstones,
+            rules: deps.rules,
+            role: live.role,
+            actorId: input.actor.id,
+            now: deps.clock.now(),
+            requestId: input.requestId,
+          });
+          if (!plan.ok) return await reject(input, board.epoch, plan.problem);
+          ops = plan.value.ops;
+          history = {
+            outcome: plan.value.outcome,
+            skipped: plan.value.skipped,
+            restored: plan.value.restored,
+            targetTxnId: effective.txnId,
+            kind: historyOp.op === "history.undo" ? "undo" : "redo",
+          };
+        }
+        const restored = new Set(history?.restored ?? []);
         const result = runTransaction(deps.rules, {
           context: {
             scene: room.scene,
@@ -295,10 +547,10 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             now: deps.clock.now(),
             readPrivate: (key) => room.privateState.get(key),
           },
-          ops: input.txn.ops,
+          ops,
           env: {
             requestId: input.requestId,
-            isTombstoned: (id) => room.tombstones.has(id),
+            isTombstoned: (id) => room.tombstones.has(id) && !restored.has(id),
           },
         });
         if (!result.ok) return await reject(input, board.epoch, result.problem);
@@ -317,8 +569,27 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           txnId: input.txn.id,
           epoch: board.epoch,
           seq,
-          outcome: "applied",
+          outcome: history?.outcome ?? "applied",
+          ...(history && history.skipped.length > 0 ? { skipped: history.skipped } : {}),
         };
+        const postTombstones = new Set(room.tombstones);
+        for (const id of result.value.applied.removed) postTombstones.add(id);
+        for (const id of history?.restored ?? []) postTombstones.delete(id);
+        const needsReset = room.needsReset || restored.size > 0;
+        const historyLink: HistoryLink | undefined = history
+          ? {
+              boardId: input.boardId,
+              txnId: input.txn.id,
+              targetTxnId: history.targetTxnId,
+              kind: history.kind,
+            }
+          : undefined;
+        const outbox = needsReset
+          ? {
+              kind: "checkpointRequired",
+              payload: { boardId: input.boardId, epoch: board.epoch, seq },
+            }
+          : { kind: "commit", payload: commit };
         try {
           const committed = await deps.storage.commit({
             boardId: input.boardId,
@@ -329,6 +600,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             ops: result.value.normalized,
             undo: result.value.applied.inverse,
             removed: result.value.applied.removed,
+            restored: history?.restored ?? [],
             privateWrites: result.value.privateWrites,
             expectedHead: board.head,
             receipt: {
@@ -338,13 +610,14 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               seq,
               result: ack,
             },
-            outbox: { kind: "commit", payload: commit },
+            outbox,
             audit: {
               kind: "commit",
               affected: result.value.applied.affected,
-              outcome: "applied",
+              outcome: ack.outcome,
               requestId: input.requestId,
             },
+            ...(historyLink ? { historyLink } : {}),
           });
           if (committed.kind === "conflict") return retryable(input);
           if (committed.kind === "replayed") {
@@ -357,12 +630,18 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         }
         room.head = seq;
         room.scene = result.value.applied.scene;
-        for (const id of result.value.applied.removed) room.tombstones.add(id);
+        room.tombstones = postTombstones;
         for (const write of result.value.privateWrites) {
           if (write.value === null) room.privateState.delete(write.key);
           else room.privateState.set(write.key, write.value);
         }
-        publish(commit);
+        room.commitsSince += 1;
+        room.bytesSince += opsBytes(result.value.normalized);
+        room.needsReset = needsReset;
+        // A verified reset covers the restoration and any later commits made while it
+        // was unavailable. A socket must never see a commit past a missing sequence.
+        await maybeCheckpoint(board, room);
+        if (!needsReset) publish(commit);
         return { ack };
       });
     },

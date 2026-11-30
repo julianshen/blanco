@@ -16,6 +16,7 @@ import { createServerRuleSet } from "./rules.ts";
 import { createSubmitService } from "./submit.ts";
 import type { WebSocketGateway } from "./ws.ts";
 import { attachWebSocket } from "./ws.ts";
+import { ResetBus } from "./events.ts";
 
 export interface ServerOptions {
   readonly config?: Partial<Config>;
@@ -54,6 +55,8 @@ function mergeConfig(overrides: Partial<Config> | undefined): Config {
     demoIdentityEnabled: overrides.demoIdentityEnabled ?? base.demoIdentityEnabled,
     ticketTtlMs: overrides.ticketTtlMs ?? base.ticketTtlMs,
     tokenTtlMs: overrides.tokenTtlMs ?? base.tokenTtlMs,
+    checkpointCommits: overrides.checkpointCommits ?? base.checkpointCommits,
+    checkpointBytes: overrides.checkpointBytes ?? base.checkpointBytes,
   };
 }
 
@@ -66,13 +69,28 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
   const validators = options.validators ?? (await createValidators());
   const auth = options.auth ?? createAuth();
   const rules = options.rules ?? createServerRuleSet();
+  const resetBus = new ResetBus();
   const submit = createSubmitService({
     storage,
     rules,
     clock,
+    checkpointLimits: {
+      commits: config.checkpointCommits,
+      bytes: config.checkpointBytes,
+    },
+    resetBus,
   });
 
-  const handler = createHttpHandler({ config, storage, validators, auth, clock, newId });
+  const handler = createHttpHandler({
+    config,
+    storage,
+    validators,
+    auth,
+    clock,
+    newId,
+    submit,
+    resetBus,
+  });
   const server = createServer(handler);
   const gateway: WebSocketGateway = attachWebSocket(server, {
     config,
@@ -81,6 +99,7 @@ export async function startServer(options: ServerOptions = {}): Promise<RunningS
     clock,
     newId,
     submit,
+    resetBus,
   });
 
   await new Promise<void>((resolve, reject) => {

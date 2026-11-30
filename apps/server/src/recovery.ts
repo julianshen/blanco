@@ -1,0 +1,51 @@
+import { canonicalDigestSync } from "@blanco/model";
+import type { Checkpoint, Id, Op, Scene } from "@blanco/model";
+import type { BoardRecord } from "./storage.ts";
+
+export interface CheckpointLimits {
+  readonly commits: number;
+  readonly bytes: number;
+}
+
+/** [arch p19] Snapshot every 500 commits or 5 MiB of submitted operations. */
+export const DEFAULT_CHECKPOINT_LIMITS: CheckpointLimits = Object.freeze({
+  commits: 500,
+  bytes: 5 * 1024 * 1024,
+});
+
+export function shouldCheckpoint(
+  commitsSince: number,
+  bytesSince: number,
+  limits: CheckpointLimits = DEFAULT_CHECKPOINT_LIMITS,
+): boolean {
+  return commitsSince >= limits.commits || bytesSince >= limits.bytes;
+}
+
+export function opsBytes(ops: readonly Op[]): number {
+  return Buffer.byteLength(JSON.stringify(ops), "utf8");
+}
+
+export function buildCheckpoint(
+  board: BoardRecord,
+  scene: Scene,
+  tombstones: ReadonlySet<Id>,
+): Checkpoint {
+  return {
+    format: "blanco-checkpoint",
+    version: 1,
+    boardId: board.id,
+    epoch: board.epoch,
+    seq: board.head,
+    engine: board.engine,
+    rulesVersion: board.rulesVersion,
+    digest: canonicalDigestSync(scene),
+    scene,
+    tombstones: [...tombstones].sort(),
+    engineState: [],
+  };
+}
+
+/** [draft] Origin-relative state URL. The OpenAPI route has no declared query parameters. */
+export function statePath(boardId: string, epoch: number, seq: number): string {
+  return `/api/v1/boards/${encodeURIComponent(boardId)}/state?epoch=${String(epoch)}&seq=${String(seq)}`;
+}

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
-import type { Engine, ExportPolicy, Id, JsonValue, Op, Role } from "@blanco/model";
+import type { Checkpoint, Engine, ExportPolicy, Id, JsonValue, Op, Role } from "@blanco/model";
 
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
 
@@ -84,7 +84,84 @@ export interface CommitRecord {
   readonly actorId: string;
   readonly ops: readonly Op[];
   readonly undo: readonly Op[];
+  readonly restored: readonly Id[];
   readonly at: number;
+}
+
+export interface CheckpointRecord {
+  readonly id: string;
+  readonly boardId: string;
+  readonly epoch: number;
+  readonly seq: number;
+  readonly digest: string;
+  readonly private: boolean;
+  readonly document: Checkpoint;
+}
+
+export interface CheckpointInput {
+  readonly id: string;
+  readonly boardId: string;
+  readonly epoch: number;
+  readonly seq: number;
+  readonly digest: string;
+  readonly private?: boolean;
+  readonly resetStateUrl?: string;
+  readonly document: Checkpoint;
+}
+
+export interface VersionRecord {
+  readonly id: string;
+  readonly boardId: string;
+  readonly checkpointId: string;
+  readonly name: string;
+  readonly assetIds: readonly string[];
+  readonly createdBy: string;
+  readonly restoredFrom: string | null;
+  readonly createdAt: number;
+  readonly epoch: number;
+  readonly seq: number;
+}
+
+export interface IdempotencyWrite {
+  readonly tenantId: string;
+  readonly actorId: string;
+  readonly route: string;
+  readonly requestKey: string;
+  readonly payloadDigest: Uint8Array;
+  readonly status: number;
+  readonly response: unknown;
+}
+
+export interface CreateVersionInput {
+  readonly version: VersionRecord;
+  readonly idempotency: IdempotencyWrite;
+}
+
+export type CreateVersionResult =
+  | { readonly kind: "created"; readonly version: VersionRecord }
+  | { readonly kind: "replayed"; readonly status: number; readonly response: unknown }
+  | { readonly kind: "conflict" };
+
+export interface RestoreVersionInput {
+  readonly boardId: string;
+  readonly expectedEpoch: number;
+  readonly expectedSeq: number;
+  readonly newEpoch: number;
+  readonly checkpoint: CheckpointInput;
+  readonly preRestoreVersion: VersionRecord;
+  readonly idempotency: IdempotencyWrite;
+}
+
+export type RestoreVersionResult =
+  | { readonly kind: "restored"; readonly epoch: number; readonly head: number }
+  | { readonly kind: "replayed"; readonly status: number; readonly response: unknown }
+  | { readonly kind: "conflict" };
+
+export interface HistoryLink {
+  readonly boardId: string;
+  readonly txnId: string;
+  readonly targetTxnId: string;
+  readonly kind: "undo" | "redo";
 }
 
 export interface CommitInput {
@@ -96,6 +173,7 @@ export interface CommitInput {
   readonly ops: readonly Op[];
   readonly undo: readonly Op[];
   readonly removed: readonly Id[];
+  readonly restored?: readonly Id[];
   readonly privateWrites: readonly { readonly key: string; readonly value: JsonValue | null }[];
   readonly expectedHead: number;
   readonly receipt: {
@@ -112,6 +190,7 @@ export interface CommitInput {
     readonly outcome: string;
     readonly requestId: string;
   };
+  readonly historyLink?: HistoryLink;
 }
 
 export type CommitResult =
@@ -154,8 +233,20 @@ export interface StoragePort {
     now: Date,
   ): Promise<ConsumedTicket | undefined>;
   getReceipt(boardId: string, txnId: string): Promise<ReceiptRecord | undefined>;
+  findCommit(boardId: string, txnId: string): Promise<CommitRecord | undefined>;
   loadCommits(boardId: string, epoch: number): Promise<readonly CommitRecord[]>;
+  loadTombstones(boardId: string, epoch: number): Promise<readonly Id[]>;
   loadPrivateState(boardId: string, epoch: number): Promise<ReadonlyMap<string, JsonValue>>;
+  getLatestCheckpoint(boardId: string, epoch: number): Promise<CheckpointRecord | undefined>;
+  getCheckpoint(boardId: string, epoch: number, seq: number): Promise<CheckpointRecord | undefined>;
+  putCheckpoint(input: CheckpointInput): Promise<CheckpointRecord>;
+  createVersion(input: CreateVersionInput): Promise<CreateVersionResult>;
+  listVersions(boardId: string): Promise<readonly VersionRecord[]>;
+  getVersion(boardId: string, versionId: string): Promise<VersionRecord | undefined>;
+  restoreVersion(input: RestoreVersionInput): Promise<RestoreVersionResult>;
+  recordHistoryLink(input: HistoryLink): Promise<void>;
+  getHistoryLink(boardId: string, txnId: string): Promise<HistoryLink | undefined>;
+  getUndoLinkForTarget(boardId: string, targetTxnId: string): Promise<HistoryLink | undefined>;
   commit(input: CommitInput): Promise<CommitResult>;
   storeRejectedReceipt(input: RejectedReceiptInput): Promise<RejectedReceiptResult>;
 }
@@ -203,7 +294,38 @@ interface CommitRow {
   readonly actor_id: string;
   readonly ops: readonly Op[];
   readonly undo: readonly Op[];
+  readonly restored: readonly Id[] | null;
   readonly created_at: string | Date;
+}
+
+interface CheckpointRow {
+  readonly id: string;
+  readonly board_id: string;
+  readonly epoch: number | string;
+  readonly seq: number | string;
+  readonly digest: Uint8Array;
+  readonly private: boolean;
+  readonly document: Checkpoint;
+}
+
+interface VersionRow {
+  readonly id: string;
+  readonly board_id: string;
+  readonly checkpoint_id: string;
+  readonly name: string;
+  readonly asset_ids: readonly string[];
+  readonly created_by: string;
+  readonly restored_from: string | null;
+  readonly created_at: string | Date;
+  readonly epoch: number | string;
+  readonly seq: number | string;
+}
+
+interface HistoryLinkRow {
+  readonly board_id: string;
+  readonly txn_id: string;
+  readonly target_txn_id: string;
+  readonly kind: "undo" | "redo";
 }
 
 interface PrivateRow {
@@ -271,6 +393,81 @@ function millis(value: string | Date): number {
   return value instanceof Date ? value.getTime() : new Date(value).getTime();
 }
 
+function commitRecord(row: CommitRow | undefined): CommitRecord | undefined {
+  if (!row) return undefined;
+  return {
+    boardId: row.board_id,
+    epoch: Number(row.epoch),
+    seq: Number(row.seq),
+    txnId: row.txn_id,
+    actorId: row.actor_id,
+    ops: row.ops,
+    undo: row.undo,
+    restored: row.restored ?? [],
+    at: millis(row.created_at),
+  };
+}
+
+function historyLinkRecord(row: HistoryLinkRow | undefined): HistoryLink | undefined {
+  if (!row) return undefined;
+  return {
+    boardId: row.board_id,
+    txnId: row.txn_id,
+    targetTxnId: row.target_txn_id,
+    kind: row.kind,
+  };
+}
+
+interface SqlRunner {
+  query(sql: string, params?: readonly unknown[]): Promise<{ readonly rows: unknown[] }>;
+}
+
+async function writeIdempotency(tx: SqlRunner, input: IdempotencyWrite): Promise<void> {
+  await tx.query(
+    `INSERT INTO http_idempotency
+       (tenant_id, actor_id, route, request_key, payload_digest, status, response)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+    [
+      input.tenantId,
+      input.actorId,
+      input.route,
+      input.requestKey,
+      Buffer.from(input.payloadDigest),
+      input.status,
+      JSON.stringify(input.response),
+    ],
+  );
+}
+
+function checkpointRecord(row: CheckpointRow): CheckpointRecord {
+  return {
+    id: row.id,
+    boardId: row.board_id,
+    epoch: Number(row.epoch),
+    seq: Number(row.seq),
+    digest: Buffer.from(bytes(row.digest)).toString("hex"),
+    private: row.private,
+    document: row.document,
+  };
+}
+
+function versionRecord(row: VersionRow): VersionRecord {
+  return {
+    id: row.id,
+    boardId: row.board_id,
+    checkpointId: row.checkpoint_id,
+    name: row.name,
+    assetIds: row.asset_ids,
+    createdBy: row.created_by,
+    restoredFrom: row.restored_from,
+    createdAt: millis(row.created_at),
+    epoch: Number(row.epoch),
+    seq: Number(row.seq),
+  };
+}
+
+class RestoreConflict extends Error {}
+
 /** PGlite implementation of the in-process storage port. The schema is applied once, on first start. */
 export class PgliteStorage implements StoragePort {
   readonly #db: PGlite;
@@ -291,6 +488,24 @@ export class PgliteStorage implements StoragePort {
       const schema = await readFile(fileURLToPath(SCHEMA_URL), "utf8");
       await this.#db.exec(schema);
     }
+    // Demo object store and recovery metadata that `storage.sql` leaves to the object store.
+    await this.#db.exec(`
+      CREATE TABLE IF NOT EXISTS checkpoint_documents (
+        id text PRIMARY KEY,
+        document jsonb NOT NULL
+      );
+      ALTER TABLE commits ADD COLUMN IF NOT EXISTS restored jsonb NOT NULL DEFAULT '[]'::jsonb;
+      CREATE TABLE IF NOT EXISTS history_links (
+        board_id text NOT NULL,
+        txn_id text NOT NULL,
+        target_txn_id text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('undo', 'redo')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (board_id, txn_id)
+      );
+      CREATE INDEX IF NOT EXISTS history_links_target
+        ON history_links (board_id, target_txn_id, created_at);
+    `);
     this.#ready = true;
   }
 
@@ -464,22 +679,246 @@ export class PgliteStorage implements StoragePort {
     return row ? receiptRecord(row) : undefined;
   }
 
+  async findCommit(boardId: string, txnId: string): Promise<CommitRecord | undefined> {
+    const result = await this.#db.query<CommitRow>(
+      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, created_at
+       FROM commits WHERE board_id = $1 AND txn_id = $2`,
+      [boardId, txnId],
+    );
+    return commitRecord(result.rows[0]);
+  }
+
   async loadCommits(boardId: string, epoch: number): Promise<readonly CommitRecord[]> {
     const result = await this.#db.query<CommitRow>(
-      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, created_at
+      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, created_at
        FROM commits WHERE board_id = $1 AND epoch = $2 ORDER BY seq`,
       [boardId, epoch],
     );
-    return result.rows.map((row) => ({
-      boardId: row.board_id,
-      epoch: Number(row.epoch),
-      seq: Number(row.seq),
-      txnId: row.txn_id,
-      actorId: row.actor_id,
-      ops: row.ops,
-      undo: row.undo,
-      at: millis(row.created_at),
-    }));
+    return result.rows.flatMap((row) => {
+      const record = commitRecord(row);
+      return record ? [record] : [];
+    });
+  }
+
+  async loadTombstones(boardId: string, epoch: number): Promise<readonly Id[]> {
+    const result = await this.#db.query<{ id: string }>(
+      "SELECT id FROM tombstones WHERE board_id = $1 AND epoch = $2 ORDER BY id",
+      [boardId, epoch],
+    );
+    return result.rows.map((row) => row.id);
+  }
+
+  async getLatestCheckpoint(boardId: string, epoch: number): Promise<CheckpointRecord | undefined> {
+    const result = await this.#db.query<CheckpointRow>(
+      `SELECT c.id, c.board_id, c.epoch, c.seq, c.digest, c.private, d.document
+       FROM checkpoints c JOIN checkpoint_documents d ON d.id = c.id
+       WHERE c.board_id = $1 AND c.epoch = $2 ORDER BY c.seq DESC LIMIT 1`,
+      [boardId, epoch],
+    );
+    const row = result.rows[0];
+    return row ? checkpointRecord(row) : undefined;
+  }
+
+  async getCheckpoint(
+    boardId: string,
+    epoch: number,
+    seq: number,
+  ): Promise<CheckpointRecord | undefined> {
+    const result = await this.#db.query<CheckpointRow>(
+      `SELECT c.id, c.board_id, c.epoch, c.seq, c.digest, c.private, d.document
+       FROM checkpoints c JOIN checkpoint_documents d ON d.id = c.id
+       WHERE c.board_id = $1 AND c.epoch = $2 AND c.seq = $3`,
+      [boardId, epoch, seq],
+    );
+    const row = result.rows[0];
+    return row ? checkpointRecord(row) : undefined;
+  }
+
+  async putCheckpoint(input: CheckpointInput): Promise<CheckpointRecord> {
+    await this.#db.transaction(async (tx) => {
+      const inserted = await tx.query(
+        `INSERT INTO checkpoints (id, board_id, epoch, seq, digest, object_key, private)
+         VALUES ($1, $2, $3, $4, $5, $1, $6)
+         ON CONFLICT (board_id, epoch, seq) DO NOTHING RETURNING id`,
+        [
+          input.id,
+          input.boardId,
+          input.epoch,
+          input.seq,
+          Buffer.from(input.digest, "hex"),
+          input.private ?? false,
+        ],
+      );
+      await tx.query(
+        `INSERT INTO checkpoint_documents (id, document)
+         SELECT id, $2::jsonb FROM checkpoints WHERE board_id = $1 AND epoch = $3 AND seq = $4
+         ON CONFLICT (id) DO NOTHING`,
+        [input.boardId, JSON.stringify(input.document), input.epoch, input.seq],
+      );
+      if (input.resetStateUrl !== undefined && inserted.rows.length > 0) {
+        const { boardId, epoch, seq, resetStateUrl: stateUrl } = input;
+        await tx.query(
+          `UPDATE outbox SET delivered_at = now()
+           WHERE board_id = $1 AND epoch = $2 AND seq <= $3
+             AND kind = 'checkpointRequired' AND delivered_at IS NULL`,
+          [boardId, epoch, seq],
+        );
+        await tx.query(
+          `INSERT INTO outbox (board_id, epoch, seq, kind, payload)
+           VALUES ($1, $2, $3, 'reset', $4::jsonb)`,
+          [boardId, epoch, seq, JSON.stringify({ boardId, epoch, seq, stateUrl })],
+        );
+      }
+    });
+    const stored = await this.getCheckpoint(input.boardId, input.epoch, input.seq);
+    if (!stored) throw new Error("The checkpoint could not be stored");
+    return stored;
+  }
+
+  async createVersion(input: CreateVersionInput): Promise<CreateVersionResult> {
+    try {
+      await this.#db.transaction(async (tx) => {
+        await tx.query(
+          `INSERT INTO versions
+             (id, board_id, checkpoint_id, name, asset_ids, created_by, restored_from, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            input.version.id,
+            input.version.boardId,
+            input.version.checkpointId,
+            input.version.name,
+            input.version.assetIds,
+            input.version.createdBy,
+            input.version.restoredFrom,
+            new Date(input.version.createdAt).toISOString(),
+          ],
+        );
+        await writeIdempotency(tx, input.idempotency);
+      });
+    } catch (error) {
+      if (!isIdempotencyConflict(error)) throw error;
+      const prior = await this.findIdempotency(
+        input.idempotency.tenantId,
+        input.idempotency.actorId,
+        input.idempotency.route,
+        input.idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, input.idempotency.payloadDigest))
+        return { kind: "conflict" };
+      return { kind: "replayed", status: prior.status, response: prior.response };
+    }
+    return { kind: "created", version: input.version };
+  }
+
+  async listVersions(boardId: string): Promise<readonly VersionRecord[]> {
+    const result = await this.#db.query<VersionRow>(
+      `SELECT v.id, v.board_id, v.checkpoint_id, v.name, v.asset_ids, v.created_by,
+              v.restored_from, v.created_at, c.epoch, c.seq
+       FROM versions v JOIN checkpoints c ON c.id = v.checkpoint_id
+       WHERE v.board_id = $1 ORDER BY v.created_at, v.id`,
+      [boardId],
+    );
+    return result.rows.map(versionRecord);
+  }
+
+  async getVersion(boardId: string, versionId: string): Promise<VersionRecord | undefined> {
+    const result = await this.#db.query<VersionRow>(
+      `SELECT v.id, v.board_id, v.checkpoint_id, v.name, v.asset_ids, v.created_by,
+              v.restored_from, v.created_at, c.epoch, c.seq
+       FROM versions v JOIN checkpoints c ON c.id = v.checkpoint_id
+       WHERE v.board_id = $1 AND v.id = $2`,
+      [boardId, versionId],
+    );
+    const row = result.rows[0];
+    return row ? versionRecord(row) : undefined;
+  }
+
+  async restoreVersion(input: RestoreVersionInput): Promise<RestoreVersionResult> {
+    try {
+      await this.#db.transaction(async (tx) => {
+        const updated = await tx.query(
+          "UPDATE boards SET epoch = $1, head = 0 WHERE id = $2 AND epoch = $3 AND head = $4 RETURNING id",
+          [input.newEpoch, input.boardId, input.expectedEpoch, input.expectedSeq],
+        );
+        if (!updated.rows[0]) throw new RestoreConflict();
+        await tx.query(
+          `INSERT INTO checkpoints (id, board_id, epoch, seq, digest, object_key, private)
+           VALUES ($1, $2, $3, 0, $4, $1, true)
+           ON CONFLICT (board_id, epoch, seq) DO NOTHING`,
+          [
+            input.checkpoint.id,
+            input.boardId,
+            input.newEpoch,
+            Buffer.from(input.checkpoint.digest, "hex"),
+          ],
+        );
+        await tx.query(
+          `INSERT INTO checkpoint_documents (id, document) VALUES ($1, $2::jsonb)
+           ON CONFLICT (id) DO NOTHING`,
+          [input.checkpoint.id, JSON.stringify(input.checkpoint.document)],
+        );
+        await tx.query(
+          `INSERT INTO versions
+             (id, board_id, checkpoint_id, name, asset_ids, created_by, restored_from, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            input.preRestoreVersion.id,
+            input.preRestoreVersion.boardId,
+            input.preRestoreVersion.checkpointId,
+            input.preRestoreVersion.name,
+            input.preRestoreVersion.assetIds,
+            input.preRestoreVersion.createdBy,
+            input.preRestoreVersion.restoredFrom,
+            new Date(input.preRestoreVersion.createdAt).toISOString(),
+          ],
+        );
+        await writeIdempotency(tx, input.idempotency);
+      });
+    } catch (error) {
+      if (error instanceof RestoreConflict) return { kind: "conflict" };
+      if (!isIdempotencyConflict(error)) throw error;
+      const prior = await this.findIdempotency(
+        input.idempotency.tenantId,
+        input.idempotency.actorId,
+        input.idempotency.route,
+        input.idempotency.requestKey,
+      );
+      if (!prior) throw error;
+      if (!sameBytes(prior.payloadDigest, input.idempotency.payloadDigest))
+        return { kind: "conflict" };
+      return { kind: "replayed", status: prior.status, response: prior.response };
+    }
+    return { kind: "restored", epoch: input.newEpoch, head: 0 };
+  }
+
+  async recordHistoryLink(input: HistoryLink): Promise<void> {
+    await this.#db.query(
+      `INSERT INTO history_links (board_id, txn_id, target_txn_id, kind)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (board_id, txn_id) DO NOTHING`,
+      [input.boardId, input.txnId, input.targetTxnId, input.kind],
+    );
+  }
+
+  async getHistoryLink(boardId: string, txnId: string): Promise<HistoryLink | undefined> {
+    const result = await this.#db.query<HistoryLinkRow>(
+      "SELECT board_id, txn_id, target_txn_id, kind FROM history_links WHERE board_id = $1 AND txn_id = $2",
+      [boardId, txnId],
+    );
+    return historyLinkRecord(result.rows[0]);
+  }
+
+  async getUndoLinkForTarget(
+    boardId: string,
+    targetTxnId: string,
+  ): Promise<HistoryLink | undefined> {
+    const result = await this.#db.query<HistoryLinkRow>(
+      `SELECT board_id, txn_id, target_txn_id, kind FROM history_links
+       WHERE board_id = $1 AND target_txn_id = $2 AND kind = 'undo'
+       ORDER BY created_at DESC LIMIT 1`,
+      [boardId, targetTxnId],
+    );
+    return historyLinkRecord(result.rows[0]);
   }
 
   async loadPrivateState(boardId: string, epoch: number): Promise<ReadonlyMap<string, JsonValue>> {
@@ -495,8 +934,8 @@ export class PgliteStorage implements StoragePort {
     try {
       await this.#db.transaction(async (tx) => {
         await tx.query(
-          `INSERT INTO commits (board_id, epoch, seq, txn_id, actor_id, ops, undo)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
+          `INSERT INTO commits (board_id, epoch, seq, txn_id, actor_id, ops, undo, restored)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb)`,
           [
             input.boardId,
             input.epoch,
@@ -505,6 +944,7 @@ export class PgliteStorage implements StoragePort {
             input.actorId,
             JSON.stringify(input.ops),
             JSON.stringify(input.undo),
+            JSON.stringify(input.restored ?? []),
           ],
         );
         await tx.query(
@@ -526,6 +966,12 @@ export class PgliteStorage implements StoragePort {
             `INSERT INTO tombstones (board_id, epoch, id, seq) VALUES ($1, $2, $3, $4)
              ON CONFLICT (board_id, epoch, id) DO UPDATE SET seq = EXCLUDED.seq`,
             [input.boardId, input.epoch, id, input.seq],
+          );
+        }
+        if (input.restored && input.restored.length > 0) {
+          await tx.query(
+            "DELETE FROM tombstones WHERE board_id = $1 AND epoch = $2 AND id = ANY($3::text[])",
+            [input.boardId, input.epoch, input.restored],
           );
         }
         for (const write of input.privateWrites) {
@@ -569,6 +1015,18 @@ export class PgliteStorage implements StoragePort {
             JSON.stringify(input.outbox.payload),
           ],
         );
+        if (input.historyLink) {
+          await tx.query(
+            `INSERT INTO history_links (board_id, txn_id, target_txn_id, kind)
+             VALUES ($1, $2, $3, $4)`,
+            [
+              input.historyLink.boardId,
+              input.historyLink.txnId,
+              input.historyLink.targetTxnId,
+              input.historyLink.kind,
+            ],
+          );
+        }
         const updated = await tx.query<{ head: number | string }>(
           "UPDATE boards SET head = $1 WHERE id = $2 AND head = $3 RETURNING head",
           [input.seq, input.boardId, input.expectedHead],

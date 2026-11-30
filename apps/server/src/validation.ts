@@ -10,8 +10,9 @@ const HTTP_SCHEMA_ID = "https://blanco.invalid/contracts-draft/v1/http.schema.js
 const CLIENT_SCHEMA_ID = "https://blanco.invalid/contracts-draft/v1/client-frame.schema.json";
 const SERVER_SCHEMA_ID = "https://blanco.invalid/contracts-draft/v1/server-frame.schema.json";
 const PROBLEM_SCHEMA_ID = "https://blanco.invalid/contracts-draft/v1/openapi-problem.schema.json";
+const CHECKPOINT_SCHEMA_ID = "https://blanco.invalid/contracts-draft/v1/checkpoint.schema.json";
 
-export type BodyName = keyof HttpBodies | "problem" | "clientFrame" | "serverFrame";
+export type BodyName = keyof HttpBodies | "problem" | "clientFrame" | "serverFrame" | "checkpoint";
 
 export interface ValidationResult {
   readonly ok: boolean;
@@ -58,6 +59,7 @@ export async function createValidators(): Promise<Validators> {
     ["clientFrame", CLIENT_SCHEMA_ID],
     ["serverFrame", SERVER_SCHEMA_ID],
     ["problem", PROBLEM_SCHEMA_ID],
+    ["checkpoint", CHECKPOINT_SCHEMA_ID],
   ] as const) {
     const validate = ajv.getSchema(id);
     if (!validate) throw new Error(`Missing schema ${id}`);

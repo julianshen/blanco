@@ -1,4 +1,4 @@
 import type { Capability } from "@blanco/model";
 
-/** What S2 actually implements: durable submits and offline retry deduplication. */
-export const SERVER_CAPABILITIES: readonly Capability[] = ["offlineQueue"];
+/** What S3 actually implements: durable submits, offline retry deduplication and server-checked undo. */
+export const SERVER_CAPABILITIES: readonly Capability[] = ["offlineQueue", "history"];

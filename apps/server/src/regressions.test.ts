@@ -313,7 +313,7 @@ it("TASK49-06: the WebSocket frame limit follows LIMITS.frameBytes", async () =>
   }
 });
 
-it("TASK49-08: a board advertises only the capabilities S2 implements", async () => {
+it("TASK49-08: a board advertises only the capabilities S3 implements", async () => {
   const server = await startTestServer();
   try {
     const session = await demoSession(server);
@@ -325,6 +325,7 @@ it("TASK49-08: a board advertises only the capabilities S2 implements", async ()
     expectSchema(server, "board", result.body);
     expect((result.body as { capabilities: readonly string[] }).capabilities).toEqual([
       "offlineQueue",
+      "history",
     ]);
   } finally {
     await server.close();

@@ -1,8 +1,8 @@
 # @blanco/server
 
-Demo-grade reference service, TASK-49 / `PLAN-server` S1. It uses `node:http` with `ws`, PGlite
-behind an in-process storage port, and Ajv 8 against the draft schemas in `contracts-draft/`.
-Scaling, migrations, backups and quotas are out of scope (R-22).
+Demo-grade reference service, `PLAN-server` S3. It uses `node:http` with `ws`, PGlite behind an
+in-process storage port, and Ajv 8 against the draft schemas in `contracts-draft/`. Scaling,
+migrations, backups and quotas are out of scope (R-22).
 
 ## Start
 
@@ -52,6 +52,8 @@ existing database: the schema is applied only when `boards` is absent.
 | `DEMO_IDENTITY_ENABLED` | off            | Enables `POST /api/v1/demo/sessions`.                           |
 | `TICKET_TTL_MS`         | `60000`        | WebSocket ticket lifetime.                                      |
 | `TOKEN_TTL_MS`          | `43200000`     | Demo bearer token lifetime (12 hours).                          |
+| `CHECKPOINT_COMMITS`    | `500`          | Checkpoint after this many commits [arch p19].                  |
+| `CHECKPOINT_BYTES`      | `5242880`      | Checkpoint after this many submitted operation bytes.           |
 
 ## Demo identities
 
@@ -62,18 +64,25 @@ routes are later phases. Use the bearer token on board routes.
 
 ## Routes
 
-| Method and path                     | Notes                                                                  |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| `GET /api/v1/health`                | `{"status":"ok"}` or `degraded`; no versions or counts.                |
-| `POST /api/v1/demo/sessions`        | Needs `DEMO_IDENTITY_ENABLED`; returns a demo bearer token.            |
-| `POST /api/v1/boards`               | Bearer plus `Idempotency-Key`; creates the board and owner atomically. |
-| `GET /api/v1/boards/{id}`           | Bearer plus membership; returns role, capabilities and policy.         |
-| `POST /api/v1/boards/{id}/sessions` | Bearer plus membership; issues one single-use WS ticket.               |
+| Method and path                       | Notes                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /api/v1/health`                  | `{"status":"ok"}` or `degraded`; no versions or counts.                |
+| `POST /api/v1/demo/sessions`          | Needs `DEMO_IDENTITY_ENABLED`; returns a demo bearer token.            |
+| `POST /api/v1/boards`                 | Bearer plus `Idempotency-Key`; creates the board and owner atomically. |
+| `GET /api/v1/boards/{id}`             | Bearer plus membership; returns role, capabilities and policy.         |
+| `POST /api/v1/boards/{id}/sessions`   | Bearer plus membership; issues one single-use WS ticket.               |
+| `GET /api/v1/boards/{id}/state`       | `?epoch=&seq=` selects a frozen checkpoint for any member.             |
+| `GET /api/v1/boards/{id}/versions`    | Lists versions for any member.                                         |
+| `POST /api/v1/boards/{id}/versions`   | Editor or owner; pins the current checkpoint; needs `Idempotency-Key`. |
+| `GET …/versions/{versionId}/preview`  | Owner only; returns the live baseline and the frozen state URL.        |
+| `POST …/versions/{versionId}/restore` | Owner only, against `expectedEpoch` and `expectedSeq`.                 |
 
 The ticket response advertises the WebSocket path in `channels.ws` as
-`/api/v1/boards/{id}/ws`. Send `hello` first; the server answers `ready` with the board epoch and
-head. `ping` gets `pong`. `submit` is rejected with `UNAVAILABLE` until S2 and is never
-acknowledged. `presence.set` is accepted and ignored until S4.
+`/api/v1/boards/{id}/ws`. Send `hello` first; a `hello` with `epoch=0` or another epoch gets
+`reset`, the checkpoint at the state URL, the commits after it, then `ready`. A matching epoch with
+`since` gets the missing commits and `ready`. `ping` gets `pong`. `submit` is durably acknowledged
+with an `ack` after the database commit and broadcast as an ordered `commit`; `history.undo` and
+`history.redo` are server-checked. `presence.set` is accepted and ignored until S4.
 
 ## Draft gaps
 

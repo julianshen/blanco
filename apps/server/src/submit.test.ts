@@ -33,8 +33,8 @@ function node(id: string, parentId: string | null = null, order = "h") {
   return { ...defaults, id, type: "core.rect", v: 1, parentId, order, assetIds: [] };
 }
 
-function hello(ticket: string): ClientFrame {
-  return { t: "hello", ticket, protocol: 1, epoch: 0, since: 0 };
+function hello(ticket: string, epoch = 0, since = 0): ClientFrame {
+  return { t: "hello", ticket, protocol: 1, epoch, since };
 }
 
 async function openEditor(server: RunningServer, boardId: string, ticket: string) {
@@ -529,7 +529,7 @@ describe("S2 submit pipeline", () => {
     }
   });
 
-  it("welcome advertises only the S2 capabilities", async () => {
+  it("welcome advertises only the S3 capabilities", async () => {
     const session = await demoSession(server, "ian");
     const created = await createBoard(server, session.token);
     const ticket = await issueTicket(server, session.token, created.board.boardId);
@@ -544,7 +544,7 @@ describe("S2 submit pipeline", () => {
         t: "welcome",
         role: "owner",
         engine: "yjs-v1",
-        capabilities: ["offlineQueue"],
+        capabilities: ["offlineQueue", "history"],
       });
     } finally {
       recorder.stop();
@@ -821,7 +821,7 @@ it.each(["board", "commits"] as const)(
       await waitOpen(incoming);
       const watcher = recordFrames(server, incoming);
       pause = true;
-      sendClientFrame(server, incoming, hello(ticket.ticket));
+      sendClientFrame(server, incoming, hello(ticket.ticket, 1, 0));
       await entered.promise;
       observeSubmit = true;
       const first = submit(server, socket, addTxn(boardId, "first", "a"));
@@ -977,7 +977,7 @@ it("TASK51-07: historical unknown object survives fresh commit, restart and norm
     const reopened = connect(server, id);
     await waitOpen(reopened);
     const recorder = recordFrames(server, reopened);
-    sendClientFrame(server, reopened, hello(ticket.ticket));
+    sendClientFrame(server, reopened, hello(ticket.ticket, 1, 0));
     await recorder.waitFor((frames) => frames.some(({ t }) => t === "ready"));
     const committed = recorder.frames.filter((frame) => frame.t === "commit");
     expect(committed.map((x) => x.seq)).toEqual([1, 2, 3, 4]);

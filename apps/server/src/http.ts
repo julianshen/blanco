@@ -1,10 +1,21 @@
 import { createHash, randomBytes } from "node:crypto";
+import { canonicalDigestSync } from "@blanco/model";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Actor, ExportPolicy, HttpBodies, Problem, Role } from "@blanco/model";
 import type { Config } from "./config.ts";
 import type { Auth } from "./auth.ts";
 import { bearerToken, DEMO_IDENTITIES } from "./auth.ts";
-import type { BoardRecord, StoragePort } from "./storage.ts";
+import type { BoardRecord, CheckpointInput, StoragePort, VersionRecord } from "./storage.ts";
+import type { SubmitService } from "./submit.ts";
+import type { ResetBus } from "./events.ts";
+import { statePath } from "./recovery.ts";
+import {
+  versionSummary,
+  type VersionCreate,
+  type VersionList,
+  type VersionPreview,
+  type VersionRestore,
+} from "./versions.ts";
 import type { Validators } from "./validation.ts";
 import { SERVER_CAPABILITIES } from "./capabilities.ts";
 import { problem, statusFor } from "./problems.ts";
@@ -21,6 +32,12 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const BOARD_WS_PATH = /^\/api\/v1\/boards\/([^/]+)\/ws$/;
 const BOARD_PATH = /^\/api\/v1\/boards\/([^/]+)$/;
 const SESSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/sessions$/;
+const STATE_PATH = /^\/api\/v1\/boards\/([^/]+)\/state$/;
+const VERSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions$/;
+const VERSION_PREVIEW_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/preview$/;
+const VERSION_RESTORE_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/restore$/;
+const VERSION_CREATE_ROUTE = "POST /boards/{boardId}/versions";
+const VERSION_RESTORE_ROUTE = "POST /boards/{boardId}/versions/{versionId}/restore";
 
 export interface Clock {
   now(): number;
@@ -33,6 +50,8 @@ export interface HttpDeps {
   readonly auth: Auth;
   readonly clock: Clock;
   readonly newId: () => string;
+  readonly submit: SubmitService;
+  readonly resetBus: ResetBus;
 }
 
 type BodyResult =
@@ -89,7 +108,12 @@ function wsPath(boardId: string): string {
   return `${API_PREFIX}/boards/${encodeURIComponent(boardId)}/ws`;
 }
 
-function readJsonBody(request: IncomingMessage, limit: number, id: string): Promise<BodyResult> {
+function readJsonBody(
+  request: IncomingMessage,
+  limit: number,
+  id: string,
+  allowEmpty = false,
+): Promise<BodyResult> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let total = 0;
@@ -112,6 +136,10 @@ function readJsonBody(request: IncomingMessage, limit: number, id: string): Prom
         return;
       }
       if (total === 0) {
+        if (allowEmpty) {
+          resolve({ ok: true, value: undefined });
+          return;
+        }
         resolve({
           ok: false,
           status: statusFor("VALIDATION"),
@@ -326,6 +354,365 @@ async function createSession(
   } satisfies HttpBodies["sessionTicket"]);
 }
 
+function roleAtLeast(role: Role, minimum: Role): boolean {
+  const rank: Record<Role, number> = { viewer: 0, commenter: 1, editor: 2, owner: 3 };
+  return rank[role] >= rank[minimum];
+}
+
+function idempotencyKey(request: IncomingMessage): string | undefined {
+  const value = request.headers["idempotency-key"];
+  if (typeof value !== "string") return undefined;
+  const key = value.trim();
+  return key.length === 0 || key.length > 128 ? undefined : key;
+}
+
+function bodyDigest(value: unknown): Uint8Array {
+  return createHash("sha256")
+    .update(JSON.stringify(value ?? {}))
+    .digest();
+}
+
+async function state(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  url: URL,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  const epoch = Number(url.searchParams.get("epoch"));
+  const seq = Number(url.searchParams.get("seq"));
+  if (!Number.isSafeInteger(epoch) || !Number.isSafeInteger(seq) || epoch < 1 || seq < 0) {
+    sendProblem(response, problem("VALIDATION", "epoch and seq are required", id));
+    return;
+  }
+  const checkpoint = await deps.storage.getCheckpoint(boardId, epoch, seq);
+  if (!checkpoint) {
+    sendProblem(response, problem("NOT_FOUND", "No checkpoint at that epoch and seq", id));
+    return;
+  }
+  sendJson(response, 200, checkpoint.document);
+}
+
+async function listVersions(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  const versions = await deps.storage.listVersions(boardId);
+  sendJson(response, 200, { versions: versions.map(versionSummary) } satisfies VersionList);
+}
+
+async function createVersion(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  if (!key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "editor")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Role cannot create versions", id));
+    return;
+  }
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id, true);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const requestedName =
+    body.value !== undefined && record(body.value) && typeof body.value["name"] === "string"
+      ? body.value["name"].trim()
+      : "";
+  const digest = bodyDigest(body.value);
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const board = await deps.storage.getBoard(boardId);
+    if (!board) return { kind: "not-found" as const };
+    const checkpoint = await deps.submit.ensureCheckpoint(boardId);
+    const versions = await deps.storage.listVersions(boardId);
+    const version: VersionRecord = {
+      id: deps.newId(),
+      boardId,
+      checkpointId: checkpoint.id,
+      name: requestedName || `Version ${String(versions.length + 1)}`,
+      assetIds: checkpoint.document.scene.assets.map((asset) => asset.id),
+      createdBy: actor.id,
+      restoredFrom: null,
+      createdAt: deps.clock.now(),
+      epoch: checkpoint.epoch,
+      seq: checkpoint.seq,
+    };
+    const payload = { version: versionSummary(version) } satisfies VersionCreate;
+    return await deps.storage.createVersion({
+      version,
+      idempotency: {
+        tenantId: TENANT_ID,
+        actorId: actor.id,
+        route: VERSION_CREATE_ROUTE.replace("{boardId}", boardId),
+        requestKey: key,
+        payloadDigest: digest,
+        status: 201,
+        response: payload,
+      },
+    });
+  });
+  if (result.kind === "not-found") {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (result.kind === "replayed") {
+    sendJson(response, result.status, result.response);
+    return;
+  }
+  if (result.kind === "conflict") {
+    sendProblem(
+      response,
+      problem("ID_REUSE", "The idempotency key was used with another body", id),
+    );
+    return;
+  }
+  sendJson(response, 201, { version: versionSummary(result.version) } satisfies VersionCreate);
+}
+
+async function previewVersion(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  versionId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "owner")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can preview a restore", id));
+    return;
+  }
+  const version = await deps.storage.getVersion(boardId, versionId);
+  if (!version) {
+    sendProblem(response, problem("NOT_FOUND", "Version not found", id));
+    return;
+  }
+  const board = await deps.storage.getBoard(boardId);
+  if (!board) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  sendJson(response, 200, {
+    version: versionSummary(version),
+    expectedEpoch: board.epoch,
+    expectedSeq: board.head,
+    stateUrl: statePath(boardId, version.epoch, version.seq),
+  } satisfies VersionPreview);
+}
+
+async function restoreVersion(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+  versionId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const key = idempotencyKey(request);
+  if (!key) {
+    sendProblem(response, problem("VALIDATION", "Idempotency-Key is required", id));
+    return;
+  }
+  const found = await requireBoard(deps, boardId, actor);
+  if (!found) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(found.role, "owner")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Only an owner can restore", id));
+    return;
+  }
+  const body = await readJsonBody(request, MAX_BODY_BYTES, id);
+  if (!body.ok) {
+    sendProblem(response, body.problem);
+    return;
+  }
+  const valid = deps.validators.validate("restoreRequest", body.value);
+  if (!valid.ok || !record(body.value)) {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const expectedEpoch = body.value["expectedEpoch"];
+  const expectedSeq = body.value["expectedSeq"];
+  if (typeof expectedEpoch !== "number" || typeof expectedSeq !== "number") {
+    sendProblem(response, problem("VALIDATION", "The request body is invalid", id));
+    return;
+  }
+  const digest = bodyDigest(body.value);
+  const route = VERSION_RESTORE_ROUTE.replace("{boardId}", boardId).replace(
+    "{versionId}",
+    versionId,
+  );
+  const prior = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+  if (prior) {
+    if (!Buffer.from(prior.payloadDigest).equals(Buffer.from(digest))) {
+      sendProblem(
+        response,
+        problem("ID_REUSE", "The idempotency key was used with another body", id),
+      );
+      return;
+    }
+    sendJson(response, prior.status, prior.response);
+    return;
+  }
+  const result = await deps.submit.withRoomLock(boardId, async () => {
+    const existing = await deps.storage.findIdempotency(TENANT_ID, actor.id, route, key);
+    if (existing) {
+      if (!Buffer.from(existing.payloadDigest).equals(Buffer.from(digest)))
+        return { kind: "conflict" as const };
+      return {
+        kind: "replayed" as const,
+        status: existing.status,
+        response: existing.response,
+      };
+    }
+    const board = await deps.storage.getBoard(boardId);
+    if (!board) return { kind: "not-found" as const };
+    const version = await deps.storage.getVersion(boardId, versionId);
+    if (!version) return { kind: "not-found" as const };
+    if (board.epoch !== expectedEpoch || board.head !== expectedSeq)
+      return { kind: "conflict" as const };
+    const target = await deps.storage.getCheckpoint(boardId, version.epoch, version.seq);
+    if (!target) return { kind: "not-found" as const };
+    const preRestore = await deps.submit.ensureCheckpoint(boardId);
+    const newEpoch = board.epoch + 1;
+    const restoredScene = {
+      ...target.document.scene,
+      nodes: target.document.scene.nodes.map((node) =>
+        node.type === "blanco.workshop.round"
+          ? { ...node, props: { ...node.props, closed: true } }
+          : node,
+      ),
+    };
+    const document = {
+      ...target.document,
+      scene: restoredScene,
+      epoch: newEpoch,
+      seq: 0,
+      digest: canonicalDigestSync(restoredScene),
+    };
+    const checkpoint: CheckpointInput = {
+      id: deps.newId(),
+      boardId,
+      epoch: newEpoch,
+      seq: 0,
+      digest: document.digest,
+      private: true,
+      document,
+    };
+    const payload = { versionId: version.id, epoch: newEpoch, head: 0 } satisfies VersionRestore;
+    const restored = await deps.storage.restoreVersion({
+      boardId,
+      expectedEpoch,
+      expectedSeq,
+      newEpoch,
+      checkpoint,
+      preRestoreVersion: {
+        id: deps.newId(),
+        boardId,
+        checkpointId: preRestore.id,
+        name: "Before restore",
+        assetIds: preRestore.document.scene.assets.map((asset) => asset.id),
+        createdBy: actor.id,
+        restoredFrom: version.id,
+        createdAt: deps.clock.now(),
+        epoch: preRestore.epoch,
+        seq: preRestore.seq,
+      },
+      idempotency: {
+        tenantId: TENANT_ID,
+        actorId: actor.id,
+        route,
+        requestKey: key,
+        payloadDigest: digest,
+        status: 200,
+        response: payload,
+      },
+    });
+    if (restored.kind === "restored") {
+      deps.resetBus.publish({
+        boardId,
+        epoch: newEpoch,
+        seq: 0,
+        stateUrl: statePath(boardId, newEpoch, 0),
+      });
+    }
+    return restored;
+  });
+  if (result.kind === "not-found") {
+    sendProblem(response, problem("NOT_FOUND", "Version not found", id));
+    return;
+  }
+  if (result.kind === "conflict") {
+    sendProblem(response, problem("CONFLICT", "The board changed since the preview", id));
+    return;
+  }
+  if (result.kind === "replayed") {
+    sendJson(response, result.status, result.response);
+    return;
+  }
+  sendJson(response, 200, {
+    versionId,
+    epoch: result.epoch,
+    head: result.head,
+  } satisfies VersionRestore);
+}
+
 async function handle(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -355,6 +742,47 @@ async function handle(
   const sessions = SESSIONS_PATH.exec(path);
   if (sessions && method === "POST") {
     await createSession(deps, request, response, id, decodeURIComponent(sessions[1] ?? ""));
+    return;
+  }
+  const stateRoute = STATE_PATH.exec(path);
+  if (stateRoute && method === "GET") {
+    await state(deps, request, response, id, decodeURIComponent(stateRoute[1] ?? ""), url);
+    return;
+  }
+  const versionsRoute = VERSIONS_PATH.exec(path);
+  if (versionsRoute) {
+    const boardId = decodeURIComponent(versionsRoute[1] ?? "");
+    if (method === "GET") {
+      await listVersions(deps, request, response, id, boardId);
+      return;
+    }
+    if (method === "POST") {
+      await createVersion(deps, request, response, id, boardId);
+      return;
+    }
+  }
+  const previewRoute = VERSION_PREVIEW_PATH.exec(path);
+  if (previewRoute && method === "GET") {
+    await previewVersion(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(previewRoute[1] ?? ""),
+      decodeURIComponent(previewRoute[2] ?? ""),
+    );
+    return;
+  }
+  const restoreRoute = VERSION_RESTORE_PATH.exec(path);
+  if (restoreRoute && method === "POST") {
+    await restoreVersion(
+      deps,
+      request,
+      response,
+      id,
+      decodeURIComponent(restoreRoute[1] ?? ""),
+      decodeURIComponent(restoreRoute[2] ?? ""),
+    );
     return;
   }
   const board = BOARD_PATH.exec(path);

@@ -13,6 +13,8 @@ import type { Clock } from "./http.ts";
 import { BOARD_WS_PATH } from "./http.ts";
 import { problem } from "./problems.ts";
 import type { SubmitService } from "./submit.ts";
+import type { ResetBus } from "./events.ts";
+import { statePath } from "./recovery.ts";
 
 export interface WsDeps {
   readonly config: Config;
@@ -21,6 +23,7 @@ export interface WsDeps {
   readonly clock: Clock;
   readonly newId: () => string;
   readonly submit: SubmitService;
+  readonly resetBus: ResetBus;
 }
 
 interface SessionState {
@@ -78,6 +81,12 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
   const wss = new WebSocketServer({ noServer: true });
   const rooms = new Map<string, Set<WebSocket>>();
   const states = new WeakMap<WebSocket, SessionState>();
+  const stopReset = deps.resetBus.subscribe(({ boardId, epoch, seq, stateUrl }) => {
+    for (const client of rooms.get(boardId) ?? []) {
+      sendFrame(client, { t: "reset", epoch, seq, stateUrl });
+      sendFrame(client, { t: "ready", epoch, seq });
+    }
+  });
 
   const leave = (socket: WebSocket): void => {
     const state = states.get(socket);
@@ -151,6 +160,17 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
             return;
           }
           const commits = await deps.storage.loadCommits(state.boardId, board.epoch);
+          const needsBaseline = typed.epoch !== board.epoch || typed.since > board.head;
+          const cursor = needsBaseline ? 0 : typed.since;
+          // Restoring a tombstoned ID requires the authoritative scene and tombstone set.
+          // The same reset covers live and reconnecting clients without a new wire operation.
+          const restoration = commits.findLast(
+            (commit) => commit.seq > cursor && commit.restored.length > 0,
+          );
+          const checkpoint =
+            needsBaseline || restoration
+              ? await deps.submit.checkpointForReset(state.boardId, restoration?.seq)
+              : undefined;
           if (socket.readyState !== WebSocket.OPEN) return;
           state.actorId = consumed.actorId;
           state.actorName = actorName(consumed.actorId);
@@ -165,7 +185,15 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
             actor: { id: consumed.actorId, name: state.actorName },
             sessionId: deps.newId(),
           });
-          const since = typed.epoch === board.epoch ? typed.since : 0;
+          const since = checkpoint?.seq ?? cursor;
+          if (checkpoint) {
+            sendFrame(socket, {
+              t: "reset",
+              epoch: checkpoint.epoch,
+              seq: checkpoint.seq,
+              stateUrl: statePath(state.boardId, checkpoint.epoch, checkpoint.seq),
+            });
+          }
           for (const commit of commits) {
             if (commit.seq <= since) continue;
             sendFrame(socket, {
@@ -264,6 +292,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
 
   return {
     async close() {
+      stopReset();
       server.off("upgrade", onUpgrade);
       for (const socket of wss.clients) socket.close(1001, "Server shutting down");
       await new Promise<void>((resolve) => {
