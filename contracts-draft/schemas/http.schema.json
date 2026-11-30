@@ -189,7 +189,7 @@
           },
           "required": ["ws"],
           "additionalProperties": false,
-          "description": "Origin-relative path of the WebSocket."
+          "description": "Origin-relative path of the WebSocket. Clients use this value and never build the path. The reference service advertises /api/v1/boards/{boardId}/ws [draft, TASK49-C02]."
         },
         "epoch": {
           "type": "integer",

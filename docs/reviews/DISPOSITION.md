@@ -131,6 +131,8 @@ Needed before or during frontend work:
 - Bundler, service worker tooling, spatial index and ZIP libraries, end-to-end and device testing
   (OD-06, OD-09, OD-10, OD-11).
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
+- Commit attribution in a session `Change`, so the UI can name who deleted or changed an object
+  ("Yuki deleted TR-46", design-system copy rules; TASK48-C02).
 
 Parked with the backend:
 

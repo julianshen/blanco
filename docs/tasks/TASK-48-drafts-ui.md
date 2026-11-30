@@ -68,3 +68,16 @@ sees nothing and loses the text they typed.
 `docs/tasks/reports/TASK-48-codex.md`, Prettier-formatted, with the scoped done-check output and
 the list of new strings. State plainly that touch, clipboard permission prompts on phones, IME and
 physical devices are not verified.
+
+## Contract rulings (TASK48-C01 to C03)
+
+- **C01:** `Draft.isolatedAt` (epoch milliseconds) is added in `packages/session/src/contracts.ts`,
+  and `DraftPort.list()` is newest first by `isolatedAt`, ties by `id`. Populate it in
+  `packages/shared-client` (set when the adapter isolates the work) and carry it through the
+  durable store in `packages/local/src/pending-store.ts` (the `txnDrafts` record already keeps
+  `isolatedAt`). Your write scope now includes those two places and their tests. Rows show a
+  relative time from it; drop the "Time unavailable" string.
+- **C02:** naming who deleted an object needs commit attribution in `Change`, which is not drafted.
+  Show "Deleted" without a name for now. Recorded as open in `docs/reviews/DISPOSITION.md`.
+- **C03:** `discard` stays `void`. The row disappears when the port's list no longer has it; no
+  failure UI.

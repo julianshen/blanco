@@ -59,3 +59,14 @@ validated against the draft schemas. Plus one test that `submit` is never acknow
 `docs/tasks/reports/TASK-49-<agent>.md`, Prettier-formatted, with `npm run check` output and the
 README's startup steps run from a clean checkout. List any draft schema or OpenAPI gap you hit as
 a contract problem rather than working around it.
+
+## Contract rulings (TASK49-C01 to C03)
+
+- **C01:** do not keep runtime copies of `@blanco/model` constants. Add `tsx` to `@blanco/server`
+  and run `start`, `dev` and `reset` through it, so the server imports `@blanco/model` (and in S2
+  `@blanco/rules` and plugin `./rules`) at runtime like any other package. Delete
+  `src/contracts.ts` and its drift test.
+- **C02:** the WebSocket path `/api/v1/boards/{id}/ws`, advertised in `sessionTicket.channels.ws`,
+  is accepted as a `[draft]` choice. The coordinator adds it to `contracts-draft/openapi.json`.
+- **C03:** `submit` answered with `UNAVAILABLE`, `retryable: false` is accepted for S1. Disabled demo
+  identities answering `NOT_FOUND` is accepted.
