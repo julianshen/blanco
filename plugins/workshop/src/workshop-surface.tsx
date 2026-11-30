@@ -303,7 +303,7 @@ export function WorkshopBoardSurface({
                         >
                           <button
                             type="button"
-                            aria-label={`Vote for ${idea.texts["body"] ?? idea.id}`}
+                            aria-label={`+1, vote for ${idea.texts["body"] ?? idea.id}`}
                             disabled={!canVoteHere || remaining <= 0}
                             onClick={() => {
                               castVote(idea.id, 1);
@@ -313,7 +313,7 @@ export function WorkshopBoardSurface({
                           </button>
                           <button
                             type="button"
-                            aria-label={`Retract vote for ${idea.texts["body"] ?? idea.id}`}
+                            aria-label={`-1, retract vote for ${idea.texts["body"] ?? idea.id}`}
                             disabled={!canVoteHere || mine <= 0}
                             onClick={() => {
                               castVote(idea.id, -1);

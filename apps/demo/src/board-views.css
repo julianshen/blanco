@@ -27,6 +27,10 @@
   position: absolute;
 }
 
+.demo-views[data-layout="split"] .demo-canvas-inspector:not([data-example-inspector]) {
+  display: none;
+}
+
 .demo-split-control,
 .demo-host-tools button {
   min-width: var(--split-target);

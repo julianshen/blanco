@@ -27,6 +27,7 @@
     "@blanco/plugin-org": "*",
     "@blanco/plugin-rack": "*",
     "@blanco/plugin-sequence": "*",
+    "@blanco/plugin-table": "*",
     "@blanco/plugin-workshop": "*",
     "@blanco/react": "*",
     "@blanco/session": "*",

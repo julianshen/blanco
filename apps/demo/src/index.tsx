@@ -13,7 +13,6 @@ import {
   webLocksOwnership,
 } from "@blanco/local";
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
-import { KanbanBoardSurface, kanbanPlugin } from "@blanco/plugin-kanban";
 import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
@@ -24,7 +23,8 @@ import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
 import { BoardViews } from "./board-views";
 import { demoPlugin } from "./drag-tool";
-import { examples, type Example } from "./examples";
+import { ExampleContents, exampleView, type ExampleView } from "./example-view";
+import { demoActorId, examples, type Example } from "./examples";
 import {
   decodeArchive,
   fileProblem,
@@ -79,7 +79,7 @@ async function mount(): Promise<void> {
           }
         : undefined,
     ),
-    ...examples.map((example) => (example.id === "kanban" ? kanbanPlugin : example.plugin)),
+    ...examples.map(({ plugin }) => plugin),
   ];
   const rules = collectRuleSet(plugins);
   if (!rules.ok) throw new Error(rules.problem.message);
@@ -310,7 +310,7 @@ async function mount(): Promise<void> {
           }
         : stored,
       rules: rules.value,
-      actorId: "demo-user",
+      actorId: demoActorId,
       tabId: crypto.randomUUID(),
       ...(!tabOnly && "locks" in navigator
         ? { ownership: webLocksOwnership(navigator.locks) }
@@ -355,21 +355,23 @@ async function mount(): Promise<void> {
           },
         }
       : assetsSession;
-    const kanban = session
-      .snapshot()
-      .scene.nodes.find((node) => node.type === "blanco.kanban.board")?.id;
+    const source = session;
+    const example = exampleView(source.snapshot().scene);
     root.render(
       <StrictMode>
         <BoardViews
           key={id}
-          session={session}
+          session={source}
           plugins={plugins}
-          primary={(viewControl) => (
+          example={example}
+          primary={(viewControl, selectTool) => (
             <Demo
               observe={observe}
               importFile={importFile}
               viewControl={viewControl}
-              {...(kanban ? { kanban } : {})}
+              source={source}
+              example={example}
+              selectTool={selectTool}
             />
           )}
         />
@@ -499,26 +501,30 @@ function Demo({
   observe,
   importFile,
   viewControl,
-  kanban,
+  source,
+  example,
+  selectTool,
 }: {
   readonly observe: ((editor: Editor, disposeStage: () => void) => () => void) | undefined;
   readonly importFile: (file: File) => Promise<Result<void>>;
   readonly viewControl: ReactNode;
-  readonly kanban?: Id;
+  readonly source: Session;
+  readonly example: ExampleView;
+  readonly selectTool: string;
 }): ReactNode {
   const editor = useEditor();
   const [canvasVisible, setCanvasVisible] = useState(true);
   useEffect(() => {
-    editor.execute("core.tool.set", { tool: "demo.drag" }, "host");
+    editor.execute("core.tool.set", { tool: selectTool }, "host");
     return observe?.(editor, () => {
       setCanvasVisible(false);
     });
-  }, [editor, observe]);
+  }, [editor, observe, selectTool]);
 
   const moreActions = (
     <>
       <a href="#">Your boards</a>
-      <BoardFiles importFile={importFile} />
+      <BoardFiles importFile={importFile} source={source} />
     </>
   );
   return (
@@ -542,33 +548,15 @@ function Demo({
         Your boards
       </a>
       <div className="demo-desktop-actions">
-        <BoardFiles importFile={importFile} />
+        <BoardFiles importFile={importFile} source={source} />
       </div>
-      {kanban ? (
-        <main
-          className="kanban-example"
-          style={{
-            display: "grid",
-            gridTemplateColumns: `minmax(0, 1fr) ${String(size["inspector.width"])}px`,
-            gap: size.space["4"],
-            padding: size.space["4"],
-            paddingTop: size["header.height"] + size.space["3"],
-            background: color["surface.canvas"],
-          }}
-        >
-          <KanbanBoardSurface editor={editor} boardId={kanban} />
-          <Board.Inspector />
-          <Board.Phone followSelection moreActions={moreActions} />
-        </main>
-      ) : (
-        <>
-          <Board.Toolbar insertActions={<InsertImage />} moreActions={moreActions} />
-          <div className="demo-desktop-actions">
-            <InsertImage />
-          </div>
-          <main id="board">{canvasVisible && <Board.Canvas />}</main>
-        </>
-      )}
+      <ExampleContents
+        example={example}
+        canvasVisible={canvasVisible}
+        primary
+        insertActions={<InsertImage />}
+        moreActions={moreActions}
+      />
       <div className="demo-primary-view-control">{viewControl}</div>
     </>
   );

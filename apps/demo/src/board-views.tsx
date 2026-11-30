@@ -1,4 +1,4 @@
-import type { Editor, Plugin, ViewState } from "@blanco/editor";
+import type { Editor, Plugin, PluginStatus, ViewState } from "@blanco/editor";
 import type { Scene } from "@blanco/model";
 import { BOARD_SHORTCUT_IDS, Board, BoardProvider, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
@@ -14,6 +14,12 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import {
+  ExampleContents,
+  exampleCanvasSession,
+  exampleSelectTool,
+  type ExampleView,
+} from "./example-view";
 import { OfflineStatus } from "./offline-status";
 import { splitNotePlugin, splitNoteTool } from "./split-note-tool";
 import "./board-views.css";
@@ -24,6 +30,7 @@ type ViewProbe = () => {
   readonly view: ViewState;
   readonly scene: Scene;
   readonly selectAvailable: boolean;
+  readonly plugins: readonly PluginStatus[];
 };
 
 declare global {
@@ -40,6 +47,7 @@ function Probe({ side }: { readonly side: Side }): null {
       view: editor.view(),
       scene: editor.session.snapshot().scene,
       selectAvailable: editor.availability("core.tool.set", { tool: "core.select" }).available,
+      plugins: editor.pluginStatus(),
     });
     const probes = (window.__blancoSplitViews ??= new Map());
     probes.set(side, read);
@@ -71,17 +79,20 @@ const shortcut = "n";
 interface RightCanvasProps {
   readonly solo: boolean;
   readonly control: ReactNode;
+  readonly example: ExampleView;
+  readonly selectTool: string;
   readonly bind: (editor: Editor | null) => void;
 }
 
-function RightCanvas({ solo, control, bind }: RightCanvasProps): ReactNode {
+function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasProps): ReactNode {
   const editor = useEditor();
   useEffect(() => {
     bind(editor);
+    editor.execute("core.tool.set", { tool: selectTool }, "host");
     return () => {
       bind(null);
     };
-  }, [bind, editor]);
+  }, [bind, editor, selectTool]);
   const tool = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     () => editor.view().tool,
@@ -123,9 +134,9 @@ function RightCanvas({ solo, control, bind }: RightCanvasProps): ReactNode {
           <div className="demo-host-tools" role="toolbar" aria-label="Right view tools">
             <button
               type="button"
-              aria-pressed={tool === "core.select"}
+              aria-pressed={tool === selectTool}
               onClick={() => {
-                editor.execute("core.tool.set", { tool: "core.select" }, "toolbar");
+                editor.execute("core.tool.set", { tool: selectTool }, "toolbar");
               }}
             >
               Select
@@ -145,10 +156,7 @@ function RightCanvas({ solo, control, bind }: RightCanvasProps): ReactNode {
           {control}
         </div>
       </div>
-      <div className="demo-host-canvas">
-        <Board.Canvas />
-      </div>
-      <Board.Phone />
+      <ExampleContents example={example} canvasClassName="demo-host-canvas" />
     </div>
   );
 }
@@ -156,12 +164,28 @@ function RightCanvas({ solo, control, bind }: RightCanvasProps): ReactNode {
 interface BoardViewsProps {
   readonly session: Session;
   readonly plugins: readonly Plugin[];
-  readonly primary: (control: ReactNode) => ReactNode;
+  readonly example: ExampleView;
+  readonly primary: (control: ReactNode, selectTool: string) => ReactNode;
+}
+
+function ExampleBoardProvider({
+  example,
+  session,
+  ...options
+}: Parameters<typeof BoardProvider>[0] & { readonly example: ExampleView }): ReactNode {
+  const viewSession = useMemo(
+    () => exampleCanvasSession(session, example.kind),
+    [session, example.kind],
+  );
+  return <BoardProvider session={viewSession} {...options} />;
 }
 
 /** Each pane owns one editor. The route owns the shared session. */
-export function BoardViews({ session, plugins, primary }: BoardViewsProps): ReactNode {
+export function BoardViews({ session, plugins, primary, example }: BoardViewsProps): ReactNode {
   const [layout, setLayout] = useState<Layout>("left");
+  const tool = exampleSelectTool(example.kind);
+  const leftTool = tool ?? "demo.drag";
+  const rightTool = tool ?? "core.select";
   const left = useRef<HTMLElement>(null);
   const right = useRef<HTMLElement>(null);
   const rightEditor = useRef<Editor | null>(null);
@@ -206,18 +230,35 @@ export function BoardViews({ session, plugins, primary }: BoardViewsProps): Reac
     <div className="demo-views" data-layout={layout} style={style}>
       {layout !== "right" && (
         <section className="demo-view" aria-label="Left view" ref={left}>
-          <BoardProvider session={session} plugins={plugins} selectTool="demo.drag">
+          <ExampleBoardProvider
+            example={example}
+            session={session}
+            plugins={plugins}
+            selectTool={leftTool}
+          >
             <Probe side="left" />
-            {primary(control("left"))}
-          </BoardProvider>
+            {primary(control("left"), leftTool)}
+          </ExampleBoardProvider>
         </section>
       )}
       {layout !== "left" && (
         <section className="demo-view" aria-label="Right view" ref={right}>
-          <BoardProvider session={session} plugins={rightPlugins} shortcuts={hostedShortcuts}>
+          <ExampleBoardProvider
+            example={example}
+            session={session}
+            plugins={rightPlugins}
+            shortcuts={hostedShortcuts}
+            selectTool={rightTool}
+          >
             <Probe side="right" />
-            <RightCanvas solo={layout === "right"} bind={bindRight} control={control("right")} />
-          </BoardProvider>
+            <RightCanvas
+              solo={layout === "right"}
+              bind={bindRight}
+              control={control("right")}
+              example={example}
+              selectTool={rightTool}
+            />
+          </ExampleBoardProvider>
         </section>
       )}
     </div>

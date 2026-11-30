@@ -169,6 +169,32 @@ function openWorkshopFixture(capabilities: readonly ("sharedVoting" | "history")
 }
 
 describe("TASK-34 U-02 workshop & dot voting UI", () => {
+  it("TASK-58: inline vote and retract names start with their visible labels", async () => {
+    const { session, editor } = openWorkshopFixture();
+    expect(
+      session.submit([
+        { op: "field.set", target: "node", id: "round-1", path: ["localPractice"], value: true },
+      ]).ok,
+    ).toBe(true);
+    const view = render(<WorkshopBoardSurface editor={editor} actorId="u1" />);
+    try {
+      const vote = screen.getByRole("button", { name: "+1, vote for Offline checklist" });
+      const retract = screen.getByRole("button", {
+        name: "-1, retract vote for Offline checklist",
+      });
+      expect(vote.textContent).toBe("+1");
+      expect(retract.textContent).toBe("-1");
+      fireEvent.click(vote);
+      expect(screen.getByLabelText("Votes for Offline checklist").textContent).toBe("1 vote");
+      fireEvent.click(retract);
+      expect(screen.getByLabelText("Votes for Offline checklist").textContent).toBe("0 votes");
+    } finally {
+      view.unmount();
+      editor.dispose();
+      await session.close();
+    }
+  });
+
   it("requires local practice round when sharedVoting is absent, updates remaining points on vote/retract, and ends round", async () => {
     const { session, editor } = openWorkshopFixture([]);
     render(
@@ -191,7 +217,7 @@ describe("TASK-34 U-02 workshop & dot voting UI", () => {
 
     // Without sharedVoting and before localPractice, surface +1 vote is disabled and Start local practice round is offered
     const surfaceVoteBtn = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Vote for Offline checklist",
+      name: "+1, vote for Offline checklist",
     });
     expect(surfaceVoteBtn.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Start local practice round" }));

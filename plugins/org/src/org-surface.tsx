@@ -8,9 +8,11 @@ import {
   canEdit,
   departmentIdOf,
   departmentName,
+  departmentsOf,
   directReports,
   managerIdOf,
   managerName,
+  peopleOf,
   personIdOf,
   personName,
   positionTitle,
@@ -217,6 +219,9 @@ export function OrgChartSurface({ editor }: { readonly editor: Editor }): ReactN
   const onPointerDown = (node: SceneNode, event: PointerEvent<HTMLButtonElement>): void => {
     if (canEdit(editor, node.id)) gesture.start(event, node.id);
   };
+  const select = (id: Id): void => {
+    editor.execute("core.select.set", { ids: [id] }, "host");
+  };
 
   return (
     <section
@@ -272,13 +277,38 @@ export function OrgChartSurface({ editor }: { readonly editor: Editor }): ReactN
             previewSubtree={previewSubtree}
             dropTargetId={dragState?.targetId ?? null}
             onToggleCollapse={toggleCollapse}
-            onSelect={(id) => {
-              editor.execute("core.select.set", { ids: [id] }, "host");
-            }}
+            onSelect={select}
             onPointerDown={onPointerDown}
           />
         ))}
       </div>
+      {[
+        { label: "Departments", records: departmentsOf(scene) },
+        { label: "People", records: peopleOf(scene) },
+      ].map(({ label, records }) =>
+        records.length > 0 ? (
+          <div key={label} role="group" aria-label={label}>
+            <strong>{label}</strong>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: size.space["2"] }}>
+              {records.map((record) => {
+                const name = record.texts["name"]?.trim() ?? "";
+                return (
+                  <button
+                    key={record.id}
+                    type="button"
+                    aria-pressed={selection.includes(record.id)}
+                    onClick={() => {
+                      select(record.id);
+                    }}
+                  >
+                    {name === "" ? record.id : name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null,
+      )}
     </section>
   );
 }

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { writeNativeFile } from "@blanco/export";
 import type {} from "../src/index";
 
-test("D-01, D-03: start offers eight examples, import, and a blank local board that reopens", async ({
+test("D-01, D-03: start offers nine examples, import, and a blank local board that reopens", async ({
   page,
 }) => {
   const origin = new Set<string>();
@@ -12,7 +12,7 @@ test("D-01, D-03: start offers eight examples, import, and a blank local board t
   });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Examples" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Examples" }).getByRole("button")).toHaveCount(8);
+  await expect(page.getByRole("region", { name: "Examples" }).getByRole("button")).toHaveCount(9);
   await expect(page.getByLabel("Import file")).toBeVisible();
   await expect(page.getByText("Boards you create are saved in this browser.")).toBeVisible();
   await page.setViewportSize({ width: 1100, height: 840 });

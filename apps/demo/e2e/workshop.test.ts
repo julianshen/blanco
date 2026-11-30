@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type {} from "./workshop-page";
 
+const vote = "+1, vote for Offline checklist";
+
 test("U-02, hard rules 6 and 12: local practice round voting, remaining points, and theme drag", async ({
   page,
 }) => {
@@ -12,7 +14,7 @@ test("U-02, hard rules 6 and 12: local practice round voting, remaining points, 
   if (seq === undefined) throw new Error("Missing initial seq");
 
   // Vote once on Offline checklist -> remaining points drops to 2 and 1 transaction submitted
-  await page.getByRole("button", { name: "Vote for Offline checklist", exact: true }).click();
+  await page.getByRole("button", { name: vote, exact: true }).click();
   await expect(page.getByLabel("Points remaining")).toHaveText("Points remaining: 2");
   await expect(page.getByLabel("Votes for Offline checklist")).toHaveText("1 vote");
   await expect.poll(() => page.evaluate(() => window.__workshop?.scene().seq)).toBe(seq + 1);
@@ -27,7 +29,9 @@ test("U-02, hard rules 6 and 12: local practice round voting, remaining points, 
   await page.screenshot({ path: "../../.claude/evidence/TASK-34-workshop/workshop-board.png" });
 
   // Retract vote -> remaining points returns to 3
-  await page.getByRole("button", { name: "Retract vote for Offline checklist" }).click();
+  await page
+    .getByRole("button", { name: "-1, retract vote for Offline checklist", exact: true })
+    .click();
   await expect(page.getByLabel("Points remaining")).toHaveText("Points remaining: 3");
   await expect(page.getByLabel("Votes for Offline checklist")).toHaveText("0 votes");
 
@@ -53,14 +57,11 @@ test("U-02, hard rules 6 and 12: local practice round voting, remaining points, 
   // End round blocks further voting
   await page.getByRole("button", { name: "End round" }).click();
   await expect(page.getByRole("button", { name: "Round closed" })).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: "Vote for Offline checklist", exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: vote, exact: true })).toBeDisabled();
 });
 
 const idea = '[data-workshop-sticky="idea-1"]';
 const other = '[data-workshop-sticky="idea-2"]';
-const vote = "Vote for Offline checklist";
 
 test("RV34-WORKSHOP-01: phone stages a vote and retraction until explicit submit", async ({
   browser,

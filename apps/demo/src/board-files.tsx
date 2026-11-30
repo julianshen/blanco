@@ -1,6 +1,7 @@
 import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
 import type { Result, Sha256 } from "@blanco/model";
 import { useEditor } from "@blanco/react";
+import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
 import { useRef, useState, type ReactNode } from "react";
 import { download, saveEditableFile } from "./native-download";
@@ -16,8 +17,10 @@ interface PendingExport {
 /** [draft] Whole-board downloads with an explicit choice when objects need fallback. */
 export function BoardFiles({
   importFile,
+  source,
 }: {
   readonly importFile: (file: File) => Promise<Result<void>>;
+  readonly source: Session;
 }): ReactNode {
   const editor = useEditor();
   const [menu, setMenu] = useState(false);
@@ -66,11 +69,9 @@ export function BoardFiles({
   };
   const picture = async (format: Picture): Promise<void> => {
     setPending(null);
-    const scene = editor.session.snapshot().scene;
+    const scene = source.snapshot().scene;
     const filename = scene.title.trim() || "board";
-    const imageSources = await readSvgImages(scene, (id) =>
-      editor.session.assets.read(id, "original"),
-    );
+    const imageSources = await readSvgImages(scene, (id) => source.assets.read(id, "original"));
     const request = {
       scene,
       shape: (type: string) => editor.shape(type),
@@ -92,12 +93,12 @@ export function BoardFiles({
     } else await writePicture(format, result.value, filename);
   };
   const native = async (): Promise<void> => {
-    const scene = editor.session.snapshot().scene;
+    const scene = source.snapshot().scene;
     const bytes = new Map<Sha256, Uint8Array>();
     const errors = new Map<Sha256, string>();
     for (const asset of scene.assets) {
       if (bytes.has(asset.sha256)) continue;
-      const read = await editor.session.assets.read(asset.id, "original");
+      const read = await source.assets.read(asset.id, "original");
       if (read.ok) {
         bytes.set(asset.sha256, new Uint8Array(await read.value.arrayBuffer()));
         errors.delete(asset.sha256);

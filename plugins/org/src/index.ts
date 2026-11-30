@@ -4,6 +4,7 @@ import type { PresentationPlugin } from "@blanco/react";
 import { ORG_MANIFEST, createOrgRules, orgShapes } from "./rules";
 import { DEPARTMENT, PERSON, POSITION, REPARENT } from "./org-data";
 import { OrgPositionInspector } from "./inspector";
+import { OrgDepartmentInspector, OrgPersonInspector } from "./record-inspectors";
 import { OrgDepartmentView, OrgPersonView, OrgPositionView } from "./views";
 import { paintOrgDepartment, paintOrgPerson, paintOrgPosition } from "./painters";
 
@@ -77,6 +78,20 @@ export function createOrgPlugin(): PresentationPlugin {
         () => registry.registerView(DEPARTMENT, OrgDepartmentView),
         () => registry.registerView(PERSON, OrgPersonView),
         () => registry.registerView(POSITION, OrgPositionView),
+        () =>
+          registry.registerPanel("blanco.org.department-details", {
+            title: "Department details",
+            appliesTo: (selection) => selection.length === 1 && selection[0]?.type === DEPARTMENT,
+            sidebar: OrgDepartmentInspector,
+            sheet: OrgDepartmentInspector,
+          }),
+        () =>
+          registry.registerPanel("blanco.org.person-details", {
+            title: "Person details",
+            appliesTo: (selection) => selection.length === 1 && selection[0]?.type === PERSON,
+            sidebar: OrgPersonInspector,
+            sheet: OrgPersonInspector,
+          }),
         () =>
           registry.registerPanel("blanco.org.position-details", {
             title: "Position details",

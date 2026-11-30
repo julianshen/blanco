@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
-import type { Op, Scene, SceneNode } from "@blanco/model";
+import { sha256Utf8, type Op, type Scene, type SceneNode } from "@blanco/model";
+import type { PanelProps, PresentationPlugin, PresentationRegistry } from "@blanco/react";
 import { runTransaction } from "@blanco/rules";
 import { OrgChartSurface, OrgPositionInspector, createOrgPlugin } from "./index";
 
 type TestSession = Parameters<typeof createEditor>[0];
 type TestChange = Parameters<Parameters<TestSession["subscribe"]>[0]>[0];
+type TestTextListener = Parameters<ReturnType<TestSession["text"]>["subscribe"]>[0];
 
 afterEach(cleanup);
 
@@ -54,7 +56,7 @@ function makeOrgNodes(): readonly SceneNode[] {
       order: "b1",
       pose: { x: 0, y: 0, w: 180, h: 60, r: 0 },
       props: {},
-      texts: { name: "Ada Lovelace" },
+      texts: { name: "Ada Lovelace", title: "Engineer" },
       assetIds: [],
     },
     {
@@ -108,6 +110,7 @@ function openOrgFixture() {
   const plugin = createOrgPlugin();
   const rules = collectRuleSet([plugin]);
   if (!rules.ok) throw new Error(rules.problem.message);
+  const ruleSet = rules.value;
   let seq = 1;
   let scene: Scene = {
     format: "blanco",
@@ -124,45 +127,53 @@ function openOrgFixture() {
   const textContent = (nodeId: string, field: string): string =>
     scene.nodes.find((n) => n.id === nodeId)?.texts[field] ?? "";
 
+  const submitted: (readonly Op[])[] = [];
+  function apply(
+    ops: readonly Op[],
+    source: "local" | "remote",
+  ): ReturnType<TestSession["submit"]> {
+    const outcome = runTransaction(ruleSet, {
+      context: { actorId: "u1", role: "owner", scene, now: 100, readPrivate: () => null },
+      ops,
+      env: { requestId: "t" },
+    });
+    if (!outcome.ok) return outcome;
+    seq += 1;
+    scene = outcome.value.applied.scene;
+    currentSnapshot = { seq, epoch: 0, pendingIds: [] as const, scene };
+    const change: TestChange = {
+      source,
+      affected: outcome.value.applied.affected,
+      snapshot: currentSnapshot,
+    };
+    for (const listener of listeners) listener(change);
+    return {
+      ok: true as const,
+      value: {
+        txnId: `tx-${String(seq)}`,
+        affected: outcome.value.applied.affected,
+        local: "persisted" as const,
+        settled: Promise.resolve({
+          ok: true as const,
+          value: {
+            seq,
+            epoch: 0,
+            outcome: "applied" as const,
+            skipped: [],
+          },
+        }),
+      },
+    };
+  }
   const session: TestSession = {
     boardId: "org-1",
     role: "owner",
     capabilities: [],
     snapshot: () => currentSnapshot,
     status: () => localStatus,
-    submit(ops: readonly Op[]) {
-      const outcome = runTransaction(rules.value, {
-        context: { actorId: "u1", role: "owner", scene, now: 100, readPrivate: () => null },
-        ops,
-        env: { requestId: "t" },
-      });
-      if (!outcome.ok) return outcome;
-      seq += 1;
-      scene = outcome.value.applied.scene;
-      currentSnapshot = { seq, epoch: 0, pendingIds: [] as const, scene };
-      const change: TestChange = {
-        source: "local",
-        affected: outcome.value.applied.affected,
-        snapshot: currentSnapshot,
-      };
-      for (const listener of listeners) listener(change);
-      return {
-        ok: true as const,
-        value: {
-          txnId: `tx-${String(seq)}`,
-          affected: outcome.value.applied.affected,
-          local: "persisted" as const,
-          settled: Promise.resolve({
-            ok: true as const,
-            value: {
-              seq,
-              epoch: 0,
-              outcome: "applied" as const,
-              skipped: [],
-            },
-          }),
-        },
-      };
+    submit(ops) {
+      submitted.push(ops);
+      return apply(ops, "local");
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -181,10 +192,27 @@ function openOrgFixture() {
           const cur = textContent(nodeId, field);
           const next = `${cur.slice(0, Number(from))}${insert}${cur.slice(Number(to))}`;
           return session.submit([
-            { op: "field.set", target: "node", id: nodeId, path: ["texts", field], value: next },
+            {
+              op: "text.replaceIf",
+              at: { nodeId, field },
+              expectedHash: sha256Utf8(cur),
+              text: next,
+            },
           ]);
         },
-        subscribe: () => () => undefined,
+        subscribe(listener: TestTextListener) {
+          let previous = textContent(nodeId, field);
+          const callback = ({ source }: TestChange) => {
+            const live = textContent(nodeId, field);
+            if (live === previous) return;
+            previous = live;
+            listener(live, source);
+          };
+          listeners.add(callback);
+          return () => {
+            listeners.delete(callback);
+          };
+        },
         release: () => undefined,
       };
     },
@@ -198,7 +226,13 @@ function openOrgFixture() {
   };
   const editor = createEditor(session, { plugins: [plugin], newId: () => "id" });
   editor.execute("core.select.set", { ids: ["pos-eng"] }, "host");
-  return { session, editor, plugin };
+  return {
+    session,
+    editor,
+    plugin,
+    submitted,
+    remote: (ops: readonly Op[]) => apply(ops, "remote"),
+  };
 }
 
 describe("TASK-34 U-01 org chart UI", () => {
@@ -257,4 +291,192 @@ describe("TASK-34 U-01 org chart UI", () => {
     editor.dispose();
     await session.close();
   });
+});
+
+function getPanel(plugin: PresentationPlugin, node: SceneNode, surface: PanelProps["surface"]) {
+  const matches: Parameters<PresentationRegistry["registerPanel"]>[1][] = [];
+  const finish = { ok: true as const, value: () => undefined };
+  const registration = plugin.present({
+    registerView: () => finish,
+    registerPanel(_id, panel) {
+      if (panel.appliesTo([node])) matches.push(panel);
+      return finish;
+    },
+  });
+  if (!registration.ok) throw new Error(registration.problem.message);
+  registration.value();
+  expect(matches).toHaveLength(1);
+  const panel = matches[0];
+  if (!panel) throw new Error(`Missing panel for ${node.type}`);
+  return panel[surface];
+}
+
+it.each(["sidebar", "sheet"] as const)(
+  "TASK-59: department %s keeps focused name input and submits one bound text edit",
+  async (surface) => {
+    const { session, editor, plugin, submitted, remote } = openOrgFixture();
+    const node = session.snapshot().scene.nodes.find(({ id }) => id === "dept-eng");
+    if (!node) throw new Error("Missing department fixture");
+    try {
+      const Panel = getPanel(plugin, node, surface);
+      render(<Panel editor={editor} selection={[node.id]} surface={surface} />);
+      const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+      expect(name.value).toBe("Engineering");
+      name.focus();
+      name.setSelectionRange(name.value.length, name.value.length);
+      fireEvent.compositionStart(name);
+      fireEvent.input(name, { target: { value: "Engineering 部" } });
+      act(() => {
+        expect(
+          remote([{ op: "field.set", target: "node", id: node.id, path: ["color"], value: "blue" }])
+            .ok,
+        ).toBe(true);
+      });
+      expect(screen.getByRole("textbox", { name: "Name" })).toBe(name);
+      expect(document.activeElement).toBe(name);
+      expect(name.value).toBe("Engineering 部");
+      expect(submitted).toEqual([]);
+      fireEvent.compositionEnd(name, { data: " 部" });
+      await waitFor(() => {
+        expect(submitted).toEqual([
+          [
+            {
+              op: "text.replaceIf",
+              at: { nodeId: node.id, field: "name" },
+              expectedHash: sha256Utf8("Engineering"),
+              text: "Engineering 部",
+            },
+          ],
+        ]);
+      });
+      fireEvent.input(name, { target: { value: "" } });
+      fireEvent.blur(name);
+      await waitFor(() => {
+        expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain(
+          "name must be string",
+        );
+      });
+      expect(session.snapshot().scene.nodes.find(({ id }) => id === node.id)?.texts["name"]).toBe(
+        "Engineering 部",
+      );
+    } finally {
+      cleanup();
+      editor.dispose();
+      await session.close();
+    }
+  },
+);
+
+it.each(["sidebar", "sheet"] as const)(
+  "TASK-59: person %s uses independent bound fields and one position command per change",
+  async (surface) => {
+    const { session, editor, plugin, submitted, remote } = openOrgFixture();
+    const node = session.snapshot().scene.nodes.find(({ id }) => id === "person-1");
+    if (!node) throw new Error("Missing person fixture");
+    try {
+      const Panel = getPanel(plugin, node, surface);
+      render(<Panel editor={editor} selection={[node.id]} surface={surface} />);
+      const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+      const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Title" });
+      expect(name.value).toBe("Ada Lovelace");
+      expect(title.value).toBe("Engineer");
+      expect(screen.getByRole("button", { name: "Unassign Engineering director" })).toBeTruthy();
+
+      name.focus();
+      name.setSelectionRange(name.value.length, name.value.length);
+      fireEvent.compositionStart(name);
+      fireEvent.input(name, { target: { value: "Ada Lovelace 博士" } });
+      act(() => {
+        expect(
+          remote([
+            {
+              op: "text.replaceIf",
+              at: { nodeId: node.id, field: "title" },
+              expectedHash: sha256Utf8("Engineer"),
+              text: "Lead engineer",
+            },
+          ]).ok,
+        ).toBe(true);
+      });
+      expect(title.value).toBe("Lead engineer");
+      expect(screen.getByRole("textbox", { name: "Name" })).toBe(name);
+      expect(document.activeElement).toBe(name);
+      expect(name.value).toBe("Ada Lovelace 博士");
+      expect(submitted).toEqual([]);
+      fireEvent.compositionEnd(name, { data: " 博士" });
+      await waitFor(() => {
+        expect(submitted).toHaveLength(1);
+      });
+      expect(submitted[0]).toEqual([
+        {
+          op: "text.replaceIf",
+          at: { nodeId: node.id, field: "name" },
+          expectedHash: sha256Utf8("Ada Lovelace"),
+          text: "Ada Lovelace 博士",
+        },
+      ]);
+      title.focus();
+      fireEvent.input(title, { target: { value: "Distinguished engineer" } });
+      fireEvent.blur(title);
+      await waitFor(() => {
+        expect(submitted).toHaveLength(2);
+      });
+      expect(submitted[1]).toEqual([
+        {
+          op: "text.replaceIf",
+          at: { nodeId: node.id, field: "title" },
+          expectedHash: sha256Utf8("Lead engineer"),
+          text: "Distinguished engineer",
+        },
+      ]);
+
+      const assign = screen.getByRole("combobox", { name: "Assign position" });
+      fireEvent.change(assign, { target: { value: "pos-ops" } });
+      expect(submitted).toHaveLength(3);
+      expect(submitted[2]).toEqual([
+        { op: "field.set", target: "node", id: "pos-ops", path: ["personId"], value: node.id },
+      ]);
+      expect(screen.getByRole("button", { name: "Unassign Operations director" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Unassign Engineering director" }));
+      expect(submitted).toHaveLength(4);
+      expect(submitted[3]).toEqual([
+        { op: "field.set", target: "node", id: "pos-eng", path: ["personId"], value: null },
+      ]);
+      expect(
+        session.snapshot().scene.nodes.find(({ id }) => id === "pos-ops")?.props["personId"],
+      ).toBe(node.id);
+
+      act(() => {
+        expect(remote([{ op: "node.lock", id: "pos-gm", locked: true }]).ok).toBe(true);
+      });
+      fireEvent.change(assign, { target: { value: "pos-gm" } });
+      expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain(
+        "Locked objects: pos-gm",
+      );
+      expect(submitted).toHaveLength(4);
+      expect(
+        session.snapshot().scene.nodes.find(({ id }) => id === "pos-gm")?.props["personId"],
+      ).toBeNull();
+    } finally {
+      cleanup();
+      editor.dispose();
+      await session.close();
+    }
+  },
+);
+
+it("TASK-59: departments and people are selectable in the Org diagram", async () => {
+  const { editor, session, submitted } = openOrgFixture();
+  const view = render(<OrgChartSurface editor={editor} />);
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Engineering" }));
+    expect(editor.view().selection).toEqual(["dept-eng"]);
+    fireEvent.click(screen.getByRole("button", { name: "Ada Lovelace" }));
+    expect(editor.view().selection).toEqual(["person-1"]);
+    expect(submitted).toEqual([]);
+  } finally {
+    view.unmount();
+    editor.dispose();
+    await session.close();
+  }
 });

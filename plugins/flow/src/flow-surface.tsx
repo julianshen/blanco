@@ -219,7 +219,7 @@ export function FlowChartSurface({ editor }: { readonly editor: Editor }): React
                     <button
                       type="button"
                       data-flow-out={step.id}
-                      aria-label={`Connect from ${stepLabel(step)}`}
+                      aria-label={`Out, connect from ${stepLabel(step)}`}
                       onPointerDown={(event) => {
                         startConnect(step.id, event);
                       }}

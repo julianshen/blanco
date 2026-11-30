@@ -189,6 +189,19 @@ function openFlowFixture() {
 }
 
 describe("TASK-34 U-05 swimlane flowchart UI", () => {
+  it("TASK-58: an output button's name starts with its visible port label", async () => {
+    const { session, editor } = openFlowFixture();
+    const view = render(<FlowChartSurface editor={editor} />);
+    try {
+      const output = screen.getByRole("button", { name: "Out, connect from Revise content" });
+      expect(output.textContent).toBe("out →");
+    } finally {
+      view.unmount();
+      editor.dispose();
+      await session.close();
+    }
+  });
+
   it("moves steps across lanes updating responsibleRole, splits edges with insertStep, flags missing labels, and keys inputs across selection changes", async () => {
     const { session, editor } = openFlowFixture();
     const { rerender } = render(

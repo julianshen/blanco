@@ -16,18 +16,13 @@
   flex-basis: 100%;
 }
 
-[data-blanco-phone] .kanban-example {
-  grid-template-columns: minmax(0, 1fr) !important;
-  padding-bottom: var(--phone-bar-height);
-}
-
 [data-blanco-phone]
   .blanco-phone-menu
   :is([aria-label="Board files"], [aria-label="Insert image"]) {
   position: static !important;
 }
 
-[data-blanco-phone] :is(.kanban-example, .blanco-phone) :is(button, a, select, input, textarea) {
+[data-blanco-phone] :is(.demo-diagram, .blanco-phone) :is(button, a, select, input, textarea) {
   min-width: var(--phone-target);
   min-height: var(--phone-target) !important;
   box-sizing: border-box;
@@ -36,4 +31,14 @@
 [data-blanco-phone] .blanco-phone-menu a {
   display: flex;
   align-items: center;
+}
+
+[data-blanco-phone] .demo-diagram-toggle,
+[data-blanco-phone] .demo-canvas-inspector {
+  display: none;
+}
+
+[data-blanco-phone] .demo-diagram {
+  grid-template-columns: minmax(0, 1fr) !important;
+  padding-bottom: var(--phone-bar-height);
 }

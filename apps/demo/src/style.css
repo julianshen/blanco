@@ -15,9 +15,36 @@ body,
   position: absolute;
   z-index: 2;
 }
-.kanban-example {
+
+.demo-diagram {
+  display: grid;
   height: 100%;
   box-sizing: border-box;
-  overflow: auto;
   align-items: start;
+  overflow: auto;
+  gap: var(--split-pad);
+  padding: calc(var(--split-header) + var(--split-pad)) var(--split-pad)
+    calc(var(--split-target) + var(--split-pad));
+  background: var(--canvas);
+}
+
+.demo-diagram-content {
+  min-width: 0;
+}
+
+.demo-diagram-toggle {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 50%;
+  inset-block-end: var(--split-pad);
+  transform: translateX(-50%);
+}
+
+.demo-canvas-inspector {
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: 0;
+  inset-block-start: calc(var(--split-header) + var(--split-pad) + var(--split-target));
+  inset-block-end: calc(var(--split-target) + var(--split-pad));
+  overflow: auto;
 }

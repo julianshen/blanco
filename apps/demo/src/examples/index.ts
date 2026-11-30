@@ -1,28 +1,30 @@
-import type { Manifest, Plugin, Registry, ShapeDefinition } from "@blanco/editor";
-import type { Cleanup, Scene, SceneEdge, SceneNode } from "@blanco/model";
-import { orgShapes, createOrgRules, ORG_MANIFEST } from "@blanco/plugin-org/rules";
-import {
-  workshopShapes,
-  createWorkshopRules,
-  WORKSHOP_MANIFEST,
-} from "@blanco/plugin-workshop/rules";
-import { kanbanShapes, createKanbanRules, KANBAN_MANIFEST } from "@blanco/plugin-kanban/rules";
-import {
-  architectureShapes,
-  createArchitectureRules,
-  ARCHITECTURE_MANIFEST,
-  ARCHITECTURE_EDGE_TYPE,
-} from "@blanco/plugin-architecture/rules";
-import { flowShapes, createFlowRules, FLOW_MANIFEST } from "@blanco/plugin-flow/rules";
-import {
-  sequenceShapes,
-  createSequenceRules,
-  SEQUENCE_MANIFEST,
-} from "@blanco/plugin-sequence/rules";
-import { rackShapes, createRackRules, RACK_MANIFEST } from "@blanco/plugin-rack/rules";
-import { fabShapes, createFabRules, FAB_MANIFEST } from "@blanco/plugin-fab/rules";
+import type { ShapeDefinition } from "@blanco/editor";
+import type { Scene, SceneEdge, SceneNode } from "@blanco/model";
+import { createArchitecturePlugin } from "@blanco/plugin-architecture";
+import { ARCHITECTURE_EDGE_TYPE, architectureShapes } from "@blanco/plugin-architecture/rules";
+import { createFabPlugin } from "@blanco/plugin-fab";
+import { fabShapes } from "@blanco/plugin-fab/rules";
+import { createFlowPlugin } from "@blanco/plugin-flow";
+import { flowShapes } from "@blanco/plugin-flow/rules";
+import { kanbanPlugin } from "@blanco/plugin-kanban";
+import { kanbanShapes } from "@blanco/plugin-kanban/rules";
+import { createOrgPlugin } from "@blanco/plugin-org";
+import { orgShapes } from "@blanco/plugin-org/rules";
+import { createRackPlugin } from "@blanco/plugin-rack";
+import { rackShapes } from "@blanco/plugin-rack/rules";
+import { createSequencePlugin } from "@blanco/plugin-sequence";
+import { sequenceShapes } from "@blanco/plugin-sequence/rules";
+import { tablePlugin } from "@blanco/plugin-table";
+import { fieldPortId, tableEntity } from "@blanco/plugin-table/rules";
+import { createWorkshopPlugin } from "@blanco/plugin-workshop";
+import { workshopShapes } from "@blanco/plugin-workshop/rules";
+import type { PresentationPlugin } from "@blanco/react";
 
-type DomainRules = Parameters<Registry["registerRules"]>[0];
+export const demoActorId = "demo-user";
+
+export type ExampleId =
+  "org" | "workshop" | "kanban" | "architecture" | "flow" | "sequence" | "rack" | "fab" | "table";
+
 type Node = (
   kind: string,
   id: string,
@@ -36,28 +38,26 @@ type Node = (
 ) => SceneNode;
 
 export interface Example {
-  readonly id: string;
+  readonly id: ExampleId;
   readonly name: string;
   readonly description: string;
   readonly scene: Scene;
-  readonly shapes: readonly ShapeDefinition[];
-  readonly rules: DomainRules;
-  readonly plugin: Plugin;
+  readonly plugin: PresentationPlugin;
 }
 
 function example(
-  id: string,
+  id: ExampleId,
   name: string,
   title: string,
   description: string,
-  manifest: Manifest,
+  plugin: PresentationPlugin,
   shapes: readonly ShapeDefinition[],
-  rules: DomainRules,
   diagram: (node: Node) => {
     readonly nodes: readonly SceneNode[];
     readonly edges?: readonly SceneEdge[];
   },
 ): Example {
+  const { manifest } = plugin;
   let serial = 0;
   const { nodes, edges = [] } = diagram((kind, nodeId, x, y, patch) => {
     const type = `${manifest.id}.${kind}`;
@@ -77,36 +77,10 @@ function example(
       assetIds: [],
     };
   });
-  const plugin: Plugin = {
-    manifest,
-    activate(registry) {
-      const cleanups: Cleanup[] = [];
-      const dispose = (): void => {
-        for (const cleanup of cleanups.splice(0).reverse()) cleanup();
-      };
-      const jobs = [
-        ...shapes
-          .filter((shape) => manifest.shapeTypes.includes(shape.type))
-          .map((shape) => () => registry.registerShape(shape)),
-        () => registry.registerRules(rules),
-      ];
-      for (const job of jobs) {
-        const result = job();
-        if (!result.ok) {
-          dispose();
-          return result;
-        }
-        cleanups.push(result.value);
-      }
-      return { ok: true, value: dispose };
-    },
-  };
   return {
     id,
     name,
     description,
-    shapes,
-    rules,
     plugin,
     scene: {
       format: "blanco",
@@ -128,9 +102,8 @@ export const examples: readonly Example[] = [
     "Organization chart",
     "Engineering reporting lines",
     "Positions, people and reporting lines",
-    ORG_MANIFEST,
+    createOrgPlugin(),
     orgShapes,
-    createOrgRules(),
     (n) => ({
       nodes: [
         n("department", "engineering", 120, 96, { texts: { name: "Engineering" } }),
@@ -155,9 +128,8 @@ export const examples: readonly Example[] = [
     "Brainstorming and dot voting",
     "Neighborhood ideas",
     "Ideas and a local practice vote",
-    WORKSHOP_MANIFEST,
+    createWorkshopPlugin({ actorId: demoActorId }),
     workshopShapes,
-    createWorkshopRules(),
     (n) => ({
       nodes: [
         n("theme", "theme", 120, 100, { texts: { title: "Make walking easier" } }),
@@ -187,9 +159,8 @@ export const examples: readonly Example[] = [
     "Kanban task board",
     "City Guide Launch",
     "Cards, columns and work-in-progress limits",
-    KANBAN_MANIFEST,
+    kanbanPlugin,
     kanbanShapes,
-    createKanbanRules({ hardWip: false }),
     (n) => ({
       nodes: [
         n("board", "delivery", 90, 100, { texts: { title: "Delivery board" } }),
@@ -235,9 +206,8 @@ export const examples: readonly Example[] = [
     "Software architecture",
     "Image processing system",
     "Services, queues and storage links",
-    ARCHITECTURE_MANIFEST,
+    createArchitecturePlugin(),
     architectureShapes,
-    createArchitectureRules(),
     (n) => ({
       nodes: [
         n("service", "web", 100, 145, { texts: { name: "Upload API" } }),
@@ -266,14 +236,17 @@ export const examples: readonly Example[] = [
     "Swimlane flowchart",
     "Route review workflow",
     "A two-branch decision in a review lane",
-    FLOW_MANIFEST,
+    createFlowPlugin(),
     flowShapes,
-    createFlowRules(),
     (n) => ({
       nodes: [
         n("lane", "review", 100, 100, {
           props: { responsibleRole: "Reviewer" },
           texts: { title: "Route review" },
+        }),
+        n("lane", "updates", 100, 345, {
+          props: { responsibleRole: "Contributor" },
+          texts: { title: "Route updates" },
         }),
         n("activity", "inspect", 135, 160, {
           props: { laneId: "review", responsibleRole: "Reviewer" },
@@ -283,8 +256,14 @@ export const examples: readonly Example[] = [
           props: { laneId: "review", responsibleRole: "Reviewer" },
           texts: { label: "Ready to publish?" },
         }),
-        n("end", "publish", 650, 160, { texts: { label: "Publish" } }),
-        n("activity", "revise", 360, 320, { texts: { label: "Revise route" } }),
+        n("end", "publish", 650, 160, {
+          props: { laneId: "review", responsibleRole: "Reviewer" },
+          texts: { label: "Publish" },
+        }),
+        n("activity", "revise", 360, 405, {
+          props: { laneId: "updates", responsibleRole: "Contributor" },
+          texts: { label: "Revise route" },
+        }),
       ],
       edges: [
         ["inspect", "ready", ""],
@@ -307,9 +286,8 @@ export const examples: readonly Example[] = [
     "Sequence diagram",
     "Walk time request",
     "Participants, a call and its return",
-    SEQUENCE_MANIFEST,
+    createSequencePlugin(),
     sequenceShapes,
-    createSequenceRules(),
     (n) => ({
       nodes: [
         n("participant", "app", 150, 100, { texts: { name: "City app" } }),
@@ -338,9 +316,8 @@ export const examples: readonly Example[] = [
     "Data center rack",
     "Network rack A",
     "Mounted equipment and a spare switch",
-    RACK_MANIFEST,
+    createRackPlugin(),
     rackShapes,
-    createRackRules(),
     (n) => ({
       nodes: [
         n("room", "room", 100, 100, { texts: { title: "Network room" } }),
@@ -364,9 +341,8 @@ export const examples: readonly Example[] = [
     "Fab layout",
     "Process bay layout",
     "Equipment footprints and clearance zones",
-    FAB_MANIFEST,
+    createFabPlugin(),
     fabShapes,
-    createFabRules(),
     (n) => ({
       nodes: [
         n("plan", "plan", 80, 90, { texts: { name: "Process bay A" } }),
@@ -385,5 +361,103 @@ export const examples: readonly Example[] = [
         }),
       ],
     }),
+  ),
+  example(
+    "table",
+    "ER tables",
+    "Order relationships",
+    "Tables with stable, connectable field ports",
+    tablePlugin,
+    [tableEntity],
+    (n) => {
+      const nodes = [
+        n("entity", "customers", 16, 32, {
+          texts: { title: "Customers" },
+          props: {
+            fields: {
+              "customer-email": {
+                partId: "customer-email",
+                name: "email",
+                type: "text",
+                key: false,
+                order: "z",
+              },
+              "customer-id": {
+                partId: "customer-id",
+                name: "id",
+                type: "uuid",
+                key: true,
+                order: "h",
+              },
+            },
+          },
+        }),
+        n("entity", "orders", 246, 72, {
+          texts: { title: "Orders" },
+          props: {
+            fields: {
+              "order-id": { partId: "order-id", name: "id", type: "uuid", key: true, order: "h" },
+              "order-customer": {
+                partId: "order-customer",
+                name: "customer_id",
+                type: "uuid",
+                key: false,
+                order: "q",
+              },
+            },
+          },
+        }),
+        n("entity", "items", 476, 118, {
+          texts: { title: "Order items" },
+          props: {
+            fields: {
+              "item-id": { partId: "item-id", name: "id", type: "uuid", key: true, order: "h" },
+              "item-order": {
+                partId: "item-order",
+                name: "order_id",
+                type: "uuid",
+                key: false,
+                order: "q",
+              },
+            },
+          },
+        }),
+      ];
+      const bound = (target: string, partId: string, side: "left" | "right"): SceneEdge["a"] => {
+        const node = nodes.find(({ id }) => id === target);
+        const portId = fieldPortId(partId, side);
+        const port = node && tableEntity.geometry.ports(node).find(({ id }) => id === portId);
+        if (!node || !port) throw new Error(`Missing table fixture port ${portId}`);
+        return {
+          kind: "bound",
+          target,
+          portId,
+          fallback: { x: node.pose.x + port.at.x, y: node.pose.y + port.at.y },
+        };
+      };
+      const edges: SceneEdge[] = [
+        {
+          id: "orders-customer",
+          type: "core.connector",
+          v: 1,
+          order: "ta",
+          a: bound("customers", "customer-id", "right"),
+          b: bound("orders", "order-customer", "left"),
+          props: {},
+          texts: {},
+        },
+        {
+          id: "items-order",
+          type: "core.connector",
+          v: 1,
+          order: "tb",
+          a: bound("orders", "order-id", "right"),
+          b: bound("items", "item-order", "left"),
+          props: {},
+          texts: {},
+        },
+      ];
+      return { nodes, edges };
+    },
   ),
 ];

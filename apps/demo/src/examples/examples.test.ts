@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
+import { collectRuleSet } from "@blanco/editor";
 import { canonicalJson, validateScene } from "@blanco/model";
 import { readNativeFile, writeNativeFile } from "@blanco/export";
 import { examples } from "./index";
 
-it("D-01: all eight example scenes pass the model, shape and matching domain validators", () => {
+it("D-01: all example scenes pass the model, shape and matching domain validators", () => {
   expect(examples.map((example) => example.id)).toEqual([
     "org",
     "workshop",
@@ -13,13 +14,19 @@ it("D-01: all eight example scenes pass the model, shape and matching domain val
     "sequence",
     "rack",
     "fab",
+    "table",
   ]);
-  for (const { id, scene, shapes, rules } of examples) {
+  for (const { id, scene, plugin } of examples) {
+    const result = collectRuleSet([plugin]);
+    if (!result.ok) throw new Error(result.problem.message);
+    const registry = result.value;
+    const rules = registry.rulesFor(scene.nodes[0]?.type ?? "");
+    if (!rules) throw new Error(`Missing rules for ${id}`);
     expect(scene.nodes.length, id).toBeGreaterThan(1);
     expect(scene.plugins, id).toEqual([{ id: rules.pluginId, version: rules.version }]);
     expect(validateScene(scene), id).toEqual([]);
     for (const node of scene.nodes) {
-      const shape = shapes.find((shape) => shape.type === node.type);
+      const shape = registry.shape(node.type);
       expect(shape, node.id).toBeDefined();
       expect(shape?.validate(node), node.id).toEqual([]);
     }

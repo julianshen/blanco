@@ -25,7 +25,7 @@ async function scanAxe(page: Page, state: string, out: ViolationRecord[]): Promi
   }
 }
 
-test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 8 examples, inspector, dialogs, phone", async ({
+test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 9 examples, inspector, dialogs, phone", async ({
   page,
 }) => {
   const violations: ViolationRecord[] = [];
@@ -35,12 +35,12 @@ test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 8 examples, inspe
   await expect(page.getByRole("heading", { name: "Examples" })).toBeVisible();
   await scanAxe(page, "start-page", violations);
 
-  // 2. All 8 example boards
+  // 2. All 9 example boards
   const exampleCount = await page
     .getByRole("region", { name: "Examples" })
     .getByRole("button")
     .count();
-  expect(exampleCount).toBe(8);
+  expect(exampleCount).toBe(9);
   for (let i = 0; i < exampleCount; i++) {
     await page.goto("/");
     const btn = page.getByRole("region", { name: "Examples" }).getByRole("button").nth(i);
@@ -50,7 +50,7 @@ test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 8 examples, inspe
     await scanAxe(page, `example:${label}`, violations);
   }
 
-  // 3. Inspector with selection (Kanban example has Board.Inspector mounted)
+  // 3. Inspector with selection (Kanban card properties)
   await page.goto("/");
   await page.getByRole("button", { name: /Kanban task board/ }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
@@ -138,7 +138,7 @@ test("TASK-38 Q-04, Q-06, RV38-03: keyboard-only walk via real Tab with visible 
   // Tab to Whiteboard, open inline editor with Enter, commit initial text, then edit again and Undo
   await tabTo(page, page.getByRole("region", { name: "Whiteboard" }));
   await page.keyboard.press("Enter");
-  const editorBox = page.locator("textarea");
+  const editorBox = page.getByRole("textbox", { name: "Edit text", exact: true });
   await expect(editorBox).toBeFocused();
   await editorBox.fill("First");
   await page.keyboard.press("Escape");
