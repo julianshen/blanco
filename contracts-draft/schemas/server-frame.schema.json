@@ -123,6 +123,12 @@
             "$ref": "model.schema.json#/$defs/op"
           }
         },
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "model.schema.json#/$defs/asset"
+          }
+        },
         "description": {
           "$ref": "model.schema.json#/$defs/historyDescription"
         },

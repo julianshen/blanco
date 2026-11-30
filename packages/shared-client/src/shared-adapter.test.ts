@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   canonicalJson,
   LIMITS,
+  sha256Hex,
   type Capability,
   type ClientFrame,
   type JsonValue,
@@ -14,7 +15,7 @@ import {
 } from "@blanco/model";
 import { coreRules, coreShapes, createRuleSet } from "@blanco/rules";
 import { defineAdapterContract, type Change, type Receipt, type Session } from "@blanco/session";
-import { createMemoryPendingStore, createSharedAdapter } from "./index";
+import { createMemoryPendingStore, createSharedAdapter, type SharedAdapterOptions } from "./index";
 import { createAuthority, type Authority } from "./testing/authority";
 
 function must<T>(result: Result<T>): T {
@@ -856,6 +857,260 @@ it("TASK-42: shared asset port returns unavailable and omitted features have no 
     expect(result).toMatchObject({ ok: false, problem: { code: "UNAVAILABLE" } });
   }
   await a.close();
+});
+
+describe("TASK-76 B-03 shared uploads", () => {
+  const image = (): Blob => new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+  const denied = {
+    ok: false,
+    problem: {
+      code: "UNAVAILABLE",
+      message: "The object store is unavailable",
+      requestId: "asset-store-1",
+      retryable: true,
+    },
+  } as const;
+
+  async function setupUpload(role: "editor" | "viewer" = "editor", offered = true) {
+    let finishPut: (result: Result<void>) => void = () => {
+      throw new Error("No upload was started");
+    };
+    const h = createAuthority(seed(), rules, {
+      roles: { a: role },
+      assets: {
+        put: () =>
+          new Promise<Result<void>>((resolve) => {
+            finishPut = resolve;
+          }),
+      },
+    });
+    const options = h.options("a");
+    const transport = options.assetTransport;
+    if (!transport) throw new Error("The authority has no asset transport");
+    const reserve = vi.spyOn(transport, "reserve");
+    const put = vi.spyOn(transport, "put");
+    const read = vi.spyOn(transport, "read");
+    const configured = {
+      ...options,
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            onMessage(listener) {
+              return link.onMessage((frame) => {
+                listener(
+                  frame.t === "welcome" && !offered
+                    ? {
+                        ...frame,
+                        capabilities: frame.capabilities.filter((item) => item !== "assets"),
+                      }
+                    : frame,
+                );
+              });
+            },
+          };
+        },
+      },
+    } satisfies SharedAdapterOptions;
+    const session = must(await createSharedAdapter(configured).open({ boardId: "room" }));
+    await h.flush();
+    return {
+      h,
+      session,
+      reserve,
+      put,
+      read,
+      finish: (result: Result<void>) => {
+        finishPut(result);
+      },
+    };
+  }
+
+  it("hashes and reserves before uploading, and keeps the session pending until ready", async () => {
+    const { session, reserve, put, read, finish } = await setupUpload();
+    try {
+      const file = image();
+      const { assetId } = must(await session.assets.stage(file, "picture.png"));
+      expect(reserve).toHaveBeenCalledExactlyOnceWith(
+        "room",
+        {
+          assetId,
+          sha256: sha256Hex(new Uint8Array(await file.arrayBuffer())),
+          bytes: 3,
+          mediaType: "image/png",
+          name: "picture.png",
+        },
+        expect.any(String),
+        expect.any(AbortSignal),
+      );
+      expect(put).toHaveBeenCalledExactlyOnceWith("room", assetId, file, expect.any(AbortSignal));
+      expect(reserve.mock.invocationCallOrder[0]).toBeLessThan(
+        put.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(session.assets.status(assetId)).toBe("pending");
+      expect(session.status()).toEqual({ kind: "online", pending: 1 });
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      await vi.waitFor(() => {
+        expect(session.assets.status(assetId)).toBe("ready");
+        expect(session.status()).toEqual({ kind: "online", pending: 0 });
+      });
+      const result = must(await session.assets.read(assetId, "original"));
+      expect(read).toHaveBeenCalledExactlyOnceWith(
+        "room",
+        assetId,
+        "original",
+        expect.any(AbortSignal),
+      );
+      expect(await session.assets.read(assetId, "preview")).toMatchObject({ ok: true });
+      expect(read).toHaveBeenLastCalledWith("room", assetId, "preview", expect.any(AbortSignal));
+      expect(result.type).toBe("image/png");
+      expect(new Uint8Array(await result.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+      await session.close();
+      expect(session.assets.status(assetId)).toBe("unavailable");
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("TASK76-C01: waits for a ready asset and applies its authoritative commit metadata", async () => {
+    const { h, session, finish } = await setupUpload();
+    const peer = await open(h, "b");
+    try {
+      await h.flush();
+      const { assetId } = must(await session.assets.stage(image(), "picture.png"));
+      const op = { op: "asset.attach", assetId } as const;
+      expect(session.submit([op])).toMatchObject({ ok: false });
+      expect(h.sent).toHaveLength(0);
+      const finished = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      must(await finished);
+      const receipt = must(session.submit([op]));
+      expect(session.snapshot().scene.assets).toEqual([]);
+      expect(session.status()).toEqual({ kind: "online", pending: 1 });
+      await h.flush();
+      expect(await outcome(receipt)).toBe("applied");
+      expect(peer.snapshot().scene.assets).toMatchObject([{ id: assetId, name: "picture.png" }]);
+      expect(session.snapshot().scene.assets).toEqual(peer.snapshot().scene.assets);
+    } finally {
+      await Promise.all([session.close(), peer.close()]);
+    }
+  });
+
+  it("TASK76-C01: refuses an attachment commit without metadata for a new asset", async () => {
+    const { h, session, finish } = await setupUpload();
+    const options = h.options("b");
+    const peer = must(
+      await createSharedAdapter({
+        ...options,
+        transport: {
+          connect(url) {
+            const link = options.transport.connect(url);
+            return {
+              ...link,
+              onMessage: (listener) =>
+                link.onMessage((frame) => {
+                  if (frame.t === "commit") {
+                    const { assets, ...incomplete } = frame;
+                    expect(assets).toHaveLength(1);
+                    listener(incomplete);
+                  } else {
+                    listener(frame);
+                  }
+                }),
+            };
+          },
+        },
+      }).open({ boardId: "room" }),
+    );
+    try {
+      await h.flush();
+      const { assetId } = must(await session.assets.stage(image(), "picture.png"));
+      const uploaded = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      must(await uploaded);
+      const receipt = must(session.submit([{ op: "asset.attach", assetId }]));
+      await h.flush();
+      expect(await outcome(receipt)).toBe("applied");
+      expect(peer.snapshot()).toMatchObject({ seq: 0, scene: { assets: [] } });
+      expect(peer.status()).toMatchObject({ kind: "offline" });
+    } finally {
+      await Promise.all([session.close(), peer.close()]);
+    }
+  });
+
+  it("retries a failed PUT for the same reservation and retains the server problem", async () => {
+    const { h, session, reserve, put, finish } = await setupUpload();
+    try {
+      const { assetId } = must(await session.assets.stage(image(), "picture.png"));
+      const initial = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(denied);
+      expect(await initial).toEqual(denied);
+      expect(session.assets.status(assetId)).toBe("failed");
+      expect(session.assets.problem(assetId)).toEqual(denied.problem);
+      expect(session.status()).toEqual({ kind: "online", pending: 1 });
+      const moved = must(session.submit([place("card", 72)]));
+      await h.flush();
+      expect(await outcome(moved)).toBe("applied");
+      expect(h.scene().nodes.find(({ id }) => id === "card")?.pose.x).toBe(72);
+      expect(session.status()).toEqual({ kind: "online", pending: 1 });
+      const retried = session.assets.retry(assetId);
+      expect(session.assets.status(assetId)).toBe("pending");
+      await vi.waitFor(() => {
+        expect(put).toHaveBeenCalledTimes(2);
+      });
+      finish({ ok: true, value: undefined });
+      expect(await retried).toEqual({ ok: true, value: { assetId } });
+      expect(put.mock.calls.map(([, id]) => id)).toEqual([assetId, assetId]);
+      expect(reserve).toHaveBeenCalledTimes(1);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("uses the same idempotency key and metadata when retrying a failed reservation", async () => {
+    const { session, reserve, put, finish } = await setupUpload();
+    try {
+      const file = image();
+      reserve.mockResolvedValueOnce(denied);
+      expect(await session.assets.stage(file, "picture.png")).toEqual(denied);
+      expect(put).not.toHaveBeenCalled();
+      const { assetId } = must(await session.assets.stage(file, "picture.png"));
+      expect(reserve.mock.calls[0]).toEqual(reserve.mock.calls[1]);
+      expect(put).toHaveBeenCalledExactlyOnceWith("room", assetId, file, expect.any(AbortSignal));
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      await vi.waitFor(() => {
+        expect(session.assets.status(assetId)).toBe("ready");
+      });
+    } finally {
+      await session.close();
+    }
+  });
+
+  it.each([
+    ["viewer", true, "PERMISSION_DENIED"],
+    ["editor", false, "UNAVAILABLE"],
+  ] as const)(
+    "does not reserve as %s when the welcome offer is %s",
+    async (role, offered, code) => {
+      const { session, reserve } = await setupUpload(role, offered);
+      try {
+        expect(session.capabilities.includes("assets")).toBe(offered);
+        expect(await session.assets.stage(image(), "picture.png")).toMatchObject({
+          ok: false,
+          problem: { code },
+        });
+        expect(reserve).not.toHaveBeenCalled();
+      } finally {
+        await session.close();
+      }
+    },
+  );
 });
 
 it("C-07: latest presence wins, oversized updates are rejected, and reconnect resends after ready", async () => {

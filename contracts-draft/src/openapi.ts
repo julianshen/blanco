@@ -41,7 +41,14 @@ function parameters(operation: Operation): JsonValue[] {
     name: parameter.name,
     in: "query",
     required: parameter.required,
-    schema: { type: "integer", minimum: parameter.minimum },
+    schema:
+      "minimum" in parameter
+        ? { type: "integer", minimum: parameter.minimum }
+        : {
+            type: "string",
+            enum: [...parameter.values],
+            ...(parameter.default === undefined ? {} : { default: parameter.default }),
+          },
   }));
   return [...fromPath, ...query, ...key];
 }

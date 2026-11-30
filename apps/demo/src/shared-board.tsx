@@ -2,6 +2,7 @@ import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { Board, BoardProvider } from "@blanco/react";
 import type { Session } from "@blanco/session";
+import type { SharedClientSession } from "@blanco/shared-client";
 import { color, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
@@ -14,6 +15,7 @@ import {
 import { IdentityChooser, InviteJoin } from "./shared-identity";
 import { ShareDialog } from "./shared-share";
 import { ExampleContents, exampleView, type ExampleView } from "./example-view";
+import { InsertImage } from "./insert-image";
 import {
   openSharedBoard,
   sharedApi,
@@ -164,12 +166,12 @@ function Room({
   readonly rules: Rules;
   readonly plugins: readonly Plugin[];
 }): ReactNode {
-  const [session, setSession] = useState<Session>();
+  const [session, setSession] = useState<SharedClientSession>();
   const [error, setError] = useState("");
   const [example, setExample] = useState<ExampleView>({ kind: undefined, kanban: undefined });
   useEffect(() => {
     const lifetime = new AbortController();
-    let current: Session | undefined;
+    let current: SharedClientSession | undefined;
     const stop = (): void => {
       lifetime.abort();
       void current?.close();
@@ -232,6 +234,44 @@ function Room({
   );
 }
 
+function UnavailableImages({ session }: { readonly session: SharedClientSession }): ReactNode {
+  const [images, setImages] = useState<readonly { id: string; name: string; reason: string }[]>([]);
+  useEffect(() => {
+    const update = (): void => {
+      const { scene } = session.snapshot();
+      const referenced = new Set(scene.nodes.flatMap(({ assetIds }) => assetIds));
+      setImages(
+        scene.assets.flatMap(({ id, name }) => {
+          const reason = session.assets.readProblem(id, "original")?.message;
+          return referenced.has(id) && reason ? [{ id, name, reason }] : [];
+        }),
+      );
+    };
+    const stopScene = session.subscribe(update);
+    const stopResources = session.resources.subscribe((kind) => {
+      if (kind === "asset") update();
+    });
+    update();
+    return () => {
+      stopScene();
+      stopResources();
+    };
+  }, [session]);
+  return (
+    images.length > 0 && (
+      <ul className="demo-shared-image-notices" aria-label="Unavailable images">
+        {images.map(({ id, name, reason }) => (
+          <li key={id}>
+            <span role="status">
+              {name} · Image unavailable: {reason}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )
+  );
+}
+
 function ActiveRoom({
   url,
   route,
@@ -244,7 +284,7 @@ function ActiveRoom({
   readonly route: ReturnType<typeof sharedRoute>;
   readonly room: string;
   readonly plugins: readonly Plugin[];
-  readonly session: Session;
+  readonly session: SharedClientSession;
   readonly example: ExampleView;
 }): ReactNode {
   const subscribeStatus = useCallback(
@@ -291,7 +331,9 @@ function ActiveRoom({
             {links}
           </details>
         </div>
-        <ExampleContents example={example} primary />
+        <ExampleContents example={example} primary showKanbanCanvas />
+        <InsertImage shared={session} />
+        <UnavailableImages session={session} />
       </BoardProvider>
       {showShare && (
         <ShareDialog

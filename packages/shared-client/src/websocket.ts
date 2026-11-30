@@ -1,4 +1,5 @@
 import {
+  ASSET_MEDIA_TYPES,
   CAPABILITIES,
   ENGINES,
   LIMITS,
@@ -34,6 +35,24 @@ function watermark(value: unknown, minimum: number): boolean {
 
 function actor(value: unknown): boolean {
   return record(value) && stringFields(value, "id", "name");
+}
+
+function asset(value: unknown): boolean {
+  if (!record(value)) return false;
+  const { id, name, sha256, mediaType, size, width, height } = value;
+  return (
+    typeof id === "string" &&
+    id.length > 0 &&
+    typeof name === "string" &&
+    typeof sha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(sha256) &&
+    oneOf(mediaType, ASSET_MEDIA_TYPES) &&
+    typeof size === "number" &&
+    watermark(size, 1) &&
+    size <= LIMITS.assetBytes &&
+    watermark(width, 1) &&
+    watermark(height, 1)
+  );
 }
 
 function problem(value: unknown): boolean {
@@ -127,6 +146,8 @@ function validFrame(value: unknown): value is ServerFrame {
         actor(value["actor"]) &&
         stringFields(value, "txnId") &&
         (value["description"] === undefined || validHistoryDescription(value["description"])) &&
+        (value["assets"] === undefined ||
+          (Array.isArray(value["assets"]) && value["assets"].every(asset))) &&
         Array.isArray(value["ops"]) &&
         value["ops"].every((op: unknown) => record(op) && oneOf(op["op"], OP_TYPES))
       );

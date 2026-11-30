@@ -1,13 +1,51 @@
-import type { ExportPolicy, JsonValue, PresenceValue, Result } from "@blanco/model";
-import type { Adapter, OpenRequest, PresencePort, ResourcePort, Session } from "@blanco/session";
+import type {
+  ExportPolicy,
+  HttpBodies,
+  Id,
+  JsonValue,
+  PresenceValue,
+  Problem,
+  Result,
+} from "@blanco/model";
+import type {
+  Adapter,
+  AssetPort,
+  OpenRequest,
+  PresencePort,
+  ResourcePort,
+  Session,
+} from "@blanco/session";
 import type { SharedAdapterOptions as ConnectionOptions } from "./contracts";
 import type { PendingStore } from "./pending-store";
 
 /** [draft] Phase 2 extends the existing connection options with host-supplied services. */
 export interface SharedAdapterOptions extends ConnectionOptions {
   readonly http?: (operationId: string, input: JsonValue) => Promise<Result<JsonValue>>;
+  readonly assetTransport?: AssetTransport;
   readonly pendingStore?: PendingStore;
   readonly exportPolicy?: ExportPolicy;
+}
+
+/** Authenticated board-scoped HTTP requests, supplied by the host. */
+export interface AssetTransport {
+  reserve(
+    boardId: Id,
+    input: HttpBodies["reserveAssetRequest"],
+    key: string,
+    signal: AbortSignal,
+  ): Promise<Result<HttpBodies["assetReservation"]>>;
+  put(boardId: Id, assetId: Id, file: Blob, signal: AbortSignal): Promise<Result<void>>;
+  read(
+    boardId: Id,
+    assetId: Id,
+    variant: Parameters<AssetPort["read"]>[1],
+    signal: AbortSignal,
+  ): Promise<Result<Blob>>;
+}
+
+export interface SharedAssetPort extends AssetPort {
+  problem(assetId: Id): Problem | undefined;
+  readProblem(assetId: Id, variant: Parameters<AssetPort["read"]>[1]): Problem | undefined;
 }
 
 interface ValidatingPresencePort extends PresencePort {
@@ -16,6 +54,7 @@ interface ValidatingPresencePort extends PresencePort {
 
 /** [draft] Shared callers can observe local presence validation through the concrete adapter. */
 export interface SharedClientSession extends Session {
+  readonly assets: SharedAssetPort;
   readonly presence: ValidatingPresencePort;
   readonly resources: ResourcePort;
 }

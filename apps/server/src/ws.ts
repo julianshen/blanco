@@ -19,7 +19,7 @@ import type { Validators } from "./validation.ts";
 import type { Clock } from "./http.ts";
 import { BOARD_WS_PATH } from "./http.ts";
 import { problem } from "./problems.ts";
-import type { SubmitService } from "./submit.ts";
+import { commitAssets, type SubmitService } from "./submit.ts";
 import type { AclBus, ResetBus } from "./events.ts";
 import { statePath } from "./recovery.ts";
 
@@ -320,6 +320,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
           }
           for (const commit of commits) {
             if (commit.seq <= since) continue;
+            const assets = await commitAssets(deps.storage, commit);
             sendFrame(socket, {
               t: "commit",
               epoch: commit.epoch,
@@ -328,6 +329,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
               actor: { id: commit.actorId, name: actorName(commit.actorId) },
               at: commit.at,
               ops: commit.ops,
+              ...(assets.length === 0 ? {} : { assets }),
               ...(commit.description === undefined ? {} : { description: commit.description }),
             });
           }

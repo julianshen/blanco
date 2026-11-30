@@ -134,3 +134,30 @@ it.each([7, "📍".repeat(201), "Move <em>card</em>"])(
     expect(socket.readyState).toBe(3);
   },
 );
+
+it.each([null, [null], [{ id: "image", name: "pixel.png" }]])(
+  "TASK76-C01: rejects malformed commit asset metadata (%j)",
+  (assets) => {
+    const socket = new Socket();
+    const connection = createWebSocketTransport(() => socket).connect("wss://example.test/sync");
+    const seen: ServerFrame[] = [];
+    connection.onMessage((frame) => {
+      seen.push(frame);
+    });
+    socket.open();
+    socket.message(
+      JSON.stringify({
+        t: "commit",
+        epoch: 1,
+        seq: 1,
+        txnId: "invalid-image",
+        actor: { id: "a", name: "Alice" },
+        ops: [{ op: "asset.attach", assetId: "image" }],
+        assets,
+        at: 0,
+      }),
+    );
+    expect(seen).toEqual([]);
+    expect(socket.readyState).toBe(3);
+  },
+);

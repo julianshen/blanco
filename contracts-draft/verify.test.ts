@@ -656,6 +656,17 @@ describe("HTTP operations (arch p17)", () => {
     }
     expect(readJson("openapi.json")).toEqual(JSON.parse(JSON.stringify(built)));
   });
+
+  it("TASK76-C02: getAsset defaults to preview and offers original", () => {
+    expect(
+      at(buildOpenApi(), "paths", "/boards/{boardId}/assets/{assetId}", "get", "parameters"),
+    ).toContainEqual({
+      name: "variant",
+      in: "query",
+      required: false,
+      schema: { type: "string", enum: ["preview", "original"], default: "preview" },
+    });
+  });
 });
 
 describe("one typed sample of every operation and frame validates", () => {
@@ -801,6 +812,30 @@ describe("one typed sample of every operation and frame validates", () => {
 
   it.each(serverFrames)("server frame $t", (frame) => {
     expect(problems("server-frame.schema.json", frame)).toEqual([]);
+  });
+
+  it("TASK76-C01: commit assets carry complete scene metadata", () => {
+    const server = serverFrames.find((frame) => frame.t === "commit");
+    if (!server) throw new Error("Missing commit frame fixture");
+    const commit: ServerFrame = {
+      ...server,
+      ops: [{ op: "asset.attach", assetId: "asset-1" }],
+      assets: [
+        {
+          id: "asset-1",
+          sha256: "a".repeat(64),
+          name: "pixel.png",
+          mediaType: "image/png",
+          size: 128,
+          width: 8,
+          height: 4,
+        },
+      ],
+    };
+    expect(problems("server-frame.schema.json", commit)).toEqual([]);
+    expect(
+      problems("server-frame.schema.json", { ...commit, assets: [{ id: "asset-1" }] }),
+    ).not.toEqual([]);
   });
 
   it.each([

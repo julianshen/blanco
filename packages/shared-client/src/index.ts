@@ -1,7 +1,9 @@
 export { createSharedAdapter } from "./shared-adapter";
 export type { Connection, Transport } from "./contracts";
 export type {
+  AssetTransport,
   SharedAdapterOptions,
+  SharedAssetPort,
   SharedClientAdapter,
   SharedClientSession,
 } from "./phase2-contracts";

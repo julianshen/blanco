@@ -67,6 +67,21 @@
   padding-block-start: var(--shared-gap);
 }
 
+[data-blanco-phone] :is(.demo-shared-image, .demo-shared-image-notices) {
+  --shared-image-offset: var(--phone-bar-height);
+}
+
+.demo-shared-image-notices {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: var(--shared-gap);
+  inset-block-end: calc(var(--shared-gap) + var(--shared-image-offset, 0px));
+  margin: 0;
+  padding: var(--shared-gap);
+  background: var(--shared-panel);
+  list-style: none;
+}
+
 .demo-shared-header {
   flex-wrap: wrap;
   align-items: center;

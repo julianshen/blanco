@@ -15,6 +15,7 @@ import type {
   OrderKey,
   Pose,
   Scene,
+  SceneAsset,
   SceneNode,
   TextAddress,
   TextKey,
@@ -359,6 +360,8 @@ export interface CommitFrame {
   readonly txnId: string;
   readonly actor: Actor;
   readonly ops: readonly Op[];
+  /** Server-resolved metadata for assets registered by this commit. [draft] */
+  readonly assets?: readonly SceneAsset[];
   /** [draft, P-03] The submitted history description, when supplied. */
   readonly description?: string;
   /** Server time in milliseconds since the epoch. [product p10 "author, time"; field name is draft] */

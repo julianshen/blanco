@@ -3,12 +3,17 @@ import {
   PROBLEM_CODES,
   type Checkpoint,
   type HttpBodies,
+  type Id,
   type ProblemCode,
   type Result,
 } from "@blanco/model";
 import type { collectRuleSet } from "@blanco/editor";
-import type { Session } from "@blanco/session";
-import { createSharedAdapter, createWebSocketTransport } from "@blanco/shared-client";
+import {
+  createSharedAdapter,
+  createWebSocketTransport,
+  type AssetTransport,
+  type SharedClientSession,
+} from "@blanco/shared-client";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
 
@@ -100,8 +105,9 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 interface ApiOptions {
-  readonly method?: "PATCH" | "DELETE";
+  readonly method?: "PATCH" | "DELETE" | "PUT";
   readonly body?: unknown;
+  readonly file?: Blob;
   readonly key?: string;
   readonly signal?: AbortSignal;
 }
@@ -109,6 +115,7 @@ interface ApiOptions {
 interface SharedApi {
   signIn(): Promise<Result<HttpBodies["demoSession"]>>;
   authorized<T>(path: string, options?: ApiOptions): Promise<Result<T>>;
+  readonly assets: AssetTransport;
 }
 
 export function sharedApi(
@@ -121,33 +128,48 @@ export function sharedApi(
     path: string,
     options: ApiOptions = {},
     bearer?: string,
+    decode: (response: Response) => Promise<T> = (response) => response.json() as Promise<T>,
   ): Promise<Result<T>> {
-    const { method, body, key, signal } = options;
+    const { method, body, file, key, signal } = options;
     try {
       const response = await fetch(scopedUrl(origin, path), {
         method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           ...(bearer === undefined ? {} : { Authorization: `Bearer ${bearer}` }),
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          ...(file === undefined ? {} : { "Content-Type": file.type }),
           ...(key === undefined ? {} : { "Idempotency-Key": key }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(file === undefined
+          ? body === undefined
+            ? {}
+            : { body: JSON.stringify(body) }
+          : { body: file }),
         signal: signal === undefined ? lifetime : AbortSignal.any([lifetime, signal]),
         redirect: "error",
         credentials: "omit",
         cache: "no-store",
       });
+      if (response.ok) return { ok: true, value: await decode(response) };
       const value: unknown = await response.json();
-      if (response.ok) return { ok: true, value: value as T };
       const error = record(value);
       const code = PROBLEM_CODES.find((choice) => choice === error?.["code"]);
-      return problem(
-        code ?? "UNAVAILABLE",
-        typeof error?.["message"] === "string"
-          ? error["message"]
-          : "The server refused the request",
-        response.status >= 500 || error?.["retryable"] === true,
-      );
+      if (!code || typeof error?.["message"] !== "string" || typeof error["requestId"] !== "string")
+        return problem("UNAVAILABLE", "The server refused the request", response.status >= 500);
+      const affected: unknown = error["affected"];
+      return {
+        ok: false,
+        problem: {
+          code,
+          message: error["message"],
+          requestId: error["requestId"],
+          retryable: error["retryable"] === true,
+          ...(Array.isArray(affected) &&
+          affected.every((id): id is string => typeof id === "string")
+            ? { affected }
+            : {}),
+        },
+      };
     } catch {
       return problem("UNAVAILABLE", "Could not reach the shared board server", true);
     }
@@ -161,15 +183,39 @@ export function sharedApi(
     return auth;
   }
 
-  async function authorized<T>(path: string, options?: ApiOptions): Promise<Result<T>> {
-    const result = await request<T>(path, options, token);
+  async function authorized<T>(
+    path: string,
+    options?: ApiOptions,
+    decode?: (response: Response) => Promise<T>,
+  ): Promise<Result<T>> {
+    const result = await request<T>(path, options, token, decode);
     if (result.ok || result.problem.code !== "UNAUTHENTICATED") return result;
     // The reference server signs tokens with a per-process secret. A restart invalidates them.
     const renewed = await signIn();
-    return renewed.ok ? request<T>(path, options, renewed.value.token) : renewed;
+    return renewed.ok ? request<T>(path, options, renewed.value.token, decode) : renewed;
   }
 
-  return { signIn, authorized };
+  const assetPath = (boardId: Id): string => `/api/v1/boards/${encodeURIComponent(boardId)}/assets`;
+  return {
+    signIn,
+    authorized,
+    assets: {
+      reserve: (boardId, body, key, signal) =>
+        authorized(assetPath(boardId), { body, key, signal }),
+      put: (boardId, assetId, file, signal) =>
+        authorized(
+          `${assetPath(boardId)}/${encodeURIComponent(assetId)}/content`,
+          { method: "PUT", file, signal },
+          () => Promise.resolve(),
+        ),
+      read: (boardId, assetId, variant, signal) =>
+        authorized(
+          `${assetPath(boardId)}/${encodeURIComponent(assetId)}?variant=${variant}`,
+          { signal },
+          (response) => response.blob(),
+        ),
+    },
+  };
 }
 
 export async function openSharedBoard(
@@ -177,7 +223,7 @@ export async function openSharedBoard(
   room: string,
   rules: Rules,
   signal: AbortSignal,
-): Promise<Result<Session>> {
+): Promise<Result<SharedClientSession>> {
   const { origin, identity } = route;
   const api = sharedApi(origin, identity, signal);
   const auth = await api.signIn();
@@ -190,6 +236,7 @@ export async function openSharedBoard(
     exportPolicy: board.value.exportPolicy,
     rules,
     transport: createWebSocketTransport(),
+    assetTransport: api.assets,
     pendingStore: createIndexedDbPendingStore({
       factory: indexedDB,
       name: `blanco-shared:${origin}`,

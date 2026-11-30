@@ -16,7 +16,7 @@ import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
-import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
 import { BoardFiles } from "./board-files";
@@ -32,6 +32,7 @@ import {
   importedBackend,
   normalizeImportedAssetIds,
 } from "./imported-boards";
+import { InsertImage } from "./insert-image";
 import { saveEditableFile } from "./native-download";
 import { OfflineStatus } from "./offline-status";
 import { StartPage } from "./start-page";
@@ -414,101 +415,6 @@ async function mount(): Promise<void> {
   window.addEventListener("pagehide", onPageHide, { once: true });
   window.addEventListener("hashchange", route);
   route();
-}
-
-function InsertImage(): ReactNode {
-  const editor = useEditor();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const canInsert = editor.session.capabilities.includes("assets");
-  if (!canInsert) return null;
-  return (
-    <section
-      aria-label="Insert image"
-      style={{
-        position: "absolute",
-        zIndex: 2,
-        bottom: size.space["4"],
-        insetInlineStart: size.space["3"],
-        display: "grid",
-        gap: size.space["1"],
-        background: color["surface.panel"],
-        borderRadius: size.radius.md,
-        padding: size.space["2"],
-      }}
-    >
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => inputRef.current?.click()}
-        style={{
-          cursor: busy ? "wait" : "pointer",
-          minHeight: size["target.min"],
-          paddingInline: size.space["3"],
-          border: `1px solid ${color["border.default"]}`,
-          borderRadius: size.radius.sm,
-          background: color["surface.panel"],
-          color: color["text.primary"],
-          font: "inherit",
-        }}
-      >
-        Insert image
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        aria-label="Insert image file"
-        aria-hidden="true"
-        tabIndex={-1}
-        accept="image/png,image/jpeg,image/webp"
-        disabled={busy}
-        style={{ display: "none" }}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (!file) return;
-          setBusy(true);
-          setError("");
-          void editor.session.assets
-            .stage(file, file.name)
-            .then((staged) => {
-              if (!staged.ok) {
-                setError(staged.problem.message);
-                return;
-              }
-              const outcome = editor.execute(
-                "core.asset.insert",
-                { assetId: staged.value.assetId },
-                "toolbar",
-              );
-              if (!outcome.ok) {
-                setError(outcome.problem.message);
-                return;
-              }
-              void outcome.value.receipt?.settled
-                .then((settled) => {
-                  if (!settled.ok) setError(settled.problem.message);
-                })
-                .catch((err: unknown) => {
-                  setError(err instanceof Error ? err.message : "Could not insert image");
-                });
-            })
-            .catch((err: unknown) => {
-              setError(err instanceof Error ? err.message : "Could not read asset bytes");
-            })
-            .finally(() => {
-              setBusy(false);
-            });
-        }}
-      />
-      {error && (
-        <span role="alert" style={{ color: color["text.danger"] }}>
-          {error}
-        </span>
-      )}
-    </section>
-  );
 }
 
 function Demo({

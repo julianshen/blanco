@@ -11,6 +11,7 @@ import type {
   JsonValue,
   Op,
   Role,
+  SceneAsset,
 } from "@blanco/model";
 
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
@@ -93,6 +94,7 @@ export interface CommitRecord {
   readonly txnId: string;
   readonly actorId: string;
   readonly ops: readonly Op[];
+  readonly assets?: readonly SceneAsset[];
   readonly description?: string;
   readonly undo: readonly Op[];
   readonly restored: readonly Id[];
@@ -220,6 +222,7 @@ export interface CommitInput {
   readonly txnId: string;
   readonly actorId: string;
   readonly ops: readonly Op[];
+  readonly assets?: readonly SceneAsset[];
   readonly description?: string;
   readonly undo: readonly Op[];
   readonly removed: readonly Id[];
@@ -459,6 +462,7 @@ interface CommitRow {
   readonly txn_id: string;
   readonly actor_id: string;
   readonly ops: readonly Op[];
+  readonly assets: readonly SceneAsset[] | null;
   readonly description: string | null;
   readonly undo: readonly Op[];
   readonly restored: readonly Id[] | null;
@@ -605,6 +609,7 @@ function commitRecord(row: CommitRow | undefined): CommitRecord | undefined {
     txnId: row.txn_id,
     actorId: row.actor_id,
     ops: row.ops,
+    ...(row.assets === null ? {} : { assets: row.assets }),
     ...(row.description === null ? {} : { description: row.description }),
     undo: row.undo,
     restored: row.restored ?? [],
@@ -721,6 +726,7 @@ export class PgliteStorage implements StoragePort {
       );
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS restored jsonb NOT NULL DEFAULT '[]'::jsonb;
       ALTER TABLE commits ADD COLUMN IF NOT EXISTS description text;
+      ALTER TABLE commits ADD COLUMN IF NOT EXISTS assets jsonb;
       ALTER TABLE invites ADD COLUMN IF NOT EXISTS max_uses integer NOT NULL DEFAULT 1;
       ALTER TABLE invites ADD COLUMN IF NOT EXISTS use_count integer NOT NULL DEFAULT 0;
       UPDATE invites SET expires_at = now() WHERE expires_at IS NULL;
@@ -1212,7 +1218,7 @@ export class PgliteStorage implements StoragePort {
 
   async findCommit(boardId: string, txnId: string): Promise<CommitRecord | undefined> {
     const result = await this.#db.query<CommitRow>(
-      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description, created_at
+      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description, assets, created_at
        FROM commits WHERE board_id = $1 AND txn_id = $2`,
       [boardId, txnId],
     );
@@ -1221,7 +1227,7 @@ export class PgliteStorage implements StoragePort {
 
   async loadCommits(boardId: string, epoch: number): Promise<readonly CommitRecord[]> {
     const result = await this.#db.query<CommitRow>(
-      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description, created_at
+      `SELECT board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description, assets, created_at
        FROM commits WHERE board_id = $1 AND epoch = $2 ORDER BY seq`,
       [boardId, epoch],
     );
@@ -1575,8 +1581,8 @@ export class PgliteStorage implements StoragePort {
     try {
       await this.#db.transaction(async (tx) => {
         await tx.query(
-          `INSERT INTO commits (board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9)`,
+          `INSERT INTO commits (board_id, epoch, seq, txn_id, actor_id, ops, undo, restored, description, assets)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10::jsonb)`,
           [
             input.boardId,
             input.epoch,
@@ -1587,6 +1593,7 @@ export class PgliteStorage implements StoragePort {
             JSON.stringify(input.undo),
             JSON.stringify(input.restored ?? []),
             input.description ?? null,
+            input.assets === undefined ? null : JSON.stringify(input.assets),
           ],
         );
         await tx.query(

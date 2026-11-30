@@ -36,6 +36,39 @@ import { planInverse } from "./undo.ts";
 import type { ResetBus } from "./events.ts";
 import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
 
+async function readyAttachments(
+  storage: StoragePort,
+  boardId: string,
+  ops: readonly Op[],
+): Promise<Map<Id, SceneAsset>> {
+  const attachments = new Map<Id, SceneAsset>();
+  for (const op of ops) {
+    if (op.op !== "asset.attach" || attachments.has(op.assetId)) continue;
+    const asset = await storage.getAsset(boardId, op.assetId);
+    if (asset?.state === "ready")
+      attachments.set(asset.id, {
+        id: asset.id,
+        sha256: asset.sha256,
+        name: asset.name,
+        mediaType: asset.mediaType,
+        size: asset.size,
+        width: asset.width,
+        height: asset.height,
+      });
+  }
+  return attachments;
+}
+
+export async function commitAssets(
+  storage: StoragePort,
+  commit: CommitRecord,
+): Promise<readonly SceneAsset[]> {
+  // Older demo rows can still be replayed from their reservations.
+  return (
+    commit.assets ?? [...(await readyAttachments(storage, commit.boardId, commit.ops)).values()]
+  );
+}
+
 export interface SubmitInput {
   readonly boardId: string;
   readonly actor: Actor;
@@ -188,28 +221,6 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
   const sameIds = (left: ReadonlySet<Id>, right: ReadonlySet<Id>): boolean =>
     left.size === right.size && [...left].every((id) => right.has(id));
 
-  const attachmentsFor = async (
-    boardId: string,
-    ops: readonly Op[],
-  ): Promise<Map<Id, SceneAsset>> => {
-    const attachments = new Map<Id, SceneAsset>();
-    for (const op of ops) {
-      if (op.op !== "asset.attach" || attachments.has(op.assetId)) continue;
-      const asset = await deps.storage.getAsset(boardId, op.assetId);
-      if (asset?.state === "ready")
-        attachments.set(asset.id, {
-          id: asset.id,
-          sha256: asset.sha256,
-          name: asset.name,
-          mediaType: asset.mediaType,
-          size: asset.size,
-          width: asset.width,
-          height: asset.height,
-        });
-    }
-    return attachments;
-  };
-
   /** Verify the complete durable prefix before making a checkpoint addressable. */
   const replayDurable = async (
     board: BoardRecord,
@@ -233,7 +244,9 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       if (commit.boardId !== board.id || commit.epoch !== board.epoch || commit.seq !== seq + 1)
         return undefined;
       for (const id of commit.restored) tombstones.delete(id);
-      const attachments = await attachmentsFor(board.id, commit.ops);
+      const attachments = new Map(
+        (await commitAssets(deps.storage, commit)).map((asset) => [asset.id, asset]),
+      );
       const applied = applyOps(durable, commit.ops, {
         requestId: commit.txnId,
         isTombstoned: (id) => tombstones.has(id),
@@ -326,7 +339,9 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       if (commit.seq <= checkpointSeq) continue;
       needsReset ||= commit.restored.length > 0;
       for (const id of commit.restored) tombstones.delete(id);
-      const attachments = await attachmentsFor(boardId, commit.ops);
+      const attachments = new Map(
+        (await commitAssets(deps.storage, commit)).map((asset) => [asset.id, asset]),
+      );
       const applied = applyOps(scene, commit.ops, {
         requestId: commit.txnId,
         isTombstoned: (id) => tombstones.has(id),
@@ -591,7 +606,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           };
         }
         const restored = new Set(history?.restored ?? []);
-        const attachments = await attachmentsFor(input.boardId, ops);
+        const attachments = await readyAttachments(deps.storage, input.boardId, ops);
         const engine = new RoomTextEngine(room.engineState, board.engine);
         const result = runTransaction(deps.rules, {
           context: {
@@ -614,6 +629,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         const normalized = engine.normalize(result.value.normalized);
         const seq = board.head + 1;
         const { description } = input.txn;
+        const priorAssetIds = new Set(room.scene.assets.map(({ id }) => id));
+        const assets = result.value.applied.scene.assets.filter(({ id }) => !priorAssetIds.has(id));
         const commit: CommitFrame = {
           t: "commit",
           epoch: board.epoch,
@@ -622,6 +639,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           actor: input.actor,
           at: deps.clock.now(),
           ops: normalized,
+          ...(assets.length === 0 ? {} : { assets }),
           ...(description === undefined ? {} : { description }),
         };
         const ack: AckFrame = {
@@ -658,6 +676,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             txnId: input.txn.id,
             actorId: input.actor.id,
             ops: normalized,
+            assets,
             ...(description === undefined ? {} : { description }),
             undo: result.value.applied.inverse,
             removed: result.value.applied.removed,

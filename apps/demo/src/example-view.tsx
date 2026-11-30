@@ -67,6 +67,7 @@ export function ExampleContents({
   canvasVisible = true,
   canvasClassName,
   primary = false,
+  showKanbanCanvas = false,
   insertActions,
   moreActions,
 }: {
@@ -74,6 +75,7 @@ export function ExampleContents({
   readonly canvasVisible?: boolean;
   readonly canvasClassName?: string;
   readonly primary?: boolean;
+  readonly showKanbanCanvas?: boolean;
   readonly insertActions?: ReactNode;
   readonly moreActions?: ReactNode;
 }): ReactNode {
@@ -82,7 +84,7 @@ export function ExampleContents({
   const custom = diagram(editor, example);
   const showingDiagram = custom !== null && !canvas;
   const toggle =
-    custom === null || example.kanban ? null : (
+    custom === null || (example.kanban && !showKanbanCanvas) ? null : (
       <button
         className="demo-split-control"
         type="button"

@@ -147,6 +147,10 @@ Needed before or during frontend work:
 
 Parked with the backend:
 
+- Which export-policy key gates original-resolution asset downloads (R-09 names `native` and
+  original-resolution downloads; TASK76-C02 keeps the `image` key until the owner rules). Viewing
+  an image on the board needs a distinct downscaled preview before it can be exempt from the
+  policy; until one exists, every asset read passes the policy check (TASK76-C02 amended).
 - HTTP bodies for invites, members, threads, version lists and activity (OD2-05).
 - Server normalization rules for operations and WebSocket close codes. Default retryability per
   problem code is needed by `packages/shared-client` and moves up when that package starts.

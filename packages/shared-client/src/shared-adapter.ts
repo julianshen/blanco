@@ -22,7 +22,6 @@ import type {
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type {
-  AssetPort,
   Change,
   Draft,
   DraftPort,
@@ -37,6 +36,7 @@ import type {
   TextBinding,
 } from "@blanco/session";
 import type { Connection } from "./contracts";
+import { SharedAssets } from "./assets";
 import type {
   SharedAdapterOptions,
   SharedClientAdapter,
@@ -121,6 +121,12 @@ function compareDrafts(a: Draft, b: Draft): number {
 
 function editable(role: Role): boolean {
   return role === "editor" || role === "owner";
+}
+
+function needsAssetMetadata(ops: readonly Op[], scene: Scene): boolean {
+  return ops.some(
+    (op) => op.op === "asset.attach" && !scene.assets.some(({ id }) => id === op.assetId),
+  );
 }
 
 function checkpointUrl(socketUrl: string, path: string): string {
@@ -227,12 +233,7 @@ class SharedSession implements SharedClientSession {
       }),
   };
 
-  readonly assets: AssetPort = {
-    stage: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
-    retry: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
-    read: () => Promise.resolve(err(this.problem("UNAVAILABLE", "Shared assets are unavailable"))),
-    status: () => "unavailable",
-  };
+  readonly assets: SharedAssets;
 
   constructor(
     readonly boardId: Id,
@@ -241,6 +242,17 @@ class SharedSession implements SharedClientSession {
     this.scope = { boardId, actorId: options.actor.id };
     if (options.exportPolicy) this.exportPolicy = options.exportPolicy;
     this.presence = new SharedPresence(options.clock, options.actor.id);
+    this.assets = new SharedAssets(
+      boardId,
+      options.assetTransport,
+      () => this.capabilities.includes("assets"),
+      () => editable(this.role) && !this.barrier,
+      (id) => this.confirmed.assets.some((asset) => asset.id === id),
+      (id) => {
+        if (id !== undefined) this.resourceChanges.emit({ kind: "asset", id });
+        this.refreshStatus();
+      },
+    );
     this.confirmed = copy({
       format: "blanco",
       version: 1,
@@ -429,6 +441,7 @@ class SharedSession implements SharedClientSession {
   private finish(problem = this.problem("UNAVAILABLE", "The session is closed")): void {
     if (this.closed) return;
     this.closed = true;
+    this.assets.close();
     this.cancelRetry?.();
     this.detach();
     for (const entry of this.pending.values()) entry.settle(err(problem));
@@ -496,8 +509,14 @@ class SharedSession implements SharedClientSession {
       ?.map((key) => this.known.get(key)?.rejected)
       .find((item) => item !== undefined);
     if (failedParent) return err(failedParent);
-    if (ops.some((op) => op.op === "asset.attach"))
-      return reject("UNAVAILABLE", "Shared assets are unavailable");
+    for (const op of ops) {
+      if (op.op !== "asset.attach") continue;
+      if (!this.capabilities.includes("assets"))
+        return reject("UNAVAILABLE", "Shared assets are unavailable");
+      if (this.view.scene.assets.some(({ id }) => id === op.assetId)) continue;
+      if (this.assets.status(op.assetId) !== "ready")
+        return reject("UNAVAILABLE", "The image upload is not ready");
+    }
     const historyOp = ops.find(isHistoryOp);
     if (historyOp) {
       if (ops.length !== 1) return reject("VALIDATION", "A history operation must be alone");
@@ -511,13 +530,15 @@ class SharedSession implements SharedClientSession {
     const txn = copy(submitted);
     const now = this.options.clock.now();
     const before = this.view.scene;
+    const waitForAssetMetadata = needsAssetMetadata(txn.ops, before);
     const text = this.projectedText.clone();
-    const result = historyOp
-      ? undefined
-      : this.project(txn, before, now, this.projectedTombstones, this.privateProjection, text);
+    const result =
+      historyOp || waitForAssetMetadata
+        ? undefined
+        : this.project(txn, before, now, this.projectedTombstones, this.privateProjection, text);
     if (result && !result.ok) return result;
     const journalOps = this.options.pendingStore
-      ? text.journalOps(result?.value.normalized ?? [])
+      ? text.journalOps(result?.value.normalized ?? (waitForAssetMetadata ? txn.ops : []))
       : [];
     if (result) text.reconcile(result.value.normalized, result.value.applied.scene);
     const projected = result?.value;
@@ -526,7 +547,11 @@ class SharedSession implements SharedClientSession {
       projected?.applied.affected ?? [],
       now,
       description,
-      projected ? writtenTexts(projected.normalized, before, projected.applied.scene) : [],
+      projected
+        ? writtenTexts(projected.normalized, before, projected.applied.scene)
+        : waitForAssetMetadata
+          ? journalTexts(txn.ops, [])
+          : [],
     );
     const { receipt } = entry;
     this.pending.set(id, entry);
@@ -753,6 +778,7 @@ class SharedSession implements SharedClientSession {
       if (
         entry.uncertain ||
         txn.ops.some(isHistoryOp) ||
+        needsAssetMetadata(txn.ops, scene) ||
         txn.dependsOn?.some((id) => blocked.has(id))
       ) {
         blocked.add(txn.id);
@@ -868,7 +894,7 @@ class SharedSession implements SharedClientSession {
     else
       status = {
         kind: this.link?.live ? "online" : "offline",
-        pending: this.pending.size + this.finalizing.size,
+        pending: this.pending.size + this.finalizing.size + this.assets.pending,
       };
     const prior = this.currentStatus;
     const changed =
@@ -893,7 +919,15 @@ class SharedSession implements SharedClientSession {
   }
 
   private negotiate(offered: readonly Capability[]): void {
-    const accepted = [...new Set(offered.filter((item) => implementedCapabilities.includes(item)))];
+    const accepted = [
+      ...new Set(
+        offered.filter((item) =>
+          item === "assets"
+            ? this.options.assetTransport !== undefined
+            : implementedCapabilities.includes(item),
+        ),
+      ),
+    ];
     if (
       accepted.length === this.negotiated.length &&
       accepted.every((item, i) => item === this.negotiated[i])
@@ -1364,10 +1398,22 @@ class SharedSession implements SharedClientSession {
   }
 
   private installCommit(commit: CommitFrame): readonly Id[] | undefined {
+    const assets = new Map(commit.assets?.map((asset) => [asset.id, asset]));
+    // Check before applying any text update from the commit.
+    if (
+      commit.ops.some(
+        (op) =>
+          op.op === "asset.attach" &&
+          !assets.has(op.assetId) &&
+          !this.confirmed.assets.some(({ id }) => id === op.assetId),
+      )
+    )
+      return undefined;
     const result = applyOps(this.confirmed, commit.ops, {
       requestId: commit.txnId,
       isTombstoned: (id) => this.tombstones.has(id),
       textEngine: (current, op) => this.confirmedText.apply(current, op),
+      assetInfo: (id) => assets.get(id),
     });
     if (!result.ok) return undefined;
     this.confirmedText.reconcile(commit.ops, result.value.scene);

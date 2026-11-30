@@ -26,12 +26,13 @@ export interface Operation {
   readonly request?: string;
   /** JSON success body, in the same form. Absent when not drafted or not JSON. */
   readonly response?: string;
-  /** Integer query parameters. [draft] */
-  readonly query?: readonly {
+  /** Query parameters. [draft] */
+  readonly query?: readonly ({
     readonly name: string;
     readonly required: boolean;
-    readonly minimum: number;
-  }[];
+  } & (
+    { readonly minimum: number } | { readonly values: readonly string[]; readonly default?: string }
+  ))[];
 }
 
 export const OPERATIONS = [
@@ -134,7 +135,10 @@ export const OPERATIONS = [
     path: "/boards/{boardId}/assets/{assetId}",
     minRole: "viewer",
     idempotent: false,
-    also: "Rechecks the effective role and export policy on every read.",
+    also: "Rechecks room membership and image export policy for both variants while both serve the stored original.",
+    query: [
+      { name: "variant", required: false, values: ["preview", "original"], default: "preview" },
+    ],
   },
   {
     id: "listInvites",

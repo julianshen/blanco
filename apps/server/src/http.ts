@@ -1444,6 +1444,7 @@ async function getAsset(
   id: string,
   boardId: string,
   assetId: string,
+  variants: readonly string[],
 ): Promise<void> {
   const actor = authenticate(request, deps);
   if (!actor) {
@@ -1455,6 +1456,12 @@ async function getAsset(
     sendProblem(response, notFound(id));
     return;
   }
+  const variant = variants[0] ?? "preview";
+  if (variants.length > 1 || (variant !== "preview" && variant !== "original")) {
+    sendProblem(response, problem("VALIDATION", "Use asset variant preview or original", id));
+    return;
+  }
+  // Both variants serve stored original bytes until a separate preview rendition exists.
   const policy = found.board.exportPolicy.image;
   if (policy === "none" || !roleAtLeast(found.role, policy)) {
     sendProblem(response, problem("PERMISSION_DENIED", "Export policy denies this image", id));
@@ -1625,6 +1632,7 @@ async function handle(
       id,
       decodeURIComponent(assetRoute[1] ?? ""),
       decodeURIComponent(assetRoute[2] ?? ""),
+      url.searchParams.getAll("variant"),
     );
     return;
   }

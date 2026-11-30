@@ -1,4 +1,4 @@
-import { canonicalDigestSync } from "@blanco/model";
+import { canonicalDigestSync, sha256Hex } from "@blanco/model";
 import type {
   AckFrame,
   Actor,
@@ -6,16 +6,20 @@ import type {
   ClientFrame,
   CommitFrame,
   HelloFrame,
+  HttpBodies,
   JsonValue,
   Op,
   PresenceValue,
+  Result,
+  Role,
   Scene,
+  SceneAsset,
   ServerFrame,
   Txn,
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
-import type { SharedAdapterOptions } from "../contracts";
+import type { AssetTransport, SharedAdapterOptions } from "../phase2-contracts";
 import { err, failure, fingerprint, Listeners, ok } from "../values";
 import { TextFields } from "../text-engine";
 
@@ -60,7 +64,20 @@ export interface Authority {
   quiesce(): Promise<void>;
 }
 
-export function createAuthority(initial: Scene, rules: RuleSet): Authority {
+interface AssetFixture {
+  readonly put?: (file: Blob, signal: AbortSignal) => Promise<Result<void>>;
+}
+
+interface AuthorityOptions {
+  readonly assets?: AssetFixture;
+  readonly roles?: Readonly<Record<string, Role>>;
+}
+
+export function createAuthority(
+  initial: Scene,
+  rules: RuleSet,
+  options: AuthorityOptions = {},
+): Authority {
   let scene = initial,
     epoch = 1,
     seq = 0,
@@ -90,7 +107,73 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
   const waiters: { epoch: number; release: () => void }[] = [];
   const tickets = new Map<string, string>();
   const timers = new Map<number, { at: number; task: () => void }>();
+  const assets = new Map<string, { input: HttpBodies["reserveAssetRequest"]; file?: Blob }>();
+  const reservations = new Map<
+    string,
+    { input: string; response: HttpBodies["assetReservation"] }
+  >();
   let timerId = 0;
+
+  const roleFor = (id: string): Role => options.roles?.[id] ?? "editor";
+
+  function assetTransport(actor: Actor): AssetTransport {
+    function writeProblem(boardId: string) {
+      if (boardId !== initial.id) return failure("NOT_FOUND", boardId, "Unknown board");
+      const role = roleFor(actor.id);
+      if (role !== "owner" && role !== "editor")
+        return failure("PERMISSION_DENIED", boardId, "Role cannot upload assets");
+      return undefined;
+    }
+
+    return {
+      reserve(boardId, input, key) {
+        const problem = writeProblem(boardId);
+        if (problem) return Promise.resolve(err(problem));
+        const scope = JSON.stringify([actor.id, key]);
+        const previous = reservations.get(scope);
+        const digest = fingerprint(input);
+        if (previous)
+          return Promise.resolve(
+            previous.input === digest
+              ? ok(previous.response)
+              : err(failure("ID_REUSE", key, "Reservation key was reused")),
+          );
+        const existing = assets.get(input.assetId);
+        if (existing && fingerprint(existing.input) !== digest)
+          return Promise.resolve(err(failure("CONFLICT", input.assetId, "Asset already exists")));
+        if (!existing) assets.set(input.assetId, { input });
+        const response = {
+          assetId: input.assetId,
+          status: existing?.file ? ("ready" as const) : ("pending" as const),
+          contentPath: `/api/v1/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(input.assetId)}/content`,
+        };
+        reservations.set(scope, { input: digest, response });
+        return Promise.resolve(ok(response));
+      },
+      async put(boardId, assetId, file, signal) {
+        const problem = writeProblem(boardId);
+        if (problem) return err(problem);
+        const asset = assets.get(assetId);
+        if (!asset) return err(failure("NOT_FOUND", assetId, "No asset reservation"));
+        const digest = sha256Hex(new Uint8Array(await file.arrayBuffer()));
+        if (file.size !== asset.input.bytes || digest !== asset.input.sha256)
+          return err(failure("VALIDATION", assetId, "The bytes do not match the reservation"));
+        if (asset.file) return ok(undefined);
+        const result = await options.assets?.put?.(file, signal);
+        if (result && !result.ok) return result;
+        asset.file = new Blob([file], { type: asset.input.mediaType });
+        return ok(undefined);
+      },
+      read(boardId, assetId) {
+        const asset = boardId === initial.id ? assets.get(assetId) : undefined;
+        return Promise.resolve(
+          asset?.file
+            ? ok(asset.file)
+            : err(failure(asset ? "CONFLICT" : "NOT_FOUND", assetId, "The asset is not ready")),
+        );
+      },
+    };
+  }
 
   function emit(peer: Peer, frame: ServerFrame): void {
     queue.push({
@@ -120,11 +203,26 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
   }
 
   function commit(actor: Actor, txn: Txn): ReturnType<typeof runTransaction> {
+    function assetInfo(id: string): SceneAsset | undefined {
+      const asset = assets.get(id);
+      const type = asset?.input.mediaType;
+      if (!asset?.file || (type !== "image/png" && type !== "image/jpeg" && type !== "image/webp"))
+        return undefined;
+      return {
+        id,
+        sha256: asset.input.sha256,
+        name: asset.input.name ?? id,
+        mediaType: type,
+        size: asset.file.size,
+        width: 1,
+        height: 1,
+      };
+    }
     const result = runTransaction(rules, {
       context: {
         scene,
         actorId: actor.id,
-        role: "editor",
+        role: roleFor(actor.id),
         now,
         readPrivate: (key) => privateValues.get(key),
       },
@@ -133,12 +231,15 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
         requestId: txn.id,
         isTombstoned: (id) => tombstones.has(id),
         textEngine: (current, op) => text.apply(current, op),
+        assetInfo,
       },
     });
     if (!result.ok) return result;
     text.reconcile(result.value.normalized, result.value.applied.scene);
     const normalized = text.normalize(result.value.normalized);
+    const previousAssetIds = new Set(scene.assets.map(({ id }) => id));
     scene = result.value.applied.scene;
+    const addedAssets = scene.assets.filter(({ id }) => !previousAssetIds.has(id));
     for (const id of result.value.applied.removed) tombstones.add(id);
     for (const { key, value } of result.value.privateWrites) {
       if (value === null) privateValues.delete(key);
@@ -152,6 +253,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       actor,
       at: now,
       ops: normalized,
+      ...(addedAssets.length === 0 ? {} : { assets: addedAssets }),
       ...(txn.description === undefined ? {} : { description: txn.description }),
     };
     history.push(frame);
@@ -184,10 +286,15 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
         epoch,
         head: seq,
         actor: peer.actor,
-        role: "editor",
+        role: roleFor(peer.actor.id),
         engine: "yjs-v1",
         rulesVersion: "test-1",
-        capabilities: ["offlineQueue", "presence", "richTextMerge"],
+        capabilities: [
+          "offlineQueue",
+          "presence",
+          "richTextMerge",
+          ...(options.assets ? (["assets"] as const) : []),
+        ],
         sessionId: frame.ticket,
       });
       if (requireReset || frame.epoch !== epoch || frame.since > seq) reset(peer);
@@ -301,6 +408,7 @@ export function createAuthority(initial: Scene, rules: RuleSet): Authority {
       return {
         actor,
         rules,
+        ...(options.assets ? { assetTransport: assetTransport(actor) } : {}),
         newId: () => `${actorId}-${String(++nextId)}`,
         issueTicket: (boardId) => {
           if (boardId !== initial.id)

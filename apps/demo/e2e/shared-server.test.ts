@@ -1,5 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
-import { mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +13,7 @@ import {
   type PresenceFrame,
   type ServerFrame,
 } from "@blanco/model";
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Page, type Response } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { createServer } from "vite";
@@ -927,57 +929,305 @@ test("C-07 S4: an offline insert and a concurrent online insert merge after reco
   }
 });
 
-test("S4: an uploaded image is readable by both members and stays inside its room", async ({
+test("TASK76-C01: Ian inserts an image and Yuki draws it live", async ({ browser, service }) => {
+  const room = await membersFixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  try {
+    const sender = await join(ian, service, room, "ian");
+    const peer = await join(yuki, service, room, "yuki");
+    for (const page of [ian, yuki]) {
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    }
+    await expect(ian.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
+    await selectSharedImage(ian);
+    for (const page of [ian, yuki]) {
+      await expectSharedImage(page);
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    }
+    for (const wire of [sender, peer]) {
+      expect(wire.sent.filter((frame) => frame.t === "hello")).toHaveLength(1);
+      expect(wire.received.filter((frame) => frame.t === "reset")).toHaveLength(1);
+    }
+    const submitted = sender.sent.filter((frame) => frame.t === "submit");
+    expect(submitted).toHaveLength(1);
+    const ops = submitted[0]?.txn.ops;
+    expect(ops?.map((op) => op.op)).toEqual(["asset.attach", "node.add", "node.assets"]);
+    const attachment = ops?.find((op) => op.op === "asset.attach");
+    expect(peer.received.find((frame) => frame.t === "commit" && frame.seq === 1)).toMatchObject({
+      txnId: submitted[0]?.txn.id,
+      assets: [
+        {
+          id: attachment?.assetId,
+          sha256: sha256Hex(sharedPng),
+          name: "pixel.png",
+          mediaType: "image/png",
+          size: sharedPng.length,
+          width: 8,
+          height: 4,
+        },
+      ],
+    });
+  } finally {
+    await Promise.all([ian.close(), yuki.close()]);
+  }
+});
+
+test("TASK76-C01: a reconnecting peer receives asset metadata in catch-up", async ({
+  browser,
   service,
-}, testInfo) => {
-  const room = await fixture(service);
-  const ian = await identity(service.server, "ian");
-  const yuki = await identity(service.server, "yuki");
-  const png = new Uint8Array(
-    Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    ),
-  );
-  const sha256 = sha256Hex(png);
-  const reservation = await request<HttpBodies["assetReservation"]>(
-    service.server,
-    `/boards/${room}/assets`,
+}) => {
+  test.setTimeout(60_000);
+  const room = await membersFixture(service);
+  const ian = await browser.newPage();
+  const peer = await browser.newPage();
+  try {
+    const sender = await join(ian, service, room, "ian");
+    const replay = await join(peer, service, room, "commenter");
+    await expect(peer.getByLabel("Connection state")).toContainText("commenter");
+    await peer.context().setOffline(true);
+    await replay.disconnect();
+
+    await selectSharedImage(ian);
+    await expectSharedImage(ian);
+    await expect(ian.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    const live = sender.received.find((frame) => frame.t === "commit" && frame.seq === 1);
+    if (live?.t !== "commit") throw new Error("Missing live attachment commit");
+    expect(live.assets).toHaveLength(1);
+
+    await service.stop();
+    await service.start();
+    await peer.context().setOffline(false);
+    await expect
+      .poll(() => replay.received.some((frame) => frame.t === "commit" && frame.seq === 1), {
+        timeout: 35_000,
+      })
+      .toBe(true);
+    expect(replay.received.find((frame) => frame.t === "commit" && frame.seq === 1)).toMatchObject({
+      txnId: live.txnId,
+      assets: live.assets,
+    });
+    expect(replay.sent.filter((frame) => frame.t === "hello").at(-1)).toMatchObject({
+      epoch: 1,
+      since: 0,
+    });
+    expect(replay.received.filter((frame) => frame.t === "reset")).toHaveLength(1);
+    await expectSharedImage(peer);
+  } finally {
+    await Promise.all([ian.close(), peer.close()]);
+  }
+});
+
+const sharedPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
+  "base64",
+);
+
+async function selectSharedImage(page: Page): Promise<void> {
+  await page.locator('input[type="file"][aria-label="Insert image file"]').setInputFiles({
+    name: "pixel.png",
+    mimeType: "image/png",
+    buffer: sharedPng,
+  });
+}
+
+async function expectSharedImage(page: Page): Promise<void> {
+  const canvas = page.locator("#board canvas").first();
+  await expect
+    .poll(() =>
+      canvas.evaluate((element) =>
+        Array.from(
+          (element as HTMLCanvasElement).getContext("2d")!.getImageData(60, 60, 1, 1).data,
+        ),
+      ),
+    )
+    .toEqual([23, 197, 41, 255]);
+}
+
+async function assetStoreServer(origin: string, marker: string, assetDir: string) {
+  const child = spawn(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `import { existsSync } from "node:fs";
+      import { createFileAssetStore } from "./src/assets.ts";
+      import { startServer } from "./src/server.ts";
+      import { PgliteStorage } from "./src/storage.ts";
+      class RestrictedImageStorage extends PgliteStorage {
+        async getBoard(id) {
+          const board = await super.getBoard(id);
+          return board && { ...board, exportPolicy: { ...board.exportPolicy, image: "owner" } };
+        }
+      }
+      const [origin, marker, assetDir] = process.argv.slice(1);
+      const store = createFileAssetStore(assetDir);
+      const service = await startServer({
+        config: {
+          port: 0, allowedOrigins: [origin], databaseUrl: "memory://",
+          demoIdentityEnabled: true, inviteSecretKey: "asset-store-browser-fixture",
+        },
+        storage: new RestrictedImageStorage("memory://"),
+        assetStore: {
+          ...store,
+          async put(key, bytes) {
+            if (existsSync(marker)) throw new Error("Fixture object store is offline");
+            await store.put(key, bytes);
+          },
+        },
+      });
+      process.stdout.write(service.url + "\\n");
+      process.once("SIGTERM", () => {
+        void service.close().then(() => process.exit(0), () => process.exit(1));
+      });`,
+      origin,
+      marker,
+      assetDir,
+    ],
     {
-      token: ian.token,
-      key: "e2e-reserve-asset",
-      body: { assetId: "e2e-pixel", sha256, mediaType: "image/png", bytes: png.byteLength },
+      cwd: fileURLToPath(new URL("../../server/", import.meta.url)),
+      stdio: ["ignore", "pipe", "pipe"],
     },
   );
-  expect(reservation).toMatchObject({ assetId: "e2e-pixel", status: "pending" });
-  const upload = await fetch(`${service.server}/api/v1/boards/${room}/assets/e2e-pixel/content`, {
-    method: "PUT",
-    headers: { authorization: `Bearer ${ian.token}` },
-    body: png,
+  const exited = once(child, "exit");
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString();
   });
-  expect(upload.status).toBe(204);
-  for (const session of [ian, yuki]) {
-    const response = await fetch(`${service.server}/api/v1/boards/${room}/assets/e2e-pixel`, {
-      headers: { authorization: `Bearer ${session.token}` },
-    });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toBe("image/png");
-    expect(Buffer.from(new Uint8Array(await response.arrayBuffer())).equals(Buffer.from(png))).toBe(
-      true,
-    );
+  const stop = async (): Promise<void> => {
+    child.kill("SIGTERM");
+    await exited;
+  };
+  try {
+    const server = await Promise.race([
+      new Promise<string>((resolve) => {
+        child.stdout.once("data", (data: Buffer) => {
+          resolve(data.toString().trim());
+        });
+      }),
+      exited.then(() => {
+        throw new Error(`Asset store fixture exited: ${stderr}`);
+      }),
+    ]);
+    return { server, stop };
+  } catch (error) {
+    await stop();
+    throw error;
   }
-  const { token } = ian;
-  const other = await request<HttpBodies["board"]>(service.server, "/boards", {
-    token,
-    key: "e2e-other-room",
-    body: { title: "Another room" },
-  });
-  const denied = await fetch(`${service.server}/api/v1/boards/${other.boardId}/assets/e2e-pixel`, {
-    headers: { authorization: `Bearer ${ian.token}` },
-  });
-  expect(denied.status).toBe(404);
-  await testInfo.attach("asset-http", {
-    body: JSON.stringify({ reservation, upload: upload.status, denied: denied.status }, null, 2),
-    contentType: "application/json",
-  });
+}
+
+test("TASK76-C02: retry recovers the upload and both asset variants enforce policy", async ({
+  browser,
+  page,
+  service,
+}, testInfo) => {
+  const dir = await mkdtemp(joinPath(tmpdir(), "blanco-asset-store-e2e-"));
+  const marker = joinPath(dir, "unavailable");
+  const guest = await browser.newPage();
+  let backend: Awaited<ReturnType<typeof assetStoreServer>> | undefined;
+  try {
+    await writeFile(marker, "");
+    backend = await assetStoreServer(service.origin, marker, joinPath(dir, "assets"));
+    const { server } = backend;
+    const { token } = await identity(server, "ian");
+    const { boardId } = await request<HttpBodies["board"]>(server, "/boards", {
+      token,
+      key: "create-upload-outage-fixture",
+      body: { title: "Shared planning" },
+    });
+    await seedKanban(server, boardId);
+    const viewer = await identity(server, "viewer");
+    const invite = await request<HttpBodies["createInviteResponse"]>(
+      server,
+      `/boards/${boardId}/invites`,
+      {
+        token,
+        key: "asset-preview-viewer",
+        body: { role: "viewer", expiresAt: Date.now() + 60_000 },
+      },
+    );
+    await request<HttpBodies["redeemInviteResponse"]>(server, "/invites/redeem", {
+      token: viewer.token,
+      key: "redeem-asset-preview-viewer",
+      body: { secret: invite.secret },
+    });
+    const url = new URL(roomUrl(service, boardId, "ian"));
+    url.searchParams.set("server", server);
+    const wire = await watchRoom(page);
+    await page.goto(url.href);
+    await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await expect(page.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
+    const isUpload = (response: Response): boolean =>
+      response.request().method() === "PUT" && response.url().endsWith("/content");
+    const [failed] = await Promise.all([page.waitForResponse(isUpload), selectSharedImage(page)]);
+    expect(failed.status()).toBe(503);
+    const failedProblem: unknown = await failed.json();
+    expect(failedProblem).toMatchObject({ code: "UNAVAILABLE", retryable: true });
+    await expect(page.getByRole("alert")).toContainText("The object store is unavailable");
+    await expect(page.getByLabel("Save state", { exact: true })).not.toHaveText("Synced");
+    expect(wire.sent.filter((frame) => frame.t === "submit")).toEqual([]);
+
+    await editTitle(page, "Walking time", "Walking time during outage");
+    await expect.poll(() => wire.received.some((frame) => frame.t === "ack")).toBe(true);
+    await expect(card(page, "Walking time during outage")).toBeVisible();
+    await expect(page.getByLabel("Save state", { exact: true })).not.toHaveText("Synced");
+
+    await rm(marker);
+    const [retried] = await Promise.all([
+      page.waitForResponse(isUpload),
+      page.getByRole("button", { name: "Retry upload" }).click(),
+    ]);
+    expect(retried.url()).toBe(failed.url());
+    expect(retried.status()).toBe(204);
+    const assetUrl = retried.url().slice(0, -"/content".length);
+    const headers = { Authorization: `Bearer ${token}` };
+    const read = await fetch(assetUrl, { headers });
+    expect((await fetch(`${assetUrl}?variant=preview`, { headers })).status).toBe(200);
+    expect((await fetch(`${assetUrl}?variant=original`, { headers })).status).toBe(200);
+    const viewerHeaders = { Authorization: `Bearer ${viewer.token}` };
+    for (const path of [assetUrl, `${assetUrl}?variant=preview`, `${assetUrl}?variant=original`]) {
+      const denied = await fetch(path, { headers: viewerHeaders });
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({
+        code: "PERMISSION_DENIED",
+        message: "Export policy denies this image",
+      });
+    }
+    expect((await fetch(`${assetUrl}?variant=unknown`, { headers })).status).toBe(400);
+    const other = await request<HttpBodies["board"]>(server, "/boards", {
+      token,
+      key: "other-upload-outage-board",
+      body: { title: "Another room" },
+    });
+    const crossRoom = new URL(assetUrl);
+    crossRoom.pathname = crossRoom.pathname.replace(boardId, other.boardId);
+    expect((await fetch(crossRoom, { headers })).status).toBe(404);
+    expect(read.status).toBe(200);
+    expect(read.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await read.arrayBuffer())).toEqual(sharedPng);
+    await expect(page.getByRole("button", { name: "Retry upload" })).toHaveCount(0);
+    await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await expect
+      .poll(() => wire.received.find((frame) => frame.t === "commit" && frame.seq === 3))
+      .toMatchObject({ assets: [{ name: "pixel.png" }] });
+    await page.getByRole("button", { name: "Show canvas", exact: true }).click();
+    await expectSharedImage(page);
+    const viewerUrl = new URL(url);
+    viewerUrl.searchParams.set("identity", "viewer");
+    await guest.goto(viewerUrl.href);
+    await guest.getByRole("button", { name: "Show canvas", exact: true }).click();
+    await expect(guest.getByRole("status").filter({ hasText: "Image unavailable" })).toHaveText(
+      "pixel.png · Image unavailable: Export policy denies this image",
+    );
+    await testInfo.attach("asset-store-retry", {
+      body: JSON.stringify({ failed: failedProblem, retried: retried.status(), read: read.status }),
+      contentType: "application/json",
+    });
+  } finally {
+    await Promise.all([page.close(), guest.close()]);
+    await backend?.stop();
+    await rm(dir, { force: true, recursive: true });
+  }
 });
