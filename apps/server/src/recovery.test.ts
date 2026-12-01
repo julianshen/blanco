@@ -1769,6 +1769,32 @@ it("R-25 C-04 T-03 T-06: authoritative heads reject stale revisions and targets 
   }
 });
 
+it("TASK-91 hard rule 9 R-25: a demoted author's history Undo resend replays without moving heads", async () => {
+  const server = await startTestServer();
+  try {
+    const { token, boardId } = await board(server);
+    const { socket } = await open(server, boardId, token);
+    await submit(server, socket, txn(boardId, "add", [{ op: "node.add", node: node("a") }]));
+    const undo = historyRequest(boardId, "undo-add", "undo", "add", 1);
+    const first = await submit(server, socket, undo);
+    const ack = first.at(-1);
+    expect(ack).toMatchObject({ t: "ack", txnId: "undo-add", seq: 2, outcome: "applied" });
+    await server.storage.upsertMember(boardId, "ian", "viewer");
+    const replay = await submit(server, socket, undo);
+    expect(replay).toEqual([ack]);
+    expect(await server.storage.loadCommits(boardId, 1)).toHaveLength(2);
+    expect((await server.storage.getBoard(boardId))?.head).toBe(2);
+    expect(await server.storage.loadActorHistory(boardId, 1, "ian")).toMatchObject({
+      revision: 2,
+      undo: { entries: [], trimmed: false },
+      redo: { entries: ["undo-add"], trimmed: false },
+    });
+    await closeSocket(socket);
+  } finally {
+    await server.close();
+  }
+});
+
 function historyRequest(
   boardId: string,
   id: string,

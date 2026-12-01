@@ -194,6 +194,71 @@ describe("S2 submit pipeline", () => {
     }
   });
 
+  it("TASK-91 hard rule 9 T-03: a demoted editor's identical resend replays the stored ack", async () => {
+    const { boardId, socket } = await board(server);
+    const txn = addTxn(boardId, "demoted-resend", "n1");
+    try {
+      const first = await submit(server, socket, txn);
+      const ack = first.frames.find((frame) => frame.t === "ack");
+      expect(ack).toMatchObject({ t: "ack", txnId: "demoted-resend", seq: 1 });
+      await server.storage.upsertMember(boardId, "ian", "viewer");
+
+      const replay = await submit(server, socket, txn);
+      expect(types(replay.frames)).toEqual(["ack"]);
+      expect(replay.frames[0]).toEqual(ack);
+      expect(await server.storage.loadCommits(boardId, 1)).toHaveLength(1);
+
+      const changed = await submit(server, socket, {
+        ...txn,
+        ops: [{ op: "node.add", node: node("different") }],
+      });
+      expect(types(changed.frames)).toEqual(["reject"]);
+      expect((changed.frames[0] as { problem: Problem }).problem.code).toBe("ID_REUSE");
+
+      const fresh = await submit(server, socket, addTxn(boardId, "viewer-new", "n2", 1));
+      expect(types(fresh.frames)).toEqual(["reject"]);
+      expect((fresh.frames[0] as { problem: Problem }).problem.code).toBe("PERMISSION_DENIED");
+      expect(await server.storage.loadCommits(boardId, 1)).toHaveLength(1);
+    } finally {
+      await closeSocket(socket);
+    }
+  });
+
+  it("TASK-91 hard rule 9 T-03: a removed member's resend never reads a receipt", async () => {
+    const base = new PgliteStorage("memory://");
+    let receiptReads = 0;
+    const storage = {
+      ...withCommit(base, (input) => base.commit(input)),
+      async getReceipt(boardId: string, txnId: string) {
+        receiptReads += 1;
+        return base.getReceipt(boardId, txnId);
+      },
+    };
+    await server.close();
+    server = await startTestServer({ storage });
+    const owner = await demoSession(server, "ian");
+    const created = await createBoard(server, owner.token, "Removed resend");
+    const boardId = created.board.boardId;
+    await server.storage.upsertMember(boardId, "yuki", "editor");
+    const yuki = await demoSession(server, "yuki");
+    const ticket = await issueTicket(server, yuki.token, boardId);
+    const socket = await openEditor(server, boardId, ticket.ticket);
+    const txn = addTxn(boardId, "removed-resend", "n1");
+    try {
+      expect(types((await submit(server, socket, txn)).frames)).toEqual(["commit", "ack"]);
+      const removed = await server.storage.removeMember({ boardId, memberId: "yuki" });
+      expect(removed.kind).toBe("removed");
+      receiptReads = 0;
+      const retry = await submit(server, socket, txn);
+      expect(types(retry.frames)).toEqual(["reject"]);
+      expect((retry.frames[0] as { problem: Problem }).problem.code).toBe("PERMISSION_DENIED");
+      expect(receiptReads).toBe(0);
+      expect(await server.storage.loadCommits(boardId, 1)).toHaveLength(1);
+    } finally {
+      await closeSocket(socket);
+    }
+  });
+
   it("rejects baseSeq ahead of head and a wrong epoch", async () => {
     const { boardId, socket } = await board(server);
     try {

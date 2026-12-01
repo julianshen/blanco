@@ -482,15 +482,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           problem("PERMISSION_DENIED", "The actor is not a member", input.requestId),
         );
       }
-      if (member.role !== "owner" && member.role !== "editor") {
-        return rejection(
-          input.txn.id,
-          problem("PERMISSION_DENIED", "Role cannot change the document", input.requestId),
-        );
-      }
       return await withLock(input.boardId, async () => {
         const digest = digestTxn(input.txn);
-        const prior = await deps.storage.getReceipt(input.boardId, input.txn.id);
         const board = await deps.storage.getBoard(input.boardId);
         if (!board)
           return rejection(input.txn.id, problem("NOT_FOUND", "Board not found", input.requestId));
@@ -501,12 +494,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             problem("PERMISSION_DENIED", "The actor is not a member", input.requestId),
           );
         }
-        if (live.role !== "owner" && live.role !== "editor") {
-          return rejection(
-            input.txn.id,
-            problem("PERMISSION_DENIED", "Role cannot change the document", input.requestId),
-          );
-        }
+        const prior = await deps.storage.getReceipt(input.boardId, input.txn.id);
         if (prior) {
           if (prior.actorId !== input.actor.id || !sameBytes(prior.payloadDigest, digest)) {
             return rejection(
@@ -519,6 +507,12 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             );
           }
           return replay(prior);
+        }
+        if (live.role !== "owner" && live.role !== "editor") {
+          return rejection(
+            input.txn.id,
+            problem("PERMISSION_DENIED", "Role cannot change the document", input.requestId),
+          );
         }
         if (input.txn.boardId !== input.boardId) {
           return rejection(input.txn.id, problem("NOT_FOUND", "Wrong board", input.requestId));
