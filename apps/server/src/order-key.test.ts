@@ -250,16 +250,6 @@ it.each([120, 3_200])(
         const frames = await submit(server, sender, scene.id, "wide", [
           place("moving", "ai", left, right),
         ]);
-        if (count > 120) {
-          expect(frames).toMatchObject([
-            { t: "reject", txnId: "wide", problem: { code: "TOO_LARGE" } },
-          ]);
-          expect(await server.storage.loadCommits(scene.id, 1)).toEqual([]);
-          expect(watcher.recorder.frames.some((frame) => "seq" in frame && frame.seq === 1)).toBe(
-            false,
-          );
-          return;
-        }
         expect(frames.map(({ t }) => t)).toEqual(["reset", "ready", "ack"]);
         expect(frames.at(-1)).toMatchObject({ t: "ack", seq: 1, txnId: "wide" });
         await watcher.recorder.waitFor((frames) =>
@@ -272,7 +262,7 @@ it.each([120, 3_200])(
         expect(durable).toHaveLength(1);
         const ops = durable[0]?.ops ?? [];
         expect(ops.length).toBeGreaterThan(LIMITS.opsPerTransaction);
-        expect(Buffer.byteLength(JSON.stringify(ops))).toBeLessThan(LIMITS.frameBytes);
+        expect(Buffer.byteLength(JSON.stringify(ops)) > LIMITS.frameBytes).toBe(count === 3_200);
         const snapshot = await request(server, "GET", liveReset.stateUrl, { token: observer });
         expect(snapshot.status).toBe(200);
         const saved = await server.storage.getCheckpoint(scene.id, 1, 1);

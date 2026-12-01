@@ -118,6 +118,10 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
 - Plugin panels for Org departments and people (TASK-59, `1013c79`) and Workshop themes,
   candidates and Flow lanes (TASK-62, `603a2e9`) (TASK57-C03, P-04).
 - History descriptions on the wire (TASK60-01): TASK-61, `302bb6f`.
+- Authority order keys (OC-03, R-11): TASK-103 (`8fd8e0a`) resolves neighbours and rebalances
+  a parent atomically. TASK-105 verifies a durable commit, checkpoint reset and ACK for
+  rebalances beyond either replay budget, and reconnect catch-up from both sides of the
+  checkpoint (`apps/server/src/order-key-catch-up.test.ts`). R-11 remains provisional.
 - The owner ruled on 2026-12-01 that `native` gates original-resolution asset downloads.
   Both asset variants enforce it while they serve the stored original (R-09, TASK-93).
 - The owner ruled on 2026-12-02 that every board member can read the distinct browser-made
@@ -195,9 +199,6 @@ Needed before or during frontend work:
 
 Parked with the backend:
 
-- Authority order keys (OC-03, R-11, TASK-103). The server resolves neighbours and
-  rebalances a parent atomically. Implementation still needs checkpoint-aware WebSocket
-  catch-up before accepting normalized commits over the 512 KiB frame limit.
 
 Not tied to either:
 

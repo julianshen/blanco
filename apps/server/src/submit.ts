@@ -30,7 +30,6 @@ import type {
 } from "./storage.ts";
 import {
   buildCheckpoint,
-  commitExceedsFrameLimit,
   commitNeedsCheckpoint,
   opsBytes,
   shouldCheckpoint,
@@ -79,7 +78,7 @@ async function readyAttachments(
   return attachments;
 }
 
-export async function commitAssets(
+async function commitAssets(
   storage: StoragePort,
   commit: CommitRecord,
 ): Promise<readonly SceneAsset[]> {
@@ -115,8 +114,14 @@ export type SubmitOutcome = { readonly ack: AckFrame } | { readonly reject: Reje
 
 export interface SubmitService {
   withRoomLock<T>(boardId: string, body: () => Promise<T>): Promise<T>;
-  /** Caller holds the room lock. Returns the latest checkpoint, creating one if none exists. */
-  checkpointForReset(boardId: string, minimumSeq?: number): Promise<CheckpointRecord>;
+  /** Caller holds the room lock. An undefined watermark requires a baseline. */
+  catchUp(
+    board: BoardRecord,
+    since: number | undefined,
+  ): Promise<{
+    readonly checkpoint: CheckpointRecord | undefined;
+    readonly tail: readonly CommitFrame[];
+  }>;
   /** Caller holds the room lock. Returns a checkpoint at the current head. */
   ensureCheckpoint(boardId: string): Promise<CheckpointRecord>;
   /** Caller holds the room lock. */
@@ -448,6 +453,25 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     return stored;
   };
 
+  const catchUp: SubmitService["catchUp"] = async (board, since) => {
+    let checkpoint = since === undefined ? await checkpointForReset(board.id) : undefined;
+    const cursor = checkpoint?.seq ?? since ?? 0;
+    const tail: CommitFrame[] = [];
+    let resetSeq: number | undefined;
+    for (const commit of await deps.storage.loadCommits(board.id, board.epoch)) {
+      if (commit.seq <= cursor) continue;
+      const frame = replayCommitFrame(commit, await commitAssets(deps.storage, commit));
+      // Both restored IDs and commits outside the replay budget need the full scene.
+      if (commit.restored.length > 0 || commitNeedsCheckpoint(frame)) {
+        resetSeq = commit.seq;
+        tail.length = 0;
+      } else tail.push(frame);
+    }
+    if (resetSeq !== undefined) checkpoint = await checkpointForReset(board.id, resetSeq);
+    const checkpointSeq = checkpoint?.seq ?? cursor;
+    return { checkpoint, tail: tail.filter(({ seq }) => seq > checkpointSeq) };
+  };
+
   const matches = (input: SubmitInput, receipt: ReceiptRecord, digest: Uint8Array): boolean =>
     receipt.actorId === input.actor.id && sameBytes(receipt.payloadDigest, digest);
 
@@ -492,7 +516,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
 
   return {
     withRoomLock: withLock,
-    checkpointForReset,
+    catchUp,
     ensureCheckpoint,
     async currentScene(boardId) {
       return (await ensureRoom(boardId)).scene;
@@ -754,13 +778,6 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           ...(assets.length === 0 ? {} : { assets }),
           ...(description === undefined ? {} : { description }),
         };
-        if (!room.needsReset && restored.size === 0 && commitExceedsFrameLimit(commit)) {
-          return await reject(
-            input,
-            board.epoch,
-            problem("TOO_LARGE", "The normalized commit exceeds the frame limit", input.requestId),
-          );
-        }
         const ack: AckFrame = {
           t: "ack",
           txnId: input.txn.id,
@@ -772,8 +789,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         const postTombstones = new Set(room.tombstones);
         for (const id of result.value.applied.removed) postTombstones.add(id);
         for (const id of history?.restored ?? []) postTombstones.delete(id);
-        const needsReset =
-          room.needsReset || restored.size > 0 || normalized.length > LIMITS.opsPerTransaction;
+        const needsReset = room.needsReset || restored.size > 0 || commitNeedsCheckpoint(commit);
         const historyLink: HistoryLink | undefined = history
           ? {
               boardId: input.boardId,
@@ -897,8 +913,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         room.commitsSince += 1;
         room.bytesSince += opsBytes(normalized);
         room.needsReset = needsReset;
-        // A verified reset covers the restoration and any later commits made while it
-        // was unavailable. A socket must never see a commit past a missing sequence.
+        // A verified reset covers the withheld commit and any later commits made while
+        // it was unavailable. A socket must never see a commit past a missing sequence.
         await maybeCheckpoint(board, room);
         if (!needsReset) publish(commit);
         deps.resourceBus.publish({ boardId: input.boardId, kind: "activity", id: input.requestId });

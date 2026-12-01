@@ -28,11 +28,10 @@ export function opsBytes(ops: readonly Op[]): number {
 
 /** The committed client also caps the number of operations it can replay from one frame. */
 export function commitNeedsCheckpoint(commit: CommitFrame): boolean {
-  return commit.ops.length > LIMITS.opsPerTransaction || commitExceedsFrameLimit(commit);
-}
-
-export function commitExceedsFrameLimit(commit: CommitFrame): boolean {
-  return Buffer.byteLength(JSON.stringify(commit), "utf8") > LIMITS.frameBytes;
+  return (
+    commit.ops.length > LIMITS.opsPerTransaction ||
+    Buffer.byteLength(JSON.stringify(commit), "utf8") > LIMITS.frameBytes
+  );
 }
 
 export function buildCheckpoint(
