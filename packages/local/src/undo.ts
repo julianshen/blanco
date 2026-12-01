@@ -1,10 +1,10 @@
-import { textKey } from "@blanco/model";
+import { HISTORY_STACK_LIMIT, textKey } from "@blanco/model";
 import type { HistoryRedoOp, HistoryUndoOp, Id, Op } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
 import type { JournalRecord } from "./store";
 
 /** [draft] Maximum number of recent ordinary transactions eligible for undo. */
-export const MAX_UNDO_WINDOW = 200;
+export const MAX_UNDO_WINDOW = HISTORY_STACK_LIMIT;
 
 export type SkippedField = Settlement["skipped"][number];
 

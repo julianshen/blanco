@@ -127,6 +127,9 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
   coverage. Older sessions become read-only on version change, blocked opens time out after
   five seconds, and upgrades preserve persisted data (`packages/local/src/idb.ts`,
   `apps/demo/e2e/idb-upgrade.test.ts`, OD2-06, TASK-46, `54ed2fe`).
+- The owner ruled on 2026-12-01 that local undo depth is 100 changes, using the same
+  `HISTORY_STACK_LIMIT` as the server (OD2-06, R-25, TASK-99). The local journal is kept
+  whole for retry deduplication under hard rule 9.
 - Design tokens reach code through `@blanco/theme`, generated and checked against
   `docs/design/tokens.json` by `tools/design/generate-theme.mjs` and `tools/design/theme.test.js`
   (OD-12, TASK-09, `f1201c4`). The owner accepted the R-14 values for current UI work.
@@ -177,7 +180,6 @@ The owner put the frontend first on 2026-11-28 (R-22). "Frontend" is every works
 
 Needed before or during frontend work:
 
-- Local journal retention (OD2-06). Owner sets the local undo retention limit or policy.
 - Final design token values (R-14, F-09). Design confirms or revises the accepted working values.
 - Phone mockups for the eight source plugins. Design draws and approves the phone layouts
   described in `docs/design/screens.md`.

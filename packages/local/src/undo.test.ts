@@ -454,7 +454,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
     await s3.close();
   });
 
-  it("enforces 200-record ordinary window, actor ownership, and rollback notifications", async () => {
+  it("enforces the shared undo limit, actor ownership, and rollback notifications", async () => {
     const backend = createMemoryBackend();
     const sAlice = await openSession(backend, "alice");
     unwrap(await unwrap(sAlice.submit([{ op: "node.add", node: makeNode("a") }])).settled);
@@ -470,7 +470,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
       expect(target).not.toBeNull();
       unwrap(await unwrap(sAlice.submit([{ op: "history.undo", txnId: target! }])).settled);
     }
-    // 201st-oldest ordinary record (node.add) is outside the 200-record window
+    // The original node.add is outside the shared-limit ordinary undo window.
     expect(sAlice.history?.undoTarget()).toBeNull();
     await sAlice.close();
 
