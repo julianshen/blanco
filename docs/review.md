@@ -50,8 +50,8 @@ Updated 2026-11-28 after the working-draft revision. Revision IDs refer to
 | OD-06 | decided               | Vite for `apps/demo` (coordinator, 2026-11-29, TASK-16).                                                                     |
 | OD-07 | decided               | Owner, 2026-11-30: `node:http` with `ws`, and embedded PGlite behind a storage port. No migration tool (R-22).               |
 | OD-08 | decided for the draft | Ajv 8, used by `contracts-draft/verify.test.ts`. Revisit when packages need runtime validation.                              |
-| OD-09 | open                  | Service worker tooling                                                                                                       |
-| OD-10 | open                  | Spatial index and ZIP libraries                                                                                              |
+| OD-09 | decided               | `vite-plugin-pwa` with Workbox `generateSW` (coordinator, TASK-31, `0c7a2ca`). See `apps/demo/vite.config.mjs` (`b7f9256`).  |
+| OD-10 | decided               | `rbush` for the spatial index (TASK-12, `e32eeef`) and `fflate` for native ZIP files (TASK-21, `35086c4`).                   |
 | OD-11 | decided in part       | `fake-indexeddb` for unit tests (owner), Playwright for browser tests (coordinator, TASK-16). Physical devices still needed. |
 | OD-12 | decided               | `@blanco/theme`, generated from `docs/design/tokens.json` with a sync test (TASK-09).                                        |
 | OD-13 | decided               | Moved into the packages on the owner's instruction, 2026-11-28. Placement in R-23.                                           |

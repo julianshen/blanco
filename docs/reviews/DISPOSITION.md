@@ -120,6 +120,45 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
 - History descriptions on the wire (TASK60-01): TASK-61, `302bb6f`.
 - The owner ruled on 2026-12-01 that `native` gates original-resolution asset downloads.
   Both asset variants enforce it while they serve the stored original (R-09, TASK-93).
+- PaintPort is implemented through the `ShapePainter` and `registerPainter` contracts
+  in `packages/editor/src/contracts.ts` and the renderer in `packages/konva/src/stage.ts`
+  (TASK-35, `1e9a3d6`).
+- IndexedDB layout changes with older tabs open have defined behavior and unit and browser
+  coverage. Older sessions become read-only on version change, blocked opens time out after
+  five seconds, and upgrades preserve persisted data (`packages/local/src/idb.ts`,
+  `apps/demo/e2e/idb-upgrade.test.ts`, OD2-06, TASK-46, `54ed2fe`).
+- Design tokens reach code through `@blanco/theme`, generated and checked against
+  `docs/design/tokens.json` by `tools/design/generate-theme.mjs` and `tools/design/theme.test.js`
+  (OD-12, TASK-09, `f1201c4`). The owner accepted the R-14 values for current UI work.
+- Vite and Playwright are the recorded demo bundler and browser runner (`apps/demo/package.json`,
+  `apps/demo/playwright.config.mjs`, OD-06 and browser portion of OD-11, TASK-16, `603652b`).
+  Playwright covers emulated phone viewports.
+- The production demo uses `vite-plugin-pwa` with Workbox `generateSW`; the offline
+  browser suite checks readiness, reopen and update waiting (`apps/demo/vite.config.mjs`,
+  `apps/demo/e2e/offline.test.ts`, OD-09, TASK-31, `0c7a2ca`, `b7f9256`).
+- The spatial index uses `rbush` (`packages/konva/src/scene-index.ts`, TASK-12, `e32eeef`).
+  Native ZIP files use `fflate` (`packages/export/src/native.ts`, TASK-21, `35086c4`). Both
+  choices close OD-10.
+- The client conformance gaps from the audit have direct, mutation-checked coverage in
+  [conformance.md](../specs/conformance.md) (OC-10, TASK-95 `034583b`, TASK-96 `ef5df48`).
+  Phone coverage is for the shipped browser surfaces.
+- Theme grouping (product p15, “A facilitator groups ideas into themes”) and moving a step across
+  lanes (U-05) work through the sticky's `themeId` and `blanco.flow.setLane`
+  (`plugins/workshop/src/inspector.tsx`, `plugins/flow/src/rules/rules.ts`,
+  `apps/demo/e2e/plugin-phone-conformance.test.ts`, TASK-74, `7777691`). The coordinator ruled on
+  2026-12-01 that lane-wide role edits, candidate reassignment and department nesting are absent
+  from the source and outside the planned scope (TASK-95, `034583b`).
+- Draft HTTP bodies for invites, members, threads, version lists and activity are declared
+  in `packages/model/src/http.ts` and validated by `contracts-draft/verify.test.ts` (OD2-05,
+  TASK-66 `302bb6f`, TASK-79 `e6f4388`, TASK-56 `a74a00a`, TASK-82 `cffd3d6`,
+  TASK-83 `27d6627`).
+- The reference server normalizes trusted domain plans and field-scoped Yjs updates before
+  committing (`packages/rules/src/pipeline.ts`, `apps/server/src/submit.ts`, OC-03,
+  TASK-51 `2f7b2e4`, TASK-70 `c983539`). It supplies retryability on each problem. The client uses
+  the wire flag (`packages/shared-client/src/shared-adapter.ts`). Shutdown and access removal
+  use 1001 and 1008, respectively (`apps/server/src/ws.ts`, TASK-49 `9bc4817`, TASK-68 `aa35e32`).
+- The owner chose `node:http` with `ws` and embedded PGlite behind a storage port for the
+  demo server (`apps/server/README.md`, OD-07, `28f2365`, TASK-49 `9bc4817`).
 
 ## Undo items ruled after both rounds
 
@@ -134,34 +173,30 @@ The owner put the frontend first on 2026-11-28 (R-22). "Frontend" is every works
 
 Needed before or during frontend work:
 
-- `PaintPort`.
-- Local store: how many journal records are kept for undo, and what a tab does when an older tab
-  holds the database open during a layout change. The reopen order, crash outcomes and undo
-  metadata of OD2-06 are now drafted in `contracts.md` under "Local store".
+- Local journal retention (OD2-06). Owner sets the local undo retention limit or policy.
 - Fixtures other than TR-46: native file with an image, ER table board, eight example boards, the
   10,000-object board.
-- How design tokens reach code (OD-12), and an owner ruling on the design values (R-14).
-- Phone mockups of the eight plugins.
-- Bundler, service worker tooling, spatial index and ZIP libraries, end-to-end and device testing
-  (OD-06, OD-09, OD-10, OD-11).
-- Closing the client gaps in `docs/specs/conformance.md` (OC-10).
+- Final design token values (R-14, F-09). Design confirms or revises the accepted working values.
+- Phone mockups for the eight source plugins. Design draws and approves the phone layouts
+  described in `docs/design/screens.md`.
+- Physical-device acceptance (OD-11). Implementation runs and records the device cases in
+  `docs/specs/acceptance.md`, including hardware IME, keyboard, touch and large text.
 - A dedicated authority-only deletion restore operation on the wire: deferred under R-25.
-  Deletion undo continues to use the verified same-epoch reset (TASK-56).
-- Theme grouping (product p15, “A facilitator groups ideas into themes”) and moving a step across
-  lanes (U-05) already work through the sticky's `themeId` and `blanco.flow.setLane`. The
-  coordinator ruled on 2026-12-01 that lane-wide role edits, candidate reassignment and department
-  nesting are absent from the source and outside the planned scope.
+  Owner decides whether to reopen it. Deletion undo uses the verified same-epoch reset
+  (TASK-56, `a74a00a`).
 
 Parked with the backend:
 
-- A distinct downscaled preview for viewing images on the board. The preview shares the
-  original-resolution `native` gate until that rendition exists (R-09, TASK76-C02).
-- HTTP bodies for invites, members, threads, version lists and activity (OD2-05).
-- Server normalization rules for operations and WebSocket close codes. Default retryability per
-  problem code is needed by `packages/shared-client` and moves up when that package starts.
-- Server framework and database client (OD-07).
+- A distinct downscaled preview for viewing images on the board (R-09, TASK-93, `58a74e4`).
+  Implementation produces and serves the rendition. Until then both variants check `native`.
+- Authority order-key normalization (OC-03, R-11). Implementation completes and tests
+  server-side neighbour resolution, rebalance and the oversized-commit reset.
+- Shared WebSocket close-code and default retryability contract (OC-04). Implementation specifies
+  which codes clients should act on and defines per-problem defaults or when explicit flags govern.
 
 Not tied to either:
 
-- The original engineering package (F-01).
-- Owner rulings on every `proposed` revision.
+- The original engineering package (F-01). Owner obtains the source archive or ratifies the
+  drafted substitute for this SDK.
+- Remaining `proposed` revisions. Owner records acceptance, rejection or deferral for each
+  unresolved proposal in `docs/specs/revisions.md`.
