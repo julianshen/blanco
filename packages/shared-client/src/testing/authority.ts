@@ -107,7 +107,10 @@ export function createAuthority(
   const waiters: { epoch: number; release: () => void }[] = [];
   const tickets = new Map<string, string>();
   const timers = new Map<number, { at: number; task: () => void }>();
-  const assets = new Map<string, { input: HttpBodies["reserveAssetRequest"]; file?: Blob }>();
+  const assets = new Map<
+    string,
+    { input: HttpBodies["reserveAssetRequest"]; file?: Blob; preview?: Blob }
+  >();
   const reservations = new Map<
     string,
     { input: string; response: HttpBodies["assetReservation"] }
@@ -142,33 +145,46 @@ export function createAuthority(
         if (existing && fingerprint(existing.input) !== digest)
           return Promise.resolve(err(failure("CONFLICT", input.assetId, "Asset already exists")));
         if (!existing) assets.set(input.assetId, { input });
+        const preview = input.preview;
         const response = {
           assetId: input.assetId,
-          status: existing?.file ? ("ready" as const) : ("pending" as const),
+          status:
+            existing?.file && (!preview || existing.preview)
+              ? ("ready" as const)
+              : ("pending" as const),
           contentPath: `/api/v1/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(input.assetId)}/content`,
+          ...(preview && !existing?.preview
+            ? {
+                previewContentPath: `/api/v1/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(input.assetId)}/content?variant=preview`,
+              }
+            : {}),
         };
         reservations.set(scope, { input: digest, response });
         return Promise.resolve(ok(response));
       },
-      async put(boardId, assetId, file, signal) {
+      async put(boardId, assetId, file, signal, variant = "original") {
         const problem = writeProblem(boardId);
         if (problem) return err(problem);
         const asset = assets.get(assetId);
         if (!asset) return err(failure("NOT_FOUND", assetId, "No asset reservation"));
+        const expected = variant === "preview" ? asset.input.preview : asset.input;
+        if (!expected) return err(failure("NOT_FOUND", assetId, "No preview reservation"));
         const digest = sha256Hex(new Uint8Array(await file.arrayBuffer()));
-        if (file.size !== asset.input.bytes || digest !== asset.input.sha256)
+        if (file.size !== expected.bytes || digest !== expected.sha256)
           return err(failure("VALIDATION", assetId, "The bytes do not match the reservation"));
-        if (asset.file) return ok(undefined);
+        if (variant === "preview" ? asset.preview : asset.file) return ok(undefined);
         const result = await options.assets?.put?.(file, signal);
         if (result && !result.ok) return result;
-        asset.file = new Blob([file], { type: asset.input.mediaType });
+        if (variant === "preview") asset.preview = new Blob([file], { type: expected.mediaType });
+        else asset.file = new Blob([file], { type: expected.mediaType });
         return ok(undefined);
       },
-      read(boardId, assetId) {
+      read(boardId, assetId, variant) {
         const asset = boardId === initial.id ? assets.get(assetId) : undefined;
+        const file = variant === "preview" ? (asset?.preview ?? asset?.file) : asset?.file;
         return Promise.resolve(
-          asset?.file
-            ? ok(asset.file)
+          file
+            ? ok(file)
             : err(failure(asset ? "CONFLICT" : "NOT_FOUND", assetId, "The asset is not ready")),
         );
       },

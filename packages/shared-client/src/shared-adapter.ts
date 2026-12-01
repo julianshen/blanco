@@ -257,6 +257,7 @@ class SharedSession implements SharedClientSession {
     this.assets = new SharedAssets(
       boardId,
       options.assetTransport,
+      options.makePreview,
       () => this.capabilities.includes("assets"),
       () => editable(this.role) && !this.barrier,
       (id) => this.confirmed.assets.some((asset) => asset.id === id),

@@ -7,10 +7,15 @@ type AssetResult = Result<{ readonly assetId: Id }>;
 
 interface Upload {
   file?: Blob;
+  preview?: Blob;
+  originalStored?: boolean;
+  previewStored?: boolean;
   state: "pending" | "failed" | "ready";
   problem?: Problem;
   running?: Promise<AssetResult>;
 }
+
+const PREVIEW_PROBLEM = "Could not prepare a preview of the image.";
 
 export class SharedAssets implements SharedAssetPort {
   readonly #abort = new AbortController();
@@ -22,6 +27,7 @@ export class SharedAssets implements SharedAssetPort {
   constructor(
     private readonly boardId: Id,
     private readonly transport: AssetTransport | undefined,
+    private readonly makePreview: ((file: Blob) => Promise<Blob>) | undefined,
     private readonly enabled: () => boolean,
     private readonly canWrite: () => boolean,
     private readonly attached: (assetId: Id) => boolean,
@@ -46,6 +52,23 @@ export class SharedAssets implements SharedAssetPort {
     return err(failure("PERMISSION_DENIED", this.boardId, "Role cannot upload assets"));
   }
 
+  private async preparePreview(file: Blob): Promise<Result<Blob | undefined>> {
+    if (!this.makePreview) return ok(undefined);
+    try {
+      const preview = await this.makePreview(file);
+      if (
+        !(preview instanceof Blob) ||
+        preview.size === 0 ||
+        preview.size > LIMITS.assetBytes ||
+        !ASSET_MEDIA_TYPES.some((type) => type === preview.type)
+      )
+        return err(failure("VALIDATION", this.boardId, PREVIEW_PROBLEM));
+      return ok(preview);
+    } catch {
+      return err(failure("VALIDATION", this.boardId, PREVIEW_PROBLEM));
+    }
+  }
+
   async stage(file: Blob, name: string): Promise<AssetResult> {
     if (!this.available()) return this.unavailable();
     if (!this.canWrite()) return this.forbidden();
@@ -64,7 +87,13 @@ export class SharedAssets implements SharedAssetPort {
       if (this.#uploads.has(assetId)) return ok({ assetId });
       const existing = this.#reservations.get(assetId);
       if (existing) return await existing;
-      const reserve = this.reserve(assetId, sha256, file, name);
+      const prepared = await this.preparePreview(file);
+      if (!prepared.ok) return prepared;
+      const preview = prepared.value;
+      const previewSha256 = preview
+        ? sha256Hex(new Uint8Array(await preview.arrayBuffer()))
+        : undefined;
+      const reserve = this.reserve(assetId, sha256, previewSha256, file, preview, name);
       this.#reservations.set(assetId, reserve);
       try {
         return await reserve;
@@ -82,13 +111,30 @@ export class SharedAssets implements SharedAssetPort {
   private async reserve(
     assetId: Id,
     sha256: string,
+    previewSha256: string | undefined,
     file: Blob,
+    preview: Blob | undefined,
     name: string,
   ): Promise<AssetResult> {
     if (!this.transport) return this.unavailable();
     const reserved = await this.transport.reserve(
       this.boardId,
-      { assetId, sha256, mediaType: file.type, bytes: file.size, name },
+      {
+        assetId,
+        sha256,
+        mediaType: file.type,
+        bytes: file.size,
+        name,
+        ...(preview && previewSha256
+          ? {
+              preview: {
+                sha256: previewSha256,
+                mediaType: preview.type,
+                bytes: preview.size,
+              },
+            }
+          : {}),
+      },
       assetId,
       this.#abort.signal,
     );
@@ -100,7 +146,7 @@ export class SharedAssets implements SharedAssetPort {
       this.#uploads.set(assetId, { state: "ready" });
       this.changed(assetId);
     } else {
-      const entry: Upload = { state: "pending", file };
+      const entry: Upload = { state: "pending", file, ...(preview ? { preview } : {}) };
       this.#uploads.set(assetId, entry);
       void this.upload(assetId, entry);
     }
@@ -130,15 +176,22 @@ export class SharedAssets implements SharedAssetPort {
   }
 
   private upload(assetId: Id, entry: Upload): Promise<AssetResult> {
-    const { file } = entry;
+    const { file, preview } = entry;
     if (!file || !this.transport) return Promise.resolve(this.unavailable());
     entry.state = "pending";
     delete entry.problem;
     const put = this.transport.put.bind(this.transport);
     const run = async (): Promise<AssetResult> => {
-      let result: Result<void>;
+      let result: Result<void> = ok(undefined);
       try {
-        result = await put(this.boardId, assetId, file, this.#abort.signal);
+        if (!entry.originalStored) {
+          result = await put(this.boardId, assetId, file, this.#abort.signal);
+          if (result.ok) entry.originalStored = true;
+        }
+        if (result.ok && preview && !entry.previewStored) {
+          result = await put(this.boardId, assetId, preview, this.#abort.signal, "preview");
+          if (result.ok) entry.previewStored = true;
+        }
       } catch {
         result = err(failure("UNAVAILABLE", assetId, "Could not upload the image"));
       }
@@ -147,6 +200,7 @@ export class SharedAssets implements SharedAssetPort {
       if (result.ok) {
         entry.state = "ready";
         delete entry.file;
+        delete entry.preview;
       } else {
         entry.state = "failed";
         entry.problem = result.problem;

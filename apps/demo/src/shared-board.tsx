@@ -249,7 +249,7 @@ function UnavailableImages({ session }: { readonly session: SharedClientSession 
       const referenced = new Set(scene.nodes.flatMap(({ assetIds }) => assetIds));
       setImages(
         scene.assets.flatMap(({ id, name }) => {
-          const reason = session.assets.readProblem(id, "original")?.message;
+          const reason = session.assets.readProblem(id, "preview")?.message;
           return referenced.has(id) && reason ? [{ id, name, reason }] : [];
         }),
       );

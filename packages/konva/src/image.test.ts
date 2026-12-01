@@ -154,7 +154,7 @@ describe("TASK-30 Konva image painter", () => {
 
     await secondFrame;
     expect(frames).toBeGreaterThanOrEqual(2);
-    expect(readSpy).toHaveBeenCalledWith("a1", "original");
+    expect(readSpy).toHaveBeenCalledWith("a1", "preview");
     expect(decodeSpy).toHaveBeenCalledTimes(1);
     const stage = Konva.stages[Konva.stages.length - 1];
     expect(stage).toBeDefined();

@@ -1,4 +1,5 @@
 import { createIndexedDbPendingStore } from "@blanco/local";
+import { makeImagePreview } from "./image-preview";
 import {
   PROBLEM_CODES,
   type Checkpoint,
@@ -269,9 +270,9 @@ export function sharedApi(
     assets: {
       reserve: (boardId, body, key, signal) =>
         authorized(assetPath(boardId), { body, key, signal }),
-      put: (boardId, assetId, file, signal) =>
+      put: (boardId, assetId, file, signal, variant = "original") =>
         authorized(
-          `${assetPath(boardId)}/${encodeURIComponent(assetId)}/content`,
+          `${assetPath(boardId)}/${encodeURIComponent(assetId)}/content${variant === "preview" ? "?variant=preview" : ""}`,
           { method: "PUT", file, signal },
           () => Promise.resolve(),
         ),
@@ -306,6 +307,7 @@ export async function openSharedBoard(
     rules,
     transport: createWebSocketTransport(),
     assetTransport: api.assets,
+    makePreview: makeImagePreview,
     http: (operation, input) => {
       if (operation === "listActivity") return listActivity(api, path, input);
       return [

@@ -1449,14 +1449,16 @@ async function selectSharedImage(page: Page): Promise<void> {
 async function expectSharedImage(page: Page): Promise<void> {
   const canvas = page.locator("#board canvas").first();
   await expect
-    .poll(() =>
-      canvas.evaluate((element) =>
+    .poll(async () => {
+      const pixel = await canvas.evaluate((element) =>
         Array.from(
           (element as HTMLCanvasElement).getContext("2d")!.getImageData(60, 60, 1, 1).data,
         ),
-      ),
-    )
-    .toEqual([23, 197, 41, 255]);
+      );
+      const [red = 0, green = 0, blue = 0, alpha = 0] = pixel;
+      return alpha === 255 && red < 40 && green > 190 && blue < 60;
+    })
+    .toBe(true);
 }
 
 async function assetStoreServer(origin: string, marker: string, assetDir: string) {
@@ -1532,7 +1534,7 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
   }
 }
 
-test("R-09 TASK76-C02 hard rule 10: upload retry and both asset variants enforce native policy", async ({
+test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and original native policy", async ({
   browser,
   page,
   service,
@@ -1610,14 +1612,15 @@ test("R-09 TASK76-C02 hard rule 10: upload retry and both asset variants enforce
     expect((await fetch(`${assetUrl}?variant=preview`, { headers })).status).toBe(200);
     expect((await fetch(`${assetUrl}?variant=original`, { headers })).status).toBe(200);
     const viewerHeaders = { Authorization: `Bearer ${viewer.token}` };
-    for (const path of [assetUrl, `${assetUrl}?variant=preview`, `${assetUrl}?variant=original`]) {
-      const denied = await fetch(path, { headers: viewerHeaders });
-      expect(denied.status).toBe(403);
-      expect(await denied.json()).toMatchObject({
-        code: "PERMISSION_DENIED",
-        message: "Export policy denies this image",
-      });
+    for (const path of [assetUrl, `${assetUrl}?variant=preview`]) {
+      expect((await fetch(path, { headers: viewerHeaders })).status).toBe(200);
     }
+    const denied = await fetch(`${assetUrl}?variant=original`, { headers: viewerHeaders });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({
+      code: "PERMISSION_DENIED",
+      message: "Export policy denies this image",
+    });
     expect((await fetch(`${assetUrl}?variant=unknown`, { headers })).status).toBe(400);
     const other = await request<HttpBodies["board"]>(server, "/boards", {
       token,
@@ -1652,10 +1655,11 @@ test("R-09 TASK76-C02 hard rule 10: upload retry and both asset variants enforce
         if (await menu.isVisible()) await menu.getByRole("button", { name: "Back" }).tap();
         await expect(menu).toHaveCount(0);
       } else await canvas.click();
+      await expectSharedImage(viewerPage);
       await expect(
         viewerPage.getByRole("status").filter({ hasText: "Image unavailable" }),
-      ).toHaveText("pixel.png · Image unavailable: Export policy denies this image");
-      await viewerPage.screenshot({ path: testInfo.outputPath(`denied-image-${surface}.png`) });
+      ).toHaveCount(0);
+      await viewerPage.screenshot({ path: testInfo.outputPath(`preview-image-${surface}.png`) });
     }
     await testInfo.attach("asset-store-retry", {
       body: JSON.stringify({ failed: failedProblem, retried: retried.status(), read: read.status }),

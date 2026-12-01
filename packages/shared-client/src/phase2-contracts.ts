@@ -28,6 +28,8 @@ export interface SharedAdapterOptions extends ConnectionOptions {
     signal: AbortSignal,
   ) => Promise<Result<HttpBodies["myHistoryResponse"]>>;
   readonly assetTransport?: AssetTransport;
+  /** [draft] Host-side preview maker. Shared-client stays DOM-free. */
+  readonly makePreview?: (file: Blob) => Promise<Blob>;
   readonly pendingStore?: PendingStore;
   /** Hosts may choose a lower cap for their transaction outbox. */
   readonly pendingTransactionLimit?: number;
@@ -42,7 +44,13 @@ export interface AssetTransport {
     key: string,
     signal: AbortSignal,
   ): Promise<Result<HttpBodies["assetReservation"]>>;
-  put(boardId: Id, assetId: Id, file: Blob, signal: AbortSignal): Promise<Result<void>>;
+  put(
+    boardId: Id,
+    assetId: Id,
+    file: Blob,
+    signal: AbortSignal,
+    variant?: "preview" | "original",
+  ): Promise<Result<void>>;
   read(
     boardId: Id,
     assetId: Id,

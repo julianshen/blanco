@@ -174,7 +174,7 @@ export function createStage(
     const loading: CachedAsset = { status: "loading" };
     assetCache.set(assetId, loading);
     void editor.session.assets
-      .read(assetId, "original")
+      .read(assetId, "preview")
       .then(async (res) => {
         if (isDisposed()) return;
         if (!res.ok) {
