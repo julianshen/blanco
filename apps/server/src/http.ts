@@ -1837,6 +1837,10 @@ async function putAssetContent(
   response.end();
 }
 
+function allowsStoredOriginalRead(role: Role, policy: ExportPolicy): boolean {
+  return policy.native !== "none" && roleAtLeast(role, policy.native);
+}
+
 async function getAsset(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -1861,9 +1865,7 @@ async function getAsset(
     sendProblem(response, problem("VALIDATION", "Use asset variant preview or original", id));
     return;
   }
-  // Both variants serve stored original bytes until a separate preview rendition exists.
-  const policy = found.board.exportPolicy.image;
-  if (policy === "none" || !roleAtLeast(found.role, policy)) {
+  if (!allowsStoredOriginalRead(found.role, found.board.exportPolicy)) {
     sendProblem(response, problem("PERMISSION_DENIED", "Export policy denies this image", id));
     return;
   }

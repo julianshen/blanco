@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import type { Checkpoint, ClientFrame, HttpBodies, ServerFrame, SubmitTxn } from "@blanco/model";
+import type {
+  Checkpoint,
+  ClientFrame,
+  ExportPolicy,
+  HttpBodies,
+  ServerFrame,
+  SubmitTxn,
+} from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import type { AssetStore } from "./assets.ts";
 import type { RunningServer } from "./server.ts";
+import { PgliteStorage } from "./storage.ts";
 import {
   closeSocket,
   connect,
@@ -17,6 +25,7 @@ import {
   sendClientFrame,
   startTestServer,
   waitOpen,
+  withCreateBoard,
 } from "./test-support.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
@@ -109,11 +118,13 @@ async function read(
   token: string,
   boardId: string,
   assetId: string,
+  variant?: "preview" | "original",
 ): Promise<{ readonly status: number; readonly bytes: Uint8Array; readonly type: string | null }> {
-  const response = await fetch(
+  const url = new URL(
     `${server.url}/api/v1/boards/${encodeURIComponent(boardId)}/assets/${encodeURIComponent(assetId)}`,
-    { headers: { authorization: `Bearer ${token}` } },
   );
+  if (variant !== undefined) url.searchParams.set("variant", variant);
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
   return {
     status: response.status,
     bytes: new Uint8Array(await response.arrayBuffer()),
@@ -174,6 +185,68 @@ afterEach(async () => {
 });
 
 describe("S4 assets", () => {
+  it.each(["original", "preview"] as const)(
+    "R-09 TASK76-C02 hard rule 10: native gates %s asset reads independently of image export",
+    async (variant) => {
+      const base = new PgliteStorage("memory://");
+      let policy: ExportPolicy = { native: "owner", image: "viewer", clipboard: "viewer" };
+      const storage = withCreateBoard(base, (input) =>
+        base.createBoard({ ...input, exportPolicy: policy }),
+      );
+      const server = await startTestServer({ storage });
+      cleanups.push(() => server.close());
+      const owner = await demoSession(server, "ian");
+      const viewer = await demoSession(server, "viewer");
+      const variants = variant === "preview" ? [variant, undefined] : [variant];
+
+      for (const [native, image] of [
+        ["owner", "viewer"],
+        ["viewer", "owner"],
+      ] as const) {
+        policy = { ...policy, native, image };
+        const { board } = await createBoard(server, owner.token, `Native ${native}`);
+        const { boardId } = board;
+        expect((await storage.getBoard(boardId))?.exportPolicy).toEqual(policy);
+        await storage.upsertMember(boardId, "viewer", "viewer");
+        expect(
+          (
+            await reserve(
+              server,
+              owner.token,
+              boardId,
+              {
+                assetId: "pixel",
+                sha256: digest,
+                mediaType: "image/png",
+                bytes: png.byteLength,
+                name: "pixel.png",
+              },
+              "policy-pixel",
+            )
+          ).status,
+        ).toBe(201);
+        expect((await put(server, owner.token, boardId, "pixel", png)).status).toBe(204);
+
+        for (const requested of variants) {
+          const original = await read(server, owner.token, boardId, "pixel", requested);
+          expect(original).toEqual({ status: 200, bytes: png, type: "image/png" });
+          const member = await read(server, viewer.token, boardId, "pixel", requested);
+          if (native === "owner") {
+            expect(member.status).toBe(403);
+            const problem: unknown = JSON.parse(new TextDecoder().decode(member.bytes));
+            expectSchema(server, "problem", problem);
+            expect(problem).toMatchObject({
+              code: "PERMISSION_DENIED",
+              message: "Export policy denies this image",
+            });
+          } else {
+            expect(member).toEqual({ status: 200, bytes: png, type: "image/png" });
+          }
+        }
+      }
+    },
+  );
+
   it("S4: reserve, digest-checked upload, safe retry, room scope and role checks", async () => {
     const server = await startTestServer();
     cleanups.push(() => server.close());

@@ -1471,10 +1471,9 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
       import { createFileAssetStore } from "./src/assets.ts";
       import { startServer } from "./src/server.ts";
       import { PgliteStorage } from "./src/storage.ts";
-      class RestrictedImageStorage extends PgliteStorage {
-        async getBoard(id) {
-          const board = await super.getBoard(id);
-          return board && { ...board, exportPolicy: { ...board.exportPolicy, image: "owner" } };
+      class RestrictedNativeStorage extends PgliteStorage {
+        createBoard(input) {
+          return super.createBoard({ ...input, exportPolicy: { ...input.exportPolicy, native: "owner" } });
         }
       }
       const [origin, marker, assetDir] = process.argv.slice(1);
@@ -1484,7 +1483,7 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
           port: 0, allowedOrigins: [origin], databaseUrl: "memory://",
           demoIdentityEnabled: true, inviteSecretKey: "asset-store-browser-fixture",
         },
-        storage: new RestrictedImageStorage("memory://"),
+        storage: new RestrictedNativeStorage("memory://"),
         assetStore: {
           ...store,
           async put(key, bytes) {
@@ -1533,7 +1532,7 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
   }
 }
 
-test("TASK76-C02: retry recovers the upload and both asset variants enforce policy", async ({
+test("R-09 TASK76-C02 hard rule 10: upload retry and both asset variants enforce native policy", async ({
   browser,
   page,
   service,
@@ -1541,6 +1540,11 @@ test("TASK76-C02: retry recovers the upload and both asset variants enforce poli
   const dir = await mkdtemp(joinPath(tmpdir(), "blanco-asset-store-e2e-"));
   const marker = joinPath(dir, "unavailable");
   const guest = await browser.newPage();
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
   let backend: Awaited<ReturnType<typeof assetStoreServer>> | undefined;
   try {
     await writeFile(marker, "");
@@ -1552,6 +1556,10 @@ test("TASK76-C02: retry recovers the upload and both asset variants enforce poli
       key: "create-upload-outage-fixture",
       body: { title: "Shared planning" },
     });
+    const { exportPolicy } = await request<HttpBodies["board"]>(server, `/boards/${boardId}`, {
+      token,
+    });
+    expect(exportPolicy).toMatchObject({ native: "owner", image: "viewer" });
     await seedKanban(server, boardId);
     const viewer = await identity(server, "viewer");
     const invite = await request<HttpBodies["createInviteResponse"]>(
@@ -1631,17 +1639,30 @@ test("TASK76-C02: retry recovers the upload and both asset variants enforce poli
     await expectSharedImage(page);
     const viewerUrl = new URL(url);
     viewerUrl.searchParams.set("identity", "viewer");
-    await guest.goto(viewerUrl.href);
-    await guest.getByRole("button", { name: "Show canvas", exact: true }).click();
-    await expect(guest.getByRole("status").filter({ hasText: "Image unavailable" })).toHaveText(
-      "pixel.png · Image unavailable: Export policy denies this image",
-    );
+    for (const [surface, viewerPage] of [
+      ["desktop", guest],
+      ["phone", phone],
+    ] as const) {
+      await viewerPage.goto(viewerUrl.href);
+      const canvas = viewerPage.getByRole("button", { name: "Show canvas", exact: true });
+      if (surface === "phone") {
+        await viewerPage.getByRole("button", { name: "More", exact: true }).tap();
+        await canvas.tap();
+        const menu = viewerPage.getByRole("dialog", { name: "More", exact: true });
+        if (await menu.isVisible()) await menu.getByRole("button", { name: "Back" }).tap();
+        await expect(menu).toHaveCount(0);
+      } else await canvas.click();
+      await expect(
+        viewerPage.getByRole("status").filter({ hasText: "Image unavailable" }),
+      ).toHaveText("pixel.png · Image unavailable: Export policy denies this image");
+      await viewerPage.screenshot({ path: testInfo.outputPath(`denied-image-${surface}.png`) });
+    }
     await testInfo.attach("asset-store-retry", {
       body: JSON.stringify({ failed: failedProblem, retried: retried.status(), read: read.status }),
       contentType: "application/json",
     });
   } finally {
-    await Promise.all([page.close(), guest.close()]);
+    await Promise.all([page.close(), guest.close(), phone.close()]);
     await backend?.stop();
     await rm(dir, { force: true, recursive: true });
   }

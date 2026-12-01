@@ -570,7 +570,7 @@
     "/boards/{boardId}/assets/{assetId}": {
       "get": {
         "operationId": "getAsset",
-        "description": "Rechecks room membership and image export policy for both variants while both serve the stored original.",
+        "description": "Rechecks room membership and the native export policy for both variants while both serve the stored original. (R-09, TASK-93)",
         "x-min-role": "viewer",
         "security": [
           {

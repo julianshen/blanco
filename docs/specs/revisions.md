@@ -234,6 +234,10 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   `native` and original-resolution asset downloads. The client hides actions the policy denies
   and says why. Local boards have no policy.
 
+- **Ruling (owner, 2026-12-01):** The `native` key also gates original-resolution asset
+  downloads. Both asset variants check `native` while both serve the stored original.
+  The `image` key covers PNG and SVG export.
+
 - **Owner:** product.
 
 ### R-14 Design tokens

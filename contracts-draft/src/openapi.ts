@@ -75,10 +75,13 @@ function success(operation: Operation): JsonObject {
 }
 
 function operationObject(operation: Operation): JsonObject {
-  const description = operation.also === undefined ? {} : { description: operation.also };
+  const description =
+    operation.id === "getAsset"
+      ? "Rechecks room membership and the native export policy for both variants while both serve the stored original. (R-09, TASK-93)"
+      : operation.also;
   return {
     operationId: operation.id,
-    ...description,
+    ...(description === undefined ? {} : { description }),
     "x-min-role": operation.minRole,
     security: operation.minRole === "public" ? [] : [{ hostToken: [] }],
     parameters: parameters(operation),

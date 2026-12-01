@@ -118,6 +118,8 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
 - Plugin panels for Org departments and people (TASK-59, `1013c79`) and Workshop themes,
   candidates and Flow lanes (TASK-62, `603a2e9`) (TASK57-C03, P-04).
 - History descriptions on the wire (TASK60-01): TASK-61, `302bb6f`.
+- The owner ruled on 2026-12-01 that `native` gates original-resolution asset downloads.
+  Both asset variants enforce it while they serve the stored original (R-09, TASK-93).
 
 ## Undo items ruled after both rounds
 
@@ -150,10 +152,8 @@ Needed before or during frontend work:
 
 Parked with the backend:
 
-- Which export-policy key gates original-resolution asset downloads (R-09 names `native` and
-  original-resolution downloads; TASK76-C02 keeps the `image` key until the owner rules). Viewing
-  an image on the board needs a distinct downscaled preview before it can be exempt from the
-  policy; until one exists, every asset read passes the policy check (TASK76-C02 amended).
+- A distinct downscaled preview for viewing images on the board. The preview shares the
+  original-resolution `native` gate until that rendition exists (R-09, TASK76-C02).
 - HTTP bodies for invites, members, threads, version lists and activity (OD2-05).
 - Server normalization rules for operations and WebSocket close codes. Default retryability per
   problem code is needed by `packages/shared-client` and moves up when that package starts.
