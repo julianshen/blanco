@@ -29,6 +29,8 @@ export interface SharedAdapterOptions extends ConnectionOptions {
   ) => Promise<Result<HttpBodies["myHistoryResponse"]>>;
   readonly assetTransport?: AssetTransport;
   readonly pendingStore?: PendingStore;
+  /** Hosts may choose a lower cap for their transaction outbox. */
+  readonly pendingTransactionLimit?: number;
   readonly exportPolicy?: ExportPolicy;
 }
 
@@ -65,8 +67,15 @@ export interface SharedHistoryPort extends HistoryPort {
   ): Extract<HistoryHead, { kind: "unavailable" }>["reason"] | undefined;
 }
 
+export interface SharedOutboxStatus {
+  readonly pending: number;
+  readonly full: boolean;
+}
+
 /** [draft] Shared callers can observe local presence validation through the concrete adapter. */
 export interface SharedClientSession extends Session {
+  /** Transaction count and admission state. Observable through subscribeStatus. */
+  outboxStatus(): SharedOutboxStatus;
   readonly history?: SharedHistoryPort;
   readonly assets: SharedAssetPort;
   readonly presence: ValidatingPresencePort;

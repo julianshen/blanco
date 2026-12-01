@@ -356,7 +356,11 @@ export function BoardRoot({
   );
 }
 
-function saveLabel(status: SessionStatus, problem: Problem | null): string {
+function saveLabel(
+  status: SessionStatus,
+  problem: Problem | null,
+  pendingTransactions?: number,
+): string {
   switch (status.kind) {
     case "local":
       if (status.tabOnly) return "This tab only";
@@ -367,9 +371,13 @@ function saveLabel(status: SessionStatus, problem: Problem | null): string {
     case "closed":
       return "Closed";
     case "online":
-      return status.pending ? `Pending sync · ${String(status.pending)} changes` : "Synced";
-    case "offline":
-      return `Offline · Pending sync · ${String(status.pending)} changes`;
+    case "offline": {
+      const pending = pendingTransactions ?? status.pending;
+      const changes = `Pending sync · ${String(pending)} changes`;
+      if (status.kind === "offline") return `Offline · ${changes}`;
+      if (pending) return changes;
+      return status.pending ? "Syncing" : "Synced";
+    }
     case "read-only":
       switch (status.reason) {
         case "lease":
@@ -388,9 +396,12 @@ function saveLabel(status: SessionStatus, problem: Problem | null): string {
 export function Header({
   className,
   leading,
+  pendingTransactions,
 }: {
   readonly className?: string;
   readonly leading?: ReactNode;
+  /** A shared host may separate outbox entries from uploads in the save-state label. */
+  readonly pendingTransactions?: number;
 }): ReactNode {
   const sections = useSections();
   const { editor, status, role, problem } = useChrome();
@@ -399,7 +410,7 @@ export function Header({
     useCallback((listener) => session.subscribe(listener), [session]),
     () => session.snapshot().scene.title,
   );
-  const label = saveLabel(status, problem);
+  const label = saveLabel(status, problem, pendingTransactions);
   const shared =
     status.kind === "online" || status.kind === "offline" || session.exportPolicy !== undefined;
   return (

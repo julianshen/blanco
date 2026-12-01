@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import {
   type ServerFrame,
 } from "@blanco/model";
 import { workshopShapes } from "@blanco/plugin-workshop/rules";
+import { readNativeFile } from "@blanco/export";
 import { expect, test as base, type Page, type Response } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
@@ -605,6 +606,101 @@ test("R-25 C-04 T-03 T-06 TR-46 T4: shared Undo survives reload and tabs and ski
     await Promise.all([ian.close(), yuki.close(), third.close(), phone.close()]);
   }
 });
+
+for (const surface of ["desktop", "phone"] as const) {
+  test(`TASK-90 C-06 T-07 hard rules 8 and 9: offline overflow and resume on ${surface}`, async ({
+    browser,
+  }, info) => {
+    const service = await launchSharedServer({ pendingTransactionLimit: 2 });
+    const phone = surface === "phone";
+    const page = await browser.newPage(
+      phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {},
+    );
+    const edit = async (before: string, after: string): Promise<void> => {
+      if (!phone) {
+        await editTitle(page, before, after);
+        return;
+      }
+      await card(page, before).tap();
+      const sheet = page.getByRole("dialog", { name: /^Kanban card:/u });
+      const title = sheet.getByRole("textbox", { name: "Title", exact: true });
+      await title.fill(after);
+      await title.press("Tab");
+      await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+    };
+    const notice = page.getByText("Too many unsent changes. Save an editable file to keep them.", {
+      exact: true,
+    });
+    const save = page.getByRole("button", { name: "Save editable file", exact: true });
+    const state = page.getByLabel("Save state", { exact: true });
+    try {
+      const room = await fixture(service);
+      const wire = await join(page, service, room, "ian");
+      await expect(state).toHaveText("Synced");
+      await page.context().setOffline(true);
+      await wire.disconnect();
+      await expect(state).toContainText("Offline");
+
+      await edit("Walking time", "First offline edit");
+      await expect(card(page, "First offline edit")).toBeVisible();
+      await edit("First offline edit", "Second offline edit");
+      await expect(card(page, "Second offline edit")).toBeVisible();
+      await expect(state).toHaveText("Offline · Pending sync · 2 changes");
+      await expect(notice).toBeVisible();
+      await edit("Second offline edit", "Refused offline edit");
+      await expect(card(page, "Second offline edit")).toBeVisible();
+      await expect(card(page, "Refused offline edit")).toHaveCount(0);
+      expect(wire.sent.filter(({ t }) => t === "submit")).toHaveLength(0);
+
+      if (phone) {
+        const box = await save.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+      }
+      await page.screenshot({ path: info.outputPath(`overflow-${surface}.png`) });
+      const download = page.waitForEvent("download");
+      if (phone) await save.tap();
+      else await save.click();
+      const file = await download;
+      expect(file.suggestedFilename()).toBe("Shared planning.blanco");
+      const path = await file.path();
+      if (!path) throw new Error("Missing editable file download");
+      const exported = readNativeFile(new Uint8Array(await readFile(path)));
+      if (!exported.ok) throw new Error(exported.problem.message);
+      expect(
+        exported.value.scene.nodes.find((node) => node.props["taskId"] === "TR-46")?.texts["title"],
+      ).toBe("Second offline edit");
+
+      if (!phone) wire.holdAcks();
+      await page.context().setOffline(false);
+      if (!phone) {
+        await page.reload();
+        await expect(state).toHaveText("Pending sync · 2 changes", { timeout: 15_000 });
+        await expect(notice).toBeVisible();
+        await expect(card(page, "Second offline edit")).toBeVisible();
+        wire.forwardAcks();
+        await wire.disconnect();
+      }
+      await expect(state).toHaveText("Synced", { timeout: 15_000 });
+      await expect(notice).toHaveCount(0);
+      await edit("Second offline edit", "Editing resumed");
+      await expect(card(page, "Editing resumed")).toBeVisible();
+      await expect(state).toHaveText("Synced");
+      const transactions = wire.sent.flatMap((frame) =>
+        frame.t === "submit" ? [frame.txn.id] : [],
+      );
+      expect(new Set(transactions).size).toBe(3);
+      expect(
+        wire.received.flatMap((frame) =>
+          frame.t === "commit" && frame.seq > 1 ? [frame.txnId] : [],
+        ),
+      ).toContain(transactions.at(-1));
+    } finally {
+      await page.close();
+      await service.close();
+    }
+  });
+}
 
 test("T-03, hard rules 8 and 9: offline editing and lost ack survive a real restart with one commit", async ({
   browser,

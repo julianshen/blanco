@@ -43,10 +43,12 @@ import type {
   SharedClientAdapter,
   SharedClientSession,
   SharedHistoryPort,
+  SharedOutboxStatus,
 } from "./phase2-contracts";
 import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
 import { SharedPresence } from "./presence";
 import { isHistoryOp, ordinaryOps, restoreSubmitOps, SharedHistory } from "./history";
+import { MAX_PENDING_TRANSACTIONS } from "./outbox-limit";
 import { bindText, journalTexts, readText, writtenTexts } from "./text";
 import { TextFields } from "./text-engine";
 import { copy, err, failure, fingerprint, Listeners, ok, validHistoryDescription } from "./values";
@@ -170,6 +172,8 @@ class SharedSession implements SharedClientSession {
   private storageFailed = false;
   private readonly finalizing = new Set<Pending>();
   private readonly pending = new Map<string, Pending>();
+  private readonly pendingTransactionLimit: number;
+  private currentOutbox: SharedOutboxStatus = Object.freeze({ pending: 0, full: false });
   private readonly known = new Map<string, KnownReceipt>();
   private readonly sceneChanges = new Listeners<Change>();
   private deliveringChanges: Change[] | undefined;
@@ -243,6 +247,11 @@ class SharedSession implements SharedClientSession {
     private readonly options: SharedAdapterOptions,
   ) {
     this.scope = { boardId, actorId: options.actor.id };
+    const limit = options.pendingTransactionLimit;
+    this.pendingTransactionLimit =
+      limit !== undefined && Number.isSafeInteger(limit) && limit > 0
+        ? Math.min(limit, MAX_PENDING_TRANSACTIONS)
+        : MAX_PENDING_TRANSACTIONS;
     if (options.exportPolicy) this.exportPolicy = options.exportPolicy;
     this.presence = new SharedPresence(options.clock, options.actor.id);
     this.assets = new SharedAssets(
@@ -287,6 +296,14 @@ class SharedSession implements SharedClientSession {
 
   status(): SessionStatus {
     return this.currentStatus;
+  }
+
+  outboxStatus(): SharedOutboxStatus {
+    return this.currentOutbox;
+  }
+
+  private pendingTransactions(): number {
+    return this.pending.size + this.finalizing.size;
   }
 
   subscribe(listener: (change: Change) => void): Cleanup {
@@ -385,6 +402,7 @@ class SharedSession implements SharedClientSession {
         return result.problem;
       }
       this.restorePending(result.value);
+      this.refreshStatus();
     }
     return this.connect();
   }
@@ -522,6 +540,8 @@ class SharedSession implements SharedClientSession {
     if (!editable(this.role)) return reject("PERMISSION_DENIED", "Role cannot change the document");
     if (!this.link?.live && !this.capabilities.includes("offlineQueue"))
       return reject("UNAVAILABLE", "This board cannot queue offline changes");
+    if (this.pendingTransactions() >= this.pendingTransactionLimit)
+      return reject("QUOTA", "This edit was not queued.");
     if (!id || dependsOn?.includes(id))
       return reject("VALIDATION", "Invalid transaction id or dependency");
     const failedParent = dependsOn
@@ -910,6 +930,14 @@ class SharedSession implements SharedClientSession {
   }
 
   private refreshStatus(): void {
+    const pending = this.pendingTransactions();
+    const outboxChanged = pending !== this.currentOutbox.pending;
+    if (outboxChanged) {
+      this.currentOutbox = Object.freeze({
+        pending,
+        full: pending >= this.pendingTransactionLimit,
+      });
+    }
     let status: SessionStatus;
     if (this.closed) status = { kind: "closed" };
     else if (this.barrier) status = { kind: "read-only", reason: "epoch" };
@@ -918,7 +946,7 @@ class SharedSession implements SharedClientSession {
     else
       status = {
         kind: this.link?.live ? "online" : "offline",
-        pending: this.pending.size + this.finalizing.size + this.assets.pending,
+        pending: pending + this.assets.pending,
       };
     const prior = this.currentStatus;
     const changed =
@@ -927,6 +955,7 @@ class SharedSession implements SharedClientSession {
       ("reason" in status && (!("reason" in prior) || status.reason !== prior.reason));
     const notify =
       changed ||
+      outboxChanged ||
       this.announcedRole !== this.role ||
       this.announcedCapabilities !== this.capabilities;
     if (notify) {
@@ -934,7 +963,7 @@ class SharedSession implements SharedClientSession {
       this.announcedRole = this.role;
       this.announcedCapabilities = this.capabilities;
     }
-    const quiet = this.pending.size === 0 && this.finalizing.size === 0;
+    const quiet = pending === 0;
     const historyChanged = this.personalHistory.refresh(
       quiet && status.kind === "online" && this.history !== undefined,
       this.seq,

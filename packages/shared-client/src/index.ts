@@ -7,7 +7,9 @@ export type {
   SharedClientAdapter,
   SharedClientSession,
   SharedHistoryPort,
+  SharedOutboxStatus,
 } from "./phase2-contracts";
+export { OUTBOX_OVERFLOW_MESSAGE } from "./outbox-limit";
 export { createWebSocketTransport } from "./websocket";
 export {
   createMemoryPendingStore,

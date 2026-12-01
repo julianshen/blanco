@@ -1,12 +1,12 @@
 import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
-import type { Result, Scene, Sha256 } from "@blanco/model";
+import type { Result, Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
 import { useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
 import { useRef, useState, type ReactNode } from "react";
-import { download, saveEditableFile } from "./native-download";
+import { download, saveSessionEditableFile } from "./native-download";
 
 type Picture = "PNG" | "SVG";
 interface PendingExport {
@@ -116,23 +116,7 @@ export function BoardFiles({
     } else await writePicture(format, result.value, filename);
   };
   const native = async (): Promise<void> => {
-    const scene = source.snapshot().scene;
-    const bytes = new Map<Sha256, Uint8Array>();
-    const errors = new Map<Sha256, string>();
-    for (const asset of scene.assets) {
-      if (bytes.has(asset.sha256)) continue;
-      const read = await source.assets.read(asset.id, "original");
-      if (read.ok) {
-        bytes.set(asset.sha256, new Uint8Array(await read.value.arrayBuffer()));
-        errors.delete(asset.sha256);
-      } else errors.set(asset.sha256, read.problem.message);
-    }
-    const failure = errors.values().next();
-    if (!failure.done) {
-      setNotice(failure.value);
-      return;
-    }
-    const result = saveEditableFile(scene, bytes);
+    const result = await saveSessionEditableFile(source);
     if (!result.ok) {
       setNotice(result.problem.message);
       return;

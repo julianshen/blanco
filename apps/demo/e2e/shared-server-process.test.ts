@@ -82,7 +82,9 @@ export interface SharedServerFixture {
   close(): Promise<void>;
 }
 
-export async function launchSharedServer(): Promise<SharedServerFixture> {
+export async function launchSharedServer({
+  pendingTransactionLimit,
+}: { readonly pendingTransactionLimit?: number } = {}): Promise<SharedServerFixture> {
   const [serverPort, demoPort] = await Promise.all([freePort(), freePort()]);
   const dir = await mkdtemp(join(tmpdir(), "blanco-shared-e2e-"));
   const database = join(dir, "db");
@@ -110,10 +112,18 @@ export async function launchSharedServer(): Promise<SharedServerFixture> {
       "--input-type=module",
       "-e",
       `import { createServer } from "vite";
-      const [port, cacheDir] = process.argv.slice(1);
+      const [port, cacheDir, pendingLimit] = process.argv.slice(1);
       const vite = await createServer({
         cacheDir,
         mode: "e2e",
+        plugins: pendingLimit ? [{
+          name: "test-outbox-limit",
+          enforce: "pre",
+          transform(source, id) {
+            if (!id.endsWith("/packages/shared-client/src/outbox-limit.ts")) return;
+            return source.replace(/MAX_PENDING_TRANSACTIONS = [0-9_]+/, "MAX_PENDING_TRANSACTIONS = " + pendingLimit);
+          },
+        }] : [],
         server: { host: "127.0.0.1", port: Number(port), strictPort: true, watch: null, hmr: false },
       });
       await vite.listen();
@@ -123,6 +133,7 @@ export async function launchSharedServer(): Promise<SharedServerFixture> {
       });`,
       String(demoPort),
       join(dir, "vite-cache"),
+      pendingTransactionLimit === undefined ? "" : String(pendingTransactionLimit),
     ],
     demoDir,
     { BLANCO_SHARED_SERVER: server },

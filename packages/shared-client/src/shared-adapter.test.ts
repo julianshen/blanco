@@ -956,6 +956,7 @@ describe("TASK-76 B-03 shared uploads", () => {
       );
       expect(session.assets.status(assetId)).toBe("pending");
       expect(session.status()).toEqual({ kind: "online", pending: 1 });
+      expect(session.outboxStatus()).toEqual({ pending: 0, full: false });
       await Promise.resolve();
       finish({ ok: true, value: undefined });
       await vi.waitFor(() => {
@@ -1258,6 +1259,118 @@ it("arch p18: resources pass through HTTP failures, identify changed resources, 
   off();
   off();
   await a.close();
+});
+
+it("C-06 T-07 hard rules 8 and 9: refuses overflow and resumes after durable ack cleanup", async () => {
+  const h = setup();
+  const stored = createMemoryPendingStore();
+  const scope = { boardId: "room", actorId: "a" };
+  let finishFirst!: () => void;
+  const firstCompletion = new Promise<void>((resolve) => {
+    finishFirst = resolve;
+  });
+  const pendingStore: PendingStore = {
+    ...stored,
+    async complete(board, txn) {
+      if (txn.id === "first") await firstCompletion;
+      return await stored.complete(board, txn);
+    },
+  };
+  const a = must(
+    await createSharedAdapter({
+      ...h.options("a"),
+      pendingStore,
+      pendingTransactionLimit: 2,
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  h.disconnect("a");
+  must(a.submit([place("card", 10)], { txnId: "first" }));
+  must(a.submit([place("card", 20)], { txnId: "second" }));
+  const atLimit = a.snapshot();
+  expect(a.submit([place("card", 30)], { txnId: "refused" })).toMatchObject({
+    ok: false,
+    problem: { code: "QUOTA" },
+  });
+  expect(a.snapshot()).toBe(atLimit);
+  expect(a.outboxStatus()).toEqual({ pending: 2, full: true });
+  expect(a.status()).toEqual({ kind: "offline", pending: 2 });
+  expect(a.submit([place("card", 20)], { txnId: "second" })).toMatchObject({ ok: true });
+  must(a.presence.set({ device: "phone", selection: ["card"] }));
+  const binding = a.text(at);
+  const start = binding.anchorAt(0);
+  expect(binding.replace(start, start, "Not queued")).toMatchObject({
+    ok: false,
+    problem: { code: "QUOTA" },
+  });
+  expect(a.drafts?.list()).toEqual([]);
+  expect(a.snapshot()).toBe(atLimit);
+  await h.flush();
+  expect(must(await stored.load(scope)).pending.map(({ txn }) => txn.id)).toEqual([
+    "first",
+    "second",
+  ]);
+  expect(h.sent).toHaveLength(0);
+
+  const updates: ReturnType<typeof a.outboxStatus>[] = [];
+  const unsubscribe = a.subscribeStatus(() => {
+    updates.push(a.outboxStatus());
+  });
+  const withoutAck = (frame: ServerFrame) => frame.t !== "ack";
+  await h.reconnect(withoutAck);
+  const firstAck = h.take((frame) => frame.t === "ack" && frame.txnId === "first");
+  firstAck.deliver();
+  await h.flush(withoutAck);
+  expect(a.outboxStatus()).toEqual({ pending: 2, full: true });
+  finishFirst();
+  await h.flush(withoutAck);
+  expect(a.outboxStatus()).toEqual({ pending: 1, full: false });
+  expect(updates).toContainEqual({ pending: 1, full: false });
+  const accepted = must(a.submit([place("card", 30)], { txnId: "third" }));
+  await h.flush();
+  expect(await outcome(accepted)).toBe("applied");
+  expect(a.outboxStatus()).toEqual({ pending: 0, full: false });
+  expect(h.sent.map(({ txn }) => txn.id)).toEqual(["first", "second", "third"]);
+  expect(must(await stored.load(scope)).pending).toEqual([]);
+  unsubscribe();
+  await a.close();
+});
+
+it("C-06 T-07 hard rules 8 and 9: reopening retains every persisted transaction above the limit", async () => {
+  const h = setup();
+  const store = createMemoryPendingStore();
+  const reopen = async (limit: number) =>
+    must(
+      await createSharedAdapter({
+        ...h.options("a"),
+        pendingStore: store,
+        pendingTransactionLimit: limit,
+      }).open({ boardId: "room" }),
+    );
+  const a = await reopen(3);
+  await h.flush();
+  h.disconnect("a");
+  for (const [id, x] of [
+    ["one", 1],
+    ["two", 2],
+    ["three", 3],
+  ] as const) {
+    must(a.submit([place("card", x)], { txnId: id }));
+  }
+  await a.close();
+  const restored = await reopen(2);
+  expect(restored.outboxStatus()).toEqual({ pending: 3, full: true });
+  await h.flush((frame) => frame.t !== "ack");
+  expect(restored.outboxStatus()).toEqual({ pending: 3, full: true });
+  expect(restored.submit([place("card", 4)])).toMatchObject({
+    ok: false,
+    problem: { code: "QUOTA" },
+  });
+  expect(h.sent.map(({ txn }) => txn.id)).toEqual(["one", "two", "three"]);
+  await h.flush();
+  expect(restored.outboxStatus()).toEqual({ pending: 0, full: false });
+  expect(h.scene().nodes.find(({ id }) => id === "card")?.pose.x).toBe(3);
+  await restored.close();
 });
 
 it("TR-46 failure 2: close and reopen keeps original offline work private and resends only after ready", async () => {
@@ -1908,7 +2021,7 @@ function authorityHeads(revision: number, asOfSeq: number, txnId: string, epoch 
 }
 
 async function historyHarness(
-  overrides: Pick<SharedAdapterOptions, "pendingStore"> = {},
+  overrides: Pick<SharedAdapterOptions, "pendingStore" | "pendingTransactionLimit"> = {},
   h = setup(),
 ) {
   const options = h.options("a");
@@ -1976,6 +2089,17 @@ async function historyHarness(
     },
   };
 }
+
+it.each(["undo", "redo"] as const)("C-06 T-07: %s occupies an outbox slot", async (action) => {
+  const { a, answer } = await historyHarness({ pendingTransactionLimit: 1 });
+  const head = { kind: "target", txnId: "confirmed" } as const;
+  await answer({ ...authorityHeads(6, 0, head.txnId), [action]: head });
+  const op = action === "undo" ? "history.undo" : "history.redo";
+  must(a.submit([{ op, txnId: head.txnId }]));
+  expect(a.outboxStatus()).toEqual({ pending: 1, full: true });
+  expect(a.submit([place("card", 4)])).toMatchObject({ ok: false, problem: { code: "QUOTA" } });
+  await a.close();
+});
 
 it("R-25 T-03: ready and own-actor commits refetch heads in another tab; unrelated commits do not", async () => {
   const { h, a, reads, answer } = await historyHarness();

@@ -272,29 +272,30 @@ Only what the spec needs. Each has a desktop and a phone form with the same comm
 Strings the spec gives literally. Use them as written. They are defaults and hosts may replace
 them (product p13).
 
-| String                         | Where                                    | Page        |
-| ------------------------------ | ---------------------------------------- | ----------- |
-| "Local document"               | Header, local board                      | product p3  |
-| "Create shared copy"           | Share panel                              | product p3  |
-| "Saved locally"                | Save state                               | product p10 |
-| "Local storage full"           | Save state                               | product p10 |
-| "Pending sync · n changes"     | Save state                               | product p10 |
-| "Syncing"                      | Save state                               | product p10 |
-| "Synced"                       | Save state                               | product p10 |
-| "A version was restored"       | Banner                                   | product p10 |
-| "Your access changed"          | Banner                                   | product p10 |
-| "This tab only"                | Save state                               | product p22 |
-| "Ready offline"                | Start screen, header details             | product p22 |
-| "Add object", "Choose example" | Empty board                              | product p4  |
-| "Create copy"                  | Second tab, read-only                    | product p22 |
-| "Select multiple"              | Phone sheet                              | product p8  |
-| "Move to"                      | Kanban phone action                      | product p16 |
-| "Done"                         | Phone text editing                       | product p8  |
-| "One sticky per line"          | Paste option                             | product p5  |
-| "Save editable file"           | Export                                   | product p6  |
-| "Deleted"                      | Object removed while editing             | arch p16    |
-| "Unassigned"                   | Rack equipment returned after a conflict | product p20 |
-| "Ian just updated this card."  | Attribution line                         | arch p16    |
+| String                                                         | Where                                    | Page        |
+| -------------------------------------------------------------- | ---------------------------------------- | ----------- |
+| "Local document"                                               | Header, local board                      | product p3  |
+| "Create shared copy"                                           | Share panel                              | product p3  |
+| "Saved locally"                                                | Save state                               | product p10 |
+| "Local storage full"                                           | Save state                               | product p10 |
+| "Pending sync · n changes"                                     | Save state                               | product p10 |
+| "Syncing"                                                      | Save state                               | product p10 |
+| "Synced"                                                       | Save state                               | product p10 |
+| "A version was restored"                                       | Banner                                   | product p10 |
+| "Your access changed"                                          | Banner                                   | product p10 |
+| "This tab only"                                                | Save state                               | product p22 |
+| "Ready offline"                                                | Start screen, header details             | product p22 |
+| "Add object", "Choose example"                                 | Empty board                              | product p4  |
+| "Create copy"                                                  | Second tab, read-only                    | product p22 |
+| "Select multiple"                                              | Phone sheet                              | product p8  |
+| "Move to"                                                      | Kanban phone action                      | product p16 |
+| "Done"                                                         | Phone text editing                       | product p8  |
+| "One sticky per line"                                          | Paste option                             | product p5  |
+| "Save editable file"                                           | Export                                   | product p6  |
+| "Too many unsent changes. Save an editable file to keep them." | Queue overflow                           | arch p25    |
+| "Deleted"                                                      | Object removed while editing             | arch p16    |
+| "Unassigned"                                                   | Rack equipment returned after a conflict | product p20 |
+| "Ian just updated this card."                                  | Attribution line                         | arch p16    |
 
 The attribution line differs between sources: arch p16 has "Ian just updated this card." and the
 p8 mockup has "Ian just moved this card". Use the pattern "{name} just {verb} this {object}" with

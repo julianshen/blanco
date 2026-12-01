@@ -65,6 +65,26 @@
   flex-basis: 100%;
 }
 
+.demo-shared-overflow {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  box-sizing: border-box;
+  gap: var(--shared-gap);
+  padding: var(--shared-gap);
+  background: var(--shared-warning-panel);
+}
+
+.demo-shared-overflow p {
+  margin: 0;
+}
+
+.demo-shared-overflow > [role="alert"] {
+  flex-basis: 100%;
+  color: var(--shared-danger);
+}
+
 .demo-shared-header details {
   position: relative;
   align-self: center;

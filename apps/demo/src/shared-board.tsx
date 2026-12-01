@@ -3,6 +3,7 @@ import type { HttpBodies, Problem } from "@blanco/model";
 import { Board, BoardProvider } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
+import { OUTBOX_OVERFLOW_MESSAGE } from "@blanco/shared-client";
 import { color, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
@@ -26,6 +27,7 @@ import {
 import { CommentActions, MobileCommentAction, SharedComments } from "./shared-comments";
 import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions";
 import { ActivityAction, ActivityHost } from "./shared-activity";
+import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
 import "./shared-board.css";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
@@ -41,6 +43,7 @@ const layout = {
   "--shared-border": color["border.default"],
   "--shared-text": color["text.primary"],
   "--shared-danger": color["text.danger"],
+  "--shared-warning-panel": color["surface.warningSubtle"],
   "--shared-font": `${String(typography.body.size)}px / ${String(typography.body.lineHeight)} system-ui, sans-serif`,
   "--share-action": color["action.primary"],
   "--share-on-action": color["text.onPrimary"],
@@ -291,6 +294,41 @@ function HistoryNotice({ history }: { readonly history: SharedHistoryPort }): Re
   ) : null;
 }
 
+function QueueOverflowNotice({ session }: { readonly session: SharedClientSession }): ReactNode {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const canSave = canSaveSessionEditableFile(session);
+  const save = (): void => {
+    setBusy(true);
+    setError("");
+    void saveSessionEditableFile(session)
+      .then((result) => {
+        if (!result.ok) setError(result.problem.message);
+      })
+      .catch(() => {
+        setError("Could not save an editable file");
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+  return (
+    <aside aria-label="Pending changes" className="demo-shared-overflow">
+      <p role="status">{OUTBOX_OVERFLOW_MESSAGE}</p>
+      <button
+        className="demo-share-trigger"
+        type="button"
+        disabled={!canSave || busy || session.snapshot().epoch === 0}
+        onClick={save}
+      >
+        Save editable file
+      </button>
+      {!canSave && <p>Export policy denies this editable file.</p>}
+      {error && <p role="alert">{error}</p>}
+    </aside>
+  );
+}
+
 function ActiveRoom({
   url,
   route,
@@ -311,6 +349,7 @@ function ActiveRoom({
     [session],
   );
   const status = useSyncExternalStore(subscribeStatus, () => session.status());
+  const outbox = useSyncExternalStore(subscribeStatus, () => session.outboxStatus());
   const role = useSyncExternalStore(subscribeStatus, () => session.role);
   const [showShare, setShowShare] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
@@ -350,7 +389,7 @@ function ActiveRoom({
         <ActivityHost session={session}>
           <SharedComments session={session} actorId={route.identity}>
             <div className="demo-shared-header">
-              <Board.Header />
+              <Board.Header pendingTransactions={outbox.pending} />
               <ConnectionState session={session} status={status} />
               <CommentActions />
               <VersionsAction
@@ -374,6 +413,7 @@ function ActiveRoom({
                 {links}
               </details>
               {session.history && <HistoryNotice history={session.history} />}
+              {outbox.full && <QueueOverflowNotice session={session} />}
             </div>
             <ExampleContents
               example={example}

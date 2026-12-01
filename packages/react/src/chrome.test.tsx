@@ -100,6 +100,22 @@ it("hard rule 8: the header follows live durability, tab-only, connection and re
   expect(listeners.size).toBe(0);
 });
 
+it("C-06 T-07: the shared save label counts transactions and waits for uploads", () => {
+  const { session: base } = createFakeSession();
+  const session: Session = { ...base, status: () => ({ kind: "online", pending: 2 }) };
+  const view = (pendingTransactions: number) => (
+    <BoardProvider session={session} plugins={plugins}>
+      <Board.Header pendingTransactions={pendingTransactions} />
+    </BoardProvider>
+  );
+  const rendered = render(view(1));
+  expect(screen.getByRole("status", { name: "Save state" }).textContent).toBe(
+    "Pending sync · 1 changes",
+  );
+  rendered.rerender(view(0));
+  expect(screen.getByRole("status", { name: "Save state" }).textContent).toBe("Syncing");
+});
+
 it("C-04: undo exposes its availability reason and explains authoritative noop and partial outcomes", async () => {
   const fake = createFakeSession();
   let target: string | null = null;
