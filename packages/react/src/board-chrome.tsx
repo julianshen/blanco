@@ -15,12 +15,13 @@ import {
 } from "react";
 import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Role } from "@blanco/model";
-import type { SessionStatus, Settlement } from "@blanco/session";
+import type { SessionStatus } from "@blanco/session";
 import { useAvailabilitySnapshot } from "./availability";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
+  historyFeedback,
   shapes,
   tools,
   zoomInFactor,
@@ -67,22 +68,6 @@ function useChrome(): Chrome {
   const chrome = useContext(ChromeContext);
   if (!chrome) throw new Error("BoardProvider is missing");
   return chrome;
-}
-
-function historyFeedback(action: "undo" | "redo", settlement: Settlement): string {
-  if (settlement.outcome === "applied") return "";
-  const skipped = settlement.skipped
-    .map(({ field, reason }) => `${field === "pose" ? "Position" : field} · ${reason}`)
-    .join("; ");
-  const outcome =
-    settlement.outcome === "noop"
-      ? action === "undo"
-        ? "Nothing was undone."
-        : "Nothing was redone."
-      : action === "undo"
-        ? "Part of the change was undone."
-        : "Part of the change was redone.";
-  return skipped ? `${outcome} ${skipped}` : outcome;
 }
 
 function availability(

@@ -13,10 +13,14 @@ function asVotes(value: unknown): Record<string, number> {
   }
   return out;
 }
-function isRound(node: SceneNode | undefined): node is SceneNode {
+function isRound(
+  node: SceneNode | undefined,
+): node is SceneNode & { readonly type: "blanco.workshop.round" } {
   return node?.type === "blanco.workshop.round";
 }
-function isCandidate(node: SceneNode | undefined): node is SceneNode {
+function isCandidate(
+  node: SceneNode | undefined,
+): node is SceneNode & { readonly type: "blanco.workshop.candidate" } {
   return node?.type === "blanco.workshop.candidate";
 }
 function roundClosed(round: SceneNode): boolean {
@@ -54,6 +58,96 @@ function findCandidate(scene: Scene, roundId: Id, ideaId: Id): SceneNode | undef
 }
 
 const PLUGIN_ID = "blanco.workshop";
+export const workshopVoteCommand = "blanco.workshop.vote";
+
+export type WorkshopVoteEffect = Readonly<{
+  roundId: Id;
+  candidateId: Id;
+  ideaId: Id;
+  actorId: Id;
+  delta: 1 | -1;
+}>;
+
+function privateSpent(context: RuleContext, roundId: Id): number {
+  const value = context.readPrivate(budgetKey(roundId, context.actorId));
+  return typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : actorSpent(context.scene, roundId, context.actorId);
+}
+
+/** Describe the accepted public contribution and verify its budget writes for the round mode. */
+export function acceptedWorkshopVote(
+  context: RuleContext,
+  plan: RulePlan,
+): WorkshopVoteEffect | undefined {
+  const [op] = plan.ops;
+  if (
+    plan.ops.length !== 1 ||
+    op?.op !== "field.set" ||
+    op.target !== "node" ||
+    op.path.length !== 1 ||
+    op.path[0] !== "votes"
+  )
+    return undefined;
+  const candidate = context.scene.nodes.find(({ id }) => id === op.id);
+  if (!isCandidate(candidate)) return undefined;
+  const roundId = candidate.props["roundId"];
+  const ideaId = candidate.props["ideaId"];
+  if (typeof roundId !== "string" || typeof ideaId !== "string") return undefined;
+  const round = context.scene.nodes.find(({ id }) => id === roundId);
+  if (!isRound(round)) return undefined;
+  const { actorId } = context;
+  const before = asVotes(candidate.props["votes"]);
+  const after = asVotes(op.value);
+  const delta = (after[actorId] ?? 0) - (before[actorId] ?? 0);
+  if (
+    (delta !== 1 && delta !== -1) ||
+    Object.keys({ ...before, ...after }).some(
+      (actor) => actor !== actorId && before[actor] !== after[actor],
+    )
+  )
+    return undefined;
+  if (roundLocalPractice(round)) {
+    if (plan.privateWrites.length > 0) return undefined;
+  } else {
+    const [budget] = plan.privateWrites;
+    if (
+      plan.privateWrites.length !== 1 ||
+      budget?.key !== budgetKey(roundId, actorId) ||
+      budget.value !== privateSpent(context, roundId) + delta
+    )
+      return undefined;
+  }
+  return { roundId, ideaId, candidateId: candidate.id, actorId, delta };
+}
+
+export function workshopCompensation(scene: Scene, effect: WorkshopVoteEffect): Op | undefined {
+  const round = scene.nodes.find(({ id }) => id === effect.roundId);
+  if (
+    !isRound(round) ||
+    findCandidate(scene, effect.roundId, effect.ideaId)?.id !== effect.candidateId
+  )
+    return undefined;
+  return {
+    op: "domain.run",
+    command: workshopVoteCommand,
+    input: { roundId: effect.roundId, ideaId: effect.ideaId, delta: -effect.delta },
+  };
+}
+
+export function workshopVoteIdentityChanged(
+  before: SceneNode,
+  after: SceneNode | undefined,
+): boolean {
+  if (isRound(before))
+    return !isRound(after) || roundLocalPractice(before) !== roundLocalPractice(after);
+  return (
+    isCandidate(before) &&
+    (!isCandidate(after) ||
+      before.props["roundId"] !== after.props["roundId"] ||
+      before.props["ideaId"] !== after.props["ideaId"])
+  );
+}
 
 function namespaceIssues(before: Scene, next: Scene): FieldIssue[] {
   const owned = (type: string): boolean => type.startsWith(`${PLUGIN_ID}.`);
@@ -106,7 +200,7 @@ export function createWorkshopRules(): DomainRules {
           },
         };
       }
-      if (command !== "blanco.workshop.vote") {
+      if (command !== workshopVoteCommand) {
         return {
           ok: false,
           problem: {
@@ -216,13 +310,10 @@ export function createWorkshopRules(): DomainRules {
       }
 
       const budget = roundBudget(round);
-      const spentFromPrivate = context.readPrivate(budgetKey(roundId, actorId));
-      const spent =
-        typeof spentFromPrivate === "number" &&
-        Number.isInteger(spentFromPrivate) &&
-        spentFromPrivate >= 0
-          ? spentFromPrivate
-          : actorSpent(context.scene, roundId, actorId);
+      const localPractice = roundLocalPractice(round);
+      const spent = localPractice
+        ? actorSpent(context.scene, roundId, actorId)
+        : privateSpent(context, roundId);
       const nextSpent = spent + delta;
       if (nextSpent > budget) {
         return {
@@ -263,7 +354,7 @@ export function createWorkshopRules(): DomainRules {
       const ops: Op[] = [
         { op: "field.set", target: "node", id: candidate.id, path: ["votes"], value: nextVotes },
       ];
-      const privateWrites = roundLocalPractice(round)
+      const privateWrites = localPractice
         ? []
         : [{ key: budgetKey(roundId, actorId), value: nextSpent }];
       return { ok: true, value: { ops, privateWrites, warnings: [] } satisfies RulePlan };
@@ -272,6 +363,16 @@ export function createWorkshopRules(): DomainRules {
     validateFinal(context: RuleContext, next: Scene): readonly FieldIssue[] {
       const issues = namespaceIssues(context.scene, next);
       const byId = new Map(next.nodes.map((n) => [n.id, n]));
+      for (const previous of context.scene.nodes) {
+        if (!isRound(previous) || !roundClosed(previous)) continue;
+        const current = byId.get(previous.id);
+        if (isRound(current) && !roundClosed(current)) {
+          issues.push({
+            path: ["nodes", previous.id, "props", "closed"],
+            message: "A closed voting round cannot be reopened",
+          });
+        }
+      }
       for (const n of next.nodes) {
         if (!isCandidate(n)) continue;
         const roundId = n.props["roundId"];

@@ -11,6 +11,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { RawData } from "ws";
 import { applyOps, canonicalDigestSync, sha256Hex } from "@blanco/model";
 import type { ClientFrame, HttpBodies, Op, Scene, ServerFrame, SubmitOp } from "@blanco/model";
+import { workshopShapes } from "@blanco/plugin-workshop/rules";
 import { expect, test } from "vitest";
 
 const serverDir = fileURLToPath(new URL("../", import.meta.url));
@@ -662,6 +663,128 @@ test("R-25 T-04 point 2: SIGKILL after the commit before ack replays the stored 
     await rm(root, { force: true, recursive: true });
   }
 }, 60_000);
+
+test.each(["before-commit", "after-commit"] as const)(
+  "R-25 U-02 R-19: SIGKILL at %s keeps vote compensation, receipt and heads together",
+  async (point) => {
+    const root = await mkdtemp(join(tmpdir(), "blanco-vote-crash-"));
+    const database = join(root, "db");
+    const assets = join(root, "assets");
+    let active: ChildServer | undefined;
+    try {
+      active = await launch("off", database, assets);
+      const origin = active.origin;
+      const token = await tokenFor(origin, "ian");
+      const boardId = await boardFor(origin, token, "Workshop crash board");
+      const editor = await connect(origin, boardId, token);
+      const add = (type: string, id: string, extra: Scene["nodes"][number]["props"]): SubmitOp => {
+        const shape = workshopShapes.find((item) => item.type === `blanco.workshop.${type}`);
+        if (!shape) throw new Error(`Unknown Workshop shape ${type}`);
+        const defaults = shape.defaults();
+        return {
+          op: "node.add",
+          node: {
+            ...defaults,
+            id,
+            type: shape.type,
+            v: shape.v,
+            order: type === "round" ? "a" : "b",
+            parentId: null,
+            assetIds: [],
+            props: { ...defaults.props, ...extra },
+          },
+        };
+      };
+      submit(editor, boardId, "setup", 1, 0, [
+        add("round", "round", { budgetPerMember: 1 }),
+        add("candidate", "candidate", { roundId: "round", ideaId: "idea" }),
+      ]);
+      await editor.waitFor((items) =>
+        items.some((frame) => frame.t === "ack" && frame.txnId === "setup"),
+      );
+      submit(editor, boardId, "vote", 1, 1, [
+        {
+          op: "domain.run",
+          command: "blanco.workshop.vote",
+          input: { roundId: "round", ideaId: "idea", delta: 1 },
+        },
+      ]);
+      await editor.waitFor((items) =>
+        items.some((frame) => frame.t === "ack" && frame.txnId === "vote"),
+      );
+      await editor.close();
+      await active.stop();
+
+      active = await launch(point, database, assets);
+      const crashing = await connect(active.origin, boardId, await tokenFor(active.origin, "ian"));
+      const request: readonly SubmitOp[] = [
+        { op: "history.undo", txnId: "vote", expectedRevision: 2 },
+      ];
+      submit(crashing, boardId, "undo-vote", 1, 2, request);
+      expect(await active.exited).toMatchObject({ signal: "SIGKILL" });
+      active = undefined;
+      expect(
+        crashing.frames.some((frame) => frame.t === "ack" && frame.txnId === "undo-vote"),
+      ).toBe(false);
+
+      const expectDurable = async (undone: boolean) => {
+        const snapshot = await inspect(database, boardId);
+        expect(snapshot.head).toBe(undone ? 3 : 2);
+        expect(snapshot.commits.at(-1)).toMatchObject({
+          txnId: undone ? "undo-vote" : "vote",
+          ops: [{ op: "field.set", path: ["votes"], value: undone ? {} : { ian: 1 } }],
+        });
+        expect(snapshot.receipts.find(({ txnId }) => txnId === "undo-vote")).toEqual(
+          undone ? expect.objectContaining({ seq: 3, accepted: true }) : undefined,
+        );
+        const db = new PGlite(database);
+        try {
+          await db.waitReady;
+          const ledger = await db.query<{ value: number }>(
+            "SELECT value FROM plugin_private_state WHERE board_id = $1 AND epoch = 1 AND key = $2",
+            [boardId, "blanco.workshop.budget:round:ian"],
+          );
+          expect(ledger.rows).toEqual([{ value: undone ? 0 : 1 }]);
+          const heads = await db.query<{
+            revision: number | string;
+            undo_ids: string[];
+            redo_ids: string[];
+          }>(
+            "SELECT revision, undo_ids, redo_ids FROM actor_history WHERE board_id = $1 AND epoch = 1 AND actor_id = 'ian'",
+            [boardId],
+          );
+          const head = heads.rows[0];
+          expect(Number(head?.revision)).toBe(undone ? 3 : 2);
+          expect(head?.undo_ids).toEqual(undone ? ["setup"] : ["setup", "vote"]);
+          expect(head?.redo_ids).toEqual(undone ? ["undo-vote"] : []);
+        } finally {
+          await db.close();
+        }
+      };
+      await expectDurable(point === "after-commit");
+
+      active = await launch("off", database, assets);
+      const resumed = await connect(active.origin, boardId, await tokenFor(active.origin, "ian"));
+      submit(resumed, boardId, "undo-vote", 1, 2, request);
+      await resumed.waitFor((items) =>
+        items.some((frame) => frame.t === "ack" && frame.txnId === "undo-vote"),
+      );
+      expect(resumed.frames.find((frame) => frame.t === "ack")).toMatchObject({
+        txnId: "undo-vote",
+        seq: 3,
+        outcome: "applied",
+      });
+      await resumed.close();
+      await active.stop();
+      active = undefined;
+      await expectDurable(true);
+    } finally {
+      if (active) await active.stop();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
 
 interface HeldProxy {
   readonly url: string;

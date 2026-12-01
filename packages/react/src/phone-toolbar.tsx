@@ -16,7 +16,7 @@ import {
 } from "react";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
-import { zoomInFactor } from "./chrome-actions";
+import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
@@ -442,6 +442,7 @@ function PhoneTools({
   const writeReason = reasonFor(availability?.sticky);
   const writable = writeReason === undefined;
   const root = useRef<HTMLDivElement>(null);
+  const latestHistory = useRef(0);
   const area = useVisualArea();
   const keyboard = area.bottom > 0 && area.height < window.innerHeight;
   const style = {
@@ -455,13 +456,20 @@ function PhoneTools({
     target?.focus({ preventScroll: true });
   };
   const run = (id: string, input: JsonValue): boolean => {
+    const action =
+      id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
+    const invocation = action === undefined ? undefined : ++latestHistory.current;
+    if (action !== undefined) phone.update({ message: "" });
     const result = editor.execute(id, input, "touch");
     if (!result.ok) {
       phone.report(result.problem);
       return false;
     }
     void result.value.receipt?.settled.then((settled) => {
+      if (invocation !== undefined && invocation !== latestHistory.current) return;
       if (!settled.ok) phone.report(settled.problem);
+      else if (action !== undefined)
+        phone.update({ message: historyFeedback(action, settled.value) });
     });
     return true;
   };

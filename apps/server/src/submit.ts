@@ -37,6 +37,18 @@ import { planInverse } from "./undo.ts";
 import { emptyHistory, recordHistoryAction, recordHistoryEdit } from "./history-heads.ts";
 import type { ResetBus, ResourceBus } from "./events.ts";
 import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
+import {
+  closesWorkshopRound,
+  matchesWorkshopCompensation,
+  observeWorkshopVotes,
+  planWorkshopHistory,
+  retireWorkshopIntents,
+  workshopHistoryWrites,
+  workshopIntent,
+  workshopRulesVersion,
+  workshopSkip,
+} from "./workshop-history.ts";
+import { workshopVoteCommand, type WorkshopVoteEffect } from "@blanco/plugin-workshop/rules";
 
 async function readyAttachments(
   storage: StoragePort,
@@ -550,6 +562,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           (await deps.storage.loadActorHistory(input.boardId, board.epoch, input.actor.id)) ??
           emptyHistory();
         const currentHistory = historyOp ? await loadHistory() : undefined;
+        const rulesVersion = workshopRulesVersion(deps.rules);
+        let voteIntent: ReturnType<typeof workshopIntent>;
         let history:
           | {
               readonly outcome: "applied" | "partial" | "noop";
@@ -593,49 +607,84 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               problem("CONFLICT", "History changed. Refresh and try again.", input.requestId),
             );
           }
-          const later = (await deps.storage.loadCommits(input.boardId, board.epoch)).filter(
-            (commit) => commit.seq > target.seq,
-          );
-          const plan = planInverse({
-            target,
-            later,
-            scene: room.scene,
-            tombstones: room.tombstones,
-            rules: deps.rules,
-            role: live.role,
-            actorId: input.actor.id,
-            now: deps.clock.now(),
-            requestId: input.requestId,
-          });
-          if (!plan.ok) return await reject(input, board.epoch, plan.problem);
-          ops = plan.value.ops;
-          history = {
-            outcome: plan.value.outcome,
-            skipped: plan.value.skipped,
-            restored: plan.value.restored,
-            targetTxnId: target.txnId,
-            kind,
-          };
+          voteIntent = workshopIntent(room.privateState, target.txnId);
+          if (voteIntent) {
+            const plan = planWorkshopHistory(
+              voteIntent,
+              target.txnId,
+              room.privateState,
+              room.scene,
+              rulesVersion,
+              input.actor.id,
+            );
+            ops = plan.ops;
+            history = {
+              outcome: plan.skipped.length ? "noop" : "applied",
+              skipped: plan.skipped,
+              restored: [],
+              targetTxnId: target.txnId,
+              kind,
+            };
+          } else {
+            const later = (await deps.storage.loadCommits(input.boardId, board.epoch)).filter(
+              (commit) => commit.seq > target.seq,
+            );
+            const plan = planInverse({
+              target,
+              later,
+              scene: room.scene,
+              tombstones: room.tombstones,
+              rules: deps.rules,
+              role: live.role,
+              actorId: input.actor.id,
+              now: deps.clock.now(),
+              requestId: input.requestId,
+            });
+            if (!plan.ok) return await reject(input, board.epoch, plan.problem);
+            ops = plan.value.ops;
+            const { outcome, skipped, restored } = plan.value;
+            history = { outcome, skipped, restored, targetTxnId: target.txnId, kind };
+          }
         }
         const restored = new Set(history?.restored ?? []);
         const attachments = await readyAttachments(deps.storage, input.boardId, ops);
-        const engine = new RoomTextEngine(room.engineState, board.engine);
-        const result = runTransaction(deps.rules, {
-          context: {
-            scene: room.scene,
-            actorId: input.actor.id,
-            role: live.role,
-            now: deps.clock.now(),
-            readPrivate: (key) => room.privateState.get(key),
-          },
-          ops,
-          env: {
-            requestId: input.requestId,
-            isTombstoned: (id) => room.tombstones.has(id) && !restored.has(id),
-            textEngine: (current, op) => engine.apply(current, op),
-            assetInfo: (assetId) => attachments.get(assetId),
-          },
-        });
+        let engine = new RoomTextEngine(room.engineState, board.engine);
+        const voteEffects: WorkshopVoteEffect[] = [];
+        const execute = (requested: readonly Op[]) =>
+          runTransaction(observeWorkshopVotes(deps.rules, voteEffects), {
+            context: {
+              scene: room.scene,
+              actorId: input.actor.id,
+              role: live.role,
+              now: deps.clock.now(),
+              readPrivate: (key) => room.privateState.get(key),
+            },
+            ops: requested,
+            env: {
+              requestId: input.requestId,
+              isTombstoned: (id) => room.tombstones.has(id) && !restored.has(id),
+              textEngine: (current, op) => engine.apply(current, op),
+              assetInfo: (assetId) => attachments.get(assetId),
+            },
+          });
+        let result = execute(ops);
+        if (
+          history &&
+          voteIntent &&
+          ops.length > 0 &&
+          (!result.ok || !matchesWorkshopCompensation(voteIntent, voteEffects))
+        ) {
+          const message = result.ok ? "" : result.problem.message;
+          history = {
+            ...history,
+            outcome: "noop",
+            skipped: [workshopSkip(voteIntent, message, history.targetTxnId)],
+          };
+          voteEffects.length = 0;
+          ops = [];
+          engine = new RoomTextEngine(room.engineState, board.engine);
+          result = execute(ops);
+        }
         if (!result.ok) return await reject(input, board.epoch, result.problem);
         engine.reconcile(result.value.normalized, result.value.applied.scene);
         const normalized = engine.normalize(result.value.normalized);
@@ -675,25 +724,54 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             }
           : undefined;
         const { privateWrites, applied } = result.value;
+        const closesRound = closesWorkshopRound(room.scene, normalized);
+        const containsVote = ops.some(
+          (op) => op.op === "domain.run" && op.command === workshopVoteCommand,
+        );
+        const workshop = workshopHistoryWrites({
+          before: room.scene,
+          after: applied.scene,
+          affected: applied.affected,
+          state: room.privateState,
+          effects: voteEffects,
+          rulesVersion,
+          txnId: input.txn.id,
+          ops,
+        });
+        const changed =
+          closesRound ||
+          voteEffects.length > 0 ||
+          privateWrites.length > 0 ||
+          sceneChanged(room.scene, applied.scene, applied.affected);
+        const priorHistory = currentHistory ?? (changed ? await loadHistory() : undefined);
         const historyUpdate =
-          history && currentHistory
+          priorHistory &&
+          (history
             ? recordHistoryAction(
-                currentHistory,
+                priorHistory,
                 history.kind,
                 input.txn.id,
                 history.outcome !== "noop",
               )
-            : privateWrites.length > 0 || sceneChanged(room.scene, applied.scene, applied.affected)
-              ? recordHistoryEdit(
-                  await loadHistory(),
-                  input.txn.id,
-                  privateWrites.length === 0 &&
-                    applied.inverse.length > 0 &&
-                    !applied.inverse.some(
-                      (op) => op.op === "text.edit" || op.op === "text.replaceIf",
-                    ),
-                )
-              : undefined;
+            : recordHistoryEdit(
+                priorHistory,
+                input.txn.id,
+                !closesRound &&
+                  (workshop.undoable ||
+                    (!containsVote &&
+                      privateWrites.length === 0 &&
+                      applied.inverse.length > 0 &&
+                      !applied.inverse.some(
+                        (op) => op.op === "text.edit" || op.op === "text.replaceIf",
+                      ))),
+              ));
+        const restrictedWrites = [
+          ...privateWrites,
+          ...workshop.writes,
+          ...(priorHistory && historyUpdate
+            ? retireWorkshopIntents(room.privateState, priorHistory, historyUpdate)
+            : []),
+        ];
         const outbox = needsReset
           ? {
               kind: "checkpointRequired",
@@ -715,10 +793,10 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             ops: normalized,
             assets,
             ...(description === undefined ? {} : { description }),
-            undo: result.value.applied.inverse,
+            undo: closesRound || containsVote ? [] : applied.inverse,
             removed: result.value.applied.removed,
             restored: history?.restored ?? [],
-            privateWrites: result.value.privateWrites,
+            privateWrites: restrictedWrites,
             expectedHead: board.head,
             threadPositions,
             receipt: {
@@ -753,7 +831,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         room.scene = result.value.applied.scene;
         room.tombstones = postTombstones;
         room.engineState = engine.state;
-        for (const write of result.value.privateWrites) {
+        for (const write of restrictedWrites) {
           if (write.value === null) room.privateState.delete(write.key);
           else room.privateState.set(write.key, write.value);
         }

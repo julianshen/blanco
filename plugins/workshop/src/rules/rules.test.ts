@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Scene, SceneNode } from "@blanco/model";
 import { createRuleSet, runTransaction, type RuleSet } from "@blanco/rules";
-import { createWorkshopRules, workshopShapes } from "./index";
+import {
+  acceptedWorkshopVote,
+  createWorkshopRules,
+  workshopCompensation,
+  workshopShapes,
+} from "./index";
 
 function value<T>(r: { ok: true; value: T } | { ok: false; problem: { message: string } }): T {
   if (!r.ok) throw new Error(r.problem.message);
@@ -92,6 +97,68 @@ function runWithPrivate(
 }
 
 describe("TASK-19 U-02 workshop rules", () => {
+  it.each([false, true])(
+    "R-25 U-02 R-19: changing practice mode cannot reopen a closed round (previous localPractice: %s)",
+    (localPractice) => {
+      const s = scene([round("r", { props: { closed: true, localPractice } })]);
+      expect(
+        run(rs(), s, [
+          {
+            op: "field.set",
+            target: "node",
+            id: "r",
+            path: ["localPractice"],
+            value: !localPractice,
+          },
+          { op: "field.set", target: "node", id: "r", path: ["closed"], value: false },
+        ]),
+      ).toMatchObject({
+        ok: false,
+        problem: { code: "RULE_VIOLATION", message: "A closed voting round cannot be reopened" },
+      });
+    },
+  );
+
+  it("R-25 R-19: accepted vote effects require the matching ledger delta and preserve other contributions", () => {
+    const rules = createWorkshopRules();
+    const s = scene([round("r"), candidate("c", "r", "a", { a2: 1 })]);
+    const context = {
+      scene: s,
+      actorId: "a1",
+      role: "editor" as const,
+      now: 500,
+      readPrivate: () => 0,
+    };
+    const plan = value(
+      rules.authorizeAndExpand(context, "blanco.workshop.vote", {
+        roundId: "r",
+        ideaId: "a",
+        delta: 1,
+      }),
+    );
+    const effect = acceptedWorkshopVote(context, plan);
+    expect(effect).toEqual({
+      roundId: "r",
+      candidateId: "c",
+      ideaId: "a",
+      actorId: "a1",
+      delta: 1,
+    });
+    if (!effect) throw new Error("Expected a paired vote effect");
+    expect(workshopCompensation(s, effect)).toMatchObject({ input: { delta: -1 } });
+    expect(
+      acceptedWorkshopVote(context, {
+        ...plan,
+        privateWrites: [{ key: "blanco.workshop.budget:r:a1", value: 0 }],
+      }),
+    ).toBeUndefined();
+    expect(
+      acceptedWorkshopVote(context, {
+        ...plan,
+        ops: [{ op: "field.set", target: "node", id: "c", path: ["votes"], value: { a1: 1 } }],
+      }),
+    ).toBeUndefined();
+  });
   it("U-02 acceptance: with one point left, two votes from two sessions of one actor commit one; resend changes nothing; late after deadline rejected", () => {
     const s = scene([
       round("r1", {
@@ -174,7 +241,7 @@ describe("TASK-19 U-02 workshop rules", () => {
     expect(voteClosed.ok).toBe(false);
   });
 
-  it("local practice round is expressible without shared private budget writes [draft]", () => {
+  it("local practice uses the public tally without reading or writing the shared budget [draft]", () => {
     const s = scene([
       round("r1", {
         props: { budgetPerMember: 2, deadline: null, closed: false, localPractice: true },
@@ -183,7 +250,7 @@ describe("TASK-19 U-02 workshop rules", () => {
     ]);
     const set = rs();
     const out = value(
-      run(
+      runWithPrivate(
         set,
         s,
         [
@@ -195,6 +262,7 @@ describe("TASK-19 U-02 workshop rules", () => {
         ],
         500,
         "actor",
+        new Map([["blanco.workshop.budget:r1:actor", 2]]),
       ),
     );
     expect(out.privateWrites).toHaveLength(0);

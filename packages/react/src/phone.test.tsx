@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ToolPointer } from "@blanco/editor";
+import type { Settlement } from "@blanco/session";
 import { Board } from "./board";
 import { BoardProvider, useBoardContext } from "./board-provider";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
@@ -10,6 +11,68 @@ import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("C-04: phone Undo and Redo announce skipped fields from More", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const { session: base } = createFakeSession({ scene: makeScene([makeNode("candidate")]) });
+  let outcome: Settlement["outcome"] = "noop";
+  const session: typeof base = {
+    ...base,
+    history: {
+      undoTarget: () => "vote",
+      redoTarget: () => "undo",
+      subscribe: () => () => undefined,
+    },
+    submit(ops) {
+      const submitted = base.submit(ops);
+      if (!submitted.ok) return submitted;
+      return {
+        ok: true,
+        value: {
+          ...submitted.value,
+          settled: Promise.resolve({
+            ok: true,
+            value: {
+              seq: 2,
+              epoch: 1,
+              outcome,
+              skipped:
+                outcome === "applied"
+                  ? []
+                  : [{ id: "candidate", field: "Vote", reason: "Voting round is closed" }],
+            },
+          }),
+        },
+      };
+    },
+  };
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Toolbar />
+    </BoardProvider>,
+  );
+  const fromMore = (action: "Undo" | "Redo") => {
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: action }));
+  };
+  fromMore("Undo");
+  expect((await screen.findByRole("status", { name: "Phone board feedback" })).textContent).toBe(
+    "Nothing was undone. Vote · Voting round is closed",
+  );
+  outcome = "partial";
+  fromMore("Redo");
+  await screen.findByText("Part of the change was redone. Vote · Voting round is closed");
+  outcome = "applied";
+  fromMore("Undo");
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("status", { name: "Phone board feedback" })).toBeNull();
 });
 
 it("product p8: phone toggle, object sheet, one-level swipe and Back", () => {

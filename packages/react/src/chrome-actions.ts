@@ -8,6 +8,7 @@ import type {
   ToolPointer,
 } from "@blanco/editor";
 import type { Endpoint, JsonValue, Point } from "@blanco/model";
+import type { Settlement } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
@@ -39,6 +40,22 @@ export const tools = {
   fit: { name: "Fit", icon: "⛶", shortcut: "" },
 } as const;
 export type Action = keyof typeof tools;
+
+export function historyFeedback(action: "undo" | "redo", settlement: Settlement): string {
+  if (settlement.outcome === "applied") return "";
+  const skipped = settlement.skipped
+    .map(({ field, reason }) => `${field === "pose" ? "Position" : field} · ${reason}`)
+    .join("; ");
+  const outcome =
+    settlement.outcome === "noop"
+      ? action === "undo"
+        ? "Nothing was undone."
+        : "Nothing was redone."
+      : action === "undo"
+        ? "Part of the change was undone."
+        : "Part of the change was redone.";
+  return skipped ? `${outcome} ${skipped}` : outcome;
+}
 
 export const shapes = [
   ["core.rect", "Rectangle"],

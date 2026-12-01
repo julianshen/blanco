@@ -1,5 +1,12 @@
 export { workshopShapes } from "./shapes";
-export { createWorkshopRules } from "./rules";
+export {
+  acceptedWorkshopVote,
+  createWorkshopRules,
+  workshopCompensation,
+  workshopVoteCommand,
+  workshopVoteIdentityChanged,
+  type WorkshopVoteEffect,
+} from "./rules";
 
 export const WORKSHOP_MANIFEST = {
   id: "blanco.workshop",

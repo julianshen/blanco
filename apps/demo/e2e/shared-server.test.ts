@@ -11,8 +11,10 @@ import {
   type Checkpoint,
   type HttpBodies,
   type PresenceFrame,
+  type SceneNode,
   type ServerFrame,
 } from "@blanco/model";
+import { workshopShapes } from "@blanco/plugin-workshop/rules";
 import { expect, test as base, type Page, type Response } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
@@ -213,11 +215,11 @@ async function fixture(service: Service): Promise<string> {
   return boardId;
 }
 
-async function membersFixture(service: Service): Promise<string> {
+async function membersFixture(service: Service, key = "create-members-fixture"): Promise<string> {
   const { token } = await identity(service.server, "ian");
   const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
     token,
-    key: "create-members-fixture",
+    key,
     body: { title: "Shared planning" },
   });
   await service.stop();
@@ -225,6 +227,132 @@ async function membersFixture(service: Service): Promise<string> {
   await service.start();
   return boardId;
 }
+
+function workshopSeed(): readonly SceneNode[] {
+  const make = (
+    type: string,
+    id: string,
+    order: string,
+    props: SceneNode["props"],
+    texts: SceneNode["texts"] = {},
+  ): SceneNode => {
+    const shape = workshopShapes.find((candidate) => candidate.type === `blanco.workshop.${type}`);
+    if (!shape) throw new Error(`Unknown Workshop shape ${type}`);
+    const defaults = shape.defaults();
+    return {
+      ...defaults,
+      type: shape.type,
+      id,
+      order,
+      v: shape.v,
+      parentId: null,
+      assetIds: [],
+      props: { ...defaults.props, ...props },
+      texts: { ...defaults.texts, ...texts },
+    };
+  };
+  return [
+    make("theme", "theme", "a", {}, { title: "Walking in the rain" }),
+    make("sticky", "idea-a", "b", { themeId: "theme" }, { body: "Offline checklist" }),
+    make("sticky", "idea-b", "c", { themeId: "theme" }, { body: "Share a route" }),
+    make("round", "round", "d", { budgetPerMember: 1 }, { title: "Which idea should we test?" }),
+    make("candidate", "candidate-a", "e", { roundId: "round", ideaId: "idea-a" }),
+    make("candidate", "candidate-b", "f", { roundId: "round", ideaId: "idea-b" }),
+  ];
+}
+
+test("TASK-89 R-25 U-02 R-19 C-04: Workshop Undo frees a point and respects a closed round", async ({
+  browser,
+  service,
+}, info) => {
+  for (const surface of ["desktop", "phone"] as const) {
+    const room = await membersFixture(service, `workshop-${surface}`);
+    const { token } = await identity(service.server, "ian");
+    const setup = await rawSubmit(
+      service.server,
+      token,
+      room,
+      "seed-workshop",
+      workshopSeed().map((node) => ({ op: "node.add", node })),
+    );
+    expect(setup.at(-1)).toMatchObject({ t: "ack" });
+    const isPhone = surface === "phone";
+    const member = await browser.newPage(
+      isPhone
+        ? {
+            viewport: { width: 390, height: 844 },
+            hasTouch: true,
+            isMobile: true,
+          }
+        : {},
+    );
+    const facilitator = await browser.newPage();
+    const openWorkshop = (page: Page, actor: string) =>
+      page.goto(
+        `${service.origin}/e2e/workshop-shared.html?room=${encodeURIComponent(room)}&identity=${actor}`,
+      );
+    const round = member.getByLabel("Voting round", { exact: true });
+    const points = round.getByLabel("Points remaining");
+    const undo = async () => {
+      const more = member.getByRole("button", { name: "More", exact: true });
+      if (isPhone) await more.tap();
+      const button = member.getByRole("button", { name: "Undo", exact: true });
+      await expect(button).toBeEnabled();
+      if (isPhone) {
+        for (const target of [more, button]) {
+          const box = await target.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+        await button.tap();
+      } else await button.click();
+    };
+    const voteFor = async (name: string) => {
+      if (isPhone) {
+        await member.getByRole("button", { name, exact: true }).tap();
+        const sheet = member.getByRole("dialog", { name: `Workshop sticky: ${name}`, exact: true });
+        await sheet.getByRole("button", { name: "+1 vote", exact: true }).tap({ timeout: 5_000 });
+        await sheet.getByRole("button", { name: "Submit", exact: true }).tap({ timeout: 5_000 });
+        await sheet.getByRole("button", { name: "Done", exact: true }).tap({ timeout: 5_000 });
+      } else {
+        await member.getByRole("button", { name: `+1, vote for ${name}`, exact: true }).click();
+      }
+      await expect(points).toHaveText("Points remaining: 0");
+      await expect(member.getByLabel("Save state")).toHaveText("Synced");
+    };
+    try {
+      const wire = await watchRoom(member);
+      await openWorkshop(member, "yuki");
+      await openWorkshop(facilitator, "ian");
+      await expect(points).toHaveText("Points remaining: 1");
+      await voteFor("Offline checklist");
+      await undo();
+      await expect(points).toHaveText("Points remaining: 1");
+      await expect(member.getByLabel("Votes for Offline checklist")).toHaveText("0 votes");
+      await member.screenshot({ path: info.outputPath(`workshop-${surface}-vote-undo.png`) });
+      await voteFor("Share a route");
+      await facilitator.getByRole("button", { name: "End round", exact: true }).click();
+      await expect(round.getByRole("button", { name: "Round closed" })).toBeDisabled();
+      await undo();
+      await expect
+        .poll(() => wire.received.filter((frame) => frame.t === "ack").at(-1))
+        .toMatchObject({
+          outcome: "noop",
+          skipped: [{ id: "candidate-b", field: "Vote", reason: "Voting round is closed" }],
+        });
+      await expect(
+        member.getByText("Nothing was undone. Vote · Voting round is closed", {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(points).toHaveText("Points remaining: 0");
+      await expect(member.getByLabel("Votes for Share a route")).toHaveText("1 vote");
+      await member.screenshot({ path: info.outputPath(`workshop-${surface}-closed-skip.png`) });
+    } finally {
+      await Promise.all([member.close(), facilitator.close()]);
+    }
+  }
+});
 
 async function join(page: Page, service: Service, room: string, actor: string) {
   const wire = await watchRoom(page);

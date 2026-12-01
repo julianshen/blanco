@@ -6,6 +6,7 @@ import {
   canonicalJson,
   sha256Utf8,
   type ClientFrame,
+  type HttpBodies,
   type JsonValue,
   type Scene,
   type SceneNode,
@@ -20,6 +21,7 @@ import type { RunningServer } from "./server.ts";
 import { PgliteStorage } from "./storage.ts";
 import type { CommitRecord, HistoryLink } from "./storage.ts";
 import { shouldCheckpoint } from "./recovery.ts";
+import { createServerRuleSet } from "./rules.ts";
 import {
   closeSocket,
   connect,
@@ -27,6 +29,7 @@ import {
   demoSession,
   expectSchema,
   issueTicket,
+  manualClock,
   recordFrames,
   request,
   sendClientFrame,
@@ -1310,6 +1313,23 @@ it("TASK56-08: restore closes an old Workshop round and new votes need a new rou
       },
     );
     expect(restored.status).toBe(200);
+    expect([...(await server.storage.loadPrivateState(boardId, 2))]).toEqual([]);
+    expect(
+      (await request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token })).body,
+    ).toMatchObject({
+      epoch: 2,
+      revision: 0,
+      undo: { kind: "unavailable", reason: "new-epoch" },
+      redo: { kind: "unavailable", reason: "new-epoch" },
+    });
+    expect(
+      (
+        await submit(server, socket, historyRequest(boardId, "stale-vote-undo", "undo", "vote", 2))
+      ).at(-1),
+    ).toMatchObject({
+      t: "reject",
+      problem: { code: "STALE_EPOCH" },
+    });
     const oldVote = await submit(
       server,
       socket,
@@ -1828,66 +1848,684 @@ it("R-25 T-06: refuses protocol 1 before welcome", async () => {
   }
 });
 
-it("R-25 U-02: a private-writing vote clears Redo without becoming an Undo target", async () => {
+it("R-25 U-02 C-04: a private-writing vote clears Redo, and Undo frees the last point", async () => {
   const server = await startTestServer();
   try {
-    const { token, boardId } = await board(server);
-    const { socket } = await open(server, boardId, token);
-    const send = async (body: SubmitTxn) => {
-      expect((await submit(server, socket, body)).at(-1)).toMatchObject({
-        t: "ack",
-        outcome: "applied",
-      });
-    };
-    await send(
-      txn(boardId, "setup", [
-        {
-          op: "node.add",
-          node: workshopNode(
-            "blanco.workshop.round",
-            "round",
-            {
-              budgetPerMember: 2,
-              deadline: null,
-              closed: false,
-              localPractice: false,
-            },
-            { title: "Round" },
-          ),
-        },
-        {
-          op: "node.add",
-          node: workshopNode("blanco.workshop.candidate", "candidate", {
-            roundId: "round",
-            ideaId: "idea",
-            votes: {},
-          }),
-        },
-      ]),
-    );
-    await send(txn(boardId, "draw", [{ op: "node.add", node: node("a") }]));
-    await send(historyRequest(boardId, "undo-draw", "undo", "draw", 2));
-    const heads = () => request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token });
-    expect((await heads()).body).toMatchObject({
+    const room = await workshopRoom(server, 1);
+    await room.send(room.ian, "draw", [{ op: "node.add", node: node("a") }]);
+    expect(await room.act(room.ian, room.ownerToken, "undo", "undo-draw")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.ownerToken)).toMatchObject({
       revision: 3,
       redo: { kind: "target", txnId: "undo-draw" },
     });
-    await send(
-      txn(boardId, "vote", [
-        {
-          op: "domain.run",
-          command: "blanco.workshop.vote",
-          input: { roundId: "round", ideaId: "idea", delta: 1 },
-        },
-      ]),
-    );
-    expect((await heads()).body).toMatchObject({
+    expect(await room.send(room.ian, "vote", [vote("a")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.ownerToken)).toMatchObject({
       revision: 4,
-      undo: { kind: "target", txnId: "setup" },
+      undo: { kind: "target", txnId: "vote" },
       redo: { kind: "unavailable", reason: "empty" },
     });
-    expect((await server.storage.loadPrivateState(boardId, 1)).size).toBe(1);
+    expect(await room.spent("ian")).toBe(1);
+    expect(await room.act(room.ian, room.ownerToken, "undo", "undo-vote")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.spent("ian")).toBe(0);
+    expect(await room.votes("a")).toEqual({});
+    expect(await room.send(room.ian, "vote-two", [vote("b")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.spent("ian")).toBe(1);
+    expect(await room.votes("b")).toEqual({ ian: 1 });
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+function workshopSetup(budgetPerMember: number, deadline: number | null = null): SubmitOp[] {
+  return [
+    {
+      op: "node.add",
+      node: workshopNode("blanco.workshop.round", "round", { budgetPerMember, deadline }),
+    },
+    ...["a", "b"].map((ideaId): SubmitOp => ({
+      op: "node.add",
+      node: workshopNode("blanco.workshop.candidate", `candidate-${ideaId}`, {
+        roundId: "round",
+        ideaId,
+      }),
+    })),
+  ];
+}
+
+function vote(ideaId: string, delta: 1 | -1 = 1): SubmitOp {
+  return {
+    op: "domain.run",
+    command: "blanco.workshop.vote",
+    input: { roundId: "round", ideaId, delta },
+  };
+}
+
+async function workshopRoom(server: RunningServer, budget: number, deadline?: number) {
+  const owner = await board(server);
+  const member = await demoSession(server, "yuki");
+  await server.storage.upsertMember(owner.boardId, "yuki", "editor");
+  const ian = (await open(server, owner.boardId, owner.token)).socket;
+  const yuki = (await open(server, owner.boardId, member.token)).socket;
+  const sockets = [ian, yuki];
+  const send = async (socket: typeof ian, id: string, ops: readonly SubmitOp[]) =>
+    (await submit(server, socket, txn(owner.boardId, id, ops))).at(-1);
+  const heads = async (token: string) => {
+    const response = await request(server, "GET", `/api/v1/boards/${owner.boardId}/history/me`, {
+      token,
+    });
+    expect(response.status).toBe(200);
+    expectSchema(server, "myHistoryResponse", response.body);
+    return response.body as HttpBodies["myHistoryResponse"];
+  };
+  const act = async (socket: typeof ian, token: string, action: "undo" | "redo", id: string) => {
+    const view = await heads(token);
+    const target = view[action];
+    if (target.kind !== "target") throw new Error(`No ${action} target`);
+    return await send(socket, id, [
+      {
+        op: action === "undo" ? "history.undo" : "history.redo",
+        txnId: target.txnId,
+        expectedRevision: view.revision,
+      },
+    ]);
+  };
+  const votes = async (ideaId: string) =>
+    (await sceneFromCommits(server, owner.boardId)).nodes.find(
+      ({ id }) => id === `candidate-${ideaId}`,
+    )?.props["votes"];
+  const privateState = () => server.storage.loadPrivateState(owner.boardId, 1);
+  const spent = async (actor = "yuki") =>
+    (await privateState()).get(`blanco.workshop.budget:round:${actor}`);
+  const setRound = (id: string, field: string, value: JsonValue) =>
+    send(ian, id, [{ op: "field.set", target: "node", id: "round", path: [field], value }]);
+  expect(await send(ian, "setup-workshop", workshopSetup(budget, deadline))).toMatchObject({
+    t: "ack",
+    outcome: "applied",
+  });
+  return {
+    boardId: owner.boardId,
+    ownerToken: owner.token,
+    memberToken: member.token,
+    ian,
+    yuki,
+    send,
+    act,
+    heads,
+    votes,
+    spent,
+    privateState,
+    setRound,
+    addTab: async () => {
+      const { socket } = await open(server, owner.boardId, member.token);
+      sockets.push(socket);
+      return socket;
+    },
+    close: async () => {
+      await Promise.all(sockets.map((socket) => closeSocket(socket)));
+    },
+  };
+}
+
+it("R-25 U-02 R-19: two tabs cannot apply the same Undo or Redo twice", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    const second = await room.addTab();
+    expect(await room.send(room.yuki, "vote-last", [vote("a")])).toMatchObject({ t: "ack" });
+    for (const action of ["undo", "redo"] as const) {
+      const view = await room.heads(room.memberToken);
+      const target = view[action];
+      if (target.kind !== "target") throw new Error(`No ${action} target`);
+      const op = {
+        op: action === "undo" ? "history.undo" : "history.redo",
+        txnId: target.txnId,
+        expectedRevision: view.revision,
+      } as const;
+      const results = await Promise.all([
+        room.send(room.yuki, `${action}-first`, [op]),
+        room.send(second, `${action}-second`, [op]),
+      ]);
+      expect(results.filter((frame) => frame?.t === "ack")).toMatchObject([
+        { t: "ack", outcome: "applied" },
+      ]);
+      expect(results.filter((frame) => frame?.t === "reject")).toMatchObject([
+        { t: "reject", problem: { code: "CONFLICT" } },
+      ]);
+      expect(await room.spent()).toBe(action === "undo" ? 0 : 1);
+      expect(await room.votes("a")).toEqual(action === "undo" ? {} : { yuki: 1 });
+    }
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 R-19: vote compensation preserves independent contributions and rejects a newer writer", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 4);
+    const send = room.send;
+    await send(room.yuki, "original-a", [vote("a")]);
+    // A mixed transaction stays out of Undo, but its independent Workshop vote still has a writer.
+    await send(room.yuki, "keep-b", [vote("b"), { op: "node.add", node: node("mixed") }]);
+    await send(room.ian, "other-a", [vote("a")]);
+    expect(await room.act(room.yuki, room.memberToken, "undo", "undo-a")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.votes("a")).toEqual({ ian: 1 });
+    expect(await room.votes("b")).toEqual({ yuki: 1 });
+    expect(await room.spent()).toBe(1);
+    expect(await room.spent("ian")).toBe(1);
+
+    await send(room.yuki, "same-first", [vote("a")]);
+    await send(room.yuki, "same-later", [vote("a"), { op: "node.add", node: node("later") }]);
+    expect(await room.act(room.yuki, room.memberToken, "undo", "skip-newer-writer")).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [
+        { id: "candidate-a", field: "Vote", reason: "A newer transaction changed this vote" },
+      ],
+    });
+    expect(await room.votes("a")).toEqual({ ian: 1, yuki: 2 });
+    expect(await room.spent()).toBe(3);
+
+    await send(room.yuki, "vote-before-rebind", [vote("a", -1)]);
+    for (const ideaId of ["different-idea", "a"]) {
+      expect(
+        await send(room.ian, `bind-${ideaId}`, [
+          { op: "field.set", target: "node", id: "candidate-a", path: ["ideaId"], value: ideaId },
+        ]),
+      ).toMatchObject({ t: "ack", outcome: "applied" });
+    }
+    expect(
+      (await room.privateState()).has(
+        'blanco.workshop.history.writer:["round","candidate-a","yuki"]',
+      ),
+    ).toBe(false);
+    expect(await room.act(room.yuki, room.memberToken, "undo", "skip-rebound")).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [{ reason: "A newer transaction changed this vote" }],
+    });
+    expect(await room.votes("a")).toEqual({ ian: 1, yuki: 1 });
+    expect(await room.spent()).toBe(2);
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 C-04: unrelated private-writing commands still clear Redo and stay out of Undo", async () => {
+  const core = createServerRuleSet();
+  const workshop = core.rulesFor("blanco.workshop.vote");
+  if (!workshop) throw new Error("Missing Workshop rules");
+  const command = "blanco.workshop.privateProbe";
+  const privateRules = {
+    ...workshop,
+    authorizeAndExpand: (): ReturnType<typeof workshop.authorizeAndExpand> => ({
+      ok: true,
+      value: { ops: [], warnings: [], privateWrites: [{ key: "test.counter", value: 1 }] },
+    }),
+  };
+  const server = await startTestServer({
+    rules: {
+      shape: (type) => core.shape(type),
+      rulesFor: (name) => (name === command ? privateRules : core.rulesFor(name)),
+    },
+  });
+  try {
+    const room = await workshopRoom(server, 1);
+    await room.send(room.yuki, "original-vote", [vote("a")]);
+    await room.act(room.yuki, room.memberToken, "undo", "undo-for-redo");
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      redo: { kind: "target", txnId: "undo-for-redo" },
+    });
+    expect(
+      await room.send(room.yuki, "private-edit", [{ op: "domain.run", command, input: null }]),
+    ).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      undo: { kind: "unavailable", reason: "empty" },
+      redo: { kind: "unavailable", reason: "empty" },
+    });
+    expect((await room.privateState()).get("test.counter")).toBe(1);
+    expect((await room.privateState()).has("blanco.workshop.history.intent:private-edit")).toBe(
+      false,
+    );
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK89 review 1 U-02: the three-step local-practice bypass cannot reopen a closed round", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    expect(await room.setRound("close-shared", "closed", true)).toMatchObject({ t: "ack" });
+    expect(await room.setRound("switch-to-practice", "localPractice", true)).toMatchObject({
+      t: "ack",
+    });
+    const reopen = await room.setRound("try-reopen", "closed", false);
+    expect(await room.setRound("switch-to-shared", "localPractice", false)).toMatchObject({
+      t: "ack",
+    });
+    expect(await room.send(room.yuki, "vote-after-close", [vote("a")])).toMatchObject({
+      t: "reject",
+      problem: { code: "RULE_VIOLATION", message: "Voting round is closed" },
+    });
+    expect(reopen).toMatchObject({
+      t: "reject",
+      problem: { code: "RULE_VIOLATION", message: "A closed voting round cannot be reopened" },
+    });
+    expect(await room.votes("a")).toEqual({});
+    expect(await room.spent()).toBeUndefined();
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK89 review 2 R-25 R-19: local-practice vote Undo and Redo compensate without a ledger", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    expect(await room.setRound("practice", "localPractice", true)).toMatchObject({ t: "ack" });
+    expect(await room.send(room.yuki, "practice-vote", [vote("a")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      undo: { kind: "target", txnId: "practice-vote" },
+    });
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.spent()).toBeUndefined();
+    const voteIntent = (await room.privateState()).get(
+      "blanco.workshop.history.intent:practice-vote",
+    );
+    expect(await room.act(room.yuki, room.memberToken, "undo", "undo-practice")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(voteIntent).toMatchObject({ effects: [{ delta: 1 }] });
+    expect(await room.votes("a")).toEqual({});
+    expect(await room.spent()).toBeUndefined();
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      redo: { kind: "target", txnId: "undo-practice" },
+    });
+    expect(await room.act(room.yuki, room.memberToken, "redo", "redo-practice")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.spent()).toBeUndefined();
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK89 review 3 U-02 R-25: closing a round clears Redo and never becomes the Undo head", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    expect(
+      await room.send(room.ian, "draw-for-redo", [{ op: "node.add", node: node("extra") }]),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(await room.act(room.ian, room.ownerToken, "undo", "undo-draw-for-redo")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.ownerToken)).toMatchObject({
+      undo: { kind: "target", txnId: "setup-workshop" },
+      redo: { kind: "target", txnId: "undo-draw-for-redo" },
+    });
+    expect(await room.setRound("irreversible-close", "closed", true)).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.ownerToken)).toMatchObject({
+      undo: { kind: "target", txnId: "setup-workshop" },
+      redo: { kind: "unavailable", reason: "empty" },
+    });
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK89 review 4 R-25: mixed vote and structural edit clear Redo and record the new writer", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    expect(await room.send(room.yuki, "vote-a", [vote("a")])).toMatchObject({ t: "ack" });
+    expect(await room.act(room.yuki, room.memberToken, "undo", "undo-a")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      redo: { kind: "target", txnId: "undo-a" },
+    });
+    expect(
+      await room.send(room.yuki, "mixed-vote-b", [
+        vote("b"),
+        { op: "node.add", node: node("shape") },
+      ]),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      undo: { kind: "unavailable", reason: "empty" },
+      redo: { kind: "unavailable", reason: "empty" },
+    });
+    const writer = (await room.privateState()).get(
+      'blanco.workshop.history.writer:["round","candidate-b","yuki"]',
+    );
+    expect(writer).toMatchObject({ txnId: "mixed-vote-b" });
+    expect(await room.votes("a")).toEqual({});
+    expect(await room.votes("b")).toEqual({ yuki: 1 });
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("TASK89 review 5 R-25: the Undo cap and clearing Redo delete their private intents", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 2);
+    const intent = async (id: string) =>
+      (await room.privateState()).get(`blanco.workshop.history.intent:${id}`);
+    expect(await room.send(room.yuki, "first-vote", [vote("a")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    for (let index = 1; index < 100; index++) {
+      const suffix = String(index);
+      expect(
+        await room.send(room.yuki, `draw-${suffix}`, [
+          { op: "node.add", node: node(`n-${suffix}`) },
+        ]),
+      ).toMatchObject({ t: "ack", outcome: "applied" });
+    }
+    expect(await intent("first-vote")).toBeDefined();
+    expect(
+      await room.send(room.yuki, "at-cap", [{ op: "node.add", node: node("cap") }]),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(await intent("first-vote")).toBeUndefined();
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+
+    expect(await room.send(room.yuki, "second-vote", [vote("b")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.act(room.yuki, room.memberToken, "undo", "undo-second-vote")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      redo: { kind: "target", txnId: "undo-second-vote" },
+    });
+    expect(await intent("undo-second-vote")).toBeDefined();
+    expect(
+      await room.send(room.yuki, "fresh-edit", [{ op: "node.add", node: node("fresh") }]),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(await room.heads(room.memberToken)).toMatchObject({
+      redo: { kind: "unavailable", reason: "empty" },
+    });
+    expect(await intent("undo-second-vote")).toBeUndefined();
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 R-19: Workshop Undo skips an intent from an older rules version", async () => {
+  const directory = await tempDatabase();
+  const rules = createServerRuleSet();
+  const workshop = rules.rulesFor("blanco.workshop.vote");
+  if (!workshop) throw new Error("Missing Workshop rules");
+  const upgraded = { ...workshop, version: "2.0.0" };
+  let server: RunningServer | undefined;
+  try {
+    server = await startTestServer({ rules, config: { databaseUrl: directory } });
+    const { token, boardId } = await board(server);
+    const { socket } = await open(server, boardId, token);
+    expect(
+      (await submit(server, socket, txn(boardId, "setup", workshopSetup(1)))).at(-1),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(
+      (await submit(server, socket, txn(boardId, "old-version-vote", [vote("a")]))).at(-1),
+    ).toMatchObject({ t: "ack", outcome: "applied" });
+    expect(
+      (await server.storage.loadPrivateState(boardId, 1)).get(
+        "blanco.workshop.history.intent:old-version-vote",
+      ),
+    ).toMatchObject({ rulesVersion: workshop.version });
     await closeSocket(socket);
+    await server.close();
+    server = undefined;
+
+    // Keep the rule logic, board epoch and vote writer fixed across the version change.
+    server = await startTestServer({
+      config: { databaseUrl: directory },
+      rules: {
+        shape: (type) => rules.shape(type),
+        rulesFor: (name) => {
+          const owner = rules.rulesFor(name);
+          return owner === workshop ? upgraded : owner;
+        },
+      },
+    });
+    const restarted = await demoSession(server, "ian");
+    const reopened = await open(server, boardId, restarted.token);
+    const undo = historyRequest(boardId, "undo-old-version-vote", "undo", "old-version-vote", 2);
+    expect((await submit(server, reopened.socket, undo)).at(-1)).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [{ id: "candidate-a", field: "Vote", reason: "The vote could not be reapplied" }],
+    });
+    const candidate = (await sceneFromCommits(server, boardId)).nodes.find(
+      ({ id }) => id === "candidate-a",
+    );
+    expect(candidate?.props["votes"]).toEqual({ ian: 1 });
+    expect(
+      (await server.storage.loadPrivateState(boardId, 1)).get("blanco.workshop.budget:round:ian"),
+    ).toBe(1);
+    await closeSocket(reopened.socket);
+  } finally {
+    await server?.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it("R-25 U-02 R-19: a spent budget skips Redo atomically and a closed round skips both directions", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 2);
+    await room.send(room.yuki, "keep-a", [vote("a")]);
+    await room.send(room.yuki, "undoable-b", [vote("b")]);
+    await room.act(room.yuki, room.memberToken, "undo", "undo-b");
+    expect(await room.setRound("reduce-budget", "budgetPerMember", 1)).toMatchObject({ t: "ack" });
+    expect(await room.act(room.yuki, room.memberToken, "redo", "skip-spent-budget")).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [{ id: "candidate-b", field: "Vote", reason: "Voting budget exceeded" }],
+    });
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.votes("b")).toEqual({});
+    expect(await room.spent()).toBe(1);
+    await room.setRound("raise-budget", "budgetPerMember", 2);
+    await room.send(room.yuki, "vote-b-again", [vote("b")]);
+    await room.act(room.yuki, room.memberToken, "undo", "undo-b-again");
+    await room.setRound("close-round", "closed", true);
+    for (const action of ["undo", "redo"] as const) {
+      expect(
+        await room.act(room.yuki, room.memberToken, action, `skip-closed-${action}`),
+      ).toMatchObject({
+        t: "ack",
+        outcome: "noop",
+        skipped: [{ field: "Vote", reason: "Voting round is closed" }],
+      });
+    }
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.votes("b")).toEqual({});
+    expect(await room.spent()).toBe(1);
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 U-02: removed candidates, expired deadlines and demotion cannot change a vote", async () => {
+  const time = manualClock();
+  const server = await startTestServer({ clock: time.clock });
+  try {
+    const room = await workshopRoom(server, 2, time.clock.now() + 1_000);
+    await room.send(room.yuki, "vote-a", [vote("a")]);
+    await room.send(room.yuki, "vote-b", [vote("b")]);
+    await room.send(room.ian, "remove-b", [{ op: "node.remove", id: "candidate-b" }]);
+    expect(await room.act(room.yuki, room.memberToken, "undo", "skip-removed")).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [
+        {
+          id: "candidate-b",
+          field: "Vote",
+          reason: "The voting candidate or round is no longer available",
+        },
+      ],
+    });
+    const heads = await room.heads(room.memberToken);
+    time.advance(1_001);
+    expect(await room.act(room.yuki, room.memberToken, "undo", "skip-deadline")).toMatchObject({
+      t: "ack",
+      outcome: "noop",
+      skipped: [{ id: "candidate-a", field: "Vote", reason: "Voting deadline has passed" }],
+    });
+    await server.storage.upsertMember(room.boardId, "yuki", "viewer");
+    expect(
+      await room.send(room.yuki, "demoted", [
+        { op: "history.undo", txnId: "vote-a", expectedRevision: heads.revision },
+      ]),
+    ).toMatchObject({ t: "reject", problem: { code: "PERMISSION_DENIED" } });
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.spent()).toBe(2);
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 U-02 R-19: vote and retract batches invert accepted effects in order", async () => {
+  const server = await startTestServer();
+  try {
+    const room = await workshopRoom(server, 1);
+    await room.send(room.yuki, "vote-original", [vote("a")]);
+    expect(await room.send(room.yuki, "transfer", [vote("a", -1), vote("b")])).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.act(room.yuki, room.memberToken, "undo", "undo-transfer")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.votes("a")).toEqual({ yuki: 1 });
+    expect(await room.votes("b")).toEqual({});
+    expect(await room.spent()).toBe(1);
+    expect(await room.act(room.yuki, room.memberToken, "redo", "redo-transfer")).toMatchObject({
+      t: "ack",
+      outcome: "applied",
+    });
+    expect(await room.votes("a")).toEqual({});
+    expect(await room.votes("b")).toEqual({ yuki: 1 });
+    expect(await room.spent()).toBe(1);
+    await room.close();
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 U-02: Workshop compensation metadata and ledger are absent from public output", async () => {
+  const base = new PgliteStorage("memory://");
+  const ledgerKey = "blanco.workshop.budget:round:yuki";
+  const startingSpent = 813_759_421;
+  const delegate = withCommit(base, (input) => base.commit(input));
+  const storage = {
+    ...delegate,
+    // Make the budget value distinguishable from seq numbers and public vote counts.
+    async loadPrivateState(boardId: string, epoch: number) {
+      const saved = new Map(await base.loadPrivateState(boardId, epoch));
+      if (!saved.has(ledgerKey)) saved.set(ledgerKey, startingSpent);
+      return saved;
+    },
+  };
+  const server = await startTestServer({ storage, config: { checkpointCommits: 1 } });
+  try {
+    const room = await workshopRoom(server, startingSpent + 50);
+    const voteFrames = await submit(
+      server,
+      room.yuki,
+      txn(room.boardId, "privacy-vote", [vote("a")]),
+    );
+    expect(voteFrames.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
+    const voted = await base.loadPrivateState(room.boardId, 1);
+    expect(voted.get(ledgerKey)).toBe(startingSpent + 1);
+    const undoFrames = await submit(
+      server,
+      room.yuki,
+      historyRequest(room.boardId, "privacy-undo", "undo", "privacy-vote", 1),
+    );
+    expect(undoFrames.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
+    const stored = await base.loadPrivateState(room.boardId, 1);
+    expect(stored.get(ledgerKey)).toBe(startingSpent);
+    expect(stored.has("blanco.workshop.history.intent:privacy-vote")).toBe(false);
+    const intent = stored.get("blanco.workshop.history.intent:privacy-undo");
+    expect(intent).toMatchObject({
+      rulesVersion: "1.0.0",
+      effects: [{ actorId: "yuki", delta: -1 }],
+    });
+
+    const reconnect = await open(server, room.boardId, room.memberToken, 1, 1);
+    const fresh = await open(server, room.boardId, room.memberToken);
+    const reset = fresh.frames.find((frame) => frame.t === "reset");
+    if (!reset) throw new Error("Missing Workshop checkpoint");
+    const options = { token: room.memberToken };
+    const path = `/api/v1/boards/${room.boardId}`;
+    const publicBodies = await Promise.all(
+      [path, `${path}/history/me`, `${path}/activity`, reset.stateUrl].map((url) =>
+        request(server, "GET", url, options),
+      ),
+    );
+    expect(publicBodies.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    expect((await server.storage.getLatestCheckpoint(room.boardId, 1))?.seq).toBe(3);
+    const publicJson = JSON.stringify([
+      voteFrames,
+      undoFrames,
+      reconnect.frames,
+      fresh.frames,
+      publicBodies,
+    ]);
+    expect(publicJson).not.toContain(ledgerKey);
+    expect(publicJson).not.toContain(String(startingSpent));
+    expect(publicJson).not.toContain(String(startingSpent + 1));
+    expect(publicJson).not.toContain("blanco.workshop.history.");
+    expect(publicJson).not.toContain(JSON.stringify(intent));
+    await Promise.all([room.close(), closeSocket(reconnect.socket), closeSocket(fresh.socket)]);
   } finally {
     await server.close();
   }
