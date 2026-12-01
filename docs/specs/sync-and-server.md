@@ -175,6 +175,48 @@ UTF-8 JSON, discriminated by `t`. Epoch and sequence numbering conventions: R-13
 | Both      | `presence.set`                              | Device, selection, optional coordinates and text anchors. The server adds `actor` and `sessionId`. Disconnect or expiry sends `value=null`. Presence advances neither seq nor version. |
 | S→C       | `role.changed`, `resource.changed`, `error` | Access changes apply at once. Side-resource notifications carry `kind` and `id`: refetch. Requery after reconnect.                                                                     |
 
+### Close codes and retryability (R-26) [draft]
+
+The source gives `Problem.retryable` (p17) and the room frames (p18) but does not say which
+WebSocket close codes the server uses or what a client should do when the socket closes. R-26
+settles the working default.
+
+| Code | Reason                 | Meaning                                                                                                                         | Client action                                                                  |
+| ---- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1001 | `Server shutting down` | The service is stopping. No `error` frame is sent first.                                                                        | Reconnect with exponential backoff and jitter.                                 |
+| 1008 | a problem code         | The frame cannot continue on this connection. An `error` frame with the same `Problem` is sent first; the reason is its `code`. | Take the per-code action below.                                                |
+| 1008 | `Access removed`       | Read access was revoked. `role.changed { role: null }` is sent first.                                                           | Stop and show; do not reconnect until the member signs in or is invited again. |
+| 1011 | a problem code         | A transient server failure ended the connection. An `error` frame with the same retryable `Problem` is sent first.              | Reconnect with exponential backoff and jitter.                                 |
+
+A `1006` close is reported by the WebSocket API for an abnormal transport loss; the server never
+sends it, and the client treats it like `1001`. `closeWithProblem` sends `1011` when the problem is
+retryable and `1008` otherwise, so the close code and the frame agree.
+
+`PROBLEM_RETRYABLE` in `packages/model/src/wire.ts` is the single per-code default. A problem
+builder may pass an explicit `retryable`; the value on the `Problem` frame then wins over the
+default. A close without a problem frame uses the close code above.
+
+The client allows one re-authentication per connection attempt: a second `UNAUTHENTICATED` on the
+next socket before `ready` stops and shows the problem, and a successful `ready` resets the
+allowance.
+
+| Code                   | HTTP | Default retryable | Client action on the socket                                                                           |
+| ---------------------- | ---- | ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `QUOTA`                | 413  | no                | Stop and show. The room or asset quota is exhausted.                                                  |
+| `UNAVAILABLE`          | 503  | yes               | Reconnect with backoff.                                                                               |
+| `ID_REUSE`             | 409  | no                | Stop and show; the client and the authority disagree about a transaction id.                          |
+| `CONFLICT`             | 409  | no                | Isolate the transaction and resynchronize. A close from this problem stops and shows.                 |
+| `UNAUTHENTICATED`      | 401  | no                | Get a fresh ticket and reconnect. If issuing a ticket fails permanently, stop and show.               |
+| `PERMISSION_DENIED`    | 403  | no                | Stop and show. A `role.changed` with a non-null role goes read-only instead of closing.               |
+| `NOT_FOUND`            | 404  | no                | Stop and show.                                                                                        |
+| `INCOMPATIBLE_VERSION` | 409  | no                | Stop and show; require a client update. Never reconnect.                                              |
+| `VALIDATION`           | 400  | no                | Stop and show. The client sent a frame the server cannot accept.                                      |
+| `RULE_VIOLATION`       | 422  | no                | Isolate the transaction and show the reason. A close from this problem stops and shows.               |
+| `STALE_EPOCH`          | 409  | no                | Move old-epoch work to drafts and resynchronize through the handshake. Never resend it automatically. |
+| `DELETED`              | 404  | no                | Stop and show; keep the draft copyable.                                                               |
+| `TOO_LARGE`            | 413  | no                | Stop and show.                                                                                        |
+| `RATE_LIMITED`         | 429  | yes               | Reconnect with backoff.                                                                               |
+
 ### Reference limits (p18)
 
 | Limit                      | Value        |

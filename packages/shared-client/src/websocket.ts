@@ -9,7 +9,7 @@ import {
   ROLES,
 } from "@blanco/model";
 import type { ServerFrame } from "@blanco/model";
-import type { Transport } from "./contracts";
+import type { ConnectionClose, Transport } from "./contracts";
 import { Listeners, validHistoryDescription } from "./values";
 
 type Socket = Pick<
@@ -188,21 +188,21 @@ export function createWebSocketTransport(
     connect(url) {
       const socket = makeSocket(url);
       const messages = new Listeners<ServerFrame>();
-      const closes = new Listeners<void>();
+      const closes = new Listeners<ConnectionClose>();
       const buffered: string[] = [];
       let stopped = false;
 
-      function stop(): void {
+      function stop(close: ConnectionClose = { code: 1006, reason: "" }): void {
         if (stopped) return;
         stopped = true;
         buffered.length = 0;
         socket.removeEventListener("open", onOpen);
         socket.removeEventListener("message", onMessage);
-        socket.removeEventListener("error", stop);
-        socket.removeEventListener("close", stop);
+        socket.removeEventListener("error", onError);
+        socket.removeEventListener("close", onSocketClose);
         if (socket.readyState < 2) socket.close();
         messages.clear();
-        closes.emit(undefined);
+        closes.emit(close);
         closes.clear();
       }
 
@@ -212,6 +212,19 @@ export function createWebSocketTransport(
         } catch {
           stop();
         }
+      }
+
+      function onError(): void {
+        stop();
+      }
+
+      function onSocketClose(event: CloseEvent): void {
+        const code = (event as Event & { readonly code?: unknown }).code;
+        const reason = (event as Event & { readonly reason?: unknown }).reason;
+        stop({
+          code: typeof code === "number" ? code : 1006,
+          reason: typeof reason === "string" ? reason : "",
+        });
       }
 
       function onMessage(event: MessageEvent<unknown>): void {
@@ -235,8 +248,8 @@ export function createWebSocketTransport(
 
       socket.addEventListener("open", onOpen);
       socket.addEventListener("message", onMessage);
-      socket.addEventListener("error", stop);
-      socket.addEventListener("close", stop);
+      socket.addEventListener("error", onError);
+      socket.addEventListener("close", onSocketClose);
       return {
         send(frame) {
           if (stopped || socket.readyState > 1) throw new Error("The room socket is closed");

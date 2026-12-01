@@ -36,8 +36,9 @@ import type {
   SubmitOptions,
   TextBinding,
 } from "@blanco/session";
-import type { Connection } from "./contracts";
+import type { Connection, ConnectionClose } from "./contracts";
 import { SharedAssets } from "./assets";
+import { classifyClose } from "./close-codes";
 import type {
   SharedAdapterOptions,
   SharedClientAdapter,
@@ -202,6 +203,7 @@ class SharedSession implements SharedClientSession {
   private link: Link | undefined;
   private cancelRetry: Cleanup | undefined;
   private retryAttempt = 0;
+  private reauthenticated = false;
   private opened = false;
   private hadReady = false;
   private barrier = false;
@@ -1008,7 +1010,8 @@ class SharedSession implements SharedClientSession {
     }
     if (this.closed) return this.problem("UNAVAILABLE", "The session is closed");
     if (!ticket.ok) {
-      this.connectionProblem(ticket.problem);
+      if (ticket.problem.retryable) this.retry();
+      else this.finish(ticket.problem);
       return ticket.problem;
     }
     const { url, ticket: token } = ticket.value;
@@ -1036,8 +1039,8 @@ class SharedSession implements SharedClientSession {
       }),
     );
     link.stop.push(
-      connection.onClose(() => {
-        if (this.link === link) this.retry();
+      connection.onClose((close) => {
+        if (this.link === link) this.socketClosed(close);
       }),
     );
     this.watch(link);
@@ -1071,8 +1074,26 @@ class SharedSession implements SharedClientSession {
   }
 
   private connectionProblem(problem: Problem): void {
-    if (problem.retryable) this.retry();
+    if (problem.code === "UNAUTHENTICATED") this.reauthenticate(problem);
+    else if (problem.retryable) this.retry();
     else this.finish(problem);
+  }
+
+  private socketClosed(close: ConnectionClose): void {
+    const action = classifyClose(close);
+    if (action.kind === "stop") this.finish(this.problem(action.code, action.message));
+    else if (action.kind === "reauthenticate")
+      this.reauthenticate(this.problem("UNAUTHENTICATED", "The ticket was rejected"));
+    else this.retry();
+  }
+
+  private reauthenticate(problem: Problem): void {
+    if (this.reauthenticated) {
+      this.finish(problem);
+      return;
+    }
+    this.reauthenticated = true;
+    this.retry();
   }
 
   private retryFromCheckpoint(): void {
@@ -1237,6 +1258,7 @@ class SharedSession implements SharedClientSession {
       case "ready":
       case "commit": {
         if (frame.epoch < this.observedEpoch) return;
+        if (frame.t === "ready") this.reauthenticated = false;
         if (frame.t === "commit" && frame.epoch === this.epoch && frame.seq <= this.seq) return;
         if (frame.t === "ready" && frame.epoch === this.epoch && link.live) return;
         this.observe(link, frame.epoch);

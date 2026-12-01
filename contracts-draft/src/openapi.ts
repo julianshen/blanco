@@ -9,6 +9,7 @@ import {
   OPERATIONS,
   type Operation,
   PROBLEM_CODES,
+  PROBLEM_RETRYABLE,
   PROBLEM_STATUS,
 } from "@blanco/model";
 
@@ -138,5 +139,6 @@ export function buildOpenApi(): JsonObject {
       },
     },
     "x-problem-status": { ...PROBLEM_STATUS },
+    "x-problem-retryable": { ...PROBLEM_RETRYABLE },
   };
 }

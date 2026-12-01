@@ -48,6 +48,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-23 | Where the draft declarations live      | proposed    | OD-13                  |
 | R-24 | Structural apply and its problem codes | proposed    | TASK-03                |
 | R-25 | Shared undo history                    | accepted    | TASK-86b               |
+| R-26 | Close codes and retryability           | proposed    | OC-04                  |
 
 ## Accepted
 
@@ -407,6 +408,35 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   A caller replaying an inverse passes `maxOps` of twice the forward limit.
 
 - **Settled by:** the original package's problem table, if it has one.
+
+### R-26 Close codes and retryability
+
+- **Source:** arch p17 gives `Problem.retryable` and arch p18 gives the room frames. Neither says
+  which WebSocket close codes the server sends or what a client does after an `error` frame or a
+  close. The reference code had one default (`false`) with per-call exceptions, and the shared
+  client treated every close as a reconnect.
+- **Revised:**
+  1. **One default table.** `PROBLEM_RETRYABLE` next to `PROBLEM_CODES` in
+     `packages/model/src/wire.ts` gives each code's default retryability. The server problem
+     builder uses it unless the caller passes an explicit value. The shared client's local
+     `failure` helper uses the same table.
+  2. **Explicit values win.** A `Problem` frame carries the value the builder chose. The client
+     acts on the frame's `retryable`, not on the code, for `error` and `reject` frames.
+  3. **Close codes.** `1001` means the server is shutting down; the client reconnects with
+     backoff. `1008` means a terminal policy, auth, permission or protocol problem; the reason is
+     the problem code, or `Access removed` after `role.changed { role: null }`. `1011` means a
+     retryable problem ended the connection; the client reconnects with backoff. The server sends
+     the `error` frame before either problem close.
+  4. **Per-code socket actions.** The contract in
+     [sync-and-server.md](sync-and-server.md#close-codes-and-retryability-r-26-draft) records the
+     next step for every code: reconnect, re-authenticate, go read-only, isolate and resync, or
+     stop and show.
+  5. **Incompatible version never reconnects.** The client stops and asks for an update; retrying
+     the same protocol cannot succeed.
+- **Reason:** the server and client disagreed about retryability and the client would reconnect
+  forever after a permanent close. One table makes the two sides agree and makes adding a code
+  without a default a type and test failure.
+- **Owner:** architecture.
 
 ## Provisional
 

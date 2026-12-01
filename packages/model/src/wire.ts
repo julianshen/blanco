@@ -61,6 +61,27 @@ export const PROBLEM_CODES = [
 ] as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
+/**
+ * Default retryability for each problem code. A builder may pass an explicit value for one
+ * problem; the value on the frame then wins over this table. [draft; R-26]
+ */
+export const PROBLEM_RETRYABLE = {
+  QUOTA: false,
+  UNAVAILABLE: true,
+  ID_REUSE: false,
+  CONFLICT: false,
+  UNAUTHENTICATED: false,
+  PERMISSION_DENIED: false,
+  NOT_FOUND: false,
+  INCOMPATIBLE_VERSION: false,
+  VALIDATION: false,
+  RULE_VIOLATION: false,
+  STALE_EPOCH: false,
+  DELETED: false,
+  TOO_LARGE: false,
+  RATE_LIMITED: true,
+} as const satisfies Record<ProblemCode, boolean>;
+
 /** [arch p17: "code, requestId, retryable and a display message"] */
 export interface Problem {
   readonly code: ProblemCode;

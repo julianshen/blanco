@@ -1,5 +1,5 @@
 export { createSharedAdapter } from "./shared-adapter";
-export type { Connection, Transport } from "./contracts";
+export type { Connection, ConnectionClose, Transport } from "./contracts";
 export type {
   AssetTransport,
   SharedAdapterOptions,

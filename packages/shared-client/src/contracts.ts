@@ -9,11 +9,16 @@ import type {
 } from "@blanco/model";
 import type { RuleSet } from "@blanco/rules";
 
+export interface ConnectionClose {
+  readonly code: number;
+  readonly reason: string;
+}
+
 export interface Connection {
   send(frame: ClientFrame): void;
   close(): void;
   onMessage(listener: (frame: ServerFrame) => void): Cleanup;
-  onClose(listener: () => void): Cleanup;
+  onClose(listener: (close: ConnectionClose) => void): Cleanup;
 }
 
 export interface Transport {

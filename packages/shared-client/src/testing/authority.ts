@@ -19,6 +19,7 @@ import type {
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
+import type { ConnectionClose } from "../contracts";
 import type { AssetTransport, SharedAdapterOptions } from "../phase2-contracts";
 import { err, failure, fingerprint, Listeners, ok } from "../values";
 import { TextFields } from "../text-engine";
@@ -26,7 +27,7 @@ import { TextFields } from "../text-engine";
 interface Peer {
   readonly actor: Actor;
   readonly messages: Listeners<ServerFrame>;
-  readonly closes: Listeners<void>;
+  readonly closes: Listeners<ConnectionClose>;
   open: boolean;
   sessionId?: string;
   presence?: PresenceValue;
@@ -54,7 +55,7 @@ export interface Authority {
   deliverAt(index: number, count: number): void;
   deny(id: string): void;
   delayAcceptance(id: string, attempts: number): void;
-  disconnect(actor: string): void;
+  disconnect(actor: string, close?: ConnectionClose): void;
   forceReset(): void;
   holdCheckpoints(): void;
   releaseCheckpoint(epoch: number): void;
@@ -385,12 +386,12 @@ export function createAuthority(
     }
   }
 
-  function close(peer: Peer): void {
+  function close(peer: Peer, info: ConnectionClose = { code: 1006, reason: "" }): void {
     if (!peer.open) return;
     peer.open = false;
     peers.delete(peer);
     if (peer.presence) publishPresence(peer, null);
-    peer.closes.emit(undefined);
+    peer.closes.emit(info);
   }
 
   async function flush(deliver: (frame: ServerFrame) => boolean = () => true): Promise<void> {
@@ -508,8 +509,8 @@ export function createAuthority(
     delayAcceptance(id: string, attempts: number): void {
       delayed.set(id, attempts);
     },
-    disconnect(actor: string): void {
-      for (const peer of peers) if (peer.actor.id === actor) close(peer);
+    disconnect(actor: string, closeInfo?: ConnectionClose): void {
+      for (const peer of peers) if (peer.actor.id === actor) close(peer, closeInfo);
     },
     forceReset(): void {
       requireReset = true;

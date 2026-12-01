@@ -54,7 +54,7 @@ finding. Reports: [codex.md](codex.md), [antigravity.md](antigravity.md), [openc
 | OC-01 | Contract package missing | partly | `contracts-draft/` (R-17). The original is still missing. |
 | OC-02 | Session and SDK shapes | fixed as revision | `contracts-draft/src/sdk.ts` |
 | OC-03 | Operation schemas and command mapping | partly | `wire.ts`, `model.schema.json`, command table in `contracts.md`. Server normalization rules are open. |
-| OC-04 | Frame schemas and error registry | partly | Frame schemas and problem codes with HTTP status. Default retryability per code, close codes and worked examples of ack-before-commit are open. |
+| OC-04 | Frame schemas and error registry | partly | Frame schemas and problem codes with HTTP status and default retryability (R-26), plus close codes and client actions. Worked examples of ack-before-commit remain open. |
 | OC-05 | Persistence schemas | partly | `storage.sql`, `local-store.ts` (R-20). Migrations and the replay algorithm in detail are open. |
 | OC-06 | Plugin signatures | partly | `sdk.ts`, `react.ts`, manifest schema. `PaintPort` is open. R-06, R-08 and R-10 still await an owner. |
 | OC-07 | Capability behaviour | fixed as revision | Matrix in `contracts.md` (R-21) |
@@ -198,8 +198,6 @@ Parked with the backend:
 - Authority order keys (OC-03, R-11, TASK-103). The server resolves neighbours and
   rebalances a parent atomically. Implementation still needs checkpoint-aware WebSocket
   catch-up before accepting normalized commits over the 512 KiB frame limit.
-- Shared WebSocket close-code and default retryability contract (OC-04). Implementation specifies
-  which codes clients should act on and defines per-problem defaults or when explicit flags govern.
 
 Not tied to either:
 

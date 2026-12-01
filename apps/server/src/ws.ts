@@ -69,14 +69,19 @@ function sendFrame(socket: WebSocket, frame: ServerFrame): void {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
 }
 
+const CLOSE_GOING_AWAY = 1001;
+const CLOSE_POLICY_VIOLATION = 1008;
+const CLOSE_INTERNAL_ERROR = 1011;
+
 function closeWithProblem(
   socket: WebSocket,
   code: ProblemCode,
   message: string,
   requestId: string,
 ): void {
-  sendFrame(socket, { t: "error", problem: problem(code, message, requestId) });
-  socket.close(1008, code);
+  const body = problem(code, message, requestId);
+  sendFrame(socket, { t: "error", problem: body });
+  socket.close(body.retryable ? CLOSE_INTERNAL_ERROR : CLOSE_POLICY_VIOLATION, code);
 }
 
 function rejectUpgrade(socket: Duplex): void {
@@ -121,7 +126,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
       if (state?.actorId !== actorId) continue;
       if (role === null) {
         sendFrame(client, { t: "role.changed", role: null });
-        client.close(1008, "Access removed");
+        client.close(CLOSE_POLICY_VIOLATION, "Access removed");
         leave(client);
       } else {
         state.role = role;
@@ -472,7 +477,7 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
       stopAcl();
       stopResources();
       server.off("upgrade", onUpgrade);
-      for (const socket of wss.clients) socket.close(1001, "Server shutting down");
+      for (const socket of wss.clients) socket.close(CLOSE_GOING_AWAY, "Server shutting down");
       await new Promise<void>((resolve) => {
         wss.close(() => {
           resolve();

@@ -1781,5 +1781,21 @@
     "QUOTA": 413,
     "RATE_LIMITED": 429,
     "UNAVAILABLE": 503
+  },
+  "x-problem-retryable": {
+    "QUOTA": false,
+    "UNAVAILABLE": true,
+    "ID_REUSE": false,
+    "CONFLICT": false,
+    "UNAUTHENTICATED": false,
+    "PERMISSION_DENIED": false,
+    "NOT_FOUND": false,
+    "INCOMPATIBLE_VERSION": false,
+    "VALIDATION": false,
+    "RULE_VIOLATION": false,
+    "STALE_EPOCH": false,
+    "DELETED": false,
+    "TOO_LARGE": false,
+    "RATE_LIMITED": true
   }
 }

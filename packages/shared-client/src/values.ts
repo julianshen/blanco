@@ -1,7 +1,8 @@
+import { PROBLEM_RETRYABLE } from "@blanco/model";
 import type { Cleanup, Problem, ProblemCode, Result } from "@blanco/model";
 
 export function failure(code: ProblemCode, requestId: string, message: string): Problem {
-  return { code, requestId, message, retryable: code === "UNAVAILABLE" || code === "RATE_LIMITED" };
+  return { code, requestId, message, retryable: PROBLEM_RETRYABLE[code] };
 }
 
 export function ok<T>(value: T): Result<T> {
