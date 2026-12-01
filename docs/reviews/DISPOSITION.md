@@ -159,6 +159,10 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
   use 1001 and 1008, respectively (`apps/server/src/ws.ts`, TASK-49 `9bc4817`, TASK-68 `aa35e32`).
 - The owner chose `node:http` with `ws` and embedded PGlite behind a storage port for the
   demo server (`apps/server/README.md`, OD-07, `28f2365`, TASK-49 `9bc4817`).
+- Fixtures other than TR-46 are present and checked: native image, ER table, eight plugin
+  examples plus the table reference, 10,000-object board and four identities
+  (`apps/demo/e2e/fixtures/`, `apps/demo/src/examples/index.ts`, `tools/perf/fixtures/board-39.blanco`,
+  `apps/server/src/auth.ts`; TASK-97).
 
 ## Undo items ruled after both rounds
 
@@ -174,8 +178,6 @@ The owner put the frontend first on 2026-11-28 (R-22). "Frontend" is every works
 Needed before or during frontend work:
 
 - Local journal retention (OD2-06). Owner sets the local undo retention limit or policy.
-- Fixtures other than TR-46: native file with an image, ER table board, eight example boards, the
-  10,000-object board.
 - Final design token values (R-14, F-09). Design confirms or revises the accepted working values.
 - Phone mockups for the eight source plugins. Design draws and approves the phone layouts
   described in `docs/design/screens.md`.
