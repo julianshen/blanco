@@ -848,6 +848,106 @@
       "maxLength": 128,
       "pattern": "^[^/]+$",
       "description": "One segment of a text key. No slash, so partId/field decodes uniquely. [draft]"
+    },
+    "submitOp": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/op",
+          "not": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "enum": ["history.undo", "history.redo"]
+              }
+            },
+            "required": ["op"]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "enum": ["history.undo", "history.redo"]
+            },
+            "txnId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "expectedRevision": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["op", "txnId", "expectedRevision"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "submitTxn": {
+      "type": "object",
+      "properties": {
+        "boardId": {
+          "$ref": "#/$defs/id"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/submitOp"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "description": {
+          "$ref": "#/$defs/historyDescription"
+        }
+      },
+      "required": ["boardId", "epoch", "baseSeq", "id", "ops"],
+      "additionalProperties": false,
+      "description": "[arch p18] At most 100 operations.",
+      "if": {
+        "properties": {
+          "ops": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "enum": ["history.undo", "history.redo"]
+                }
+              },
+              "required": ["op"]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ops": {
+            "type": "array",
+            "maxItems": 1
+          }
+        }
+      }
     }
   }
 }

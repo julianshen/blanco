@@ -114,6 +114,15 @@ features:
     route: /
     expect: Entries name the author and link to the object. (product p7)
 
+  - id: collab.undo
+    name: Shared undo and redo
+    aliases: ["personal undo", "undo after reload", "undo in another tab"]
+    route: /
+    expect: >-
+      Undo and Redo follow the server's per-person history across reloads and tabs. Another
+      person's newer change is kept and the skip is explained. A restore clears history. (arch p15,
+      TR-46 T4, R-25)
+
   - id: plugin.org
     name: Organization chart
     aliases: ["org chart", "reporting tree"]

@@ -2,7 +2,7 @@ import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { Board, BoardProvider } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import type { SharedClientSession } from "@blanco/shared-client";
+import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
 import { color, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
@@ -275,6 +275,22 @@ function UnavailableImages({ session }: { readonly session: SharedClientSession 
   );
 }
 
+function HistoryNotice({ history }: { readonly history: SharedHistoryPort }): ReactNode {
+  const subscribe = useCallback((listener: () => void) => history.subscribe(listener), [history]);
+  const message = useSyncExternalStore(subscribe, () => {
+    const reasons = [history.unavailableReason("undo"), history.unavailableReason("redo")];
+    if (reasons.includes("new-epoch"))
+      return "Undo history was cleared when the board was restored";
+    if (reasons.includes("expired")) return "Earlier undo history expired";
+    return "";
+  });
+  return message ? (
+    <output aria-label="Undo history" className="demo-shared-history-notice">
+      {message}
+    </output>
+  ) : null;
+}
+
 function ActiveRoom({
   url,
   route,
@@ -357,6 +373,7 @@ function ActiveRoom({
                 <summary>Board links</summary>
                 {links}
               </details>
+              {session.history && <HistoryNotice history={session.history} />}
             </div>
             <ExampleContents
               example={example}

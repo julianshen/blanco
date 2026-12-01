@@ -287,6 +287,197 @@ test("T-03, T-06: Ian's card move and Yuki's title edit reach the other browser"
   }
 });
 
+async function moveHistoryCard(page: Page, column: "In Review" | "Backlog"): Promise<void> {
+  await card(page).click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("button", { name: "Move to", exact: true }).click();
+  await inspector.getByRole("combobox", { name: "Column" }).selectOption({ label: column });
+  await inspector.getByRole("button", { name: "Last", exact: true }).click();
+  await expect(page.getByRole("region", { name: column }).locator(card(page))).toBeVisible();
+  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+}
+
+async function expectRestoredHeaderToFit(page: Page): Promise<void> {
+  const header = page.locator(".demo-shared-header");
+  await expect(header.getByRole("status", { name: "Connection state" })).toHaveText("Online");
+  await expect(header.getByRole("status", { name: "Version notice" })).toHaveText(
+    "A version was restored",
+  );
+  await expect(header.getByRole("status", { name: "Undo history" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Vera", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Yuki", exact: true })).toBeVisible();
+  const controls = await header.locator(":is(h1, button, output, summary):visible").all();
+  const bounds = await Promise.all(
+    controls.map(async (control) => {
+      const name = (await control.getAttribute("aria-label")) ?? (await control.innerText());
+      const box = await control.boundingBox();
+      if (!box) throw new Error(`Missing bounds for ${name}`);
+      return { name, ...box };
+    }),
+  );
+  const overlaps: string[] = [];
+  for (const [index, first] of bounds.entries()) {
+    for (const second of bounds.slice(index + 1)) {
+      if (
+        first.x < second.x + second.width &&
+        second.x < first.x + first.width &&
+        first.y < second.y + second.height &&
+        second.y < first.y + first.height
+      )
+        overlaps.push(`${first.name} overlaps ${second.name}`);
+    }
+  }
+  expect(overlaps).toEqual([]);
+}
+
+test("R-25 C-04 T-03 T-06 TR-46 T4: shared Undo survives reload and tabs and skips superseded placement", async ({
+  browser,
+  service,
+}, info) => {
+  const room = await fixture(service);
+  const ian = await browser.newPage();
+  const yuki = await browser.newPage();
+  const third = await browser.newPage();
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
+  const redo = (page: Page) => page.getByRole("button", { name: "Redo", exact: true });
+  const canvas = (page: Page) => page.getByRole("button", { name: "Show canvas", exact: true });
+  const diagram = (page: Page) => page.getByRole("button", { name: "Show diagram", exact: true });
+  const more = (page: Page) => page.getByRole("button", { name: "More", exact: true });
+  const acceptance = (page: Page) =>
+    page
+      .getByRole("complementary", { name: "Inspector" })
+      .getByRole("textbox", { name: "Acceptance text" });
+  const addedText = "卡片顯示步行時間";
+  try {
+    const wire = await join(ian, service, room, "ian");
+    await join(yuki, service, room, "yuki");
+    const { token } = await identity(service.server, "ian");
+    const path = `/boards/${room}`;
+    const { version } = await request<HttpBodies["createVersionResponse"]>(
+      service.server,
+      `${path}/versions`,
+      {
+        token,
+        body: { name: "Before edits" },
+        key: "task88-version",
+      },
+    );
+
+    await moveHistoryCard(ian, "In Review");
+    const move = wire.sent.find(
+      (frame) =>
+        frame.t === "submit" &&
+        frame.txn.ops.some((op) => op.op === "domain.run" && op.command === "blanco.kanban.move"),
+    );
+    if (move?.t !== "submit") throw new Error("Missing first placement submit");
+    await card(yuki).click();
+    await acceptance(yuki).fill(addedText);
+    await acceptance(yuki).press("Tab");
+    await card(ian).click();
+    await expect(acceptance(ian)).toHaveValue(addedText);
+
+    await ian.reload();
+    await canvas(ian).click();
+    await expect(undo(ian)).toBeEnabled();
+    await ian.screenshot({
+      path: info.outputPath("desktop-history-enabled.png"),
+      animations: "disabled",
+    });
+    await undo(ian).click();
+    await expect
+      .poll(() => wire.sent.filter((frame) => frame.t === "submit").at(-1))
+      .toMatchObject({
+        t: "submit",
+        txn: { ops: [{ op: "history.undo", txnId: move.txn.id, expectedRevision: 2 }] },
+      });
+    await expect(redo(ian)).toBeEnabled();
+    await diagram(ian).click();
+    await expect(ian.getByRole("region", { name: "In Progress" }).locator(card(ian))).toBeVisible();
+    await card(ian).click();
+    await expect(acceptance(ian)).toHaveValue(addedText);
+
+    await join(phone, service, room, "ian");
+    await moveHistoryCard(ian, "In Review");
+    await canvas(ian).click();
+    await expect(redo(ian)).toBeDisabled();
+    await more(phone).tap();
+    await expect(undo(phone)).toBeEnabled();
+    await phone.screenshot({
+      path: info.outputPath("phone-history-enabled.png"),
+      animations: "disabled",
+    });
+    await undo(phone).tap();
+    await expect(redo(ian)).toBeEnabled();
+    await diagram(ian).click();
+    await expect(ian.getByRole("region", { name: "In Progress" }).locator(card(ian))).toBeVisible();
+
+    const share = await openShare(ian);
+    await share.getByLabel("Role for Vera", { exact: true }).selectOption("editor");
+    const roleSaved = ian.waitForResponse(
+      (response) =>
+        response.url().includes(`${path}/members/`) &&
+        response.request().method() === "PATCH" &&
+        response.ok(),
+    );
+    await share.getByRole("button", { name: "Save role for Vera" }).click();
+    await roleSaved;
+    await ian.keyboard.press("Escape");
+    await join(third, service, room, "viewer");
+    await moveHistoryCard(ian, "In Review");
+    await expect(
+      third.getByRole("region", { name: "In Review" }).locator(card(third)),
+    ).toBeVisible();
+    await moveHistoryCard(third, "Backlog");
+    await expect(ian.getByRole("region", { name: "Backlog" }).locator(card(ian))).toBeVisible();
+    await canvas(ian).click();
+    await undo(ian).click();
+    await expect(
+      ian.getByText("Nothing was undone. Position · A newer transaction changed this field", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await diagram(ian).click();
+    await expect(ian.getByRole("region", { name: "Backlog" }).locator(card(ian))).toBeVisible();
+
+    const { expectedEpoch, expectedSeq } = await request<HttpBodies["previewRestoreResponse"]>(
+      service.server,
+      `${path}/versions/${version.versionId}/preview`,
+      { token },
+    );
+    await request<HttpBodies["restoreVersionResponse"]>(
+      service.server,
+      `${path}/versions/${version.versionId}/restore`,
+      { token, body: { expectedEpoch, expectedSeq }, key: "task88-restore" },
+    );
+    const restoredCopy = "Undo history was cleared when the board was restored";
+    await expect(ian.getByText(restoredCopy, { exact: true })).toBeVisible();
+    await canvas(ian).click();
+    await expect(undo(ian)).toBeDisabled();
+    await expect(redo(ian)).toBeDisabled();
+    await expectRestoredHeaderToFit(ian);
+    await ian.screenshot({
+      path: info.outputPath("desktop-history-unavailable.png"),
+      animations: "disabled",
+    });
+    await expect(phone.getByText(restoredCopy, { exact: true })).toBeVisible();
+    await more(phone).tap();
+    await expect(undo(phone)).toBeDisabled();
+    await expect(redo(phone)).toBeDisabled();
+    await phone.screenshot({
+      path: info.outputPath("phone-history-unavailable.png"),
+      animations: "disabled",
+    });
+  } finally {
+    await Promise.all([ian.close(), yuki.close(), third.close(), phone.close()]);
+  }
+});
+
 test("T-03, hard rules 8 and 9: offline editing and lost ack survive a real restart with one commit", async ({
   browser,
   service,

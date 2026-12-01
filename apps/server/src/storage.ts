@@ -20,6 +20,8 @@ import type {
 import { DEMO_IDENTITIES } from "./auth.ts";
 import type { ThreadPosition, ThreadPositionUpdate } from "./thread-anchors.ts";
 
+import type { ActorHistory } from "./history-heads.ts";
+
 const SCHEMA_URL = new URL("../../../contracts-draft/storage.sql", import.meta.url);
 
 export interface BoardRecord {
@@ -239,6 +241,30 @@ export interface HistoryLink {
   readonly kind: "undo" | "redo";
 }
 
+interface ActorHistoryRow {
+  readonly revision: number | string | null;
+  readonly undo_ids: readonly Id[] | null;
+  readonly redo_ids: readonly Id[] | null;
+  readonly undo_trimmed: boolean | null;
+  readonly redo_trimmed: boolean | null;
+}
+
+function actorHistory(row: ActorHistoryRow | undefined): ActorHistory | undefined {
+  if (row?.revision === undefined || row.revision === null) return undefined;
+  return {
+    revision: Number(row.revision),
+    undo: { entries: row.undo_ids ?? [], trimmed: row.undo_trimmed ?? false },
+    redo: { entries: row.redo_ids ?? [], trimmed: row.redo_trimmed ?? false },
+  };
+}
+
+export interface HistorySnapshot {
+  readonly role: Role;
+  readonly epoch: number;
+  readonly head: number;
+  readonly history: ActorHistory | undefined;
+}
+
 export interface CommitInput {
   readonly boardId: string;
   readonly epoch: number;
@@ -271,6 +297,7 @@ export interface CommitInput {
     readonly at?: number;
   };
   readonly historyLink?: HistoryLink;
+  readonly history?: ActorHistory;
 }
 
 export type CommitResult =
@@ -458,7 +485,12 @@ export interface StoragePort {
   restoreVersion(input: RestoreVersionInput): Promise<RestoreVersionResult>;
   recordHistoryLink(input: HistoryLink): Promise<void>;
   getHistoryLink(boardId: string, txnId: string): Promise<HistoryLink | undefined>;
-  getUndoLinkForTarget(boardId: string, targetTxnId: string): Promise<HistoryLink | undefined>;
+  loadActorHistory(
+    boardId: string,
+    epoch: number,
+    actorId: string,
+  ): Promise<ActorHistory | undefined>;
+  readHistorySnapshot(boardId: string, actorId: string): Promise<HistorySnapshot | undefined>;
   commit(input: CommitInput): Promise<CommitResult>;
   storeRejectedReceipt(input: RejectedReceiptInput): Promise<RejectedReceiptResult>;
 }
@@ -1795,6 +1827,7 @@ export class PgliteStorage implements StoragePort {
           [input.newEpoch, input.boardId, input.expectedEpoch, input.expectedSeq],
         );
         if (!updated.rows[0]) throw new RestoreConflict();
+        await tx.query("DELETE FROM actor_history WHERE board_id = $1", [input.boardId]);
         await tx.query(
           `INSERT INTO checkpoints (id, board_id, epoch, seq, digest, object_key, private)
            VALUES ($1, $2, $3, 0, $4, $1, true)
@@ -1863,17 +1896,41 @@ export class PgliteStorage implements StoragePort {
     return historyLinkRecord(result.rows[0]);
   }
 
-  async getUndoLinkForTarget(
+  async loadActorHistory(
     boardId: string,
-    targetTxnId: string,
-  ): Promise<HistoryLink | undefined> {
-    const result = await this.#db.query<HistoryLinkRow>(
-      `SELECT board_id, txn_id, target_txn_id, kind FROM history_links
-       WHERE board_id = $1 AND target_txn_id = $2 AND kind = 'undo'
-       ORDER BY created_at DESC LIMIT 1`,
-      [boardId, targetTxnId],
+    epoch: number,
+    actorId: string,
+  ): Promise<ActorHistory | undefined> {
+    const result = await this.#db.query<ActorHistoryRow>(
+      `SELECT revision, undo_ids, redo_ids, undo_trimmed, redo_trimmed
+       FROM actor_history WHERE board_id = $1 AND epoch = $2 AND actor_id = $3`,
+      [boardId, epoch, actorId],
     );
-    return historyLinkRecord(result.rows[0]);
+    return actorHistory(result.rows[0]);
+  }
+
+  async readHistorySnapshot(
+    boardId: string,
+    actorId: string,
+  ): Promise<HistorySnapshot | undefined> {
+    const result = await this.#db.query<
+      ActorHistoryRow & { role: Role; epoch: number; head: number | string }
+    >(
+      `SELECT m.role, b.epoch, b.head, h.revision, h.undo_ids, h.redo_ids, h.undo_trimmed, h.redo_trimmed
+       FROM boards b JOIN members m ON m.board_id = b.id AND m.actor_id = $2
+       LEFT JOIN actor_history h ON h.board_id = b.id AND h.epoch = b.epoch AND h.actor_id = m.actor_id
+       WHERE b.id = $1 AND b.deleted_at IS NULL`,
+      [boardId, actorId],
+    );
+    const row = result.rows[0];
+    return (
+      row && {
+        role: row.role,
+        epoch: row.epoch,
+        head: Number(row.head),
+        history: actorHistory(row),
+      }
+    );
   }
 
   async loadPrivateState(boardId: string, epoch: number): Promise<ReadonlyMap<string, JsonValue>> {
@@ -1977,6 +2034,26 @@ export class PgliteStorage implements StoragePort {
             JSON.stringify(input.outbox.payload),
           ],
         );
+        if (input.history) {
+          const { revision, undo, redo } = input.history;
+          await tx.query(
+            `INSERT INTO actor_history (board_id, epoch, actor_id, revision, undo_ids, redo_ids, undo_trimmed, redo_trimmed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ON CONFLICT (board_id, epoch, actor_id) DO UPDATE
+             SET revision = EXCLUDED.revision, undo_ids = EXCLUDED.undo_ids, redo_ids = EXCLUDED.redo_ids,
+                 undo_trimmed = EXCLUDED.undo_trimmed, redo_trimmed = EXCLUDED.redo_trimmed`,
+            [
+              input.boardId,
+              input.epoch,
+              input.actorId,
+              revision,
+              undo.entries,
+              redo.entries,
+              undo.trimmed,
+              redo.trimmed,
+            ],
+          );
+        }
         if (input.historyLink) {
           await tx.query(
             `INSERT INTO history_links (board_id, txn_id, target_txn_id, kind)

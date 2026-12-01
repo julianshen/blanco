@@ -154,10 +154,10 @@ it("C-04: undo exposes its availability reason and explains authoritative noop a
     expect(undo.getAttribute("aria-disabled")).not.toBe("true");
   });
   fireEvent.click(undo);
-  await screen.findByText(/Nothing was undone/);
+  await screen.findByText("Nothing was undone. Position · Changed by a later edit");
   outcome = "partial";
   fireEvent.click(undo);
-  await screen.findByText(/pose.*Changed by a later edit/);
+  await screen.findByText("Part of the change was undone. Position · Changed by a later edit");
   outcome = "applied";
   fireEvent.click(undo);
   await waitFor(() => {

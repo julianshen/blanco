@@ -59,7 +59,7 @@ async function live(boardId: string, token = owner) {
   await waitOpen(socket);
   sendClientFrame(server, socket, {
     t: "hello",
-    protocol: 1,
+    protocol: 2,
     ticket: ticket.ticket,
     epoch: 0,
     since: 0,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
-import type { Checkpoint, ClientFrame, HttpBodies, ServerFrame, Txn } from "@blanco/model";
+import type { Checkpoint, ClientFrame, HttpBodies, ServerFrame, SubmitTxn } from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import type { AssetStore } from "./assets.ts";
 import type { RunningServer } from "./server.ts";
@@ -46,14 +46,18 @@ async function openEditor(server: RunningServer, boardId: string, token: string)
   const socket = connect(server, boardId);
   await waitOpen(socket);
   const recorder = recordFrames(server, socket);
-  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 1, epoch: 0, since: 0 };
+  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 2, epoch: 0, since: 0 };
   sendClientFrame(server, socket, hello);
   await expectReady(server, socket);
   await recorder.waitFor((frames) => frames.some((frame) => frame.t === "ready"));
   return { socket, recorder, epoch: ticket.epoch };
 }
 
-async function submit(server: RunningServer, editor: Editor, txn: Txn): Promise<ServerFrame[]> {
+async function submit(
+  server: RunningServer,
+  editor: Editor,
+  txn: SubmitTxn,
+): Promise<ServerFrame[]> {
   const start = editor.recorder.frames.length;
   sendClientFrame(server, editor.socket, { t: "submit", txn });
   await editor.recorder.waitFor((frames) =>
@@ -145,7 +149,7 @@ async function checkpoint(
   sendClientFrame(server, socket, {
     t: "hello",
     ticket: ticket.ticket,
-    protocol: 1,
+    protocol: 2,
     epoch: 0,
     since: 0,
   });

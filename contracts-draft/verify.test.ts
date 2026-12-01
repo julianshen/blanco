@@ -243,10 +243,10 @@ describe("negative fixtures (T-01, T-03)", () => {
       { t: "submit", txn: { boardId: "b", epoch: 0, baseSeq: 0, id: "t", ops: [place] } },
     ],
     ["a server frame sent by a client", { t: "commit", epoch: 3, seq: 42 }],
-    ["hello without a ticket", { t: "hello", protocol: 1, epoch: 0, since: 0 }],
+    ["hello without a ticket", { t: "hello", protocol: 2, epoch: 0, since: 0 }],
     [
       "hello with no baseline and a watermark",
-      { t: "hello", ticket: "x", protocol: 1, epoch: 0, since: 41 },
+      { t: "hello", ticket: "x", protocol: 2, epoch: 0, since: 41 },
     ],
   ])("client frame schema rejects %s", (_name, data) => {
     expect(problems("client-frame.schema.json", data)).not.toEqual([]);
@@ -291,7 +291,7 @@ describe("negative fixtures (T-01, T-03)", () => {
   });
 
   it("accepts the baseline request hello with epoch 0 and since 0 (arch p18)", () => {
-    const hello = { t: "hello", ticket: "x", protocol: 1, epoch: 0, since: 0 };
+    const hello = { t: "hello", ticket: "x", protocol: 2, epoch: 0, since: 0 };
     expect(problems("client-frame.schema.json", hello)).toEqual([]);
   });
 });
@@ -641,6 +641,15 @@ describe("HTTP operations (arch p17)", () => {
       comments: [comment],
     };
     const samples: HttpBodies = {
+      myHistoryResponse: {
+        boardId: "board-a",
+        actorId: "ian",
+        epoch: 1,
+        asOfSeq: 0,
+        revision: 0,
+        undo: { kind: "unavailable", reason: "empty" },
+        redo: { kind: "unavailable", reason: "empty" },
+      },
       health: { status: "ok" },
       demoSessionRequest: { identity: "ian" },
       demoSession: { token: "t", actor: { id: "ian", name: "Ian" }, expiresAt: 1 },
@@ -872,7 +881,7 @@ describe("one typed sample of every operation and frame validates", () => {
   ];
 
   const clientFrames: ClientFrame[] = [
-    { t: "hello", ticket: "ticket", protocol: 1, epoch: 0, since: 0 },
+    { t: "hello", ticket: "ticket", protocol: 2, epoch: 0, since: 0 },
     { t: "ping", nonce: "n1" },
     {
       t: "submit",
@@ -881,7 +890,7 @@ describe("one typed sample of every operation and frame validates", () => {
         epoch: 3,
         baseSeq: 42,
         id: "txn-all",
-        ops,
+        ops: ops.filter((op) => op.op !== "history.undo" && op.op !== "history.redo"),
         dependsOn: ["txn-ian-17"],
       },
     },
@@ -1012,4 +1021,60 @@ describe("one typed sample of every operation and frame validates", () => {
     expect(problems("client-frame.schema.json", client)).toEqual([]);
     expect(problems("server-frame.schema.json", server)).toEqual([]);
   });
+});
+
+it("R-25 T-06: protocol 2 and submit-only history revisions are required", () => {
+  const hello = { t: "hello", ticket: "x", epoch: 0, since: 0 };
+  expect(problems("client-frame.schema.json", { ...hello, protocol: 2 })).toEqual([]);
+  expect(problems("client-frame.schema.json", { ...hello, protocol: 1 })).not.toEqual([]);
+  const submit = (...ops: unknown[]) => ({
+    t: "submit",
+    txn: { boardId: "board-city", id: "attempt", epoch: 1, baseSeq: 0, ops },
+  });
+  for (const op of ["history.undo", "history.redo"]) {
+    const target = { op, txnId: "first" };
+    expect(
+      problems("client-frame.schema.json", submit({ ...target, expectedRevision: 0 })),
+    ).toEqual([]);
+    expect(problems("client-frame.schema.json", submit(target))).not.toEqual([]);
+    for (const expectedRevision of [-1, 0.5, "0"]) {
+      expect(
+        problems("client-frame.schema.json", submit({ ...target, expectedRevision })),
+      ).not.toEqual([]);
+    }
+    expect(
+      problems(
+        "client-frame.schema.json",
+        submit({ ...target, expectedRevision: 0 }, { ...target, expectedRevision: 1 }),
+      ),
+    ).not.toEqual([]);
+    expect(problems("model.schema.json#/$defs/op", target)).toEqual([]);
+  }
+});
+
+it("R-25 T-06: history reads validate both head shapes and reject extra or invalid fields", () => {
+  const shape = "http.schema.json#/$defs/myHistoryResponse";
+  const body = {
+    boardId: "board-city",
+    actorId: "ian",
+    epoch: 1,
+    asOfSeq: 2,
+    revision: 1,
+    undo: { kind: "target", txnId: "first" },
+    redo: { kind: "unavailable", reason: "empty" },
+  };
+  expect(problems(shape, body)).toEqual([]);
+  for (const reason of ["expired", "new-epoch"]) {
+    expect(problems(shape, { ...body, redo: { kind: "unavailable", reason } })).toEqual([]);
+  }
+  for (const bad of [
+    { ...body, epoch: 0 },
+    { ...body, asOfSeq: -1 },
+    { ...body, revision: 0.5 },
+    { ...body, undo: { kind: "target" } },
+    { ...body, redo: { kind: "unavailable", reason: "before-cutover" } },
+    { ...body, redo: { kind: "unavailable", reason: "empty", txnId: "first" } },
+    { ...body, actor: "yuki" },
+  ])
+    expect(problems(shape, bad)).not.toEqual([]);
 });

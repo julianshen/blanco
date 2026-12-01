@@ -254,6 +254,17 @@ export function attachWebSocket(server: Server, deps: WsDeps): WebSocketGateway 
       closeWithProblem(socket, "VALIDATION", "The frame is not valid JSON", requestId);
       return;
     }
+    if (
+      frame &&
+      typeof frame === "object" &&
+      "t" in frame &&
+      frame.t === "hello" &&
+      "protocol" in frame &&
+      frame.protocol === 1
+    ) {
+      closeWithProblem(socket, "INCOMPATIBLE_VERSION", "Protocol 2 is required", requestId);
+      return;
+    }
     if (!deps.validators.validate("clientFrame", frame).ok) {
       closeWithProblem(socket, "VALIDATION", "The frame is invalid", requestId);
       return;

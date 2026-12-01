@@ -39,14 +39,30 @@
   background: var(--shared-panel);
 }
 
-.demo-shared-header header {
-  flex: 1;
+.demo-shared-header > header {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   min-width: 0;
+}
+
+.demo-shared-header h1 {
+  overflow-wrap: anywhere;
 }
 
 .demo-shared-header > output {
   margin-inline: var(--shared-gap);
   align-self: center;
+}
+
+.demo-shared-header > .demo-shared-history-notice {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: var(--shared-gap);
+}
+
+[data-blanco-phone] .demo-shared-header > .demo-shared-history-notice {
+  flex-basis: 100%;
 }
 
 .demo-shared-header details {

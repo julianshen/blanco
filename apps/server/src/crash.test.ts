@@ -10,7 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { WebSocket, WebSocketServer } from "ws";
 import type { RawData } from "ws";
 import { applyOps, canonicalDigestSync, sha256Hex } from "@blanco/model";
-import type { ClientFrame, HttpBodies, Op, Scene, ServerFrame } from "@blanco/model";
+import type { ClientFrame, HttpBodies, Op, Scene, ServerFrame, SubmitOp } from "@blanco/model";
 import { expect, test } from "vitest";
 
 const serverDir = fileURLToPath(new URL("../", import.meta.url));
@@ -470,7 +470,7 @@ async function connect(
   result.send({
     t: "hello",
     ticket: issued.ticket,
-    protocol: 1,
+    protocol: 2,
     epoch: options.epoch ?? issued.epoch,
     since: options.since ?? issued.head,
   });
@@ -484,12 +484,12 @@ function submit(
   txnId: string,
   epoch: number,
   baseSeq: number,
-  ops: readonly Op[],
+  ops: readonly SubmitOp[],
 ): void {
   value.send({ t: "submit", txn: { boardId, epoch, baseSeq, id: txnId, ops } });
 }
 
-function addNode(id: string): Op {
+function addNode(id: string): Extract<Op, { op: "node.add" }> {
   return {
     op: "node.add",
     node: {
@@ -587,7 +587,7 @@ test("T-04 point 1: SIGKILL before the commit leaves no transaction or receipt, 
   }
 }, 60_000);
 
-test("T-04 point 2: SIGKILL after the commit before ack replays the stored ack and rejects a different payload", async () => {
+test("R-25 T-04 point 2: SIGKILL after the commit before ack replays the stored ack and rejects a different payload", async () => {
   const root = await mkdtemp(join(tmpdir(), "blanco-crash-"));
   const database = join(root, "db");
   const assets = join(root, "assets");
@@ -617,6 +617,20 @@ test("T-04 point 2: SIGKILL after the commit before ack replays the stored ack a
     expect(
       await http(restarted.origin, "GET", `/boards/${setup.boardId}`, { token }),
     ).toMatchObject({ status: 200, body: { epoch: 1, head: 1 } });
+    const restartedOrigin = restarted.origin;
+    const history = () =>
+      http(restartedOrigin, "GET", `/boards/${setup.boardId}/history/me`, { token });
+    const expectedHistory = {
+      status: 200,
+      body: {
+        epoch: 1,
+        asOfSeq: 1,
+        revision: 1,
+        undo: { kind: "target", txnId: "after-commit-txn" },
+        redo: { kind: "unavailable", reason: "empty" },
+      },
+    };
+    expect(await history()).toMatchObject(expectedHistory);
     const editorAgain = await connect(restarted.origin, setup.boardId, token);
     submit(editorAgain, setup.boardId, "after-commit-txn", 1, 0, [addNode("after-node")]);
     await editorAgain.waitFor((items) => items.some((frame) => frame.t === "ack"));
@@ -631,6 +645,7 @@ test("T-04 point 2: SIGKILL after the commit before ack replays the stored ack a
     expect(
       editorAgain.frames.find((frame) => frame.t === "reject" || frame.t === "error"),
     ).toMatchObject({ problem: { code: "ID_REUSE" } });
+    expect(await history()).toMatchObject(expectedHistory);
     await verifyAssets(restarted.origin, token, setup);
     await crossRoomDenied(restarted.origin, setup.otherBoardId, token);
     await editorAgain.close();
@@ -715,7 +730,7 @@ async function holdCommitProxy(origin: string, boardId: string, token: string): 
     JSON.stringify({
       t: "hello",
       ticket: issued.ticket,
-      protocol: 1,
+      protocol: 2,
       epoch: issued.epoch,
       since: issued.head,
     } satisfies ClientFrame),

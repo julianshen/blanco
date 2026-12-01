@@ -95,6 +95,15 @@ export const OPERATIONS = [
     response: "http.schema.json#/$defs/sessionTicket",
   },
   {
+    id: "getMyHistory",
+    method: "GET",
+    path: "/boards/{boardId}/history/me",
+    minRole: "editor",
+    idempotent: false,
+    also: "Returns only the authenticated actor's current-epoch targets. Private, no-store.",
+    response: "http.schema.json#/$defs/myHistoryResponse",
+  },
+  {
     id: "getState",
     method: "GET",
     path: "/boards/{boardId}/state",
@@ -440,7 +449,23 @@ export interface ActivityEntry {
   readonly description?: string;
 }
 
+export type HistoryHead =
+  | { readonly kind: "target"; readonly txnId: string }
+  | {
+      readonly kind: "unavailable";
+      readonly reason: "empty" | "expired" | "new-epoch";
+    };
+
 export interface HttpBodies {
+  readonly myHistoryResponse: {
+    readonly boardId: Id;
+    readonly actorId: Id;
+    readonly epoch: number;
+    readonly asOfSeq: number;
+    readonly revision: number;
+    readonly undo: HistoryHead;
+    readonly redo: HistoryHead;
+  };
   readonly health: { readonly status: "ok" | "degraded" };
   readonly demoSessionRequest: { readonly identity: string };
   readonly demoSession: {
@@ -547,6 +572,7 @@ export interface HttpBodies {
   readonly restoreRequest: { readonly expectedEpoch: number; readonly expectedSeq: number };
 }
 export const HTTP_BODY_NAMES = [
+  "myHistoryResponse",
   "health",
   "demoSessionRequest",
   "demoSession",

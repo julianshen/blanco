@@ -71,7 +71,9 @@ function useChrome(): Chrome {
 
 function historyFeedback(action: "undo" | "redo", settlement: Settlement): string {
   if (settlement.outcome === "applied") return "";
-  const skipped = settlement.skipped.map(({ field, reason }) => `${field} · ${reason}`).join("; ");
+  const skipped = settlement.skipped
+    .map(({ field, reason }) => `${field === "pose" ? "Position" : field} · ${reason}`)
+    .join("; ");
   const outcome =
     settlement.outcome === "noop"
       ? action === "undo"

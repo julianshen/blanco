@@ -126,8 +126,10 @@ test("TASK-84 E-06: desktop search focuses a card and restores the exact prior v
 
 test("TASK-84 E-06 Q-02: phone header opens the search sheet and Back restores the diagram", async ({
   browser,
+  baseURL,
 }, info) => {
-  const context = await browser.newContext({ ...phoneViewport, baseURL: "http://127.0.0.1:4173" });
+  if (!baseURL) throw new Error("Playwright baseURL is required");
+  const context = await browser.newContext({ ...phoneViewport, baseURL });
   const phone = await context.newPage();
   try {
     await openExample(phone, "Kanban task board", true);

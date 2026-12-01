@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
-import { validateScene, type Op, type Scene, type SceneNode } from "@blanco/model";
+import { validateScene, type SubmitOp, type Scene, type SceneNode } from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import { startServer, type RunningServer } from "./server.ts";
 import { PgliteStorage } from "./storage.ts";
@@ -73,7 +73,7 @@ async function openRoom(server: RunningServer, token: string, boardId: string) {
   sendClientFrame(server, socket, {
     t: "hello",
     ticket: ticket.ticket,
-    protocol: 1,
+    protocol: 2,
     epoch: ticket.epoch,
     since: ticket.head,
   });
@@ -85,7 +85,7 @@ async function submitOps(
   server: RunningServer,
   token: string,
   boardId: string,
-  ops: readonly Op[],
+  ops: readonly SubmitOp[],
 ) {
   const ticket = await issueTicket(server, token, boardId);
   const socket = connect(server, boardId);
@@ -94,7 +94,7 @@ async function submitOps(
     sendClientFrame(server, socket, {
       t: "hello",
       ticket: ticket.ticket,
-      protocol: 1,
+      protocol: 2,
       epoch: ticket.epoch,
       since: ticket.head,
     });

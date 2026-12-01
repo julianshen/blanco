@@ -8,7 +8,7 @@ import type {
   CommitFrame,
   Op,
   ServerFrame,
-  Txn,
+  SubmitTxn,
   WelcomeFrame,
 } from "@blanco/model";
 import { PgliteStorage } from "./storage.ts";
@@ -59,7 +59,7 @@ async function openEditor(server: RunningServer, boardId: string, token: string)
   const socket = connect(server, boardId);
   await waitOpen(socket);
   const recorder = recordFrames(server, socket);
-  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 1, epoch: 0, since: 0 };
+  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 2, epoch: 0, since: 0 };
   sendClientFrame(server, socket, hello);
   await expectReady(server, socket);
   await recorder.waitFor((frames) => frames.some((frame) => frame.t === "ready"));
@@ -68,7 +68,11 @@ async function openEditor(server: RunningServer, boardId: string, token: string)
   return { socket, recorder, welcome, epoch: ticket.epoch };
 }
 
-async function submit(server: RunningServer, editor: Editor, txn: Txn): Promise<ServerFrame[]> {
+async function submit(
+  server: RunningServer,
+  editor: Editor,
+  txn: SubmitTxn,
+): Promise<ServerFrame[]> {
   const start = editor.recorder.frames.length;
   sendClientFrame(server, editor.socket, { t: "submit", txn });
   await editor.recorder.waitFor((frames) =>
@@ -135,7 +139,7 @@ async function checkpoint(
   sendClientFrame(server, socket, {
     t: "hello",
     ticket: ticket.ticket,
-    protocol: 1,
+    protocol: 2,
     epoch: 0,
     since: 0,
   });

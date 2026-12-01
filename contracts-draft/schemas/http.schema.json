@@ -852,6 +852,68 @@
       "required": ["expectedEpoch", "expectedSeq"],
       "additionalProperties": false,
       "description": "[arch p17 \"a matching preview baseline\"]"
+    },
+    "historyHead": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "target"
+            },
+            "txnId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["kind", "txnId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unavailable"
+            },
+            "reason": {
+              "enum": ["empty", "expired", "new-epoch"]
+            }
+          },
+          "required": ["kind", "reason"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "myHistoryResponse": {
+      "type": "object",
+      "properties": {
+        "boardId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "actorId": {
+          "$ref": "model.schema.json#/$defs/id"
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "asOfSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "undo": {
+          "$ref": "#/$defs/historyHead"
+        },
+        "redo": {
+          "$ref": "#/$defs/historyHead"
+        }
+      },
+      "required": ["boardId", "actorId", "epoch", "asOfSeq", "revision", "undo", "redo"],
+      "additionalProperties": false
     }
   }
 }

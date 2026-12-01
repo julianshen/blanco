@@ -5,6 +5,7 @@ import {
   sha256Hex,
   type Capability,
   type ClientFrame,
+  type HttpBodies,
   type JsonValue,
   type PresenceValue,
   type Op,
@@ -15,7 +16,12 @@ import {
 } from "@blanco/model";
 import { coreRules, coreShapes, createRuleSet } from "@blanco/rules";
 import { defineAdapterContract, type Change, type Receipt, type Session } from "@blanco/session";
-import { createMemoryPendingStore, createSharedAdapter, type SharedAdapterOptions } from "./index";
+import {
+  createMemoryPendingStore,
+  createSharedAdapter,
+  type PendingStore,
+  type SharedAdapterOptions,
+} from "./index";
 import { createAuthority, type Authority } from "./testing/authority";
 
 function must<T>(result: Result<T>): T {
@@ -47,7 +53,7 @@ function seed(): Scene {
 const at = { nodeId: "card", field: "label" };
 const add = (id: string): Op => ({ op: "node.add", node: node(id, "s") });
 const remove = (id: string): Op => ({ op: "node.remove", id });
-const place = (id: string, x: number): Op => ({
+const place = (id: string, x: number): Extract<Op, { op: "node.place" }> => ({
   op: "node.place",
   id,
   parentId: null,
@@ -108,7 +114,7 @@ defineAdapterContract(
 it("R-18 item 4: reset checkpoint alone does not enter online before ready", async () => {
   const h = setup();
   const a = await open(h);
-  expect(h.hellos[0]).toMatchObject({ epoch: 0, since: 0, protocol: 1 });
+  expect(h.hellos[0]).toMatchObject({ epoch: 0, since: 0, protocol: 2 });
   expect(a.status().kind).toBe("opening");
   const ready = h.take((f) => f.t === "ready");
   await h.flush();
@@ -1692,6 +1698,14 @@ it("TASK65-03: welcome advertises only implemented capabilities and carries thei
   const a = must(
     await createSharedAdapter({
       ...options,
+      getMyHistory: () =>
+        Promise.resolve({
+          ok: true,
+          value: {
+            ...authorityHeads(0, 0, ""),
+            undo: { kind: "unavailable", reason: "empty" },
+          },
+        }),
       transport: {
         connect(url) {
           const link = options.transport.connect(url);
@@ -1775,6 +1789,22 @@ it("TASK65-03: history offers confirmed own targets and sends undo and redo as a
   const a = must(
     await createSharedAdapter({
       ...options,
+      getMyHistory() {
+        const epoch = h.epoch();
+        const commits = h.accepted.filter((frame) => frame.epoch === epoch);
+        const own = commits.filter((frame) => frame.actor.id === "a");
+        const latest = own.at(-1)?.txnId;
+        const body = authorityHeads(own.length, commits.at(-1)?.seq ?? 0, latest ?? "", epoch);
+        const empty = { kind: "unavailable", reason: "empty" } as const;
+        return Promise.resolve({
+          ok: true,
+          value: {
+            ...body,
+            undo: latest && latest !== "undo" ? body.undo : empty,
+            redo: latest === "undo" ? { kind: "target", txnId: latest } : empty,
+          },
+        });
+      },
       transport: {
         connect(url) {
           const link = options.transport.connect(url);
@@ -1850,8 +1880,8 @@ it("TASK65-03: history offers confirmed own targets and sends undo and redo as a
   expect(history.redoTarget()).toBeNull();
   expect(seen.filter((frame) => frame.t === "submit").map(({ txn }) => txn.ops[0])).toEqual([
     place("card", 90),
-    { op: "history.undo", txnId: "edit" },
-    { op: "history.redo", txnId: "undo" },
+    { op: "history.undo", txnId: "edit", expectedRevision: 1 },
+    { op: "history.redo", txnId: "undo", expectedRevision: 2 },
   ]);
   expect(notices).toContain("edit");
   expect(notices).toContain("redo");
@@ -1861,4 +1891,308 @@ it("TASK65-03: history offers confirmed own targets and sends undo and redo as a
   expect(history.undoTarget()).toBeNull();
   expect(history.redoTarget()).toBeNull();
   await a.close();
+});
+
+type HistoryBody = HttpBodies["myHistoryResponse"];
+
+function authorityHeads(revision: number, asOfSeq: number, txnId: string, epoch = 1): HistoryBody {
+  return {
+    boardId: "room",
+    actorId: "a",
+    epoch,
+    asOfSeq,
+    revision,
+    undo: { kind: "target", txnId },
+    redo: { kind: "unavailable", reason: "empty" },
+  };
+}
+
+async function historyHarness(
+  overrides: Pick<SharedAdapterOptions, "pendingStore"> = {},
+  h = setup(),
+) {
+  const options = h.options("a");
+  const reads: {
+    readonly signal: AbortSignal;
+    readonly answer: (body: HistoryBody) => void;
+  }[] = [];
+  const frames: ClientFrame[] = [];
+  let incoming: ((frame: ServerFrame) => void) | undefined;
+  const a = must(
+    await createSharedAdapter({
+      ...options,
+      ...overrides,
+      getMyHistory: (boardId: string, signal: AbortSignal): Promise<Result<HistoryBody>> => {
+        expect(boardId).toBe("room");
+        return new Promise((resolve) => {
+          reads.push({
+            signal,
+            answer: (body) => {
+              resolve({ ok: true, value: body });
+            },
+          });
+        });
+      },
+      transport: {
+        connect(url) {
+          const link = options.transport.connect(url);
+          return {
+            ...link,
+            send(frame) {
+              frames.push(frame);
+              if (frame.t === "submit" && frame.txn.ops[0]?.op === "history.undo") return;
+              link.send(frame);
+            },
+            onMessage(listener) {
+              incoming = listener;
+              return link.onMessage((frame) => {
+                listener(
+                  frame.t === "welcome"
+                    ? { ...frame, capabilities: [...frame.capabilities, "history"] }
+                    : frame,
+                );
+              });
+            },
+          };
+        },
+      },
+    }).open({ boardId: "room" }),
+  );
+  await h.flush();
+  return {
+    h,
+    a,
+    reads,
+    frames,
+    answer: async (body: HistoryBody, index = reads.length - 1) => {
+      const read = reads[index];
+      if (!read) throw new Error("No history read");
+      read.answer(body);
+      await h.flush();
+    },
+    receive: (frame: ServerFrame) => {
+      if (!incoming) throw new Error("No room connection");
+      incoming(frame);
+    },
+  };
+}
+
+it("R-25 T-03: ready and own-actor commits refetch heads in another tab; unrelated commits do not", async () => {
+  const { h, a, reads, answer } = await historyHarness();
+  expect(reads).toHaveLength(1);
+  expect(a.history?.undoTarget()).toBeNull();
+  await answer(authorityHeads(3, 0, "already-confirmed"));
+  expect(a.history?.undoTarget()).toBe("already-confirmed");
+  h.remote([place("other", 5)]);
+  await h.flush();
+  expect(reads).toHaveLength(1);
+  const second = await open(h, "a");
+  await h.flush();
+  const receipt = must(second.submit([place("card", 11)], { txnId: "same-actor-tab" }));
+  await h.flush();
+  expect(await outcome(receipt)).toBe("applied");
+  expect(reads).toHaveLength(2);
+  expect(a.history?.undoTarget()).toBeNull();
+  await answer(authorityHeads(4, 2, "same-actor-tab"));
+  expect(a.history?.undoTarget()).toBe("same-actor-tab");
+  h.restore(seed());
+  await h.flush();
+  expect(reads).toHaveLength(3);
+  await answer(authorityHeads(0, 0, "restored", 2));
+  h.disconnect("a");
+  expect(a.history?.undoTarget()).toBeNull();
+  await h.reconnect();
+  expect(reads).toHaveLength(4);
+  await answer(authorityHeads(0, 0, "restored", 2));
+  expect(a.history?.undoTarget()).toBe("restored");
+  await h.advance(30_000);
+  expect(reads).toHaveLength(4);
+  await a.close();
+  await second.close();
+});
+
+it("R-25 T-03: discards lower revisions and responses from another scope; waits for the room watermark", async () => {
+  const fixture = await historyHarness();
+  const { h, a, reads, answer, receive } = fixture;
+  await answer(authorityHeads(8, 0, "original"));
+  expect(a.history?.undoTarget()).toBe("original");
+
+  const second = await open(h, "a");
+  await h.flush();
+  for (const [i, bad] of [
+    [1, authorityHeads(7, 1, "older-revision")],
+    [2, { ...authorityHeads(9, 2, "wrong-board"), boardId: "another" }],
+    [3, { ...authorityHeads(9, 3, "wrong-actor"), actorId: "another" }],
+    [4, authorityHeads(9, 4, "wrong-epoch", 2)],
+  ] as const) {
+    must(second.submit([place("card", i + 50)], { txnId: `tab-${String(i)}` }));
+    await h.flush();
+    await answer(bad);
+    expect(a.history?.undoTarget()).toBeNull();
+  }
+
+  must(second.submit([place("card", 55)], { txnId: "tab-5" }));
+  await h.flush();
+  await answer(authorityHeads(9, 6, "future"));
+  expect(a.history?.undoTarget()).toBeNull();
+  h.remote([place("other", 90)]);
+  await h.flush();
+  expect(a.history?.undoTarget()).toBe("future");
+
+  // An authoritative read ahead of the scene may arrive before a later own commit triggers a reload.
+  must(second.submit([place("card", 70)], { txnId: "tab-7" }));
+  await h.flush();
+  await answer(authorityHeads(10, 10, "future-10"));
+  must(second.submit([place("card", 80)], { txnId: "tab-8" }));
+  await h.flush();
+  await answer(authorityHeads(10, 9, "lower-watermark"));
+  h.remote([place("other", 91)]);
+  await h.flush();
+  expect(a.history?.undoTarget()).toBeNull();
+
+  must(second.submit([place("card", 90)], { txnId: "tab-10" }));
+  await h.flush();
+  const oldRead = reads.length - 1;
+  receive({ t: "role.changed", role: "viewer" });
+  expect(reads[oldRead]?.signal.aborted).toBe(true);
+  await answer(authorityHeads(11, 10, "viewer-history"), oldRead);
+  expect(a.history?.undoTarget()).toBeNull();
+  receive({ t: "role.changed", role: "editor" });
+  await answer(authorityHeads(11, 10, "promoted"));
+  expect(a.history?.undoTarget()).toBe("promoted");
+  await a.close();
+  await second.close();
+});
+
+it("R-25 C-04: an authoritative target remains unavailable while this tab's outbox is unresolved", async () => {
+  const { h, a, answer } = await historyHarness();
+  await answer(authorityHeads(1, 0, "first"));
+  expect(a.history?.undoTarget()).toBe("first");
+  const receipt = must(a.submit([place("card", 21)], { txnId: "local-edit" }));
+  await h.flush((frame) => frame.t !== "ack");
+  const held = h.take((frame) => frame.t === "ack" && frame.txnId === "local-edit");
+  await answer(authorityHeads(2, 1, "local-edit"));
+  expect(a.history?.undoTarget()).toBeNull();
+  expect(a.submit([{ op: "history.undo", txnId: "local-edit" }])).toMatchObject({ ok: false });
+  held.deliver();
+  await h.flush();
+  expect(await outcome(receipt)).toBe("applied");
+  expect(a.history?.undoTarget()).toBe("local-edit");
+  await a.close();
+});
+
+it("R-25 T-03: reconnect keeps the last accepted revision for the same epoch", async () => {
+  const { h, a, answer } = await historyHarness();
+  await answer(authorityHeads(8, 0, "current"));
+  expect(a.history?.undoTarget()).toBe("current");
+  h.disconnect("a");
+  await h.reconnect();
+  await answer(authorityHeads(7, 0, "stale-on-reconnect"));
+  expect(a.history?.undoTarget()).toBeNull();
+  await a.close();
+});
+
+it("R-25 C-04: a conflicting history request refetches and settles without retrying", async () => {
+  const { h, a, reads, frames, answer, receive } = await historyHarness();
+  await answer(authorityHeads(19, 0, "first"));
+  const receipt = must(a.submit([{ op: "history.undo", txnId: "first" }], { txnId: "attempt" }));
+  expect(frames.at(-1)).toMatchObject({
+    t: "submit",
+    txn: { ops: [{ op: "history.undo", txnId: "first", expectedRevision: 19 }] },
+  });
+  const problem = {
+    code: "CONFLICT" as const,
+    message: "History changed. Refresh and try again.",
+    requestId: "attempt",
+    retryable: false,
+  };
+  receive({ t: "reject", txnId: "attempt", problem });
+  expect(await receipt.settled).toEqual({ ok: false, problem });
+  expect(reads).toHaveLength(2);
+  expect(a.history?.undoTarget()).toBeNull();
+  await answer(authorityHeads(20, 0, "new-target"));
+  expect(a.history?.undoTarget()).toBe("new-target");
+  await h.advance(30_000);
+  expect(frames.filter(({ t }) => t === "submit")).toHaveLength(1);
+  await a.close();
+});
+
+it("R-25 T-03 and T-06: a history ack refetches before the commit without exposing an expired head early", async () => {
+  const { h, a, reads, answer, receive } = await historyHarness();
+  await answer(authorityHeads(4, 0, "first"));
+  const receipt = must(a.submit([{ op: "history.undo", txnId: "first" }], { txnId: "attempt" }));
+  receive({ t: "ack", txnId: "attempt", epoch: 1, seq: 1, outcome: "noop" });
+  expect(reads).toHaveLength(2);
+  const expired = {
+    ...authorityHeads(5, 1, "unused"),
+    undo: { kind: "unavailable", reason: "expired" },
+  } as const;
+  await answer(expired);
+  expect(a.history?.unavailableReason("undo")).toBeUndefined();
+  receive({
+    t: "commit",
+    txnId: "attempt",
+    epoch: 1,
+    seq: 1,
+    actor: { id: "a", name: "a" },
+    at: 0,
+    ops: [],
+  });
+  expect(await outcome(receipt)).toBe("noop");
+  expect(reads).toHaveLength(3);
+  await answer(expired);
+  expect(a.history?.undoTarget()).toBeNull();
+  expect(a.history?.unavailableReason("undo")).toBe("expired");
+  await h.flush();
+  await a.close();
+});
+
+it("R-25 T-03: reload resends an unresolved history request with its original wire payload", async () => {
+  const stored = createMemoryPendingStore();
+  const pendingStore: PendingStore = {
+    ...stored,
+    async load(scope) {
+      const result = await stored.load(scope);
+      if (!result.ok) return result;
+      return {
+        ok: true,
+        value: {
+          ...result.value,
+          // The browser's PendingStore keeps the description at the record level.
+          pending: result.value.pending.map((record) => ({
+            ...record,
+            txn: {
+              boardId: record.txn.boardId,
+              epoch: record.txn.epoch,
+              baseSeq: record.txn.baseSeq,
+              id: record.txn.id,
+              ops: record.txn.ops,
+            },
+          })),
+        },
+      };
+    },
+  };
+  const first = await historyHarness({ pendingStore });
+  await first.answer(authorityHeads(12, 0, "original-target"));
+  must(
+    first.a.submit([{ op: "history.undo", txnId: "original-target" }], {
+      txnId: "unresolved-undo",
+      description: "Undo",
+    }),
+  );
+  await first.h.flush();
+  const initial = first.frames.find(({ t }) => t === "submit");
+  expect(initial).toMatchObject({
+    t: "submit",
+    txn: {
+      id: "unresolved-undo",
+      description: "Undo",
+      ops: [{ op: "history.undo", txnId: "original-target", expectedRevision: 12 }],
+    },
+  });
+  await first.a.close();
+  const reopened = await historyHarness({ pendingStore }, first.h);
+  expect(reopened.frames.find(({ t }) => t === "submit")).toEqual(initial);
+  await reopened.a.close();
 });

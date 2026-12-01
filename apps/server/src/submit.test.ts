@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { applyOps, canonicalJson, sha256Utf8 } from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import { kanbanShapes } from "@blanco/plugin-kanban/rules";
-import type { ClientFrame, Op, Problem, Scene, ServerFrame, Txn } from "@blanco/model";
+import type { ClientFrame, Problem, Scene, ServerFrame, SubmitOp, SubmitTxn } from "@blanco/model";
 import type { RunningServer } from "./server.ts";
 import { PgliteStorage } from "./storage.ts";
 import {
@@ -35,7 +35,7 @@ function node(id: string, parentId: string | null = null, order = "h") {
 }
 
 function hello(ticket: string, epoch = 0, since = 0): ClientFrame {
-  return { t: "hello", ticket, protocol: 1, epoch, since };
+  return { t: "hello", ticket, protocol: 2, epoch, since };
 }
 
 async function openEditor(server: RunningServer, boardId: string, ticket: string) {
@@ -54,7 +54,7 @@ async function board(server: RunningServer, title = "Submit") {
   return { session, boardId: created.board.boardId, socket };
 }
 
-function addTxn(boardId: string, id: string, nodeId: string, baseSeq = 0): Txn {
+function addTxn(boardId: string, id: string, nodeId: string, baseSeq = 0): SubmitTxn {
   return {
     boardId,
     epoch: 1,
@@ -78,7 +78,7 @@ function kanbanNode(type: string, id: string, parentId: string | null, order = "
   };
 }
 
-async function submit(server: RunningServer, socket: ReturnType<typeof connect>, txn: Txn) {
+async function submit(server: RunningServer, socket: ReturnType<typeof connect>, txn: SubmitTxn) {
   const recorder = recordFrames(server, socket);
   try {
     sendClientFrame(server, socket, { t: "submit", txn });
@@ -381,7 +381,7 @@ describe("S2 submit pipeline", () => {
       sendClientFrame(second, socket, {
         t: "hello",
         ticket: ticket.ticket,
-        protocol: 1,
+        protocol: 2,
         epoch: 1,
         since: 0,
       });
@@ -878,7 +878,12 @@ it("TASK51-06: production server handlers expose no test callbacks", async () =>
   );
 });
 
-function historicalTxn(boardId: string, id: string, ops: readonly Op[], baseSeq: number): Txn {
+function historicalTxn(
+  boardId: string,
+  id: string,
+  ops: readonly SubmitOp[],
+  baseSeq: number,
+): SubmitTxn {
   return { boardId, id, ops, baseSeq, epoch: 1 };
 }
 

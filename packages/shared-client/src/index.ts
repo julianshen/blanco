@@ -6,6 +6,7 @@ export type {
   SharedAssetPort,
   SharedClientAdapter,
   SharedClientSession,
+  SharedHistoryPort,
 } from "./phase2-contracts";
 export { createWebSocketTransport } from "./websocket";
 export {

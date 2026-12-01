@@ -138,8 +138,10 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
 
 test("TASK-85 arch p9: phone Next and Previous frame sections; deletion skips the active section", async ({
   browser,
+  baseURL,
 }, info) => {
-  const context = await browser.newContext({ ...phoneViewport, baseURL: "http://127.0.0.1:4173" });
+  if (!baseURL) throw new Error("Playwright baseURL is required");
+  const context = await browser.newContext({ ...phoneViewport, baseURL });
   const page = await context.newPage();
   try {
     await example(page, true);

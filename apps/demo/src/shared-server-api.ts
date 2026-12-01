@@ -335,6 +335,11 @@ export async function openSharedBoard(
         return problem("VALIDATION", "The server returned an invalid WebSocket URL");
       }
     },
+    getMyHistory: (boardId, historySignal) =>
+      api.authorized<HttpBodies["myHistoryResponse"]>(
+        `/api/v1/boards/${encodeURIComponent(boardId)}/history/me`,
+        { signal: historySignal },
+      ),
     fetchState: (url, stateSignal) => api.authorized<Checkpoint>(url, { signal: stateSignal }),
     newId: () => crypto.randomUUID(),
     clock: {

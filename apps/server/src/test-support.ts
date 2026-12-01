@@ -115,7 +115,8 @@ function delegate(base: StoragePort): StoragePort {
     restoreVersion: (input) => base.restoreVersion(input),
     recordHistoryLink: (input) => base.recordHistoryLink(input),
     getHistoryLink: (boardId, txnId) => base.getHistoryLink(boardId, txnId),
-    getUndoLinkForTarget: (boardId, targetTxnId) => base.getUndoLinkForTarget(boardId, targetTxnId),
+    loadActorHistory: (boardId, epoch, actorId) => base.loadActorHistory(boardId, epoch, actorId),
+    readHistorySnapshot: (boardId, actorId) => base.readHistorySnapshot(boardId, actorId),
     commit: (input) => base.commit(input),
     storeRejectedReceipt: (input) => base.storeRejectedReceipt(input),
   };

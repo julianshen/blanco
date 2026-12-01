@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { sha256Utf8, type HttpBodies, type Op, type SceneNode } from "@blanco/model";
+import { sha256Utf8, type HttpBodies, type SubmitOp, type SceneNode } from "@blanco/model";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { RunningServer } from "./server.ts";
 import { createServerRuleSet } from "./rules.ts";
@@ -114,7 +114,7 @@ async function openSocket(path: string) {
   await waitOpen(socket);
   sendClientFrame(server, socket, {
     t: "hello",
-    protocol: 1,
+    protocol: 2,
     ticket: ticket.ticket,
     epoch: 0,
     since: 0,
@@ -126,7 +126,7 @@ async function openSocket(path: string) {
 async function sceneChange(
   link: Awaited<ReturnType<typeof openSocket>>,
   seq: number,
-  ops: readonly Op[],
+  ops: readonly SubmitOp[],
 ) {
   const id = randomUUID();
   sendClientFrame(server, link.socket, {

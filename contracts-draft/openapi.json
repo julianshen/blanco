@@ -286,6 +286,50 @@
         }
       }
     },
+    "/boards/{boardId}/history/me": {
+      "get": {
+        "operationId": "getMyHistory",
+        "description": "Returns only the authenticated actor's current-epoch targets. Private, no-store.",
+        "x-min-role": "editor",
+        "security": [
+          {
+            "hostToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "boardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "schemas/http.schema.json#/$defs/myHistoryResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem. See components.schemas.Problem.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/boards/{boardId}/state": {
       "get": {
         "operationId": "getState",

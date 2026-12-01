@@ -38,7 +38,7 @@ const SUBMIT: SubmitFrame = {
 };
 
 function hello(ticket: string): ClientFrame {
-  return { t: "hello", ticket, protocol: 1, epoch: 0, since: 0 };
+  return { t: "hello", ticket, protocol: 2, epoch: 0, since: 0 };
 }
 
 interface IsolationFrames {

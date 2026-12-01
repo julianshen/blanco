@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { applyOps, canonicalDigestSync } from "@blanco/model";
+import { applyOps, canonicalDigestSync, canonicalJson } from "@blanco/model";
 import type {
   AckFrame,
   Actor,
@@ -11,7 +11,7 @@ import type {
   RejectFrame,
   Scene,
   SceneAsset,
-  Txn,
+  SubmitTxn,
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { RuleSet } from "@blanco/rules";
@@ -34,6 +34,7 @@ import {
 } from "./recovery.ts";
 import { projectThreadPositions } from "./thread-anchors.ts";
 import { planInverse } from "./undo.ts";
+import { emptyHistory, recordHistoryAction, recordHistoryEdit } from "./history-heads.ts";
 import type { ResetBus, ResourceBus } from "./events.ts";
 import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
 
@@ -73,7 +74,7 @@ export async function commitAssets(
 export interface SubmitInput {
   readonly boardId: string;
   readonly actor: Actor;
-  readonly txn: Txn;
+  readonly txn: SubmitTxn;
   readonly requestId: string;
 }
 
@@ -122,12 +123,26 @@ function stableJson(value: unknown): string {
   });
 }
 
-function digestTxn(txn: Txn): Uint8Array {
+function digestTxn(txn: SubmitTxn): Uint8Array {
   return createHash("sha256").update(stableJson(txn)).digest();
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function sceneChanged(before: Scene, after: Scene, affected: readonly Id[]): boolean {
+  // Asset metadata is immutable once registered. Compare only the affected canvas objects.
+  if (before.assets.length !== after.assets.length) return true;
+  if (affected.length === 0) return false;
+  const ids = new Set(affected);
+  const subset = (scene: Scene): Scene => ({
+    ...scene,
+    nodes: scene.nodes.filter(({ id }) => ids.has(id)),
+    edges: scene.edges.filter(({ id }) => ids.has(id)),
+    assets: [],
+  });
+  return canonicalJson(subset(before)) !== canonicalJson(subset(after));
 }
 
 function emptyScene(boardId: string, title: string): Scene {
@@ -462,6 +477,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         );
       }
       return await withLock(input.boardId, async () => {
+        const digest = digestTxn(input.txn);
+        const prior = await deps.storage.getReceipt(input.boardId, input.txn.id);
         const board = await deps.storage.getBoard(input.boardId);
         if (!board)
           return rejection(input.txn.id, problem("NOT_FOUND", "Board not found", input.requestId));
@@ -478,8 +495,6 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             problem("PERMISSION_DENIED", "Role cannot change the document", input.requestId),
           );
         }
-        const digest = digestTxn(input.txn);
-        const prior = await deps.storage.getReceipt(input.boardId, input.txn.id);
         if (prior) {
           if (prior.actorId !== input.actor.id || !sameBytes(prior.payloadDigest, digest)) {
             return rejection(
@@ -522,8 +537,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         }
         const room = await ensureRoom(input.boardId);
         const historyOp = input.txn.ops.find(
-          (op): op is Extract<Op, { op: "history.undo" | "history.redo" }> =>
-            op.op === "history.undo" || op.op === "history.redo",
+          (op) => op.op === "history.undo" || op.op === "history.redo",
         );
         if (historyOp && input.txn.ops.length !== 1)
           return await reject(
@@ -531,7 +545,11 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             board.epoch,
             problem("VALIDATION", "A history operation must be alone", input.requestId),
           );
-        let ops = input.txn.ops;
+        let ops: readonly Op[] = input.txn.ops;
+        const loadHistory = async () =>
+          (await deps.storage.loadActorHistory(input.boardId, board.epoch, input.actor.id)) ??
+          emptyHistory();
+        const currentHistory = historyOp ? await loadHistory() : undefined;
         let history:
           | {
               readonly outcome: "applied" | "partial" | "noop";
@@ -545,54 +563,41 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               readonly kind: "undo" | "redo";
             }
           | undefined;
-        if (historyOp) {
+        if (historyOp && currentHistory) {
           const target = await deps.storage.findCommit(input.boardId, historyOp.txnId);
-          if (!target)
-            return await reject(
-              input,
-              board.epoch,
-              problem("RULE_VIOLATION", "Nothing to undo", input.requestId),
-            );
-          if (target.epoch !== board.epoch)
+          const kind = historyOp.op === "history.undo" ? "undo" : "redo";
+          if (target && target.epoch !== board.epoch)
             return await reject(
               input,
               board.epoch,
               problem("STALE_EPOCH", "The transaction belongs to another epoch", input.requestId),
             );
-          let effective = target;
-          if (historyOp.op === "history.redo") {
-            const direct = await deps.storage.getHistoryLink(input.boardId, target.txnId);
-            let undoCommitId = direct?.kind === "undo" ? direct.txnId : undefined;
-            if (!undoCommitId) {
-              const undo = await deps.storage.getUndoLinkForTarget(input.boardId, target.txnId);
-              undoCommitId = undo?.txnId;
-            }
-            if (!undoCommitId)
-              return await reject(
-                input,
-                board.epoch,
-                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
-              );
-            const undoCommit = await deps.storage.findCommit(input.boardId, undoCommitId);
-            if (!undoCommit)
-              return await reject(
-                input,
-                board.epoch,
-                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
-              );
-            if (undoCommit.epoch !== board.epoch)
-              return await reject(
-                input,
-                board.epoch,
-                problem("RULE_VIOLATION", "Nothing to redo", input.requestId),
-              );
-            effective = undoCommit;
+          if (target && target.actorId !== input.actor.id)
+            return await reject(
+              input,
+              board.epoch,
+              problem(
+                "PERMISSION_DENIED",
+                "Only the author can undo this transaction",
+                input.requestId,
+              ),
+            );
+          if (
+            !target ||
+            historyOp.expectedRevision !== currentHistory.revision ||
+            currentHistory[kind].entries.at(-1) !== target.txnId
+          ) {
+            return await reject(
+              input,
+              board.epoch,
+              problem("CONFLICT", "History changed. Refresh and try again.", input.requestId),
+            );
           }
           const later = (await deps.storage.loadCommits(input.boardId, board.epoch)).filter(
-            (commit) => commit.seq > effective.seq,
+            (commit) => commit.seq > target.seq,
           );
           const plan = planInverse({
-            target: effective,
+            target,
             later,
             scene: room.scene,
             tombstones: room.tombstones,
@@ -608,8 +613,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             outcome: plan.value.outcome,
             skipped: plan.value.skipped,
             restored: plan.value.restored,
-            targetTxnId: effective.txnId,
-            kind: historyOp.op === "history.undo" ? "undo" : "redo",
+            targetTxnId: target.txnId,
+            kind,
           };
         }
         const restored = new Set(history?.restored ?? []);
@@ -669,6 +674,26 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               kind: history.kind,
             }
           : undefined;
+        const { privateWrites, applied } = result.value;
+        const historyUpdate =
+          history && currentHistory
+            ? recordHistoryAction(
+                currentHistory,
+                history.kind,
+                input.txn.id,
+                history.outcome !== "noop",
+              )
+            : privateWrites.length > 0 || sceneChanged(room.scene, applied.scene, applied.affected)
+              ? recordHistoryEdit(
+                  await loadHistory(),
+                  input.txn.id,
+                  privateWrites.length === 0 &&
+                    applied.inverse.length > 0 &&
+                    !applied.inverse.some(
+                      (op) => op.op === "text.edit" || op.op === "text.replaceIf",
+                    ),
+                )
+              : undefined;
         const outbox = needsReset
           ? {
               kind: "checkpointRequired",
@@ -713,6 +738,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               at: commit.at,
             },
             ...(historyLink ? { historyLink } : {}),
+            ...(historyUpdate ? { history: historyUpdate } : {}),
           });
           if (committed.kind === "conflict") return retryable(input);
           if (committed.kind === "replayed") {

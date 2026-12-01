@@ -7,11 +7,11 @@ import {
   sha256Utf8,
   type ClientFrame,
   type JsonValue,
-  type Op,
   type Scene,
   type SceneNode,
   type ServerFrame,
-  type Txn,
+  type SubmitTxn,
+  type SubmitOp,
 } from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import { kanbanShapes } from "@blanco/plugin-kanban/rules";
@@ -95,7 +95,7 @@ function edge(
   a: Scene["edges"][number]["a"],
   b: Scene["edges"][number]["b"],
   props: Record<string, JsonValue> = {},
-): Op {
+): SubmitOp {
   return {
     op: "edge.put",
     id,
@@ -109,12 +109,18 @@ function edge(
   };
 }
 
-function txn(boardId: string, id: string, ops: readonly Op[], baseSeq = 0, epoch = 1): Txn {
+function txn(
+  boardId: string,
+  id: string,
+  ops: readonly SubmitOp[],
+  baseSeq = 0,
+  epoch = 1,
+): SubmitTxn {
   return { boardId, id, ops, baseSeq, epoch };
 }
 
 function hello(ticket: string, epoch = 0, since = 0): ClientFrame {
-  return { t: "hello", ticket, protocol: 1, epoch, since };
+  return { t: "hello", ticket, protocol: 2, epoch, since };
 }
 
 async function open(
@@ -134,7 +140,7 @@ async function open(
   return { socket, frames: recorder.frames };
 }
 
-async function submit(server: RunningServer, socket: ReturnType<typeof connect>, body: Txn) {
+async function submit(server: RunningServer, socket: ReturnType<typeof connect>, body: SubmitTxn) {
   const recorder = recordFrames(server, socket);
   try {
     sendClientFrame(server, socket, { t: "submit", txn: body });
@@ -405,6 +411,17 @@ it("S3: versions, preview, restore with epoch reset and permanent old-epoch reje
     );
     expect(restored.status).toBe(200);
     expect(restored.body).toMatchObject({ epoch: 2, head: 0 });
+    const history = await request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token });
+    expect(history.body).toEqual({
+      boardId,
+      actorId: "ian",
+      epoch: 2,
+      asOfSeq: 0,
+      revision: 0,
+      undo: { kind: "unavailable", reason: "new-epoch" },
+      redo: { kind: "unavailable", reason: "new-epoch" },
+    });
+    expect(await server.storage.loadActorHistory(boardId, 1, "ian")).toBeUndefined();
     const restoreRetry = await request(
       server,
       "POST",
@@ -445,7 +462,7 @@ it("S3: versions, preview, restore with epoch reset and permanent old-epoch reje
   }
 });
 
-it("S3: undo is last-writer aware, grouped, one transaction, author-only and redoable", async () => {
+it("S3 C-04 TR-46 T4: undo is last-writer aware, grouped, one transaction, author-only and redoable", async () => {
   const server = await startTestServer();
   try {
     const { token, boardId } = await board(server);
@@ -453,14 +470,14 @@ it("S3: undo is last-writer aware, grouped, one transaction, author-only and red
     await server.storage.upsertMember(boardId, "yuki", "editor");
     const yukiSession = await demoSession(server, "yuki");
     const yuki = await open(server, boardId, yukiSession.token);
-    const fill = (value: string): Op => ({
+    const fill = (value: string): SubmitOp => ({
       op: "field.set",
       target: "node",
       id: "n1",
       path: ["fill"],
       value,
     });
-    const stroke = (value: string): Op => ({
+    const stroke = (value: string): SubmitOp => ({
       op: "field.set",
       target: "node",
       id: "n1",
@@ -474,7 +491,7 @@ it("S3: undo is last-writer aware, grouped, one transaction, author-only and red
     const undo = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-fill", [{ op: "history.undo", txnId: "ian-fill" }]),
+      historyRequest(boardId, "undo-fill", "undo", "ian-fill", 2),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     const afterUndo = await server.storage.getBoard(boardId);
@@ -484,13 +501,13 @@ it("S3: undo is last-writer aware, grouped, one transaction, author-only and red
     const refused = await submit(
       server,
       yuki.socket,
-      txn(boardId, "yuki-undo", [{ op: "history.undo", txnId: "ian-fill" }]),
+      historyRequest(boardId, "yuki-undo", "undo", "ian-fill", 1),
     );
     expect(refused.at(-1)).toMatchObject({ t: "reject", problem: { code: "PERMISSION_DENIED" } });
     const redo = await submit(
       server,
       ian.socket,
-      txn(boardId, "redo-fill", [{ op: "history.redo", txnId: "ian-fill" }]),
+      historyRequest(boardId, "redo-fill", "redo", "undo-fill", 3),
     );
     expect(redo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     expect((await sceneFromCommits(server, boardId)).nodes[0]?.props["fill"]).toBe("accent");
@@ -498,12 +515,19 @@ it("S3: undo is last-writer aware, grouped, one transaction, author-only and red
     const staleUndo = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-fill-again", [{ op: "history.undo", txnId: "ian-fill" }]),
+      historyRequest(boardId, "undo-fill-again", "undo", "redo-fill", 4),
     );
     expect(staleUndo.at(-1)).toMatchObject({ t: "ack", outcome: "noop" });
     expect(
       (staleUndo.at(-1) as unknown as { skipped: { field: string }[] }).skipped[0]?.field,
     ).toBe("fill");
+    expect(
+      (await request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token })).body,
+    ).toMatchObject({
+      revision: 5,
+      undo: { kind: "target", txnId: "add" },
+      redo: { kind: "unavailable", reason: "empty" },
+    });
     const place = await submit(
       server,
       ian.socket,
@@ -518,15 +542,28 @@ it("S3: undo is last-writer aware, grouped, one transaction, author-only and red
       ]),
     );
     expect(place.at(-1)?.t).toBe("ack");
+    await submit(
+      server,
+      yuki.socket,
+      txn(boardId, "independent-text", [
+        {
+          op: "text.replaceIf",
+          at: { nodeId: "n1", field: "label" },
+          expectedHash: sha256Utf8(""),
+          text: "步行時間",
+        },
+      ]),
+    );
     const undoPlace = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-place", [{ op: "history.undo", txnId: "place" }]),
+      historyRequest(boardId, "undo-place", "undo", "place", 6),
     );
     expect(undoPlace.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     const restored = (await sceneFromCommits(server, boardId)).nodes[0];
     expect(restored?.order).toBe("h");
     expect(restored?.pose.x).toBe(0);
+    expect(restored?.texts["label"]).toBe("步行時間");
     await closeSocket(ian.socket);
     await closeSocket(yuki.socket);
   } finally {
@@ -542,7 +579,7 @@ it("S3: a partially eligible undo reports the skipped field and applies the rest
     await server.storage.upsertMember(boardId, "yuki", "editor");
     const yukiSession = await demoSession(server, "yuki");
     const yuki = await open(server, boardId, yukiSession.token);
-    const field = (path: string, value: string): Op => ({
+    const field = (path: string, value: string): SubmitOp => ({
       op: "field.set",
       target: "node",
       id: "n1",
@@ -559,7 +596,7 @@ it("S3: a partially eligible undo reports the skipped field and applies the rest
     const result = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-both", [{ op: "history.undo", txnId: "both" }]),
+      historyRequest(boardId, "undo-both", "undo", "both", 2),
     );
     expect(result.at(-1)).toMatchObject({ t: "ack", outcome: "partial" });
     expect((result.at(-1) as unknown as { skipped: { field: string }[] }).skipped[0]?.field).toBe(
@@ -567,6 +604,23 @@ it("S3: a partially eligible undo reports the skipped field and applies the rest
     );
     expect((await sceneFromCommits(server, boardId)).nodes[0]?.props).toMatchObject({
       fill: null,
+      stroke: "warning",
+    });
+    expect(
+      (await request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token })).body,
+    ).toMatchObject({
+      revision: 3,
+      undo: { kind: "target", txnId: "add" },
+      redo: { kind: "target", txnId: "undo-both" },
+    });
+    const redo = await submit(
+      server,
+      ian.socket,
+      historyRequest(boardId, "redo-both", "redo", "undo-both", 3),
+    );
+    expect(redo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
+    expect((await sceneFromCommits(server, boardId)).nodes[0]?.props).toMatchObject({
+      fill: "accent",
       stroke: "warning",
     });
     await closeSocket(ian.socket);
@@ -587,7 +641,7 @@ it("S3: undoing a deletion restores the node and clears its tombstone", async ()
     const undo = await submit(
       server,
       socket,
-      txn(boardId, "undo-remove", [{ op: "history.undo", txnId: "remove" }]),
+      historyRequest(boardId, "undo-remove", "undo", "remove", 2),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     expect((await sceneFromCommits(server, boardId)).nodes.map(({ id }) => id)).toEqual(["gone"]);
@@ -624,14 +678,16 @@ it("S3: a WIP-limit undo is skipped with the rule reason and one transaction", a
       socket,
       txn(boardId, "move-out", [{ op: "node.place", id: "card-1", parentId: "col-b", order: "m" }]),
     );
+    await server.storage.upsertMember(boardId, "yuki", "editor");
+    const other = await open(server, boardId, (await demoSession(server, "yuki")).token);
     const card3 = kanbanNode("blanco.kanban.card", "card-3", "col-a", "n");
-    await submit(server, socket, txn(boardId, "fill", [{ op: "node.add", node: card3 }]));
+    await submit(server, other.socket, txn(boardId, "fill", [{ op: "node.add", node: card3 }]));
     const before = canonicalJson(await sceneFromCommits(server, boardId));
     const headBefore = (await server.storage.getBoard(boardId))?.head ?? 0;
     const undo = await submit(
       server,
       socket,
-      txn(boardId, "undo-move", [{ op: "history.undo", txnId: "move-out" }]),
+      historyRequest(boardId, "undo-move", "undo", "move-out", 2),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "noop" });
     expect(
@@ -640,6 +696,7 @@ it("S3: a WIP-limit undo is skipped with the rule reason and one transaction", a
     expect((await server.storage.getBoard(boardId))?.head).toBe(headBefore + 1);
     expect(canonicalJson(await sceneFromCommits(server, boardId))).toBe(before);
     await closeSocket(socket);
+    await closeSocket(other.socket);
   } finally {
     await server.close();
   }
@@ -878,7 +935,7 @@ it("TASK56-02: undoing a deletion publishes a replayable reset, not an unreplaya
     const undo = await submit(
       server,
       editor.socket,
-      txn(boardId, "undo-remove", [{ op: "history.undo", txnId: "remove" }]),
+      historyRequest(boardId, "undo-remove", "undo", "remove", 2),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     await recorder.waitFor((frames) =>
@@ -969,7 +1026,7 @@ it("TASK56-03: undo respects later edge property writes in both directions", asy
     const undo = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-endpoint", [{ op: "history.undo", txnId: "endpoint" }]),
+      historyRequest(boardId, "undo-endpoint", "undo", "endpoint", 3),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "noop" });
     const after = (await sceneFromCommits(server, boardId)).edges.find(({ id }) => id === "e1");
@@ -1005,7 +1062,7 @@ it("TASK56-03: undo respects later edge property writes in both directions", asy
     const undo2 = await submit(
       server,
       ian.socket,
-      txn(boardId, "undo-route2", [{ op: "history.undo", txnId: "route2" }]),
+      historyRequest(boardId, "undo-route2", "undo", "route2", 6),
     );
     expect(undo2.at(-1)).toMatchObject({ t: "ack", outcome: "noop" });
     expect(
@@ -1051,7 +1108,7 @@ it("TASK56-04: an atomic two-card WIP swap can be undone as one transaction", as
     const undo = await submit(
       server,
       socket,
-      txn(boardId, "undo-swap", [{ op: "history.undo", txnId: "swap" }]),
+      historyRequest(boardId, "undo-swap", "undo", "swap", 2),
     );
     expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     const scene = await sceneFromCommits(server, boardId);
@@ -1128,7 +1185,7 @@ it("TASK56-06: an atomic history commit rolls back when its link cannot be writt
     const failed = await submit(
       server,
       socket,
-      txn(boardId, "undo-add", [{ op: "history.undo", txnId: "add" }]),
+      historyRequest(boardId, "undo-add", "undo", "add", 1),
     );
     expect(failed.at(-1)).toMatchObject({ t: "reject", problem: { retryable: true } });
     expect((await server.storage.getBoard(boardId))?.head).toBe(headBefore);
@@ -1136,7 +1193,7 @@ it("TASK56-06: an atomic history commit rolls back when its link cannot be writt
     const retry = await submit(
       server,
       socket,
-      txn(boardId, "undo-add", [{ op: "history.undo", txnId: "add" }]),
+      historyRequest(boardId, "undo-add", "undo", "add", 1),
     );
     expect(retry.at(-1)).toMatchObject({ t: "ack", outcome: "applied" });
     expect(await server.storage.getHistoryLink(boardId, "undo-add")).toMatchObject({
@@ -1393,7 +1450,7 @@ it("TASK56-05: restart uses a nonempty restored checkpoint at seq 0", async () =
 });
 
 it.each(["text", "endpoint"] as const)(
-  "TASK56-11: a newer %s write does not block an independent edge undo",
+  "TASK56-11 R-25: newer %s writes leave independent edge data intact",
   async (newer) => {
     const server = await startTestServer();
     try {
@@ -1401,7 +1458,7 @@ it.each(["text", "endpoint"] as const)(
       const ian = await open(server, boardId, token);
       await server.storage.upsertMember(boardId, "yuki", "editor");
       const yuki = await open(server, boardId, (await demoSession(server, "yuki")).token);
-      const edge: Extract<Op, { op: "edge.put" }> = {
+      const edge: Extract<SubmitOp, { op: "edge.put" }> = {
         op: "edge.put",
         id: "edge",
         type: "core.connector",
@@ -1412,8 +1469,8 @@ it.each(["text", "endpoint"] as const)(
         props: { route: "straight", startArrow: "none", endArrow: "arrow" },
         texts: { label: "Original" },
       };
-      const move: Op = { ...edge, b: { kind: "point", x: 9, y: 3 } };
-      const label: Op = {
+      const move: SubmitOp = { ...edge, b: { kind: "point", x: 9, y: 3 } };
+      const label: SubmitOp = {
         op: "text.replaceIf",
         at: { edgeId: edge.id, field: "label" },
         expectedHash: sha256Utf8("Original"),
@@ -1433,12 +1490,20 @@ it.each(["text", "endpoint"] as const)(
       const inverse = await submit(
         server,
         ian.socket,
-        txn(boardId, "undo-edge", [{ op: "history.undo", txnId: "ian-change" }]),
+        historyRequest(boardId, "undo-edge", "undo", "ian-change", 2),
       );
+      if (newer === "endpoint") {
+        expect(inverse.at(-1)).toMatchObject({ t: "reject", problem: { code: "CONFLICT" } });
+        expect((await sceneFromCommits(server, boardId)).edges[0]).toMatchObject({
+          b: { kind: "point", x: 9, y: 3 },
+          texts: { label: "New label" },
+        });
+        return;
+      }
       expect(inverse.at(-1)).toMatchObject({ t: "ack", outcome: "applied", seq: 4 });
       expect((await sceneFromCommits(server, boardId)).edges[0]).toMatchObject({
-        b: { kind: "point", x: newer === "text" ? 2 : 9, y: 3 },
-        texts: { label: newer === "text" ? "New label" : "Original" },
+        b: { kind: "point", x: 2, y: 3 },
+        texts: { label: "New label" },
       });
       expect(inverse.map(({ t }) => t)).toEqual(["commit", "ack"]);
     } finally {
@@ -1482,7 +1547,7 @@ it("TASK56-10: a deletion-undo checkpoint stays hidden until verified without ch
     const editor = await open(server, boardId, token);
     await submit(server, editor.socket, txn(boardId, "add", [{ op: "node.add", node: node("a") }]));
     await submit(server, editor.socket, txn(boardId, "remove", [{ op: "node.remove", id: "a" }]));
-    const undo = txn(boardId, "undo-remove", [{ op: "history.undo", txnId: "remove" }]);
+    const undo = historyRequest(boardId, "undo-remove", "undo", "remove", 2);
     const pending = submit(server, editor.socket, undo);
     await entered;
     const state = `/api/v1/boards/${boardId}/state?epoch=1&seq=3`;
@@ -1542,7 +1607,7 @@ it("TASK56-12: a digest match cannot hide a missing stored sequence", async () =
   try {
     const { token, boardId } = await board(server);
     const editor = await open(server, boardId, token);
-    const fill = (value: string): Op => ({
+    const fill = (value: string): SubmitOp => ({
       op: "field.set",
       target: "node",
       id: "a",
@@ -1562,6 +1627,268 @@ it("TASK56-12: a digest match cannot hide a missing stored sequence", async () =
     expect(warning).toHaveBeenCalledExactlyOnceWith("Checkpoint verification failed\n");
   } finally {
     warning.mockRestore();
+    await server.close();
+  }
+});
+
+it("R-25 C-04 T-03 T-06: authoritative heads reject stale revisions and targets but replay receipts", async () => {
+  const server = await startTestServer();
+  try {
+    const { token, boardId } = await board(server);
+    const { socket } = await open(server, boardId, token);
+    const path = `/api/v1/boards/${boardId}/history/me`;
+    const heads = async () => (await request(server, "GET", path, { token })).body;
+    const target = (txnId: string) => ({ kind: "target", txnId });
+    const empty = { kind: "unavailable", reason: "empty" };
+    expect(await heads()).toEqual({
+      boardId,
+      actorId: "ian",
+      epoch: 1,
+      asOfSeq: 0,
+      revision: 0,
+      undo: empty,
+      redo: empty,
+    });
+    const rival = await demoSession(server, "yuki");
+    await server.storage.upsertMember(boardId, "yuki", "editor");
+    const other = await open(server, boardId, rival.token);
+    await submit(server, socket, txn(boardId, "first", [{ op: "node.add", node: node("a") }]));
+    await submit(server, socket, txn(boardId, "second", [{ op: "node.add", node: node("b") }]));
+    await submit(
+      server,
+      other.socket,
+      txn(boardId, "other", [{ op: "node.add", node: node("c") }]),
+    );
+    expect(await heads()).toMatchObject({
+      asOfSeq: 3,
+      revision: 2,
+      undo: target("second"),
+      redo: empty,
+    });
+    const sameValue = await submit(
+      server,
+      socket,
+      txn(boardId, "same-value", [
+        { op: "field.set", target: "node", id: "a", path: ["fill"], value: null },
+      ]),
+    );
+    expect(sameValue.at(-1)).toMatchObject({ t: "ack", seq: 4 });
+    expect(await heads()).toMatchObject({
+      asOfSeq: 4,
+      revision: 2,
+      undo: target("second"),
+      redo: empty,
+    });
+    const conflict = {
+      t: "reject",
+      problem: { code: "CONFLICT", message: "History changed. Refresh and try again." },
+    };
+    expect(
+      (
+        await submit(server, socket, historyRequest(boardId, "stale-revision", "undo", "second", 1))
+      ).at(-1),
+    ).toMatchObject(conflict);
+    expect(
+      (await submit(server, socket, historyRequest(boardId, "stale-head", "undo", "first", 2))).at(
+        -1,
+      ),
+    ).toMatchObject(conflict);
+    expect(await heads()).toMatchObject({
+      asOfSeq: 4,
+      revision: 2,
+      undo: target("second"),
+      redo: empty,
+    });
+    const attempt = historyRequest(boardId, "undo-second", "undo", "second", 2);
+    const accepted = (await submit(server, socket, attempt)).at(-1);
+    expect(accepted).toMatchObject({ t: "ack", outcome: "applied", seq: 5 });
+    expect(await heads()).toMatchObject({
+      revision: 3,
+      undo: target("first"),
+      redo: target("undo-second"),
+    });
+    expect((await submit(server, socket, attempt)).at(-1)).toEqual(accepted);
+    expect(
+      (
+        await submit(server, socket, historyRequest(boardId, "undo-second", "undo", "second", 3))
+      ).at(-1),
+    ).toMatchObject({ t: "reject", problem: { code: "ID_REUSE" } });
+    expect(
+      (await submit(server, socket, historyRequest(boardId, "wrong-redo", "redo", "second", 3))).at(
+        -1,
+      ),
+    ).toMatchObject(conflict);
+    expect(
+      (
+        await submit(
+          server,
+          socket,
+          historyRequest(boardId, "redo-second", "redo", "undo-second", 3),
+        )
+      ).at(-1),
+    ).toMatchObject({ t: "ack", outcome: "applied", seq: 6 });
+    expect(await heads()).toMatchObject({ revision: 4, undo: target("redo-second"), redo: empty });
+    expect((await request(server, "GET", path, { token: rival.token })).body).toMatchObject({
+      actorId: "yuki",
+      revision: 1,
+      undo: target("other"),
+      redo: empty,
+    });
+    expect((await request(server, "GET", path, { token })).headers["cache-control"]).toBe(
+      "private, no-store",
+    );
+    expect((await request(server, "GET", path)).status).toBe(401);
+    const viewer = await demoSession(server, "viewer");
+    expect((await request(server, "GET", path, { token: viewer.token })).status).toBe(404);
+    await server.storage.upsertMember(boardId, "viewer", "viewer");
+    expect((await request(server, "GET", path, { token: viewer.token })).status).toBe(403);
+    await closeSocket(socket);
+    await closeSocket(other.socket);
+  } finally {
+    await server.close();
+  }
+});
+
+function historyRequest(
+  boardId: string,
+  id: string,
+  action: "undo" | "redo",
+  target: string,
+  expectedRevision: number,
+) {
+  const op = {
+    op: action === "undo" ? ("history.undo" as const) : ("history.redo" as const),
+    txnId: target,
+    expectedRevision,
+  };
+  return { boardId, id, epoch: 1, baseSeq: 0, ops: [op] };
+}
+
+it("R-25 T-03: keeps 100 undo entries and explains going past the cap", async () => {
+  const server = await startTestServer();
+  try {
+    const { token, boardId } = await board(server);
+    const { socket } = await open(server, boardId, token);
+    for (let i = 0; i <= 100; i++) {
+      const id = `item-${String(i)}`;
+      expect(
+        (
+          await submit(
+            server,
+            socket,
+            txn(boardId, id, [{ op: "node.add", node: node(id, null, `h${i.toString(36)}h`) }]),
+          )
+        ).at(-1),
+      ).toMatchObject({ t: "ack" });
+    }
+    for (let i = 100; i >= 1; i--) {
+      expect(
+        (
+          await submit(
+            server,
+            socket,
+            historyRequest(boardId, `undo-${String(i)}`, "undo", `item-${String(i)}`, 201 - i),
+          )
+        ).at(-1),
+      ).toMatchObject({ t: "ack", outcome: "applied" });
+    }
+    const result = await request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token });
+    expect(result.body).toMatchObject({
+      revision: 201,
+      undo: { kind: "unavailable", reason: "expired" },
+      redo: { kind: "target", txnId: "undo-1" },
+    });
+    await closeSocket(socket);
+  } finally {
+    await server.close();
+  }
+}, 60_000);
+
+it("R-25 T-06: refuses protocol 1 before welcome", async () => {
+  const server = await startTestServer();
+  try {
+    const { token, boardId } = await board(server);
+    const ticket = await issueTicket(server, token, boardId);
+    const socket = connect(server, boardId);
+    await waitOpen(socket);
+    const recorder = recordFrames(server, socket);
+    socket.send(
+      JSON.stringify({ t: "hello", ticket: ticket.ticket, protocol: 1, epoch: 0, since: 0 }),
+    );
+    await recorder.waitFor((frames) => frames.some((frame) => frame.t === "error"));
+    expect(recorder.frames).toHaveLength(1);
+    expect(recorder.frames[0]).toMatchObject({
+      t: "error",
+      problem: { code: "INCOMPATIBLE_VERSION" },
+    });
+    recorder.stop();
+    await closeSocket(socket);
+  } finally {
+    await server.close();
+  }
+});
+
+it("R-25 U-02: a private-writing vote clears Redo without becoming an Undo target", async () => {
+  const server = await startTestServer();
+  try {
+    const { token, boardId } = await board(server);
+    const { socket } = await open(server, boardId, token);
+    const send = async (body: SubmitTxn) => {
+      expect((await submit(server, socket, body)).at(-1)).toMatchObject({
+        t: "ack",
+        outcome: "applied",
+      });
+    };
+    await send(
+      txn(boardId, "setup", [
+        {
+          op: "node.add",
+          node: workshopNode(
+            "blanco.workshop.round",
+            "round",
+            {
+              budgetPerMember: 2,
+              deadline: null,
+              closed: false,
+              localPractice: false,
+            },
+            { title: "Round" },
+          ),
+        },
+        {
+          op: "node.add",
+          node: workshopNode("blanco.workshop.candidate", "candidate", {
+            roundId: "round",
+            ideaId: "idea",
+            votes: {},
+          }),
+        },
+      ]),
+    );
+    await send(txn(boardId, "draw", [{ op: "node.add", node: node("a") }]));
+    await send(historyRequest(boardId, "undo-draw", "undo", "draw", 2));
+    const heads = () => request(server, "GET", `/api/v1/boards/${boardId}/history/me`, { token });
+    expect((await heads()).body).toMatchObject({
+      revision: 3,
+      redo: { kind: "target", txnId: "undo-draw" },
+    });
+    await send(
+      txn(boardId, "vote", [
+        {
+          op: "domain.run",
+          command: "blanco.workshop.vote",
+          input: { roundId: "round", ideaId: "idea", delta: 1 },
+        },
+      ]),
+    );
+    expect((await heads()).body).toMatchObject({
+      revision: 4,
+      undo: { kind: "target", txnId: "setup" },
+      redo: { kind: "unavailable", reason: "empty" },
+    });
+    expect((await server.storage.loadPrivateState(boardId, 1)).size).toBe(1);
+    await closeSocket(socket);
+  } finally {
     await server.close();
   }
 });

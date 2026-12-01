@@ -56,6 +56,19 @@ CREATE TABLE commits (
   UNIQUE (board_id, txn_id)
 );
 
+-- Personal history heads are updated with the commit and receipt. [R-25]
+CREATE TABLE actor_history (
+  board_id     text    NOT NULL REFERENCES boards (id),
+  epoch        integer NOT NULL,
+  actor_id     text    NOT NULL,
+  revision     bigint  NOT NULL CHECK (revision >= 0),
+  undo_ids     text[]  NOT NULL,
+  redo_ids     text[]  NOT NULL,
+  undo_trimmed boolean NOT NULL,
+  redo_trimmed boolean NOT NULL,
+  PRIMARY KEY (board_id, epoch, actor_id)
+);
+
 -- A receipt stores actor, payload digest and acceptance or rejection. Kept permanently. [arch p14, p19]
 CREATE TABLE receipts (
   board_id       text  NOT NULL REFERENCES boards (id),

@@ -1,4 +1,4 @@
-import type { Actor, ClientFrame, HttpBodies, Op, Scene, ServerFrame } from "@blanco/model";
+import type { Actor, ClientFrame, HttpBodies, SubmitOp, Scene, ServerFrame } from "@blanco/model";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -30,7 +30,7 @@ export async function rawSubmit(
   token: string,
   boardId: string,
   id: string,
-  ops: readonly Op[],
+  ops: readonly SubmitOp[],
 ): Promise<readonly ServerFrame[]> {
   const { ticket, epoch, head, channels } = await request<HttpBodies["sessionTicket"]>(
     origin,
@@ -43,7 +43,7 @@ export async function rawSubmit(
   const frames: ServerFrame[] = [];
   socket.addEventListener("open", () => {
     socket.send(
-      JSON.stringify({ t: "hello", ticket, epoch, since: head, protocol: 1 } satisfies ClientFrame),
+      JSON.stringify({ t: "hello", ticket, epoch, since: head, protocol: 2 } satisfies ClientFrame),
     );
   });
   socket.addEventListener("message", (event: MessageEvent<unknown>) => {

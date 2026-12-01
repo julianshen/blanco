@@ -256,6 +256,12 @@ export interface Txn {
   readonly description?: string;
 }
 
+/** Shared submissions carry the observed personal history revision. Local operations stay portable. */
+export type SubmitOp =
+  | Exclude<Op, HistoryUndoOp | HistoryRedoOp>
+  | ((HistoryUndoOp | HistoryRedoOp) & { readonly expectedRevision: number });
+export type SubmitTxn = Omit<Txn, "ops"> & { readonly ops: readonly SubmitOp[] };
+
 /** A member as the server reports them. [arch p11; shape is draft] */
 export interface Actor {
   readonly id: Id;
@@ -287,7 +293,7 @@ export interface PresenceValue {
 export interface HelloFrame {
   readonly t: "hello";
   readonly ticket: string;
-  readonly protocol: 1;
+  readonly protocol: 2;
   readonly epoch: number;
   readonly since: number;
 }
@@ -301,7 +307,7 @@ export interface PingFrame {
 /** [arch p18] */
 export interface SubmitFrame {
   readonly t: "submit";
-  readonly txn: Txn;
+  readonly txn: SubmitTxn;
 }
 
 /** [arch p18] */

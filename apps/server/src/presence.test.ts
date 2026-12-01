@@ -30,7 +30,7 @@ async function open(server: RunningServer, boardId: string, token: string): Prom
   const socket = connect(server, boardId);
   await waitOpen(socket);
   const recorder = recordFrames(server, socket);
-  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 1, epoch: 0, since: 0 };
+  const hello: ClientFrame = { t: "hello", ticket: ticket.ticket, protocol: 2, epoch: 0, since: 0 };
   sendClientFrame(server, socket, hello);
   await expectReady(server, socket);
   await recorder.waitFor((frames) => frames.some((frame) => frame.t === "ready"));

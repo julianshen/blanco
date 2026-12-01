@@ -33,7 +33,7 @@ it("buffers hello until the socket opens and emits parsed frames", () => {
   const stop = connection.onMessage((frame) => {
     received.push(frame);
   });
-  const hello = { t: "hello", ticket: "ticket", protocol: 1, epoch: 0, since: 0 } as const;
+  const hello = { t: "hello", ticket: "ticket", protocol: 2, epoch: 0, since: 0 } as const;
   connection.send(hello);
   expect(socket.sent).toEqual([]);
   socket.open();

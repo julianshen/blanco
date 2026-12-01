@@ -1,3 +1,4 @@
+import { emptyHistory, historyHead } from "./history-heads.ts";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { canonicalDigestSync, LIMITS } from "@blanco/model";
@@ -50,6 +51,7 @@ const BOARD_WS_PATH = /^\/api\/v1\/boards\/([^/]+)\/ws$/;
 const BOARD_PATH = /^\/api\/v1\/boards\/([^/]+)$/;
 const SESSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/sessions$/;
 const STATE_PATH = /^\/api\/v1\/boards\/([^/]+)\/state$/;
+const HISTORY_PATH = /^\/api\/v1\/boards\/([^/]+)\/history\/me$/;
 const ACTIVITY_PATH = /^\/api\/v1\/boards\/([^/]+)\/activity$/;
 const VERSIONS_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions$/;
 const VERSION_PREVIEW_PATH = /^\/api\/v1\/boards\/([^/]+)\/versions\/([^/]+)\/preview$/;
@@ -100,11 +102,16 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  cacheControl = "no-store",
+): void {
   const payload = JSON.stringify(body);
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
+    "cache-control": cacheControl,
   });
   response.end(payload);
 }
@@ -422,6 +429,41 @@ async function getBoard(
     return;
   }
   sendJson(response, 200, boardResponse(found.board, found.role));
+}
+
+async function getMyHistory(
+  deps: HttpDeps,
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  boardId: string,
+): Promise<void> {
+  const actor = authenticate(request, deps);
+  if (!actor) {
+    sendProblem(response, unauthenticated(id));
+    return;
+  }
+  const snapshot = await deps.storage.readHistorySnapshot(boardId, actor.id);
+  if (!snapshot) {
+    sendProblem(response, notFound(id));
+    return;
+  }
+  if (!roleAtLeast(snapshot.role, "editor")) {
+    sendProblem(response, problem("PERMISSION_DENIED", "Role cannot read personal history", id));
+    return;
+  }
+  const { undo, redo, revision } = snapshot.history ?? emptyHistory();
+  const newEpoch = snapshot.epoch > 1 && !snapshot.history;
+  const body: HttpBodies["myHistoryResponse"] = {
+    boardId,
+    actorId: actor.id,
+    epoch: snapshot.epoch,
+    asOfSeq: snapshot.head,
+    revision,
+    undo: historyHead(undo, newEpoch),
+    redo: historyHead(redo, newEpoch),
+  };
+  sendJson(response, 200, body, "private, no-store");
 }
 
 async function createSession(
@@ -1874,6 +1916,11 @@ async function handle(
   const sessions = SESSIONS_PATH.exec(path);
   if (sessions && method === "POST") {
     await createSession(deps, request, response, id, decodeURIComponent(sessions[1] ?? ""));
+    return;
+  }
+  const historyRoute = HISTORY_PATH.exec(path);
+  if (historyRoute && method === "GET") {
+    await getMyHistory(deps, request, response, id, decodeURIComponent(historyRoute[1] ?? ""));
     return;
   }
   const stateRoute = STATE_PATH.exec(path);

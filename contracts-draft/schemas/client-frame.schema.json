@@ -15,7 +15,7 @@
           "minLength": 1
         },
         "protocol": {
-          "const": 1
+          "const": 2
         },
         "epoch": {
           "type": "integer",
@@ -66,7 +66,7 @@
           "const": "submit"
         },
         "txn": {
-          "$ref": "model.schema.json#/$defs/txn"
+          "$ref": "model.schema.json#/$defs/submitTxn"
         }
       },
       "required": ["t", "txn"],

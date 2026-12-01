@@ -5,6 +5,8 @@ import type {
   Checkpoint,
   Cleanup,
   ClientFrame,
+  SubmitOp,
+  SubmitTxn,
   CommitFrame,
   ExportPolicy,
   Id,
@@ -25,7 +27,6 @@ import type {
   Change,
   Draft,
   DraftPort,
-  HistoryPort,
   OpenRequest,
   Receipt,
   ResourcePort,
@@ -41,10 +42,11 @@ import type {
   SharedAdapterOptions,
   SharedClientAdapter,
   SharedClientSession,
+  SharedHistoryPort,
 } from "./phase2-contracts";
 import type { PendingRecord, PendingScope, PendingSnapshot, PendingStore } from "./pending-store";
 import { SharedPresence } from "./presence";
-import { isHistoryOp, SharedHistory } from "./history";
+import { isHistoryOp, ordinaryOps, restoreSubmitOps, SharedHistory } from "./history";
 import { bindText, journalTexts, readText, writtenTexts } from "./text";
 import { TextFields } from "./text-engine";
 import { copy, err, failure, fingerprint, Listeners, ok, validHistoryDescription } from "./values";
@@ -54,7 +56,6 @@ const bufferLimit = 1024;
 const implementedCapabilities: readonly Capability[] = [
   "offlineQueue",
   "presence",
-  "history",
   "richTextMerge",
 ];
 
@@ -65,7 +66,7 @@ interface KnownReceipt {
 }
 
 interface Pending {
-  readonly txn: Txn;
+  readonly txn: SubmitTxn;
   readonly receipt: Receipt;
   readonly description?: string;
   readonly settle: (result: Result<Settlement>) => void;
@@ -97,7 +98,8 @@ function transactionPayload({
   dependsOn,
   description,
 }: Pick<Txn, "ops" | "dependsOn" | "description">): string {
-  const identity = [ops, dependsOn ?? [], ...(description === undefined ? [] : [description])];
+  const intent = ops.map((op) => (isHistoryOp(op) ? { op: op.op, txnId: op.txnId } : op));
+  const identity = [intent, dependsOn ?? [], ...(description === undefined ? [] : [description])];
   return sha256Utf8(fingerprint(identity));
 }
 
@@ -111,6 +113,7 @@ interface Link {
   reset?: { readonly frame: ResetFrame; readonly abort: AbortController };
   timer?: Cleanup;
   receiptTimer?: Cleanup;
+  historyRead?: AbortController;
   live: boolean;
   announcedReady?: true;
 }
@@ -160,7 +163,7 @@ export function createSharedAdapter(options: SharedAdapterOptions): SharedClient
 class SharedSession implements SharedClientSession {
   private negotiated: readonly Capability[] = Object.freeze([]);
   readonly exportPolicy?: ExportPolicy;
-  history?: HistoryPort;
+  history?: SharedHistoryPort;
   private readonly personalHistory = new SharedHistory();
   private readonly scope: PendingScope;
   private storage = Promise.resolve();
@@ -402,8 +405,24 @@ class SharedSession implements SharedClientSession {
       });
     }
     for (const record of snapshot.pending) {
-      const txn = copy(record.txn);
-      if (txn.boardId !== this.boardId) continue;
+      if (record.txn.boardId !== this.boardId) continue;
+      const ops = restoreSubmitOps(record.txn.ops);
+      if (!ops) {
+        // A protocol 1 history entry has no authoritative revision to resend.
+        this.persist(
+          (store) => store.complete(this.scope, record.txn),
+          () => undefined,
+        );
+        continue;
+      }
+      const displayDescription = record.txn.description ?? record.description;
+      // The IndexedDB store retains the wire description on the record for protocol 2 history.
+      const description = ops.some(isHistoryOp) ? displayDescription : record.txn.description;
+      const txn: SubmitTxn = copy({
+        ...record.txn,
+        ops,
+        ...(description === undefined ? {} : { description }),
+      });
       const affected = new Set<Id>();
       for (const op of record.normalized) {
         if (op.op === "node.add") affected.add(op.node.id);
@@ -414,7 +433,7 @@ class SharedSession implements SharedClientSession {
         txn,
         [...affected],
         record.submittedAt,
-        txn.description ?? record.description,
+        displayDescription,
         journalTexts(record.normalized, record.inverse),
       );
       if (record.sent) {
@@ -518,16 +537,22 @@ class SharedSession implements SharedClientSession {
         return reject("UNAVAILABLE", "The image upload is not ready");
     }
     const historyOp = ops.find(isHistoryOp);
+    let wireOps: readonly SubmitOp[];
     if (historyOp) {
       if (ops.length !== 1) return reject("VALIDATION", "A history operation must be alone");
       if (!this.history || !this.link?.live)
         return reject("UNAVAILABLE", "Shared history is unavailable");
-      const target =
-        historyOp.op === "history.undo" ? this.history.undoTarget() : this.history.redoTarget();
-      if (target !== historyOp.txnId)
+      const revision = this.personalHistory.revisionFor(historyOp);
+      if (revision === undefined)
         return reject("RULE_VIOLATION", "This transaction is not the current history target");
+      wireOps = [{ ...historyOp, expectedRevision: revision }];
+    } else wireOps = ordinaryOps(ops);
+    const txn: SubmitTxn = copy({ ...submitted, ops: wireOps });
+    if (historyOp) {
+      const bytes = new TextEncoder().encode(JSON.stringify({ t: "submit", txn })).byteLength;
+      if (bytes > LIMITS.frameBytes)
+        return reject("TOO_LARGE", "Transaction frame exceeds 512 KiB");
     }
-    const txn = copy(submitted);
     const now = this.options.clock.now();
     const before = this.view.scene;
     const waitForAssetMetadata = needsAssetMetadata(txn.ops, before);
@@ -589,7 +614,7 @@ class SharedSession implements SharedClientSession {
   }
 
   private makePending(
-    txn: Txn,
+    txn: SubmitTxn,
     affected: readonly Id[],
     submittedAt: number,
     description: string | undefined,
@@ -749,7 +774,6 @@ class SharedSession implements SharedClientSession {
           entry,
           (store) => store.complete(this.scope, txn),
           () => {
-            if (txn.epoch === this.observedEpoch) this.personalHistory.confirm(txn, ack);
             entry.settle(
               ok(
                 copy({
@@ -911,11 +935,13 @@ class SharedSession implements SharedClientSession {
       this.announcedCapabilities = this.capabilities;
     }
     const quiet = this.pending.size === 0 && this.finalizing.size === 0;
-    this.personalHistory.refresh(
-      quiet,
+    const historyChanged = this.personalHistory.refresh(
       quiet && status.kind === "online" && this.history !== undefined,
+      this.seq,
     );
-    if (notify) this.statusChanges.emit(this.currentStatus);
+    // Editors created before room negotiation discover the history capability through status.
+    if (historyChanged && !notify) this.currentStatus = Object.freeze(status);
+    if (notify || historyChanged) this.statusChanges.emit(this.currentStatus);
   }
 
   private negotiate(offered: readonly Capability[]): void {
@@ -926,7 +952,9 @@ class SharedSession implements SharedClientSession {
             ? this.options.assetTransport !== undefined
             : item === "comments"
               ? this.options.http !== undefined
-              : implementedCapabilities.includes(item),
+              : item === "history"
+                ? this.options.getMyHistory !== undefined
+                : implementedCapabilities.includes(item),
         ),
       ),
     ];
@@ -986,7 +1014,7 @@ class SharedSession implements SharedClientSession {
     this.send(link, {
       t: "hello",
       ticket: token,
-      protocol: 1,
+      protocol: 2,
       epoch: helloEpoch,
       since: helloEpoch ? this.seq : 0,
     });
@@ -996,11 +1024,13 @@ class SharedSession implements SharedClientSession {
   private detach(): void {
     const link = this.link;
     this.link = undefined;
+    this.personalHistory.invalidate(this.seq);
     this.presence.pause();
     if (!link) return;
     link.timer?.();
     link.receiptTimer?.();
     link.reset?.abort.abort();
+    link.historyRead?.abort();
     for (const stop of link.stop) stop();
     link.connection.close();
     for (const entry of this.pending.values()) {
@@ -1120,6 +1150,7 @@ class SharedSession implements SharedClientSession {
     const previous = this.observedEpoch;
     this.observedEpoch = epoch;
     this.personalHistory.reset();
+    link.historyRead?.abort();
     link.tail = { commits: new Map() };
     link.reset?.abort.abort();
     delete link.reset;
@@ -1189,6 +1220,7 @@ class SharedSession implements SharedClientSession {
       case "ack": {
         const entry = this.pending.get(frame.txnId);
         if (entry?.txn.epoch !== frame.epoch || this.observedEpoch !== frame.epoch) return;
+        if (!entry.ack && entry.txn.ops.some(isHistoryOp)) this.refreshHistory(link, frame.seq);
         entry.ack = copy(frame);
         if (link.live && this.epoch === frame.epoch && this.seq >= frame.seq) {
           this.replay("correction");
@@ -1199,17 +1231,34 @@ class SharedSession implements SharedClientSession {
       case "reject": {
         const entry = this.pending.get(frame.txnId);
         if (!entry || entry.ack || entry.committed !== undefined) return;
-        if (frame.problem.retryable) this.retry();
+        const history = entry.txn.ops.some(isHistoryOp);
+        if (history) this.refreshHistory(link, this.seq);
+        if (frame.problem.retryable && !(history && frame.problem.code === "CONFLICT"))
+          this.retry();
         else {
-          this.isolate(entry, frame.problem);
+          if (history) {
+            this.pending.delete(entry.txn.id);
+            const known = this.known.get(entry.txn.id);
+            if (known) known.rejected = frame.problem;
+            this.finalize(
+              entry,
+              (store) => store.complete(this.scope, entry.txn),
+              () => {
+                entry.settle(err(frame.problem));
+              },
+            );
+          } else this.isolate(entry, frame.problem);
           this.replay("correction", entry.receipt.affected);
         }
         break;
       }
       case "role.changed":
         if (frame.role !== null) {
+          const wasEditable = editable(this.role);
           this.roomRole = frame.role;
           if (!editable(this.role)) {
+            link.historyRead?.abort();
+            this.personalHistory.invalidate(this.seq);
             // Confirmed/acknowledged entries still wait for their other signal.
             for (const entry of this.pending.values()) {
               if (!entry.ack && entry.committed === undefined)
@@ -1222,7 +1271,7 @@ class SharedSession implements SharedClientSession {
                   ),
                 );
             }
-          }
+          } else if (!wasEditable) this.refreshHistory(link, this.seq);
           this.replay("correction");
           this.sendPending();
         }
@@ -1253,6 +1302,8 @@ class SharedSession implements SharedClientSession {
       return;
     }
     link.live = false;
+    link.historyRead?.abort();
+    this.personalHistory.invalidate(frame.seq);
     this.presence.pause();
     const tail = link.tail;
     tail.checkpointSeq = frame.seq;
@@ -1344,6 +1395,7 @@ class SharedSession implements SharedClientSession {
     const affected = new Set(checkpointAffected);
     const attributionById = new Map<Id, Attribution>();
     let source: Change["source"] = checkpointAffected ? "correction" : "remote";
+    let ownCommit = false;
     let commit = tail.commits.get(this.seq + 1);
     while (commit) {
       tail.commits.delete(commit.seq);
@@ -1354,6 +1406,7 @@ class SharedSession implements SharedClientSession {
         return;
       }
       const own = commit.actor.id === this.options.actor.id;
+      ownCommit ||= own;
       const attribution = own ? undefined : attributionOf(commit);
       for (const id of changed) {
         affected.add(id);
@@ -1373,6 +1426,7 @@ class SharedSession implements SharedClientSession {
       delete link.timer;
     }
     if (tail.commits.size) this.retry();
+    if (becameLive || ownCommit) this.refreshHistory(link, this.seq);
     this.replay(source, [...affected], attributionById);
     if (becameLive && this.isLive(link)) {
       if (this.capabilities.includes("presence"))
@@ -1386,6 +1440,43 @@ class SharedSession implements SharedClientSession {
       }
     }
     this.sendPending();
+  }
+
+  private refreshHistory(link: Link, seq: number): void {
+    const fetch = this.options.getMyHistory;
+    if (!fetch || !this.history || !this.isLive(link) || !editable(this.role)) return;
+    link.historyRead?.abort();
+    const request = new AbortController();
+    link.historyRead = request;
+    this.personalHistory.invalidate(seq);
+    this.refreshStatus();
+    const epoch = this.epoch;
+    void this.readHistory(link, request, fetch, epoch);
+  }
+
+  private async readHistory(
+    link: Link,
+    request: AbortController,
+    fetch: NonNullable<SharedAdapterOptions["getMyHistory"]>,
+    epoch: number,
+  ): Promise<void> {
+    try {
+      const result = await fetch(this.boardId, request.signal);
+      if (
+        request.signal.aborted ||
+        link.historyRead !== request ||
+        !this.isLive(link) ||
+        this.epoch !== epoch
+      )
+        return;
+      if (result.ok)
+        this.personalHistory.accept(result.value, this.boardId, this.options.actor.id, epoch);
+      this.refreshStatus();
+    } catch {
+      // An unavailable read leaves the controls disabled until the next protocol event.
+    } finally {
+      if (link.historyRead === request) delete link.historyRead;
+    }
   }
 
   private prefixReady(link: Link, tail: Tail): boolean {
