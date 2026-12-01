@@ -47,6 +47,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-22 | Reference backend is demo-grade        | accepted    | OD-07 in part          |
 | R-23 | Where the draft declarations live      | proposed    | OD-13                  |
 | R-24 | Structural apply and its problem codes | proposed    | TASK-03                |
+| R-25 | Shared undo history                    | proposed    | TASK-86                |
 
 ## Accepted
 
@@ -367,6 +368,15 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   A caller replaying an inverse passes `maxOps` of twice the forward limit.
 
 - **Settled by:** the original package's problem table, if it has one.
+
+### R-25 Shared undo history
+
+- **Source:** arch p15 and p18, TR-46 T4 and the three open undo items in the review disposition.
+- **Proposed:** authoritative personal targets within one board epoch, a commit-only operation
+  for qualified deletion restoration with verified reset fallback, and private Workshop vote
+  compensation through current rules. Keep the ledger on the server and apply R-18 and R-19.
+- **Decision pending:** [shared undo history proposal](../proposals/undo-history.md) records
+  alternatives, contract diffs, rollout, and acceptance tests for owner review.
 
 ## Provisional
 
