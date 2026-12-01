@@ -66,7 +66,7 @@ test("hard rule 10: a commit without its ack leaves the header pending until con
     wire.holdAcks();
     await page.getByRole("button", { name: "Sticky note", exact: true }).click();
     await expect.poll(() => wire.received.some((frame) => frame.t === "commit")).toBe(true);
-    await expect(state).toHaveText("Pending sync · 1 changes");
+    await expect(state).toHaveText("Pending sync · 1 change");
     wire.forwardAcks();
     await expect(state).toHaveText("Synced");
     await expect(page.getByLabel("Connection state")).toHaveText("Online");

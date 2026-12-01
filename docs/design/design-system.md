@@ -297,6 +297,9 @@ them (product p13).
 | "Unassigned"                                                   | Rack equipment returned after a conflict | product p20 |
 | "Ian just updated this card."                                  | Attribution line                         | arch p16    |
 
+The pending-sync row uses the singular at n = 1: “Pending sync · 1 change” (owner,
+2026-12-01); every other count keeps “changes”.
+
 ### Undrawn working copy (R-15)
 
 Working copy for states the design does not draw. The owner may still change these strings.

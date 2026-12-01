@@ -373,7 +373,7 @@ function saveLabel(
     case "online":
     case "offline": {
       const pending = pendingTransactions ?? status.pending;
-      const changes = `Pending sync · ${String(pending)} changes`;
+      const changes = `Pending sync · ${String(pending)} ${pending === 1 ? "change" : "changes"}`;
       if (status.kind === "offline") return `Offline · ${changes}`;
       if (pending) return changes;
       return status.pending ? "Syncing" : "Synced";

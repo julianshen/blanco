@@ -110,7 +110,7 @@ it("C-06 T-07: the shared save label counts transactions and waits for uploads",
   );
   const rendered = render(view(1));
   expect(screen.getByRole("status", { name: "Save state" }).textContent).toBe(
-    "Pending sync · 1 changes",
+    "Pending sync · 1 change",
   );
   rendered.rerender(view(0));
   expect(screen.getByRole("status", { name: "Save state" }).textContent).toBe("Syncing");

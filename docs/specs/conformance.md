@@ -573,7 +573,7 @@ npx playwright test -c playwright.config.mjs e2e/conformance-rule-10.test.ts
 
 ```text
 FAIL  hard rule 10: a commit without its ack leaves the header pending until confirmation
-Expected: "Pending sync · 1 changes"
+Expected: "Pending sync · 1 change"
 Received: "Synced"
 ```
 

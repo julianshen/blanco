@@ -719,13 +719,13 @@ test("T-03, hard rules 8 and 9: offline editing and lost ack survive a real rest
     await editTitle(ian, "Walking time", "Edited offline");
     await expect(card(ian, "Edited offline")).toBeVisible();
     await expect(card(yuki)).toBeVisible();
-    await expect(state).toContainText("1 changes");
+    await expect(state).toContainText("1 change");
     expect(wire.sent.filter((frame) => frame.t === "submit")).toHaveLength(0);
     wire.holdAcks();
     await ian.context().setOffline(false);
     await expect(card(yuki, "Edited offline")).toBeVisible();
     await expect.poll(() => wire.received.filter((frame) => frame.t === "ack")).toHaveLength(1);
-    await expect(state).toHaveText("Pending sync · 1 changes");
+    await expect(state).toHaveText("Pending sync · 1 change");
     await expect(ian.getByLabel("Connection state")).toHaveText("Syncing");
     const first = wire.sent.find((frame) => frame.t === "submit");
     expect(first).toBeDefined();
@@ -1301,7 +1301,7 @@ test("C-07 S4: an offline insert and a concurrent online insert merge after reco
     await Promise.all([appendTitle(ian, " online"), appendTitle(yuki, " offline")]);
     await expect(card(ian, "Walking time online")).toBeVisible();
     await expect(card(yuki, "Walking time offline")).toBeVisible();
-    await expect(yuki.getByLabel("Save state", { exact: true })).toContainText("1 changes");
+    await expect(yuki.getByLabel("Save state", { exact: true })).toContainText("1 change");
 
     await yuki.context().setOffline(false);
     await expect(yuki.getByLabel("Save state", { exact: true })).toHaveText("Synced", {
