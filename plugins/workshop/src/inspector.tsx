@@ -25,6 +25,7 @@ import {
   voteBlockReason,
   voteInput,
 } from "./workshop-data";
+import { countLabel } from "./labels";
 import { useScene, useStatus } from "./scene-hooks";
 import { controlsCss } from "./styles";
 
@@ -285,7 +286,7 @@ function WorkshopVoting({
       {candidate ? (
         <>
           <span>
-            Your votes: {mine} · Total: {total} {total === 1 ? "vote" : "votes"}
+            Your votes: {mine} · Total: {countLabel(total, "vote")}
           </span>
           {!shared && !practice ? (
             <div style={{ display: "grid", gap: size.space["1"] }}>
@@ -463,7 +464,7 @@ export function WorkshopRoundInspector({
         </label>
       )}
       <div style={labelCss}>
-        <span>Candidates ({candidates.length} ideas)</span>
+        <span>Candidates ({countLabel(candidates.length, "idea")})</span>
         {stickies.map((sticky) => {
           const isCand = Boolean(candidateFor(scene, round.id, sticky.id));
           return (
@@ -627,7 +628,7 @@ export function WorkshopCandidateInspector({
           writable={status !== "read-only" && canEdit(editor, candidate.id)}
         />
       ) : (
-        <span>Total: {totalVotes(candidate)} votes</span>
+        <span>Total: {countLabel(totalVotes(candidate), "vote")}</span>
       )}
     </div>
   );

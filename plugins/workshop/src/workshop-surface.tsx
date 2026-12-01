@@ -23,6 +23,7 @@ import {
   voteBlockReason,
   voteInput,
 } from "./workshop-data";
+import { countLabel } from "./labels";
 import { useScene, useStatus, useView } from "./scene-hooks";
 import { controlsCss } from "./styles";
 
@@ -147,7 +148,8 @@ export function WorkshopBoardSurface({
               {round.texts["title"] ?? "Voting round"}
             </button>
             <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
-              {roundBudget(round)} points per member · {candidateCount} ideas ·{" "}
+              {countLabel(roundBudget(round), "point")} per member ·{" "}
+              {countLabel(candidateCount, "idea")} ·{" "}
               {formatRemainingTime(deadline, nowMs ?? localNow)}
             </span>
           </div>
@@ -304,7 +306,7 @@ export function WorkshopBoardSurface({
                             borderRadius: size.radius.pill,
                           }}
                         >
-                          {total} {total === 1 ? "vote" : "votes"}
+                          {countLabel(total, "vote")}
                         </span>
                         <div
                           className="workshop-inline-vote"

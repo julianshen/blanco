@@ -216,6 +216,25 @@ describe("TASK-34 U-02 workshop & dot voting UI", () => {
     }
   });
 
+  it.each([
+    [1, "1 point per member · 1 idea · No deadline"],
+    [3, "3 points per member · 1 idea · No deadline"],
+  ])("U-02: round summary uses %s point(s) and idea(s)", async (budget, summary) => {
+    const { session, editor } = openWorkshopFixture();
+    const changed = session.submit([
+      { op: "field.set", target: "node", id: "round-1", path: ["budgetPerMember"], value: budget },
+    ]);
+    if (!changed.ok) throw new Error(changed.problem.message);
+    const view = render(<WorkshopBoardSurface editor={editor} actorId="u1" />);
+    try {
+      expect(screen.getByText(summary)).toBeTruthy();
+    } finally {
+      view.unmount();
+      editor.dispose();
+      await session.close();
+    }
+  });
+
   it("requires local practice round when sharedVoting is absent, updates remaining points on vote/retract, and ends round", async () => {
     const { session, editor } = openWorkshopFixture([]);
     render(

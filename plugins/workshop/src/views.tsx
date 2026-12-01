@@ -9,6 +9,7 @@ import {
   roundsOf,
   totalVotes,
 } from "./workshop-data";
+import { countLabel } from "./labels";
 import { useScene } from "./scene-hooks";
 
 export function WorkshopThemeView({ node }: ShapeViewProps): ReactNode {
@@ -41,7 +42,7 @@ export function WorkshopStickyView({ node }: ShapeViewProps): ReactNode {
             justifySelf: "start",
           }}
         >
-          {votes} {votes === 1 ? "vote" : "votes"}
+          {countLabel(votes, "vote")}
         </span>
       )}
     </div>
@@ -55,7 +56,7 @@ export function WorkshopRoundView({ node }: ShapeViewProps): ReactNode {
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <strong>{node.texts["title"] ?? "Voting round"}</strong>
       <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
-        {roundBudget(node)} points per member
+        {countLabel(roundBudget(node), "point")} per member
       </span>
       <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
         {closed ? "Closed" : practice ? "Open · Local practice round" : "Open"}
@@ -71,9 +72,7 @@ export function WorkshopCandidateView({ node }: ShapeViewProps): ReactNode {
       <span style={{ fontSize: typography.caption.size, color: color["text.secondary"] }}>
         Candidate
       </span>
-      <strong>
-        {votes} {votes === 1 ? "vote" : "votes"}
-      </strong>
+      <strong>{countLabel(votes, "vote")}</strong>
     </div>
   );
 }
