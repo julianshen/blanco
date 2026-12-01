@@ -37,7 +37,11 @@ function parameters(operation: Operation): JsonValue[] {
         },
       ]
     : [];
-  const query = (operation.query ?? []).map((parameter): JsonObject => ({
+  const querySpec =
+    operation.id === "putAssetContent"
+      ? [{ name: "variant", required: false, values: ["preview", "original"], default: "original" }]
+      : (operation.query ?? []);
+  const query = querySpec.map((parameter): JsonObject => ({
     name: parameter.name,
     in: "query",
     required: parameter.required,
@@ -77,8 +81,10 @@ function success(operation: Operation): JsonObject {
 function operationObject(operation: Operation): JsonObject {
   const description =
     operation.id === "getAsset"
-      ? "Rechecks room membership and the native export policy for both variants while both serve the stored original. (R-09, TASK-93)"
-      : operation.also;
+      ? "A board member can read the stored preview. The original and any preview fallback to the original require the native export policy. (R-09, TASK-101)"
+      : operation.id === "putAssetContent"
+        ? "Stores the reserved original by default, or the reserved preview when variant=preview. Validates room scope, digest, size and media type for the selected content. (R-09, TASK-101)"
+        : operation.also;
   return {
     operationId: operation.id,
     ...(description === undefined ? {} : { description }),

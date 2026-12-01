@@ -238,6 +238,13 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   downloads. Both asset variants check `native` while both serve the stored original.
   The `image` key covers PNG and SVG export.
 
+- **Ruling (owner, 2026-12-02, TASK-101):** Every member who can open the board can read a
+  stored preview. The original requires `native`, including when a missing preview falls
+  back to original bytes. The uploader's browser makes the preview with a working longest
+  edge of 1024 px (`ASSET_PREVIEW_MAX_EDGE`). The demo server validates the reservation's
+  digest, byte count and supported image type. It trusts the uploader for the preview's
+  pixels and resize, a known limit of the demo-grade backend (R-22).
+
 - **Owner:** product.
 
 ### R-14 Design tokens

@@ -129,6 +129,10 @@ CREATE TABLE assets (
   name        text   NOT NULL,
   state       text   NOT NULL CHECK (state IN ('pending', 'ready')),
   object_key  text   NOT NULL,
+  preview_sha256 bytea,
+  preview_media_type text CHECK (preview_media_type IN ('image/png', 'image/jpeg', 'image/webp')),
+  preview_size_bytes bigint CHECK (preview_size_bytes BETWEEN 1 AND 26214400),
+  preview_stored boolean NOT NULL DEFAULT false,
   upload_key  text   NOT NULL,                       -- retrying an upload key makes no duplicate [product p24]
   created_by  text   NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),

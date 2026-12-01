@@ -120,6 +120,10 @@ Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 
 - History descriptions on the wire (TASK60-01): TASK-61, `302bb6f`.
 - The owner ruled on 2026-12-01 that `native` gates original-resolution asset downloads.
   Both asset variants enforce it while they serve the stored original (R-09, TASK-93).
+- The owner ruled on 2026-12-02 that every board member can read the distinct browser-made
+  preview. The original, including fallback when no preview has been stored, requires
+  `native`. The demo server trusts the uploader for the preview's pixels and resize
+  (R-09, R-22, TASK-101).
 - PaintPort is implemented through the `ShapePainter` and `registerPainter` contracts
   in `packages/editor/src/contracts.ts` and the renderer in `packages/konva/src/stage.ts`
   (TASK-35, `1e9a3d6`).
@@ -191,8 +195,6 @@ Needed before or during frontend work:
 
 Parked with the backend:
 
-- A distinct downscaled preview for viewing images on the board (R-09, TASK-93, `58a74e4`).
-  Implementation produces and serves the rendition. Until then both variants check `native`.
 - Authority order-key normalization (OC-03, R-11). Implementation completes and tests
   server-side neighbour resolution, rebalance and the oversized-commit reset.
 - Shared WebSocket close-code and default retryability contract (OC-04). Implementation specifies

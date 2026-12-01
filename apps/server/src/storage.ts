@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { LIMITS } from "@blanco/model";
 import type {
   ActivityEntry,
   AssetMediaType,
@@ -8,6 +9,7 @@ import type {
   CommentDescription,
   Engine,
   ExportPolicy,
+  HttpBodies,
   Id,
   InviteRole,
   JsonValue,
@@ -18,6 +20,7 @@ import type {
 } from "@blanco/model";
 
 import { DEMO_IDENTITIES } from "./auth.ts";
+import { isAssetMediaType } from "./assets.ts";
 import type { ThreadPosition, ThreadPositionUpdate } from "./thread-anchors.ts";
 
 import type { ActorHistory } from "./history-heads.ts";
@@ -154,6 +157,13 @@ export interface AssetRecord {
   readonly name: string;
   readonly state: "pending" | "ready";
   readonly objectKey: string;
+  readonly preview?: {
+    readonly sha256: string;
+    readonly mediaType: AssetMediaType;
+    readonly size: number;
+    readonly objectKey: string;
+    readonly stored: boolean;
+  };
   readonly uploadKey: string;
   readonly createdBy: string;
   readonly createdAt: number;
@@ -168,6 +178,7 @@ export interface ReserveAssetInput {
   readonly size: number;
   readonly name: string;
   readonly contentPath: string;
+  readonly preview?: HttpBodies["reserveAssetRequest"]["preview"];
   readonly idempotency: Omit<IdempotencyWrite, "response">;
 }
 
@@ -179,6 +190,8 @@ export type ReserveAssetResult =
     }
   | { readonly kind: "replayed"; readonly status: number; readonly response: unknown }
   | { readonly kind: "asset-conflict" }
+  | { readonly kind: "preview-media-type" }
+  | { readonly kind: "preview-too-large" }
   | { readonly kind: "id-reuse" };
 
 export interface IdempotencyWrite {
@@ -468,12 +481,13 @@ export interface StoragePort {
   putCheckpoint(input: CheckpointInput): Promise<CheckpointRecord>;
   reserveAsset(input: ReserveAssetInput): Promise<ReserveAssetResult>;
   getAsset(boardId: string, assetId: string): Promise<AssetRecord | undefined>;
-  markAssetReady(
+  markAssetOriginalStored(
     boardId: string,
     assetId: string,
     width: number,
     height: number,
   ): Promise<AssetRecord | undefined>;
+  markAssetPreviewStored(boardId: string, assetId: string): Promise<AssetRecord | undefined>;
   createVersion(input: CreateVersionInput): Promise<CreateVersionResult>;
   listVersions(boardId: string): Promise<readonly VersionRecord[]>;
   listActivity(
@@ -637,6 +651,10 @@ interface AssetRow {
   readonly name: string;
   readonly state: "pending" | "ready";
   readonly object_key: string;
+  readonly preview_sha256: Uint8Array | null;
+  readonly preview_media_type: AssetMediaType | null;
+  readonly preview_size_bytes: number | string | null;
+  readonly preview_stored: boolean;
   readonly upload_key: string;
   readonly created_by: string;
   readonly created_at: string | Date;
@@ -810,6 +828,8 @@ async function writeIdempotency(tx: SqlRunner, input: IdempotencyWrite): Promise
 }
 
 function assetRecord(row: AssetRow): AssetRecord {
+  const previewSha256 =
+    row.preview_sha256 && Buffer.from(bytes(row.preview_sha256)).toString("hex");
   return {
     boardId: row.board_id,
     id: row.id,
@@ -821,9 +841,31 @@ function assetRecord(row: AssetRow): AssetRecord {
     name: row.name,
     state: row.state,
     objectKey: row.object_key,
+    ...(previewSha256 === null || row.preview_media_type === null || row.preview_size_bytes === null
+      ? {}
+      : {
+          preview: {
+            sha256: previewSha256,
+            mediaType: row.preview_media_type,
+            size: Number(row.preview_size_bytes),
+            objectKey: `${row.board_id}/preview/${previewSha256}`,
+            stored: row.preview_stored,
+          },
+        }),
     uploadKey: row.upload_key,
     createdBy: row.created_by,
     createdAt: millis(row.created_at),
+  };
+}
+
+function assetReservation(asset: AssetRecord, contentPath: string): HttpBodies["assetReservation"] {
+  return {
+    assetId: asset.id,
+    status: asset.state,
+    contentPath,
+    ...(asset.preview && !asset.preview.stored
+      ? { previewContentPath: `${contentPath}?variant=preview` }
+      : {}),
   };
 }
 
@@ -855,7 +897,7 @@ function versionRecord(row: VersionRow): VersionRecord {
 }
 
 const ASSET_COLUMNS =
-  "id, board_id, sha256, media_type, size_bytes, width, height, name, state, object_key, upload_key, created_by, created_at";
+  "id, board_id, sha256, media_type, size_bytes, width, height, name, state, object_key, upload_key, created_by, created_at, preview_sha256, preview_media_type, preview_size_bytes, preview_stored";
 
 class RestoreConflict extends Error {}
 
@@ -909,6 +951,12 @@ export class PgliteStorage implements StoragePort {
       ALTER TABLE invites ADD COLUMN IF NOT EXISTS use_count integer NOT NULL DEFAULT 0;
       UPDATE invites SET expires_at = now() WHERE expires_at IS NULL;
       ALTER TABLE invites ALTER COLUMN expires_at SET NOT NULL;
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS preview_sha256 bytea;
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS preview_media_type text
+        CHECK (preview_media_type IN ('image/png', 'image/jpeg', 'image/webp'));
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS preview_size_bytes bigint
+        CHECK (preview_size_bytes BETWEEN 1 AND 26214400);
+      ALTER TABLE assets ADD COLUMN IF NOT EXISTS preview_stored boolean NOT NULL DEFAULT false;
       CREATE TABLE IF NOT EXISTS history_links (
         board_id text NOT NULL,
         txn_id text NOT NULL,
@@ -1613,33 +1661,46 @@ export class PgliteStorage implements StoragePort {
            WHERE board_id = $1 AND id = $2 FOR UPDATE`,
           [input.boardId, input.assetId],
         );
-        let asset: AssetRecord;
         const row = existing.rows[0];
-        if (row) {
-          asset = assetRecord(row);
-          if (
-            asset.sha256 !== input.sha256 ||
+        let asset = row ? assetRecord(row) : undefined;
+        if (
+          asset &&
+          (asset.sha256 !== input.sha256 ||
             asset.size !== input.size ||
-            asset.mediaType !== input.mediaType
+            asset.mediaType !== input.mediaType)
+        )
+          return { kind: "asset-conflict" as const };
+        const preview = asset?.preview?.stored ? undefined : input.preview;
+        if (preview) {
+          if (!isAssetMediaType(preview.mediaType)) return { kind: "preview-media-type" as const };
+          if (preview.bytes > LIMITS.assetBytes) return { kind: "preview-too-large" as const };
+          if (
+            asset?.preview &&
+            (asset.preview.sha256 !== preview.sha256 ||
+              asset.preview.size !== preview.bytes ||
+              asset.preview.mediaType !== preview.mediaType)
           )
             return { kind: "asset-conflict" as const };
-        } else {
+        }
+        if (!asset) {
           const ready = await tx.query<AssetRow>(
             `SELECT ${ASSET_COLUMNS} FROM assets
              WHERE board_id = $1 AND sha256 = $2 AND size_bytes = $3
-               AND media_type = $4 AND state = 'ready' LIMIT 1`,
+               AND media_type = $4 AND width > 0 AND height > 0 LIMIT 1`,
             [input.boardId, Buffer.from(input.sha256, "hex"), input.size, input.mediaType],
           );
           const copy = ready.rows[0];
-          const state = copy ? "ready" : "pending";
+          const state = copy && !preview ? "ready" : "pending";
           const objectKey = copy?.object_key ?? `${input.boardId}/${input.sha256}`;
           const width = copy ? Number(copy.width) : 0;
           const height = copy ? Number(copy.height) : 0;
-          await tx.query(
+          const inserted = await tx.query<AssetRow>(
             `INSERT INTO assets
                (id, board_id, sha256, media_type, size_bytes, width, height, name, state,
-                object_key, upload_key, created_by)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+                object_key, upload_key, created_by, preview_sha256, preview_media_type,
+                preview_size_bytes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             RETURNING ${ASSET_COLUMNS}`,
             [
               input.assetId,
               input.boardId,
@@ -1653,21 +1714,34 @@ export class PgliteStorage implements StoragePort {
               objectKey,
               input.assetId,
               input.actorId,
+              preview ? Buffer.from(preview.sha256, "hex") : null,
+              preview?.mediaType ?? null,
+              preview?.bytes ?? null,
             ],
-          );
-          const inserted = await tx.query<AssetRow>(
-            `SELECT ${ASSET_COLUMNS} FROM assets WHERE board_id = $1 AND id = $2`,
-            [input.boardId, input.assetId],
           );
           const created = inserted.rows[0];
           if (!created) throw new Error("The asset could not be stored");
           asset = assetRecord(created);
+        } else if (preview && !asset.preview) {
+          const updated = await tx.query<AssetRow>(
+            `UPDATE assets
+             SET preview_sha256 = $3, preview_media_type = $4, preview_size_bytes = $5,
+                 state = 'pending'
+             WHERE board_id = $1 AND id = $2
+             RETURNING ${ASSET_COLUMNS}`,
+            [
+              input.boardId,
+              input.assetId,
+              Buffer.from(preview.sha256, "hex"),
+              preview.mediaType,
+              preview.bytes,
+            ],
+          );
+          const declared = updated.rows[0];
+          if (!declared) throw new Error("The asset preview could not be reserved");
+          asset = assetRecord(declared);
         }
-        const response = {
-          assetId: asset.id,
-          status: asset.state,
-          contentPath: input.contentPath,
-        };
+        const response = assetReservation(asset, input.contentPath);
         await writeIdempotency(tx, { ...input.idempotency, response });
         return { kind: "created" as const, status: 201, response };
       });
@@ -1686,7 +1760,12 @@ export class PgliteStorage implements StoragePort {
       return { kind: "asset-conflict" };
     }
     if (!sameBytes(prior.payloadDigest, payloadDigest)) return { kind: "id-reuse" };
-    return { kind: "replayed", status: prior.status, response: prior.response };
+    const current = await this.getAsset(input.boardId, input.assetId);
+    return {
+      kind: "replayed",
+      status: prior.status,
+      response: current ? assetReservation(current, input.contentPath) : prior.response,
+    };
   }
 
   async getAsset(boardId: string, assetId: string): Promise<AssetRecord | undefined> {
@@ -1698,17 +1777,32 @@ export class PgliteStorage implements StoragePort {
     return row ? assetRecord(row) : undefined;
   }
 
-  async markAssetReady(
+  async markAssetOriginalStored(
     boardId: string,
     assetId: string,
     width: number,
     height: number,
   ): Promise<AssetRecord | undefined> {
     const result = await this.#db.query<AssetRow>(
-      `UPDATE assets SET state = 'ready', width = $3, height = $4
+      `UPDATE assets
+       SET state = CASE WHEN preview_sha256 IS NULL OR preview_stored THEN 'ready' ELSE 'pending' END,
+           width = $3, height = $4
        WHERE board_id = $1 AND id = $2
        RETURNING ${ASSET_COLUMNS}`,
       [boardId, assetId, width, height],
+    );
+    const row = result.rows[0];
+    return row ? assetRecord(row) : undefined;
+  }
+
+  async markAssetPreviewStored(boardId: string, assetId: string): Promise<AssetRecord | undefined> {
+    const result = await this.#db.query<AssetRow>(
+      `UPDATE assets
+       SET preview_stored = true,
+           state = CASE WHEN width > 0 AND height > 0 THEN 'ready' ELSE 'pending' END
+       WHERE board_id = $1 AND id = $2 AND preview_sha256 IS NOT NULL
+       RETURNING ${ASSET_COLUMNS}`,
+      [boardId, assetId],
     );
     const row = result.rows[0];
     return row ? assetRecord(row) : undefined;

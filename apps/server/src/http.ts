@@ -1731,6 +1731,7 @@ async function reserveAsset(
     size: input.bytes,
     name: input.name ?? input.assetId,
     contentPath: assetContentPath(boardId, input.assetId),
+    preview: input.preview,
     idempotency: idempotency(
       actor,
       `POST /boards/${boardId}/assets`,
@@ -1749,6 +1750,17 @@ async function reserveAsset(
     );
     return;
   }
+  if (result.kind === "preview-media-type") {
+    sendProblem(
+      response,
+      problem("VALIDATION", "The preview media type is not supported", id, [input.assetId]),
+    );
+    return;
+  }
+  if (result.kind === "preview-too-large") {
+    sendProblem(response, problem("TOO_LARGE", "The preview is too large", id, [input.assetId]));
+    return;
+  }
   if (result.kind === "id-reuse") {
     sendProblem(
       response,
@@ -1759,6 +1771,16 @@ async function reserveAsset(
   sendJson(response, result.status, result.response);
 }
 
+function assetVariant(
+  variants: readonly string[],
+  fallback: "original" | "preview",
+): "original" | "preview" | undefined {
+  const variant = variants[0] ?? fallback;
+  return variants.length <= 1 && (variant === "preview" || variant === "original")
+    ? variant
+    : undefined;
+}
+
 async function putAssetContent(
   deps: HttpDeps,
   request: IncomingMessage,
@@ -1766,6 +1788,7 @@ async function putAssetContent(
   id: string,
   boardId: string,
   assetId: string,
+  variants: readonly string[],
 ): Promise<void> {
   const actor = authenticate(request, deps);
   if (!actor) {
@@ -1781,9 +1804,19 @@ async function putAssetContent(
     sendProblem(response, problem("PERMISSION_DENIED", "Role cannot upload assets", id));
     return;
   }
+  const variant = assetVariant(variants, "original");
+  if (!variant) {
+    sendProblem(response, problem("VALIDATION", "Use asset variant preview or original", id));
+    return;
+  }
   const asset = await deps.storage.getAsset(boardId, assetId);
   if (!asset) {
     sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
+    return;
+  }
+  const content = variant === "preview" ? asset.preview : asset;
+  if (!content) {
+    sendProblem(response, problem("NOT_FOUND", "Asset preview was not reserved", id, [assetId]));
     return;
   }
   const body = await readRawBody(request, LIMITS.assetBytes, id);
@@ -1792,8 +1825,11 @@ async function putAssetContent(
     return;
   }
   const digest = createHash("sha256").update(body.value).digest("hex");
-  if (asset.state === "ready") {
-    if (digest === asset.sha256 && body.value.byteLength === asset.size) {
+  const matches = digest === content.sha256 && body.value.byteLength === content.size;
+  const stored =
+    variant === "preview" ? asset.preview?.stored : asset.width > 0 && asset.height > 0;
+  if (stored) {
+    if (matches) {
       response.writeHead(204);
       response.end();
     } else {
@@ -1804,14 +1840,14 @@ async function putAssetContent(
     }
     return;
   }
-  if (digest !== asset.sha256 || body.value.byteLength !== asset.size) {
+  if (!matches) {
     sendProblem(
       response,
       problem("VALIDATION", "The bytes do not match the reservation", id, [assetId]),
     );
     return;
   }
-  const size = imageSize(asset.mediaType, body.value);
+  const size = imageSize(content.mediaType, body.value);
   if (!size) {
     sendProblem(
       response,
@@ -1820,7 +1856,7 @@ async function putAssetContent(
     return;
   }
   try {
-    await deps.assetStore.put(asset.objectKey, body.value);
+    await deps.assetStore.put(content.objectKey, body.value);
   } catch {
     sendProblem(
       response,
@@ -1828,8 +1864,11 @@ async function putAssetContent(
     );
     return;
   }
-  const ready = await deps.storage.markAssetReady(boardId, assetId, size.width, size.height);
-  if (!ready) {
+  const saved =
+    variant === "preview"
+      ? await deps.storage.markAssetPreviewStored(boardId, assetId)
+      : await deps.storage.markAssetOriginalStored(boardId, assetId, size.width, size.height);
+  if (!saved) {
     sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
     return;
   }
@@ -1860,25 +1899,27 @@ async function getAsset(
     sendProblem(response, notFound(id));
     return;
   }
-  const variant = variants[0] ?? "preview";
-  if (variants.length > 1 || (variant !== "preview" && variant !== "original")) {
+  const variant = assetVariant(variants, "preview");
+  if (!variant) {
     sendProblem(response, problem("VALIDATION", "Use asset variant preview or original", id));
     return;
   }
-  if (!allowsStoredOriginalRead(found.role, found.board.exportPolicy)) {
+  const asset = await deps.storage.getAsset(boardId, assetId);
+  const preview = variant === "preview" && asset?.preview?.stored ? asset.preview : undefined;
+  if (!preview && !allowsStoredOriginalRead(found.role, found.board.exportPolicy)) {
     sendProblem(response, problem("PERMISSION_DENIED", "Export policy denies this image", id));
     return;
   }
-  const asset = await deps.storage.getAsset(boardId, assetId);
   if (!asset) {
     sendProblem(response, problem("NOT_FOUND", "Asset not found", id, [assetId]));
     return;
   }
-  if (asset.state !== "ready") {
+  if (!preview && (asset.width <= 0 || asset.height <= 0)) {
     sendProblem(response, problem("CONFLICT", "The asset is not ready", id, [assetId]));
     return;
   }
-  const bytes = await deps.assetStore.read(asset.objectKey);
+  const content = preview ?? asset;
+  const bytes = await deps.assetStore.read(content.objectKey);
   if (!bytes) {
     sendProblem(
       response,
@@ -1886,7 +1927,7 @@ async function getAsset(
     );
     return;
   }
-  sendBytes(response, 200, bytes, asset.mediaType);
+  sendBytes(response, 200, bytes, content.mediaType);
 }
 
 async function handle(
@@ -2044,6 +2085,7 @@ async function handle(
       id,
       decodeURIComponent(contentRoute[1] ?? ""),
       decodeURIComponent(contentRoute[2] ?? ""),
+      url.searchParams.getAll("variant"),
     );
     return;
   }

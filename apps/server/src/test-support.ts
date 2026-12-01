@@ -106,8 +106,9 @@ function delegate(base: StoragePort): StoragePort {
     putCheckpoint: (input) => base.putCheckpoint(input),
     reserveAsset: (input) => base.reserveAsset(input),
     getAsset: (boardId, assetId) => base.getAsset(boardId, assetId),
-    markAssetReady: (boardId, assetId, width, height) =>
-      base.markAssetReady(boardId, assetId, width, height),
+    markAssetOriginalStored: (boardId, assetId, width, height) =>
+      base.markAssetOriginalStored(boardId, assetId, width, height),
+    markAssetPreviewStored: (boardId, assetId) => base.markAssetPreviewStored(boardId, assetId),
     createVersion: (input) => base.createVersion(input),
     listVersions: (boardId) => base.listVersions(boardId),
     listActivity: (boardId, after, objectId) => base.listActivity(boardId, after, objectId),

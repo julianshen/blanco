@@ -12,6 +12,9 @@ import type { ExportPolicy } from "./result";
 import type { Id, Point, SceneAsset, Sha256 } from "./scene";
 import type { Actor, Capability, Role } from "./wire";
 
+/** [draft] Working maximum for the longest edge of a browser-generated asset preview. */
+export const ASSET_PREVIEW_MAX_EDGE = 1024;
+
 export interface Operation {
   readonly id: string;
   readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -507,11 +510,17 @@ export interface HttpBodies {
     readonly mediaType: string;
     readonly bytes: number;
     readonly name?: string;
+    readonly preview?: {
+      readonly sha256: Sha256;
+      readonly mediaType: string;
+      readonly bytes: number;
+    };
   };
   readonly assetReservation: {
     readonly assetId: Id;
     readonly status: "pending" | "ready";
     readonly contentPath: string;
+    readonly previewContentPath?: string;
   };
   /** [draft] Non-secret invitation descriptions for the board. */
   readonly listInvitesResponse: { readonly invites: readonly InviteDescription[] };

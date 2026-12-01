@@ -670,11 +670,13 @@ describe("HTTP operations (arch p17)", () => {
         sha256: "a".repeat(64),
         mediaType: "image/png",
         bytes: 1024,
+        preview: { sha256: "b".repeat(64), mediaType: "image/webp", bytes: 128 },
       },
       assetReservation: {
         assetId: "asset-1",
         status: "pending",
         contentPath: "/api/v1/boards/board-city/assets/asset-1/content",
+        previewContentPath: "/api/v1/boards/board-city/assets/asset-1/content?variant=preview",
       },
       listActivityResponse: {
         entries: [

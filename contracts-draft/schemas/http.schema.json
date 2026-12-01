@@ -226,6 +226,24 @@
         },
         "name": {
           "type": "string"
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "sha256": {
+              "$ref": "model.schema.json#/$defs/sha256"
+            },
+            "mediaType": {
+              "type": "string",
+              "minLength": 1
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": ["sha256", "mediaType", "bytes"],
+          "additionalProperties": false
         }
       },
       "required": ["assetId", "sha256", "mediaType", "bytes"],
@@ -244,11 +262,17 @@
         "contentPath": {
           "type": "string",
           "pattern": "^/(?![/\\\\])[^\\\\]*$"
+        },
+        "previewContentPath": {
+          "type": "string",
+          "pattern": "^/(?![/\\\\])[^?\\\\]*\\?variant=preview$"
         }
       },
       "required": ["assetId", "status", "contentPath"],
       "additionalProperties": false,
-      "description": "`ready` when the same digest is already stored in this room, so a retry uploads nothing. [arch p17 \"Retrying the same asset is safe\"; draft]"
+      "if": { "properties": { "status": { "const": "ready" } } },
+      "then": { "properties": { "previewContentPath": false } },
+      "description": "`ready` when the original and any declared preview are stored in this room. `previewContentPath` identifies a declared preview still to be uploaded. [arch p17 \"Retrying the same asset is safe\"; draft, TASK-101]"
     },
     "inviteRole": {
       "enum": ["editor", "commenter", "viewer"],

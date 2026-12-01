@@ -515,7 +515,7 @@
     "/boards/{boardId}/assets/{assetId}/content": {
       "put": {
         "operationId": "putAssetContent",
-        "description": "Validates room scope, digest, size and media type.",
+        "description": "Stores the reserved original by default, or the reserved preview when variant=preview. Validates room scope, digest, size and media type for the selected content. (R-09, TASK-101)",
         "x-min-role": "editor",
         "security": [
           {
@@ -537,6 +537,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["preview", "original"],
+              "default": "original"
             }
           },
           {
@@ -570,7 +580,7 @@
     "/boards/{boardId}/assets/{assetId}": {
       "get": {
         "operationId": "getAsset",
-        "description": "Rechecks room membership and the native export policy for both variants while both serve the stored original. (R-09, TASK-93)",
+        "description": "A board member can read the stored preview. The original and any preview fallback to the original require the native export policy. (R-09, TASK-101)",
         "x-min-role": "viewer",
         "security": [
           {
