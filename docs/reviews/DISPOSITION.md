@@ -113,6 +113,12 @@ the HTTP contract is not relaxed, and recreating the database is an explicit res
 Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 statements) and
 `openapi.json` validates as OpenAPI 3.1. Neither was executed against a server.
 
+## Undo items ruled after both rounds
+
+- Shared-board undo history across reloads and tabs (TASK65-03): ruled, R-25.
+- Undo of private rule writes for `blanco.workshop.vote` only (TASK56-CP-04, R-19): ruled, R-25.
+  The Workshop ledger stays on the server.
+
 ## Still open after both rounds
 
 The owner put the frontend first on 2026-11-28 (R-22). "Frontend" is every workspace except
@@ -133,13 +139,8 @@ Needed before or during frontend work:
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 - Plugin panels for every plugin shape: Org departments and people, Workshop themes and
   candidates and Flow lanes fall back to the generic inspector (TASK57-C03, P-04).
-- Shared-board undo history across reloads and tabs: the wire has no undo targets in checkpoints
-  and no history links in commit frames, so the shared history port covers only the session's own
-  confirmed submissions (TASK65-03 ruling).
-- Undo of a deletion is published through `reset` with a checkpoint (TASK-56 ruling). A dedicated
-  authority-only restore operation on the wire would avoid the full reset.
-- Undo of private rule writes, such as a Workshop vote budget, on the reference server
-  (TASK56-CP-04, R-19).
+- A dedicated authority-only deletion restore operation on the wire: deferred under R-25.
+  Deletion undo continues to use the verified same-epoch reset (TASK-56).
 - History descriptions on the wire, so attribution captions use the real verb (TASK60-01,
   briefed as TASK-61).
 - Domain commands for Flow lane responsible role, Workshop candidate links and theme membership,

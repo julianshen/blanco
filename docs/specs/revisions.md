@@ -47,7 +47,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-22 | Reference backend is demo-grade        | accepted    | OD-07 in part          |
 | R-23 | Where the draft declarations live      | proposed    | OD-13                  |
 | R-24 | Structural apply and its problem codes | proposed    | TASK-03                |
-| R-25 | Shared undo history                    | proposed    | TASK-86                |
+| R-25 | Shared undo history                    | accepted    | TASK-86b               |
 
 ## Accepted
 
@@ -117,6 +117,34 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   - **Unchanged:** the SDK packages, the local adapter, the plugins and the static demo site.
 - **Effect:** [acceptance.md](acceptance.md) marks the reduced rows. OD-07 narrows to a framework
   and a database client; a migration tool is no longer needed.
+
+### R-25 Shared undo history
+
+- **Source:** arch p15 and p18, TR-46 T4 and the three undo items in the review disposition.
+- **Ruling:** the project owner, 2026-12-01, accepted the reduced form below.
+- **What the ruling covers.**
+  1. **History across reloads and tabs: accepted.** The server keeps per-actor undo and redo heads
+     for the current epoch, read with `GET /boards/{boardId}/history/me`. Undo and redo submits
+     carry `expectedRevision`. **No `history.changed` frame and no private notice outbox:** a
+     client refetches its heads when it sees a commit whose actor is itself (from any tab), after
+     its own history ack or rejection, and after `ready`. A stale target gets `CONFLICT` and a
+     refetch.
+  2. **No migration or mixed-version rollout (R-22).** Protocol 2 replaces protocol 1 in one step,
+     client and server together. History starts empty. Drop the cutover, legacy import,
+     `before-cutover` reason and mixed-rollout material.
+  3. **Retention:** history lasts for the current epoch, capped at 100 entries per actor per stack
+     (working default, held in one constant). A named version restore clears all stacks. Because
+     only the actor's own new edit can push an entry out, no expiry notice is needed; keep the
+     `expired` reason for an undo that runs past the cap.
+  4. **Deletion undo: deferred.** Keep the verified same-epoch reset (TASK-56). `history.restore`
+     stays in the proposal as a deferred option and stays open in DISPOSITION.
+  5. **Workshop: accepted for `blanco.workshop.vote` only**, as plugin-owned compensation with the
+     ledger kept on the server. Undo and redo follow the voting deadline: after a round closes they
+     are skipped, because U-02 freezes results per round and allows no votes after closing.
+  6. **Standalone text undo: not in scope.** Text inverses stay out of the stacks.
+- **What stays open:** the authority-only deletion restore operation remains deferred under R-25.
+  Standalone text undo remains outside this ruling. The [narrowed proposal](../proposals/undo-history.md)
+  records the accepted implementation order and the deferred deletion option.
 
 ## Proposed
 
@@ -368,15 +396,6 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   A caller replaying an inverse passes `maxOps` of twice the forward limit.
 
 - **Settled by:** the original package's problem table, if it has one.
-
-### R-25 Shared undo history
-
-- **Source:** arch p15 and p18, TR-46 T4 and the three open undo items in the review disposition.
-- **Proposed:** authoritative personal targets within one board epoch, a commit-only operation
-  for qualified deletion restoration with verified reset fallback, and private Workshop vote
-  compensation through current rules. Keep the ledger on the server and apply R-18 and R-19.
-- **Decision pending:** [shared undo history proposal](../proposals/undo-history.md) records
-  alternatives, contract diffs, rollout, and acceptance tests for owner review.
 
 ## Provisional
 

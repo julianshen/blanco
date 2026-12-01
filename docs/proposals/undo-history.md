@@ -1,8 +1,9 @@
 # Shared board undo history
 
-**Status:** Proposed for owner decision under [R-25](../specs/revisions.md#r-25-shared-undo-history).
-The three [open review items](../reviews/DISPOSITION.md#still-open-after-both-rounds) can be approved separately.
-The wire and storage changes below are drafts.
+**Status:** Accepted as narrowed by the owner on 2026-12-01.
+[R-25](../specs/revisions.md#r-25-shared-undo-history) records the ruling. The contract diffs
+describe the accepted scope. The authority-only deletion restore operation remains deferred.
+[Review disposition](../reviews/DISPOSITION.md#still-open-after-both-rounds)
 
 ## Source constraints
 
@@ -26,8 +27,8 @@ The wire and storage changes below are drafts.
   [U-02](../specs/acceptance.md#domain-cases)
 
 The source leaves shared stack scope across devices, retention, read API, target tokens, deletion
-replay encoding, and the set of undoable private commands to a contract decision. The alternatives,
-cuts and user messages below are proposed. The current TASK-56 and TASK-65 limits are recorded in
+replay encoding, and the set of undoable private commands to a contract decision. R-25 settles
+the history and Workshop scope below. The TASK-56 and TASK-65 implementation limits are recorded in
 their [server report](../tasks/reports/TASK-56-opencode.md),
 [verification](../tasks/reports/TASK-56-verify-codex.md) and
 [demo report](../tasks/reports/TASK-65-codex.md).
@@ -40,25 +41,19 @@ observes confirmed submissions from that session, so the new tab has no Undo tar
 still has `commits.undo` and `history_links`. A board checkpoint establishes the scene and
 tombstones, and a normalized commit leaves out the undo/redo relationship.
 
-| Option                                               | Wire, storage, client and test costs                                                                                                                                                                                                                                                                                                          | Durability, replay and validation                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Authenticated personal heads (recommended)**    | Add an HTTP read and one actor-routed invalidation frame. Materialize a personal undo/redo index and revision, using existing inverse, receipt and link records. Retain only the existing durable outbox on the client and keep the fetched cursor in memory. Exercise reconnect, cross-tab races, missed notices, retention and ACL changes. | Return heads from one committed read. Submit the existing history command with a fresh request ID and the observed target. Under the room lock, check the receipt before checking the current cursor. Apply R-19 to the tentative inverse and store transitions and receipt atomically. |
-| **B. Checkpoint history plus an ordered delta feed** | Add a per-actor history baseline keyed to the checkpoint watermark, plus authorized deltas for every transition. Keep delivery envelopes and indexes through compaction. Persist a client history projection keyed by authority, board, actor and epoch. Test baseline/tail races, private delivery, gap repair and migration.                | Update the projection only after authoritative committed deltas and a contiguous prefix. Reuse the same receipt check, current cursor validation and R-19 on submit as A. Route actor data separately from public checkpoints and room broadcasts.                                      |
+### Accepted approach
 
-A yields both targets with a bounded read and avoids recipient-specific variants of common board
-checkpoints. B could support a paged timeline with fewer refetches, at the cost of a second
-durable replay protocol. The current task needs Undo and Redo heads. The activity feed shows
-board events and does not establish a personal cursor.
-
-### Proposed cursor and synchronization
+Read the per-actor heads from `GET /boards/{boardId}/history/me`. The service uses its
+existing inverse, receipt and link records with a personal undo/redo index and revision.
+The client keeps the fetched heads in memory and refetches using the existing commit, ack,
+reject and ready frames. Checkpoints continue to establish the shared scene and tombstones.
 
 - Scope the two stacks to `(boardId, epoch, actorId)`. Maintain a monotonic per-actor
   `revision` in that epoch plus the room `asOfSeq` taken in the same read. Each changed
   undoable own edit pushes its commit ID onto Undo and clears Redo. For an own changed edit that
   lacks an inverse, clear Redo and leave it out of Undo. Another actor's edit changes neither stack.
 - Undo targets the top forward or redo commit. Redo targets the **undo commit ID** at the top of
-  Redo. Remove the server's fallback that accepts the original ID for redo in the proposed
-  protocol. A committed `applied` or `partial` consumes the source and pushes the actual
+  Redo. Remove the server's fallback that accepts the original ID for redo in protocol 2. A committed `applied` or `partial` consumes the source and pushes the actual
   reversing commit to the other stack. Redo therefore reverses only what Undo changed. A
   committed `noop` consumes the source with a reason and pushes nothing. It uses the existing
   durable empty commit and receipt. A rejection leaves the stacks intact. Last-writer checks
@@ -72,13 +67,14 @@ board events and does not establish a personal cursor.
   `CONFLICT` (“History changed. Refresh and try again.”). A request ID with different content
   still produces `ID_REUSE`. The application never retries against a newly fetched target
   without a new user action.
-- Fetch after matching `ready`, on an actor-scoped notice, and after the caller's own history
-  ack or stale-target rejection. Buffer a response whose `asOfSeq` leads the applied scene;
-  requery after a gap, reset, reconnect, or promotion into edit access. Suspend target availability
-  when a newer revision is announced until a matching or later read is usable. Accept only the current
-  board, actor, epoch and connection generation. Discard lower revisions and, at equal
-  revision, lower room watermarks. Treat the notice as invalidation, never as a receipt or a
-  scene sequence. Retry an unavailable read with bounded backoff while connected.
+- Refetch when a commit's actor ID matches the signed-in actor, including commits from other
+  tabs. Also refetch after the current tab receives an ack or rejection for its own history
+  request and after matching `ready`. A stale target returns `CONFLICT` and triggers a
+  refetch. Buffer a response whose
+  `asOfSeq` leads the applied scene. Accept only responses for the current board, actor,
+  epoch and connection generation. Discard lower revisions and, at equal revision, lower
+  watermarks. A refetch does not settle pending work. There is no `history.changed` frame
+  or private notice outbox.
 - Shared history actions use the existing one-op submission path and skip optimistic inverses.
   Keep controls unavailable until the current history read and scene prefix are usable, with
   no unresolved local outbox entries. Clear in-memory targets on disconnect or access loss.
@@ -86,17 +82,14 @@ board events and does not establish a personal cursor.
   response uses `Cache-Control: private, no-store`. The client adds no history store and
   does not elect a tab as an authority. The existing outbox value stores the immutable v2 request,
   including its revision. The original transaction ID and epoch reconcile a lost ack through R-18.
-- Add a materialized cursor/index per actor with ordered target references and revision. Update
-  it, links, inverse data, commits, receipt and outbox in the same database transaction.
-  Key the private notice outbox by board, epoch, actor and revision, so pruning can notify several
-  actors without allocating a room sequence. Publish only after persistence. Persist
-  an expiry marker when pruning would make a stack empty. Pruning that changes a cursor is
-  ordered with submissions under the room lock. Keep dedup receipts independent of undo
-  retention. For a deployment over existing data, start history at the protocol cutover
-  watermark and explain earlier edits are unavailable. Legacy records do not reliably identify
-  every eligible inverse or stack transition.
+- Store the per-actor stacks and revision with the commit, inverse, receipt and existing
+  outbox in one database transaction. Retain at most 100 entries per stack in the current
+  epoch, with the working default held in one constant. Only the actor's own new edit can
+  push an entry past the cap. Preserve the `expired` reason when undo runs past the retained
+  entries.
+  Keep deduplication receipts independent of history retention.
 
-## 2. Undoing a deletion
+## 2. Undoing a deletion (deferred)
 
 Ian deletes his sticky and its attached connector. Yuki has an open text binding on another
 object and has queued an unrelated edit. Ian undoes the deletion. The authority restores the
@@ -104,17 +97,17 @@ original IDs, but a plain `node.add` against Yuki's tombstone would fail. TASK-5
 a verified **same-epoch** reset and ready, also for catch-up that crosses the restoration. That
 works, but requires full checkpoint transfer and rebase for what may be a small ordered change.
 
-| Option                                                             | Wire, storage, client and test costs                                                                                                                                                                                                                                                                                           | Durability, replay and validation                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Keep verified same-epoch reset**                              | Current wire and replay path. Keep the restore IDs on the commit and the verified reset checkpoint and outbox recovery path. Clients rebase their own pending work. Rerun TASK-56 verified checkpoint, reconnect and crash regressions.                                                                                        | A durable ack is deduplicated by request ID. Publish only after checkpoint verification and never advance the visible ordered prefix over a missing reset. Apply the same author, tombstone and group validation before clearing any ID.                                                                             |
-| **B. Add a commit-only `history.restore` operation (recommended)** | Add a server-only operation and protocol compatibility gate. Persist removal provenance and a restore sequence fence per object, and replay the stored directive on restart. No new client store. Extend confirmed apply to handle scoped tombstones and text bindings. Test live, incremental, checkpoint and restart parity. | Persist the directive, normalized ops, tombstone changes, links, inverse, receipt and notification atomically. Only the server constructs the directive after authorization and R-19. The receiving client validates the ordered bundle before applying it. Duplicate receipts or frames cannot reapply restoration. |
+| Option                                                          | Wire, storage, client and test costs                                                                                                                                                                                                                                                                                | Durability, replay and validation                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Keep verified same-epoch reset**                           | Current wire and replay path. Keep the restore IDs on the commit and the verified reset checkpoint and outbox recovery path. Clients rebase their own pending work. Rerun TASK-56 verified checkpoint, reconnect and crash regressions.                                                                             | A durable ack is deduplicated by request ID. Publish only after checkpoint verification and never advance the visible ordered prefix over a missing reset. Apply the same author, tombstone and group validation before clearing any ID.                                                                             |
+| **B. Add a commit-only `history.restore` operation (deferred)** | Add a server-only operation to a future contract. Persist removal provenance and a restore sequence fence per object, and replay the stored directive on restart. No new client store. Extend confirmed apply to handle scoped tombstones and text bindings. Test live, incremental, checkpoint and restart parity. | Persist the directive, normalized ops, tombstone changes, links, inverse, receipt and notification atomically. Only the server constructs the directive after authorization and R-19. The receiving client validates the ordered bundle before applying it. Duplicate receipts or frames cannot reapply restoration. |
 
-B avoids a full snapshot for small restorations and keeps an unrelated binding on the normal
-commit path. Keep A for legacy reset-only spans, initial baselines, oversized frames, missing
-replay history and other checkpoint recovery. The fallback uses a verified checkpoint that
-includes the restore. A deletion undo stays in the same epoch under either option.
+R-25 keeps option A. The authority-only `history.restore` operation in option B remains
+deferred. It would replace the full snapshot for small restorations while leaving unrelated
+bindings on the normal commit path. The following design stays outside the accepted
+contract and implementation order.
 
-### Proposed restore semantics
+### Deferred `history.restore` design
 
 The first operation in a restore commit is a directive listing each restored node or edge and
 its durable removal provenance in the same epoch. The rest of the commit contains the ordered
@@ -130,8 +123,7 @@ one validation group. Other independent groups can apply separately under R-19. 
 keeps all its tombstones. Use structural validation on a tentative projection, `validateFinal`
 on the accepted aggregate, then update scene, tombstones and authoritative engine state in one
 commit. Restore initial text using the existing deterministic field seed (R-12) with new
-bindings for those addresses. Undo of standalone text still needs the engine-specific
-eligibility and inverse contract from p15.
+bindings for those addresses.
 
 A client checks that the directive is first and unique, nonempty, names unique tombstoned IDs,
 and matches the ordered creation ops of the right kinds. The provenance seq must precede the
@@ -151,7 +143,7 @@ pending edits until reconciliation and let the authority apply the same fence. U
 pending work keeps its original ID and watermark. A saved draft can be applied as a fresh
 authorized action after review.
 
-## 3. Private rule writes
+## 3. Workshop vote compensation
 
 Ian spends his last Workshop point on idea A. Undoing just the public candidate change could
 leave his private ledger spent. A raw inverse of the candidate's votes map could also overwrite
@@ -159,17 +151,18 @@ another voter's later change. The current authority stores public inverse ops an
 `plugin_private_state` updates with the original commit, but the inverse planner has no private
 inverse plan. TASK-56 deferred this design.
 
-| Option                                             | Wire, storage, client and test costs                                                                                                                                                                                                                                                                                | Durability, replay and validation                                                                                                                                                                                                                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Generic compare-and-restore private patches** | No extra public wire. Store old/new private values and versions in a restricted inverse table, with per-command rules that approve restore groups. No client store. Test protected reads, writer races, restart and pruning.                                                                                        | Check both private and public last writers and validate the entire group against current role, rules, time and tentative private state. Atomically persist the joined result and deduplicate by request ID. Skip if a later vote changed the same ledger row, including a vote on another idea. |
-| **B. Plugin-owned compensation (recommended)**     | No extra public wire. For opted-in Workshop votes store a private inverse intent and per-operand writer index. Extend the internal plugin pipeline to expand compensation against live public and private projections. No client store. Test reauthorization, deadline, budget races, redaction and crash recovery. | The authority checks the author's contribution and current writer, re-runs the Workshop command under current rules and evaluates `validateFinal` on the resulting group. Commit public and private changes together with receipt and links. Redo rechecks budget and deadline.                 |
+| Option                                                         | Wire, storage, client and test costs                                                                                                                                                                                                                                                                                | Durability, replay and validation                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Generic compare-and-restore private patches**             | No extra public wire. Store old/new private values and versions in a restricted inverse table, with per-command rules that approve restore groups. No client store. Test protected reads, writer races, restart and pruning.                                                                                        | Check both private and public last writers and validate the entire group against current role, rules, time and tentative private state. Atomically persist the joined result and deduplicate by request ID. Skip if a later vote changed the same ledger row, including a vote on another idea. |
+| **B. Plugin-owned compensation (accepted for Workshop votes)** | No extra public wire. For opted-in Workshop votes store a private inverse intent and per-operand writer index. Extend the internal plugin pipeline to expand compensation against live public and private projections. No client store. Test reauthorization, deadline, budget races, redaction and crash recovery. | The authority checks the author's contribution and current writer, re-runs the Workshop command under current rules and evaluates `validateFinal` on the resulting group. Commit public and private changes together with receipt and links. Redo rechecks budget and deadline.                 |
 
 B preserves independent contributions, including later votes for another idea by the same
 actor when the current budget allows. A retains values for arbitrary patches, increases sensitive
-storage, and treats an entire later ledger update as a conflict. In B, start with `blanco.workshop.vote`
-only. A private-writing command without a registered compensation plan remains outside the stack.
+storage, and treats an entire later ledger update as a conflict. R-25 accepts plugin-owned
+compensation for `blanco.workshop.vote` only. Other private-writing commands remain outside
+the stacks.
 
-### Proposed Workshop compensation
+### Workshop compensation design
 
 Persist a server-only typed intent derived from the **actual accepted effect** of the original
 vote or retraction. Store the round, candidate, actor, accepted delta and target writer, scoped
@@ -187,8 +180,8 @@ delta. Treat the contribution and private budget change as one indivisible group
 `validateFinal` and an internal check for the matching private delta. Redo inverts the committed
 undo effect. A newer writer for that contribution, removed candidate, expired round, or
 insufficient points skips the whole group with a public reason. Role or epoch change rejects
-before planning. Undo or redo after the round closes is proposed to follow the same deadline as
-an ordinary vote.
+before planning. Undo and redo follow the voting deadline. Once a round closes, both are
+skipped. U-02 freezes results per round and allows no votes after closing.
 
 Keep private intents, writer indexes, ledger keys and values in restricted server storage and
 private backups. Omit them from public checkpoints, HTTP, socket frames, exports, logs and
@@ -197,14 +190,12 @@ not be reapplied”. Public ops still carry the normal normalized public Worksho
 Restoring a board version closes old voting rounds under the existing rule, and copies no old
 private ledger or inverse intent into the new epoch.
 
-## Draft contract changes
+## Contract changes for the accepted scope
 
-These diffs describe the recommended combination. They are unapplied. The existing `history`
-capability continues to mean the adapter offers history. A shared v2 client reads the service
-cursor when that capability is advertised. Local adapters keep their existing history API and
-need no network call. The SDK can keep `HistoryPort`'s command target getters and retain the
-authoritative revision internally when constructing the wire request. Capture target and revision
-together when the command is constructed, and persist that immutable request in the outbox.
+These diffs are for implementation step 1. A shared client reads the service heads when the
+existing `history` capability is advertised. Local adapters retain their history API. The shared
+adapter captures the target and revision together and persists the immutable request in its
+existing outbox.
 
 `packages/model/src/wire.ts`
 
@@ -214,18 +205,6 @@ together when the command is constructed, and persist that immutable request in 
 +  | ((HistoryUndoOp | HistoryRedoOp) & { readonly expectedRevision: number });
 +export type SubmitTxn = Omit<Txn, "ops"> & { readonly ops: readonly SubmitOp[] };
 +
-+export interface HistoryRestoreOp {
-+  readonly op: "history.restore";
-+  readonly objects: readonly {
-+    readonly kind: "node" | "edge";
-+    readonly id: Id;
-+    readonly deletedBy: { readonly seq: number; readonly txnId: string };
-+  }[];
-+}
-+export type CommitOp =
-+  | Exclude<Op, DomainRunOp | HistoryUndoOp | HistoryRedoOp>
-+  | HistoryRestoreOp;
-
  export interface HelloFrame {
 -  readonly protocol: 1;
 +  readonly protocol: 2;
@@ -235,50 +214,12 @@ together when the command is constructed, and persist that immutable request in 
 -  readonly txn: Txn;
 +  readonly txn: SubmitTxn;
  }
-
- export interface CommitFrame {
--  readonly ops: readonly Op[];
-+  readonly ops: readonly CommitOp[];
- }
-
-+export interface HistoryChangedFrame {
-+  readonly t: "history.changed";
-+  readonly epoch: number;
-+  readonly asOfSeq: number;
-+  readonly revision: number;
-+}
- export const SERVER_FRAME_TYPES = [
-   // existing entries
-+  "history.changed",
- ] as const;
- export type ServerFrame =
-   // existing alternatives
-+  | HistoryChangedFrame
-   | ErrorFrame;
 ```
 
-`expectedRevision` is a nonnegative integer from the same read as the target. Compare both
-under the room lock after deduplication, even if the same target reappears. Local
-commands keep `Op` and `Txn`. The shared adapter encodes the v2 `SubmitTxn` with the
-observed revision. `HistoryRestoreOp` is absent from `Op`, `OP_TYPES` and `SubmitOp`.
-Only the read-side projector accepts the marker from ordered commits. Domain input can
-describe only commands the owning rules authorize. Domain expansion cannot yield this marker.
-Viewers can still receive public restore directives. `history.changed` is sent only to currently authorized
-editor/owner sockets for the authenticated author in that board, with no target in the frame.
-Pruning can send it at the same room sequence with a higher revision. It consumes no sequence.
-
-The demo rollout proposes a coordinated client/server protocol bump. After cutover, an old
-`hello` gets `INCOMPATIBLE_VERSION` and an upgrade message, before any v2 frames can be
-sent. Report it as an incompatible client, with a way to reload. Keep replay of already
-persisted v1 ordinary and reset-only records at the server. Drain outstanding v1 history commands
-before cutover where possible. Old ordinary outbox requests retain their original IDs and shape.
-For a v1 history command whose outcome remains unknown, surface that uncertainty and refresh the
-authoritative board and heads. Never alter its payload under the same ID or issue a replacement
-automatically. A mixed-version rollout would need separate version negotiation and
-per-connection reset fallback. That policy is an owner decision. `AckFrame`, `RejectFrame`, `Checkpoint`, `ReadyFrame` and `ResetFrame` keep
-their shapes. Guard accepted public changes with the existing frame byte limit and bounded
-list sizes. If a restore directive and its normalized ops exceed the accepted frame
-limits, publish via the verified reset fallback for all readers without changing the receipt.
+`expectedRevision` is a nonnegative integer from the same read as the target. The server
+compares both under the room lock after the receipt check, even if the same target reappears.
+Local commands retain `Op` and `Txn`. Protocol 2 replaces protocol 1 in one step, with client
+and server changing together under R-22. History starts empty.
 
 `packages/model/src/http.ts`
 
@@ -300,7 +241,7 @@ limits, publish via the verified reset fallback for all readers without changing
 +  | { readonly kind: "target"; readonly txnId: string }
 +  | {
 +      readonly kind: "unavailable";
-+      readonly reason: "empty" | "expired" | "new-epoch" | "before-cutover";
++      readonly reason: "empty" | "expired" | "new-epoch";
 +    };
  export interface HttpBodies {
    // existing bodies
@@ -327,59 +268,33 @@ cursor from one authorized snapshot. If a resource cannot be disclosed, return t
 service errors. Undo and redo still use WebSocket submit and return the existing `ack` or
 `Problem` shapes.
 
-### Draft schema and example changes
+### Schemas and fixtures
 
-| File under `contracts-draft/`       | Future change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemas/model.schema.json`         | Keep the existing `op` and `txn` definitions. Add `submitOp` with the ordinary variants and the two closed history variants requiring integer `expectedRevision` ≥ 0. Add `submitTxn` with the existing transaction fields, using `submitOp` for items and requiring exactly one item when it is a history request.                                                                                                                                                                                                                                   |
-| `schemas/client-frame.schema.json`  | Set hello protocol to 2. Use the model's `submitTxn` for submit. Confirm that a restore directive fails client validation.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `schemas/server-frame.schema.json`  | Add the closed `history.changed` alternative. `epoch` is an integer ≥ 1, `asOfSeq` and `revision` integers ≥ 0. Define the closed commit-only restore variant and include it in the commit ops items alongside the existing normalized variants (exclude `domain.run`, `history.undo` and `history.redo`). Require `op`, a nonempty `objects` list, all three fields on each entry, an integer `deletedBy.seq` ≥ 1 and nonempty IDs. Compare uniqueness by ID, first-op placement, the prior sequence and matching creation ops in replay validation. |
-| `schemas/http.schema.json`          | Add closed `historyHead` (two discriminated alternatives) and `myHistoryResponse` definitions with the numeric constraints above. Require all declared body fields and prohibit the opposite branch's fields.                                                                                                                                                                                                                                                                                                                                         |
-| `openapi.json` and `verify.test.ts` | Regenerate the route from the HTTP operation table. Add positive and negative schema tests for both directions, actor history response, missing revision or provenance, and epoch/seq bounds. Update protocol fixture values wherever hello is embedded, including `examples/move-card.ndjson`. Add a separate restore/history exchange fixture for the new variants.                                                                                                                                                                                 |
-| `schemas/checkpoint.schema.json`    | Shape stays the same. Verify the snapshot contains only the existing scene, engine state and tombstones and excludes the personal cursor, private inverse intent, writer metadata and Workshop ledger.                                                                                                                                                                                                                                                                                                                                                |
+| File under `contracts-draft/`                                           | Change                                                                                                                                                                           |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schemas/model.schema.json`                                             | Add `submitOp` and `submitTxn`. Require integer `expectedRevision` ≥ 0 on history submits and exactly one op in a history request.                                               |
+| `schemas/client-frame.schema.json`                                      | Set hello protocol to 2 and reference `submitTxn`.                                                                                                                               |
+| `schemas/http.schema.json`                                              | Add closed `historyHead` and `myHistoryResponse` definitions. Require the declared fields and keep unavailable reasons to `empty`, `expired` and `new-epoch`.                    |
+| `openapi.json`, `verify.test.ts` and fixtures                           | Regenerate the operation and validate the HTTP response, protocol 2 hello and the history submit variants. Update protocol fixture values including `examples/move-card.ndjson`. |
+| `schemas/server-frame.schema.json` and `schemas/checkpoint.schema.json` | Existing shapes stay in use. Cover the absence of personal heads and private Workshop state in public frames and checkpoints.                                                    |
 
 ## Epoch, retention and recovery
 
-- Reconnecting or opening a second tab in the same epoch uses the same server cursor.
-  A same-epoch reset changes the baseline and triggers a refetch. The reset does not
-  clear the authority's cursor. A timeout or missing notice does not justify guessing a
-  new target from scene state.
-- Named version restore takes the room lock, creates `(epoch + 1, 0)` under R-13 and sends
-  reset then ready. The new epoch starts with empty personal stacks and revision 0.
-  Previous inverse, provenance and Workshop writer state stay in their original epoch.
-  Archived receipts remain useful for dedup and historical settlement. A matching prior
-  receipt may describe an old outcome after the live authorization check, without
-  advancing the new projection or unlocking a new target.
-- Apply the R-18 epoch barrier to old responses, notices and pending operations. Do not
-  retarget or replay old undo requests against the new epoch. Quarantine old editable
-  work as drafts and surface unresolved history commands as “Undo was interrupted by a
-  version restore” or the corresponding Redo message.
-- Explain “Undo history was cleared when the board was restored” after an epoch switch and
-  while the server reports an empty new-epoch stack. Use “Earlier undo history expired”
-  for a pruned horizon and “Edits made before the history upgrade are unavailable” at cutover.
-  The server retains the origin watermark and an expiry marker per affected stack to distinguish
-  those cases from an ordinary empty stack. If the open client still knows the old epoch,
-  its epoch-barrier message takes
-  priority. Initial board creation has the ordinary empty state.
-- Retention limits are an owner decision. Prune target references and their private
-  inverse data consistently. Keep permanent dedup records and the current-epoch restore
-  fences needed to reject old-incarnation writes across compaction. Neither history
-  expiry nor a successful read authorizes a write.
+A named version restore creates `(epoch + 1, 0)` under R-13 and clears all stacks. Apply
+R-18 to outstanding requests and late responses. Old receipts can settle historical
+outcomes without changing the new projection. Keep the verified same-epoch reset for
+deletion undo. Refetch after its `ready` using the existing epoch's heads.
 
-## Acceptance and proposed work
+Explain that a named restore cleared undo history when the client encounters a new epoch.
+History remains available for the current epoch up to 100 entries per actor per stack.
+Use the `expired` reason for undo that runs past the cap. Only the actor's own new edit can
+push an entry out, so no expiry notice is needed. Standalone text inverses stay out of the
+stacks.
 
-| Approval step                                   | Deliverable and tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Acceptance                         |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 1. Define the contract and compatibility policy | Land the v2 types, direction-specific schemas, route and fixtures together. Test strict directionality, upgrade behavior and same-origin authenticated reads. Agree on the cutoff and retention first.                                                                                                                                                                                                                                                                                                                          | T-03, T-06                         |
-| 2. Add personal authority cursors               | Extend existing history links with durable heads and actor-only invalidation. Browser test TR-46 T4 after reload and from a second tab, after Yuki's text edit and after a third person's placement. Test partial/noop, true redo targeting the inverse, stale revisions including a head that returns, lost or reordered notifications, ACK order, retry vs. ID reuse, pruning, and demotion or revocation between read and submit. Add restart or transaction-failure checks for commit, cursor, receipt and outbox together. | C-04, P-03, A-04, T-03, T-06       |
-| 3. Stream qualified deletion restorations       | Test node/edge identity, tombstones, deterministic text seed and ports on live, incremental, restarted and checkpoint clients. Reject forged markers and pre-restore edits. Check locked/missing parents, assets and R-19 atomic groups. Verify unaffected IME/pending work, frame-size fallback, duplicate delivery, and TASK-56 reset regressions. Test real named restore in a new epoch with old undo, ACKs and pending work across the barrier.                                                                            | C-04, C-05, A-03, A-04, T-03, T-06 |
-| 4. Add Workshop compensation                    | Test a final-point undo frees the point, simultaneous tabs cannot double-spend, and redo against a spent budget fails atomically. Preserve another actor's later vote and an independent same-actor contribution. Test deadline/closed round, role loss, target replacement, duplicate IDs, and crashes before and after persistence. Assert the private keys, values and intents never appear in checkpoints, HTTP, frames, exports or audit output. Test new epoch closes old votes without copying private ledger.           | U-02, C-04, A-04, T-03, T-06       |
-| 5. Specify standalone text undo                 | Agree on editing-intent grouping, durable engine-specific replayable inverses and current eligibility using same-field concurrent and rejected IME cases. Keep unsupported text inverses out of the personal stacks until this passes. The proposed cursor and deletion replay have no dependency on enabling this class of inverse.                                                                                                                                                                                            | C-04, C-05, A-04, T-03, T-06       |
+## Approved work order
 
-Existing acceptance IDs are used above. The cases are proposed additions to those suites,
-including the reference adapter capabilities matrix. The local store keeps its independent
-leased undo semantics. Owner decisions are needed on retention, the deployment cutoff,
-whether any historical edits should be imported, and whether Workshop undo after close
-requires a distinct product action. The recommendation here is an empty cutover cursor,
-one current-epoch stack pair per actor, coordinated v2 rollout, and Workshop undo/redo only
-while the round still permits voting.
+| Step                               | Scope and evidence                                                                                                                                                                                                                                      | Acceptance                   |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| 1. Contract                        | Land protocol 2, `expectedRevision`, `myHistoryResponse`, schemas and fixtures in one commit. Check the current wire and HTTP contract together.                                                                                                        | T-03, T-06                   |
+| 2. Server heads and client refetch | Run TR-46 T4 after reload and from a second tab. Check that newer placement is skipped and Yuki's text survives. Cover commits by the same actor in another tab, ack and rejection, ready, stale-target conflict, retries, retention and named restore. | C-04, P-03, A-04, T-03, T-06 |
+| 3. Workshop compensation           | Cover `blanco.workshop.vote` undo and redo, one budget across tabs, the deadline and closed rounds, private ledger isolation, durable receipts and atomic rule revalidation.                                                                            | U-02, C-04, A-04, T-03, T-06 |
