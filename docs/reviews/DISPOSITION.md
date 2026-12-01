@@ -113,6 +113,12 @@ the HTTP contract is not relaxed, and recreating the database is an explicit res
 Checked outside the review: `storage.sql` parses with the PostgreSQL parser (19 statements) and
 `openapi.json` validates as OpenAPI 3.1. Neither was executed against a server.
 
+## Closed after both rounds
+
+- Plugin panels for Org departments and people (TASK-59, `1013c79`) and Workshop themes,
+  candidates and Flow lanes (TASK-62, `603a2e9`) (TASK57-C03, P-04).
+- History descriptions on the wire (TASK60-01): TASK-61, `302bb6f`.
+
 ## Undo items ruled after both rounds
 
 - Shared-board undo history across reloads and tabs (TASK65-03): ruled, R-25.
@@ -137,12 +143,8 @@ Needed before or during frontend work:
 - Bundler, service worker tooling, spatial index and ZIP libraries, end-to-end and device testing
   (OD-06, OD-09, OD-10, OD-11).
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
-- Plugin panels for every plugin shape: Org departments and people, Workshop themes and
-  candidates and Flow lanes fall back to the generic inspector (TASK57-C03, P-04).
 - A dedicated authority-only deletion restore operation on the wire: deferred under R-25.
   Deletion undo continues to use the verified same-epoch reset (TASK-56).
-- History descriptions on the wire, so attribution captions use the real verb (TASK60-01,
-  briefed as TASK-61).
 - Domain commands for Flow lane responsible role, Workshop candidate links and theme membership,
   and Org department nesting; their panels show them read-only (TASK62-03, TASK-59).
 
