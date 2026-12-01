@@ -197,7 +197,7 @@ function typeGraph(program) {
         kind === "signature" ? [value.getDeclaration()].filter(Boolean) : value.declarations;
       const engine = engineDeclaration(declarations);
       const edges = [];
-      cache.set(value, { engine, edges });
+      cache.set(value, { engine, edges, declarations });
       const defaultLibrary =
         declarations?.length &&
         declarations.every((node) => program.isSourceFileDefaultLibrary(node.getSourceFile()));
@@ -211,11 +211,12 @@ function typeGraph(program) {
   };
 }
 
-function findPath(expand, start) {
+function findPath(expand, start, checkSource) {
   const queue = [{ kind: "symbol", value: start, label: "", parent: undefined }];
   const seen = new Set([start]);
   for (const current of queue) {
-    const { engine, edges } = expand(current.kind, current.value);
+    const { engine, edges, declarations } = expand(current.kind, current.value);
+    for (const declaration of declarations ?? []) checkSource(declaration.getSourceFile());
     if (engine) {
       const steps = [engine];
       for (let step = current; step; step = step.parent) {
@@ -233,7 +234,7 @@ function findPath(expand, start) {
   return undefined;
 }
 
-function assertValidEntry(program, source, name) {
+function assertValidSource(program, source, name) {
   const diagnostics = [
     ...program.getSyntacticDiagnostics(source),
     ...program.getSemanticDiagnostics(source),
@@ -253,14 +254,28 @@ export function findEngineTypes(program, entries) {
   const checker = program.getTypeChecker();
   const expand = typeGraph(program);
   const violations = [];
+  const validated = new Set();
   for (const { name, fileName } of entries) {
     const source = program.getSourceFile(fileName);
     if (!source) throw new Error(`Could not inspect ${name} at ${fileName}`);
-    assertValidEntry(program, source, name);
+    if (!validated.has(source)) {
+      assertValidSource(program, source, name);
+      validated.add(source);
+    }
+    const checkSource = (declarationSource) => {
+      if (
+        validated.has(declarationSource) ||
+        program.isSourceFileDefaultLibrary(declarationSource) ||
+        declarationSource.fileName.replaceAll("\\", "/").includes("/node_modules/")
+      )
+        return;
+      assertValidSource(program, declarationSource, name);
+      validated.add(declarationSource);
+    };
     const module = checker.getSymbolAtLocation(source);
     if (!module) throw new Error(`Could not inspect ${name} at ${fileName}`);
     for (const symbol of checker.getExportsOfModule(module)) {
-      const chain = findPath(expand, symbol);
+      const chain = findPath(expand, symbol, checkSource);
       if (chain) violations.push(`${name}.${symbol.getName()} -> ${chain}`);
     }
   }

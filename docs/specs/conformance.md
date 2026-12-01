@@ -1,41 +1,40 @@
 # Hard-rule conformance (OC-10)
 
-Audited main at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). **Covered** means the stated behavior has a direct check and a demonstrated failure when broken. **Partial** means a check exists for part of the rule. **Uncovered** means there is no executable check at the required boundary. Paths and line numbers refer to committed main. The S3 and TASK-61 rows were re-audited at `682cf38` (S3 `a74a00a`, TASK-61 `302bb6f`). The server implements S1, S2 and S3. The client tests use the in-memory authority under `packages/shared-client/src/testing/`. S4 (text engine, presence relay and assets) remains outside this audit.
+Originally audited at `e0a3f76` against [CLAUDE.md](../../CLAUDE.md#hard-rules). Rules 1–6 were re-audited at `aaa90b4` and include the TASK-95 checks. **Covered** means the stated behavior has a direct check and a demonstrated failure when broken. **Partial** means a check exists for part of the rule. **Uncovered** means there is no executable check at the required boundary. Paths and line numbers refer to the revision cited for each audit and its added checks. The S3 and TASK-61 rows were previously re-audited at `682cf38` (S3 `a74a00a`, TASK-61 `302bb6f`). The shared-client unit tests use the in-memory authority under `packages/shared-client/src/testing/`.
 
 ## 1. Ordered structure and field-scoped text
 
-- **Break.** In `packages/shared-client/src/shared-adapter.ts`, `drain` takes the first buffered commit and advances the watermark past a missing `this.seq + 1`. At the engine boundary, keying text state by only the node ID would mix distinct fields when `packages/model/src/apply.ts` `applyOps` processes `text.edit`.
-- **Client ordered replay — covered.** `packages/shared-client/src/shared-adapter.test.ts:288` — “R-13: a live sequence gap reconnects from the contiguous watermark and ignores duplicates”. It sends sequence 2 before 1 and requires the client to remain at sequence 0. [M01](#m01--accept-a-gap-in-the-client).
-- **Client text boundary — partial.** `packages/model/src/apply.test.ts:359` — “R-24: text hash conflicts, missing keys, parts, edges and injected text engines” checks address routing and a stub engine. `packages/shared-client/src/text.ts` `bindText` sends `text.replaceIf`. Add a `packages/shared-client` test for real `text.edit`/engine-state replay of two fields on one node, asserting independent updates and an unchanged structural record.
-- **Server structural replay — partial.** `apps/server/src/submit.test.ts:446` — “ordering: two editors see the same contiguous sequence” requires both editors to receive commits `[1, 2]` and the durable log to hold both. `apps/server/src/recovery.test.ts:181` — “S3: fresh and stale clients get reset, state and ready; incremental gets the missing tail” checks the reset, ordered tail and ready; `:279` — “S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones” replays the checkpoint plus tail to the same scene after restart. TASK-61 keeps the description on the ordered commit and its replay: `apps/server/src/submit.test.ts:1029` — “TASK-61: a described commit broadcasts, persists, and replays its description after restart”. The field-scoped engine text half (two Yjs fields on one node) still waits for S4. [M17](#m17--skip-a-server-commit-sequence).
+- **Break.** In `packages/shared-client/src/shared-adapter.ts:1416`, `drain` takes the first buffered commit and advances the watermark past a missing `this.seq + 1`. At the engine boundary, keying checkpoint text state by only the node ID would mix histories for distinct fields when `packages/model/src/apply.ts:87` processes `text.edit`.
+- **Client ordered replay — covered.** `packages/shared-client/src/shared-adapter.test.ts:509` — “R-13: a live sequence gap reconnects from the contiguous watermark and ignores duplicates”. It sends sequence 2 before 1 and requires the client to remain at sequence 0. [M01](#m01--accept-a-gap-in-the-client).
+- **Client text boundary — covered.** `packages/shared-client/src/conformance-rule-1.test.ts:18` uses two shared adapters. A fresh reader installs a checkpoint made after a real `text.edit`, then receives two ordered deltas for distinct fields on the same node. The reader observes each address independently, and the complete scene matches the original except for the two strings. `packages/shared-client/src/text-engine.test.ts:5` checks that a non-text update is rejected without changing exported engine state. `packages/model/src/apply.test.ts:359` covers address routing with an injected engine. [M01b](#m01b--collapse-client-checkpoint-field-keys), [TASK73-V03](../tasks/reports/TASK-73-verify-codex.md).
+- **Server structural and text replay — covered.** `apps/server/src/submit.test.ts:513` requires both editors to see the same sequence `[1, 2]` and the log to contain both commits. `apps/server/src/recovery.test.ts:191` checks reset, the ordered tail and ready; `:289` checks checkpoint-plus-tail replay after restart. `apps/server/src/submit.test.ts:1108` keeps the TASK-61 description on the ordered commit and its replay. S4 is now implemented. `apps/server/src/text.test.ts:185` checks one field converges through the ordered commits, `:269` checks separate node and part documents on the same node, `:406` rejects non-plain-text checkpoint content, and `:562` replays text across restart. [M17](#m17--skip-a-server-commit-sequence), [TASK70-V01 and V02](../tasks/reports/TASK-70-verify-codex.md).
 
 ## 2. Engine-independent public types
 
-- **Break.** Expose a live Yjs document on `TextEditOp` in `packages/model/src/wire.ts`, which `packages/model/src/index.ts` publicly re-exports. An indirect break would expose the Konva stage through `StageBinding` in `packages/konva/src/stage.ts` and make `BoardProviderProps` in `packages/react/src/contracts.ts` expose that binding through the allowed renderer dependency.
+- **Break.** Expose a live Yjs document on `TextEditOp` in `packages/model/src/wire.ts:196`, which `packages/model/src/index.ts:2` publicly re-exports. An indirect break would expose the Konva stage through `StageBinding` in `packages/konva/src/stage.ts:22` and make `BoardProviderProps` in `packages/react/src/contracts.ts:18` expose that binding through the allowed renderer dependency.
 - **Direct imports — covered.** `tools/eslint/boundaries.test.js:209` runs the synthetic cases “rejects: model imports yjs types” (fixture at `:32`), “rejects: session imports yjs” (`:41`), “rejects: editor imports konva package” (`:50`), “rejects: react imports yjs” (`:69`) and “rejects: import type expression” (`:140`). `tools/eslint/boundaries.test.js:226` — “enforces boundaries and bans suppressions in packages/model/src/index.ts” checks the applied configuration. The real public source mutation was rejected by the root `npm run lint` command. [M02](#m02--leak-yjs-from-a-public-model-contract).
 - **Public declaration graph — covered.** `tools/types/public-types.test.js:129` — “hard rule 2: workspace public types have no Konva or Yjs declarations” walks the actual public exports of model, session, editor and React. The fixtures at `:114`, “hard rule 2: explains the type path from %s”, cover indirect aliases, inferred results, generic arguments and re-exports. [M02b](#m02b--leak-a-konva-stage-through-the-react-entry).
-- **Invalid declarations — partial.** `tools/types/public-types.test.js:133` — “TASK50-01: rejects a missing public entry”; `:141` — “TASK50-01: rejects syntactically invalid public declarations”; `:149` — “TASK50-01: rejects invalid %s references that the walker would see as any” for Konva and Yjs. The guard checks diagnostics on manifest entry files. In `tools/types`, add a fixture where an entry re-exports a broken engine type from another source module and require the checker to report the diagnostic there too.
+- **Invalid declarations — covered.** `tools/types/public-types.test.js:133` checks missing entries, `:141` checks malformed entries, and `:148` checks invalid Konva and Yjs references in an entry. `tools/types/conformance-rule-2.test.js:8` requires a diagnostic in the separate module where a broken Yjs type is declared, even when the entry that re-exports the type has clean diagnostics. The checker validates workspace sources reached by the declaration walk. [M02c](../tasks/reports/TASK-95-codex.md#m02c--skip-diagnostics-in-reached-declaration-sources).
 
 ## 3. No module-level mutable client state
 
-- **Break.** Hoist `viewState` from `createEditor` in `packages/editor/src/create-editor.ts`. Pan or select in one editor and the other now reads the same camera and selection. Another break exports a module-level listeners array and pushes into it from a second module.
-- **Verdict — partial.** `packages/editor/src/create-editor.test.ts:8` — “hard rule 3, D-05: two editors on one session have independent view, preview, tools and registrations; disposing one leaves the other working”; `apps/demo/e2e/split-views.test.ts:12` — “D-05: split views share edits and isolate selection, camera, shortcuts and disposal”; `plugins/kanban/src/kanban-ui.test.tsx:365` — “hard rule 3: two surfaces on one page cannot reach each other's buttons”. The static check in `tools/client-state/module-state.test.js:64`, “hard rule 3: client sources have no module-scope instance state”, covers explicit writes and retained collections. `:249`, “TASK52-10..12: %s”, pins writes, singleton and global state, and block-local exceptions. `:293`, “TASK53-01: %s”, covers direct imports, renamed re-exports, namespace writes and a local-copy control. [M03](#m03--share-editor-view-state), [M03b](#m03b--mutate-an-imported-listener-array).
-- **Smallest remaining check.** Add a `tools/client-state` fixture for an exported subscription function returned by a module-scope IIFE that captures and mutates a private listener array. The scanner still accepts that form.
+- **Break.** Hoist `viewState` from `createEditor` in `packages/editor/src/create-editor.ts:105`. Pan or select in one editor and the other now reads the same camera and selection. Another break exports a module-level listeners array and pushes into it from a second module.
+- **Verdict — covered.** `packages/editor/src/create-editor.test.ts:8` — “hard rule 3, D-05: two editors on one session have independent view, preview, tools and registrations; disposing one leaves the other working”; `apps/demo/e2e/split-views.test.ts:12` — “D-05: split views share edits and isolate selection, camera, shortcuts and disposal”; `plugins/kanban/src/kanban-ui.test.tsx:365` — “hard rule 3: two surfaces on one page cannot reach each other's buttons”. The static workspace check in `tools/client-state/module-state.test.js:64` covers explicit writes and retained collections. `:191` and `:249` pin writes, singleton and global state, and block-local exceptions. `:293` covers direct imports, renamed re-exports, namespace writes and a local-copy control. The retained-closure case at `:311` already rejects a module-scope IIFE returning a subscription function that mutates a private listener array. The per-instance controls at `:354` and `:363` allow a factory to create isolated closures. [M03](#m03--share-editor-view-state), [M03b](#m03b--mutate-an-imported-listener-array), [M03c](#m03c--ignore-listeners-captured-by-a-module-initializer).
 
 ## 4. Cleanup and repeat-safe disposal
 
-- **Break.** The cleanup returned by `registerPainter` in `packages/editor/src/registry.ts` forgets to delete the painter. In `packages/react/src/presence.ts`, `createViewPresence` can call a listener removed earlier in the same Follow dispatch if it iterates the copied list without rechecking membership.
-- **Verdict — covered.** `packages/editor/src/registry.test.ts:226` — “TASK-35: registerPainter enforces manifest/namespace/CONFLICT, safe double cleanup, and rollback on failure”; `packages/editor/src/create-editor.test.ts:39` — “hard rule 4: double cleanup and double dispose are safe; after dispose no listener fires”; `packages/local/src/local.test.ts:289` — “arch p8: close drains writes, is idempotent and normalizes close-time failure to UNAVAILABLE”. `packages/react/src/presence.test.tsx:487`, “hard rule 4: removing one Follow listener twice leaves the other subscribed”, checks cleanup on a live provider. `:538`, “TASK52-13: Follow skips a listener removed during the same dispatch”, pins reentrant removal. [M04](#m04--leave-a-painter-registered), [M04b](#m04b--call-an-unsubscribed-follow-listener).
+- **Break.** The cleanup returned by `registerPainter` in `packages/editor/src/registry.ts:199` forgets to delete the painter. In `packages/react/src/presence.ts:92`, `createViewPresence` can call a listener removed earlier in the same Follow dispatch if it iterates the copied list without rechecking membership.
+- **Verdict — covered.** `packages/editor/src/registry.test.ts:226` — “TASK-35: registerPainter enforces manifest/namespace/CONFLICT, safe double cleanup, and rollback on failure”; `packages/editor/src/create-editor.test.ts:40` — “hard rule 4: double cleanup and double dispose are safe; after dispose no listener fires”; `packages/local/src/local.test.ts:290` — “arch p8: close drains writes, is idempotent and normalizes close-time failure to UNAVAILABLE”. `packages/react/src/presence.test.tsx:489`, “hard rule 4: removing one Follow listener twice leaves the other subscribed”, checks cleanup on a live provider. `:540`, “TASK52-13: Follow skips a listener removed during the same dispatch”, pins reentrant removal. [M04](#m04--leave-a-painter-registered), [M04b](#m04b--call-an-unsubscribed-follow-listener).
 
 ## 5. Stable IDs for nodes, parts, ports and edges
 
-- **Break.** In `plugins/rack/src/rules/shapes.ts` `shape`, expose the slot `"0"` instead of the semantic `"center"` port. In `packages/konva/src/scene-index.ts`, `endpointPoint` could resolve a bound edge by array position and retarget it when a shape lists its ports in a different order.
+- **Break.** In `plugins/rack/src/rules/shapes.ts:79`, expose the slot `"0"` instead of the semantic `"center"` port. In `packages/konva/src/scene-index.ts:68`, `endpointPoint` could resolve a bound edge by array position and retarget it when a shape lists its ports in a different order.
 - **Verdict — covered.** `plugins/rack/src/rules/rack.test.ts:200` — “hard rule 5 U-07: object definitions use stable metadata keys and stable attachment ports”; `plugins/kanban/src/kanban-ui.test.tsx:186` — “U-03: inspector exposes card fields and writes the checklist item by stable ID”; `packages/editor/src/object-commands.test.ts:252` — “E-06: duplicate remaps internal edges and frees outside endpoints”; `:292` — “hard rule 5: input id permutation preserves resulting scene”. `packages/konva/src/scene-index.test.ts:93`, “hard rule 5: reordering a shape's ports preserves its bound edge ID and endpoint”, reverses port order and checks the same indexed edge and world endpoints. [M05](#m05--expose-a-port-slot-as-identity), [M05b](#m05b--resolve-a-port-by-position).
 
 ## 6. Drag preview and history
 
-- **Break.** `setPreview` in `packages/editor/src/create-editor.ts` calls the real `Session.submit` with preview poses as `node.place` operations during pointer movement. The single release write is no longer the only write from the gesture.
-- **Verdict — covered.** `packages/editor/src/create-editor.test.ts:110` — “hard rule 6: a tool that previews for 50 moves and then commits causes exactly one submit; cancelled after 50 moves causes none and leaves preview() null”. `packages/konva/src/render-plan.test.ts:67` — “hard rule 6: preview moving node changes plan and leaves scene deep-equal”. `apps/demo/e2e/stage.test.ts:9` — “arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchored zoom and durability” checks one durable write for a core drag. `apps/demo/e2e/kanban.test.ts:72` — “U-03, hard rule 6: Escape cancels a preview and a later drag reorders one column”. [M06](#m06--submit-preview-placements).
+- **Break.** `setPreview` in `packages/editor/src/create-editor.ts:157` calls the real `Session.submit` with preview poses as `node.place` operations during pointer movement, adding writes during the gesture.
+- **Verdict — covered.** `packages/editor/src/create-editor.test.ts:111` — “hard rule 6: a tool that previews for 50 moves and then commits causes exactly one submit; cancelled after 50 moves causes none and leaves preview() null”. `packages/konva/src/render-plan.test.ts:67` — “hard rule 6: preview moving node changes plan and leaves scene deep-equal”. `apps/demo/e2e/stage.test.ts:9` — “arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchored zoom and durability” checks one durable write for a core drag. `apps/demo/e2e/kanban.test.ts:72` — “U-03, hard rule 6: Escape cancels a preview and a later drag reorders one column”. [M06](#m06--submit-preview-placements).
 
 ## 7. IME drafts and input identity
 
@@ -100,6 +99,25 @@ npx vitest run packages/shared-client/src/shared-adapter.test.ts -t 'a live sequ
 AssertionError: expected 2 to be +0 // Object.is equality
 ```
 
+### M01b — Collapse client checkpoint field keys
+
+On `aaa90b4` with the new TASK-95 test, use the same `detail` key when installing each
+field from the checkpoint in `packages/shared-client/src/text-engine.ts` `TextFields.load`.
+The reader cannot apply the next delta to `label` because it lost that field's history.
+The writer still confirms the edit.
+
+```sh
+npm run test -- packages/shared-client/src/conformance-rule-1.test.ts
+```
+
+```text
+FAIL  hard rule 1, R-12: checkpoint and ordered text edits keep two fields on one node separate
+- "label": "Label!?"
++ "label": "Label!"
+- "seq": 2
++ "seq": 1
+```
+
 ### M02 — Leak Yjs from a public model contract
 
 Add `readonly document?: import("yjs").Doc;` to `TextEditOp` in the real `packages/model/src/wire.ts`. The baseline and mutant both used the root lint script with the checkout's workspace dependencies, including the nested `contracts-draft/node_modules`.
@@ -128,6 +146,21 @@ npx vitest run packages/editor/src/create-editor.test.ts -t 'two editors on one 
 ```text
  FAIL  packages/editor/src/create-editor.test.ts > createEditor lifecycle, isolation, and tool host > hard rule 3, D-05: two editors on one session have independent view, preview, tools and registrations; disposing one leaves the other working
 AssertionError: expected 50 to be +0 // Object.is equality
+```
+
+### M03c — Ignore listeners captured by a module initializer
+
+On `aaa90b4`, skip closure inspection for module-scope variable initializers in
+`tools/client-state/module-state.js` `inspectModuleBindings`. The scanner accepts the
+existing IIFE fixture's shared private listener array.
+
+```sh
+npm run test -- tools/client-state/module-state.test.js -t 'IIFE returning a closure that mutates'
+```
+
+```text
+FAIL  closure capture: an IIFE returning a closure that mutates its private listener array
+AssertionError: expected [] to deeply equal [ Array(1) ]
 ```
 
 ### M04 — Leave a painter registered

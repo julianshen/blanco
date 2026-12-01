@@ -147,8 +147,10 @@ Needed before or during frontend work:
 - Closing the client gaps in `docs/specs/conformance.md` (OC-10).
 - A dedicated authority-only deletion restore operation on the wire: deferred under R-25.
   Deletion undo continues to use the verified same-epoch reset (TASK-56).
-- Domain commands for Flow lane responsible role, Workshop candidate links and theme membership,
-  and Org department nesting; their panels show them read-only (TASK62-03, TASK-59).
+- Theme grouping (product p15, “A facilitator groups ideas into themes”) and moving a step across
+  lanes (U-05) already work through the sticky's `themeId` and `blanco.flow.setLane`. The
+  coordinator ruled on 2026-12-01 that lane-wide role edits, candidate reassignment and department
+  nesting are absent from the source and outside the planned scope.
 
 Parked with the backend:
 
