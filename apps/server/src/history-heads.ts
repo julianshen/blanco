@@ -1,6 +1,4 @@
-import type { HistoryHead, Id } from "@blanco/model";
-
-const HISTORY_STACK_LIMIT = 100;
+import { HISTORY_STACK_LIMIT, type HistoryHead, type Id } from "@blanco/model";
 
 export interface HistoryStack {
   readonly entries: readonly Id[];

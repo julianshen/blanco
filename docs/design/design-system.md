@@ -297,6 +297,14 @@ them (product p13).
 | "Unassigned"                                                   | Rack equipment returned after a conflict | product p20 |
 | "Ian just updated this card."                                  | Attribution line                         | arch p16    |
 
+### Undrawn working copy (R-15)
+
+Working copy for states the design does not draw. The owner may still change these strings.
+
+- "Only your last 100 changes can be undone." — undo history expired
+- "Undo starts fresh after a version is restored." — undo history cleared by a named restore
+- "This edit was not queued." — an edit refused because the offline queue is full
+
 The attribution line differs between sources: arch p16 has "Ian just updated this card." and the
 p8 mockup has "Ian just moved this card". Use the pattern "{name} just {verb} this {object}" with
 the verb taken from the command's history description (P-03).

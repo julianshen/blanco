@@ -584,7 +584,7 @@ test("R-25 C-04 T-03 T-06 TR-46 T4: shared Undo survives reload and tabs and ski
       `${path}/versions/${version.versionId}/restore`,
       { token, body: { expectedEpoch, expectedSeq }, key: "task88-restore" },
     );
-    const restoredCopy = "Undo history was cleared when the board was restored";
+    const restoredCopy = "Undo starts fresh after a version is restored.";
     await expect(ian.getByText(restoredCopy, { exact: true })).toBeVisible();
     await canvas(ian).click();
     await expect(undo(ian)).toBeDisabled();

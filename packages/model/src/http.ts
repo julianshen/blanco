@@ -449,6 +449,9 @@ export interface ActivityEntry {
   readonly description?: string;
 }
 
+/** Maximum retained undo/redo entries per actor stack. Shared by the server and client copy. [R-25] */
+export const HISTORY_STACK_LIMIT = 100;
+
 export type HistoryHead =
   | { readonly kind: "target"; readonly txnId: string }
   | {

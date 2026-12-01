@@ -29,6 +29,7 @@ import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions"
 import { ActivityAction, ActivityHost } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
 import "./shared-board.css";
+import { historyUnavailableCopy } from "./history-copy";
 
 type Rules = Extract<ReturnType<typeof collectRuleSet>, { ok: true }>["value"];
 
@@ -282,10 +283,7 @@ function HistoryNotice({ history }: { readonly history: SharedHistoryPort }): Re
   const subscribe = useCallback((listener: () => void) => history.subscribe(listener), [history]);
   const message = useSyncExternalStore(subscribe, () => {
     const reasons = [history.unavailableReason("undo"), history.unavailableReason("redo")];
-    if (reasons.includes("new-epoch"))
-      return "Undo history was cleared when the board was restored";
-    if (reasons.includes("expired")) return "Earlier undo history expired";
-    return "";
+    return historyUnavailableCopy(reasons);
   });
   return message ? (
     <output aria-label="Undo history" className="demo-shared-history-notice">
