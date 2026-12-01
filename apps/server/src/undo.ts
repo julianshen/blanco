@@ -1,3 +1,4 @@
+import { LIMITS } from "@blanco/model";
 import type { Id, Op, Result, Role, Scene } from "@blanco/model";
 import type { RuleSet } from "@blanco/rules";
 import { runTransaction } from "@blanco/rules";
@@ -186,6 +187,7 @@ export function planInverse(input: HistoryRequest): Result<HistoryPlan> {
     ops: eligible,
     env: {
       requestId: input.requestId,
+      maxOps: Math.max(eligible.length, LIMITS.opsPerTransaction),
       isTombstoned: (id) => input.tombstones.has(id) && !restoredNow.has(id),
     },
   });

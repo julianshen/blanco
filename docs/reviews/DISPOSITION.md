@@ -195,8 +195,9 @@ Needed before or during frontend work:
 
 Parked with the backend:
 
-- Authority order-key normalization (OC-03, R-11). Implementation completes and tests
-  server-side neighbour resolution, rebalance and the oversized-commit reset.
+- Authority order keys (OC-03, R-11, TASK-103). The server resolves neighbours and
+  rebalances a parent atomically. Implementation still needs checkpoint-aware WebSocket
+  catch-up before accepting normalized commits over the 512 KiB frame limit.
 - Shared WebSocket close-code and default retryability contract (OC-04). Implementation specifies
   which codes clients should act on and defines per-problem defaults or when explicit flags govern.
 

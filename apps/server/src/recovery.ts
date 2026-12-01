@@ -1,5 +1,5 @@
-import { canonicalDigestSync } from "@blanco/model";
-import type { Checkpoint, Id, Op, Scene } from "@blanco/model";
+import { canonicalDigestSync, LIMITS } from "@blanco/model";
+import type { Checkpoint, CommitFrame, Id, Op, Scene } from "@blanco/model";
 import type { BoardRecord } from "./storage.ts";
 import { engineStateToCheckpoint, type EngineState } from "./text-engine.ts";
 
@@ -24,6 +24,15 @@ export function shouldCheckpoint(
 
 export function opsBytes(ops: readonly Op[]): number {
   return Buffer.byteLength(JSON.stringify(ops), "utf8");
+}
+
+/** The committed client also caps the number of operations it can replay from one frame. */
+export function commitNeedsCheckpoint(commit: CommitFrame): boolean {
+  return commit.ops.length > LIMITS.opsPerTransaction || commitExceedsFrameLimit(commit);
+}
+
+export function commitExceedsFrameLimit(commit: CommitFrame): boolean {
+  return Buffer.byteLength(JSON.stringify(commit), "utf8") > LIMITS.frameBytes;
 }
 
 export function buildCheckpoint(

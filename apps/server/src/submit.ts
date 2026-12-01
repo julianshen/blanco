@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { applyOps, canonicalDigestSync, canonicalJson } from "@blanco/model";
+import { applyOps, canonicalDigestSync, canonicalJson, LIMITS } from "@blanco/model";
 import type {
   AckFrame,
   Actor,
@@ -9,12 +9,15 @@ import type {
   Op,
   Problem,
   RejectFrame,
+  Result,
   Scene,
   SceneAsset,
   SubmitTxn,
 } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
-import type { RuleSet } from "@blanco/rules";
+import type { PipelineOutput, RuleSet } from "@blanco/rules";
+import { deferDomainValidation } from "./authority-rules.ts";
+import { normalizeOrderKeys } from "./order-key.ts";
 import type { Clock } from "./http.ts";
 import { problem } from "./problems.ts";
 import type {
@@ -27,6 +30,8 @@ import type {
 } from "./storage.ts";
 import {
   buildCheckpoint,
+  commitExceedsFrameLimit,
+  commitNeedsCheckpoint,
   opsBytes,
   shouldCheckpoint,
   statePath,
@@ -36,6 +41,7 @@ import { projectThreadPositions } from "./thread-anchors.ts";
 import { planInverse } from "./undo.ts";
 import { emptyHistory, recordHistoryAction, recordHistoryEdit } from "./history-heads.ts";
 import type { ResetBus, ResourceBus } from "./events.ts";
+import { DEMO_IDENTITIES } from "./auth.ts";
 import { engineStateFromCheckpoint, RoomTextEngine, type EngineState } from "./text-engine.ts";
 import {
   closesWorkshopRound,
@@ -81,6 +87,21 @@ export async function commitAssets(
   return (
     commit.assets ?? [...(await readyAttachments(storage, commit.boardId, commit.ops)).values()]
   );
+}
+
+function replayCommitFrame(commit: CommitRecord, assets: readonly SceneAsset[]): CommitFrame {
+  const actor = DEMO_IDENTITIES.find(({ id }) => id === commit.actorId);
+  return {
+    t: "commit",
+    epoch: commit.epoch,
+    seq: commit.seq,
+    txnId: commit.txnId,
+    actor: { id: commit.actorId, name: actor?.name ?? commit.actorId },
+    at: commit.at,
+    ops: commit.ops,
+    ...(assets.length === 0 ? {} : { assets }),
+    ...(commit.description === undefined ? {} : { description: commit.description }),
+  };
 }
 
 export interface SubmitInput {
@@ -280,6 +301,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
       );
       const applied = applyOps(durable, commit.ops, {
         requestId: commit.txnId,
+        maxOps: commit.ops.length,
         isTombstoned: (id) => tombstones.has(id),
         textEngine: (current, op) => engine.apply(current, op),
         assetInfo: (assetId) => attachments.get(assetId),
@@ -368,13 +390,14 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
     }
     for (const commit of commits) {
       if (commit.seq <= checkpointSeq) continue;
-      needsReset ||= commit.restored.length > 0;
       for (const id of commit.restored) tombstones.delete(id);
-      const attachments = new Map(
-        (await commitAssets(deps.storage, commit)).map((asset) => [asset.id, asset]),
-      );
+      const assets = await commitAssets(deps.storage, commit);
+      needsReset ||=
+        commit.restored.length > 0 || commitNeedsCheckpoint(replayCommitFrame(commit, assets));
+      const attachments = new Map(assets.map((asset) => [asset.id, asset]));
       const applied = applyOps(scene, commit.ops, {
         requestId: commit.txnId,
+        maxOps: commit.ops.length,
         isTombstoned: (id) => tombstones.has(id),
         textEngine: (current, op) => engine.apply(current, op),
         assetInfo: (assetId) => attachments.get(assetId),
@@ -644,8 +667,18 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         const attachments = await readyAttachments(deps.storage, input.boardId, ops);
         let engine = new RoomTextEngine(room.engineState, board.engine);
         const voteEffects: WorkshopVoteEffect[] = [];
-        const execute = (requested: readonly Op[]) =>
-          runTransaction(observeWorkshopVotes(deps.rules, voteEffects), {
+        const execute = (requested: readonly Op[]): Result<PipelineOutput> => {
+          const rules = observeWorkshopVotes(deps.rules, voteEffects);
+          const { staged, checks } = deferDomainValidation(rules);
+          const env = {
+            requestId: input.requestId,
+            isTombstoned: (id: Id) => room.tombstones.has(id) && !restored.has(id),
+            textEngine: (current: string, op: Extract<Op, { op: "text.edit" }>) =>
+              engine.apply(current, op),
+            assetInfo: (assetId: Id) => attachments.get(assetId),
+            ...(historyOp ? { maxOps: Math.max(requested.length, LIMITS.opsPerTransaction) } : {}),
+          };
+          const result = runTransaction(historyOp ? rules : staged, {
             context: {
               scene: room.scene,
               actorId: input.actor.id,
@@ -654,13 +687,37 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
               readPrivate: (key) => room.privateState.get(key),
             },
             ops: requested,
-            env: {
-              requestId: input.requestId,
-              isTombstoned: (id) => room.tombstones.has(id) && !restored.has(id),
-              textEngine: (current, op) => engine.apply(current, op),
-              assetInfo: (assetId) => attachments.get(assetId),
-            },
+            env,
           });
+          if (!result.ok || historyOp) return result;
+          const normalized = normalizeOrderKeys(room.scene, result.value.normalized);
+          let { applied } = result.value;
+          if (normalized !== result.value.normalized) {
+            engine = new RoomTextEngine(room.engineState, board.engine);
+            const projected = applyOps(room.scene, normalized, {
+              ...env,
+              maxOps: normalized.length,
+            });
+            if (!projected.ok) return projected;
+            applied = projected.value;
+          }
+          const warnings = [...result.value.warnings];
+          for (const check of checks) {
+            const issues = check(applied.scene, applied.affected);
+            const blocking = issues.filter(({ severity }) => severity !== "warning");
+            if (blocking.length)
+              return {
+                ok: false,
+                problem: problem(
+                  "RULE_VIOLATION",
+                  blocking.map(({ message }) => message).join("; "),
+                  input.requestId,
+                ),
+              };
+            warnings.push(...issues);
+          }
+          return { ok: true, value: { ...result.value, applied, normalized, warnings } };
+        };
         let result = execute(ops);
         if (
           history &&
@@ -697,6 +754,13 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
           ...(assets.length === 0 ? {} : { assets }),
           ...(description === undefined ? {} : { description }),
         };
+        if (!room.needsReset && restored.size === 0 && commitExceedsFrameLimit(commit)) {
+          return await reject(
+            input,
+            board.epoch,
+            problem("TOO_LARGE", "The normalized commit exceeds the frame limit", input.requestId),
+          );
+        }
         const ack: AckFrame = {
           t: "ack",
           txnId: input.txn.id,
@@ -708,7 +772,8 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
         const postTombstones = new Set(room.tombstones);
         for (const id of result.value.applied.removed) postTombstones.add(id);
         for (const id of history?.restored ?? []) postTombstones.delete(id);
-        const needsReset = room.needsReset || restored.size > 0;
+        const needsReset =
+          room.needsReset || restored.size > 0 || normalized.length > LIMITS.opsPerTransaction;
         const historyLink: HistoryLink | undefined = history
           ? {
               boardId: input.boardId,
