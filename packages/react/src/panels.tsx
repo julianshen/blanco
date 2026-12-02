@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, X } from "lucide-react";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { AttributionLine } from "./change-attribution";
 import {
   createElement,
@@ -31,6 +31,7 @@ import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
 import { Icon, IconButton } from "./ui/button";
+import { ColorPicker, closedShape, styleValue, type FillProperty } from "./color-picker";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
 interface PanelDef {
@@ -578,27 +579,6 @@ function UnknownPlaceholder({ node }: { node: SceneNode }) {
   );
 }
 
-interface Swatch {
-  readonly label: string;
-  readonly value: string;
-  readonly token: keyof typeof color;
-}
-
-const COLOR_SWATCHES: readonly Swatch[] = [
-  { label: "Yellow", value: "yellow", token: "sticky.yellow" },
-  { label: "Purple", value: "purple", token: "sticky.purple" },
-  { label: "Green", value: "green", token: "sticky.green" },
-];
-
-const FILL_SWATCHES: readonly Swatch[] = [
-  { label: "Yellow", value: "sticky.yellow", token: "sticky.yellow" },
-  { label: "Purple", value: "sticky.purple", token: "sticky.purple" },
-  { label: "Green", value: "sticky.green", token: "sticky.green" },
-  { label: "Accent purple", value: "accent.purple", token: "accent.purple" },
-  { label: "Accent blue", value: "accent.blue", token: "accent.blue" },
-  { label: "Accent green", value: "accent.green", token: "accent.green" },
-];
-
 function ColorField({
   editor,
   node,
@@ -616,7 +596,7 @@ function ColorField({
 }) {
   const [error, setError] = useState<string | null>(null);
   const deleted = deletedLabel !== undefined;
-  const swatches = propKey === "color" ? COLOR_SWATCHES : FILL_SWATCHES;
+  const pattern = propKey === "fill" && closedShape(node);
   if (!writable && !deleted)
     return (
       <div style={labelStyle}>
@@ -627,69 +607,35 @@ function ColorField({
   return (
     <div style={labelStyle}>
       <span>{propKey}</span>
-      <div role="group" aria-label={`${propKey} colour`} style={{ display: "grid", gap: 4 }}>
-        {swatches.map((swatch) => {
-          const checked = value === swatch.value;
-          return (
-            <button
-              key={swatch.label}
-              type="button"
-              aria-label={swatch.label}
-              aria-pressed={checked}
-              disabled={deleted}
-              onClick={() => {
-                const result = editor.execute(
-                  "core.field.set",
-                  { target: "node", id: node.id, path: [propKey], value: swatch.value },
-                  "host",
-                );
-                if (!result.ok) {
-                  setError(problemMessage(result.problem));
-                  return;
-                }
-                setError(null);
-                const receipt = result.value.receipt;
-                if (receipt)
-                  void receipt.settled.then((settled) => {
-                    if (!settled.ok) setError(problemMessage(settled.problem));
-                  });
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: size.space["2"],
-                minHeight: size["target.desktop"],
-                paddingInline: size.space["2"],
-                border: `1px solid ${color["border.subtle"]}`,
-                borderRadius: size.radius.sm,
-                background: checked ? color["surface.primarySubtle"] : color["surface.sunken"],
-                color: checked ? color["text.link"] : color["text.primary"],
-                font: "inherit",
-                textAlign: "start",
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: size.space["4"],
-                  height: size.space["4"],
-                  flex: "none",
-                  border: `1px solid ${color["border.strong"]}`,
-                  borderRadius: size.radius.pill,
-                  background: color[swatch.token],
-                }}
-              />
-              {swatch.label}
-              {checked && <Icon icon={Check} />}
-            </button>
+      <ColorPicker
+        kind={propKey === "color" ? "sticky" : "shape"}
+        current={value}
+        pattern={styleValue(node, "fillPattern")}
+        opacity={styleValue(node, "fillOpacity")}
+        supportsPattern={pattern}
+        supportsCustom={pattern || (node.type === "core.sticky" && node.v === 1)}
+        disabled={!writable || deleted}
+        apply={(field: FillProperty, choice) => {
+          const result = editor.execute(
+            "core.field.set",
+            { target: "node", id: node.id, path: [field], value: choice },
+            "host",
           );
-        })}
-      </div>
-      {error ? (
+          if (!result.ok) {
+            setError(problemMessage(result.problem));
+            return;
+          }
+          setError(null);
+          void result.value.receipt?.settled.then((settled) => {
+            if (!settled.ok) setError(problemMessage(settled.problem));
+          });
+        }}
+      />
+      {error && (
         <span role="status" style={{ color: color["text.danger"] }}>
           {error}
         </span>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -873,6 +819,8 @@ function DefaultInspector({
                   />
                 ))}
                 {Object.entries(node.props).map(([k, v]) => {
+                  if ((k === "fillPattern" || k === "fillOpacity") && closedShape(node))
+                    return null;
                   const access = shape.fieldAccess([k]);
                   const scalar =
                     typeof v === "string" ||

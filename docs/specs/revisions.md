@@ -192,6 +192,10 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 - **Proposed copy attribution (TASK-121):** a pasted or duplicated node records the member who
   made the copy. The source node keeps its creator. Opening a saved file or restoring the same
   object through history preserves its original creator or the absence of one.
+- **Colour picker amendment (owner, 2026-12-02, TASK-123):** keep the three measured sticky fills
+  and add the brighter Orange, Pink, Coral, Blue, Teal, Lime, Violet and Grey. Use named circular
+  swatches in a compact grid, mark the active swatch and show its name alongside the grid. Accept
+  custom hex colours. Hatch and fill-only opacity apply to closed diagram shapes.
 
 ## Proposed
 

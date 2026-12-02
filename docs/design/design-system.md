@@ -112,18 +112,21 @@ mockups draw selection only. The rest is proposed.
 
 Type roles are proposed at 100% zoom. The existing roles remain available.
 
-| Role          | Size / line height · weight | Use and basis                                                |
-| ------------- | --------------------------- | ------------------------------------------------------------ |
-| `title`       | 18 / 24 · 600               | Board and panel titles (proposed, guide p3).                 |
-| `button`      | 14 / 20 · 600               | Button labels (proposed, guide p3).                          |
-| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6). |
-| `metadata`    | 12 / 16 · 400               | Creator footers and timestamps (proposed, guide pp3, 14–15). |
-| `label`       | 11 px · 600, uppercase      | Inspector field labels (measured style, product p7).         |
-| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                         |
-| `body`        | 14 px · 400                 | Existing default UI text.                                    |
-| `bodyStrong`  | 14 px · 600                 | Existing card titles and inspector values.                   |
-| `heading`     | 20 px · 700                 | Existing canvas section names and dialog titles.             |
-| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                |
+| Role          | Size / line height · weight | Use and basis                                                   |
+| ------------- | --------------------------- | --------------------------------------------------------------- |
+| `title`       | 18 / 24 · 600               | Panel titles (proposed, guide p3).                              |
+| `boardName`   | 16 / 24 · 500               | Board name in the floating identity (TASK-124a).                |
+| `button`      | 14 / 20 · 500               | Button labels (proposed, guide p3. TASK-124a).                  |
+| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6).    |
+| `metadata`    | 12 / 16 · 400               | Creator footers and timestamps in `text.secondary` (TASK-124a). |
+| `label`       | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a). |
+| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                            |
+| `body`        | 14 px · 400                 | Existing default UI text.                                       |
+| `bodyStrong`  | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).          |
+| `heading`     | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).    |
+| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                   |
+
+Most UI text is 400, emphasis is 500, and 600 is reserved for panel headings.
 
 **Proposed working stack (R-27 C, owner approved 2026-12-02).** Use `font.ui` for UI text.
 The demo self-hosts Inter for Latin and Noto Sans TC for Traditional Chinese. Canvas objects
@@ -191,11 +194,21 @@ Keep 44 × 44 CSS px targets on phone (spec, Q-02 and hard rule 12) and coarse-p
 
 ### Phone creation dock
 
-**Proposed (guide pp8–9).** More opens one sheet labelled “More tools” with Text, Shape,
-Connector, Pen, Hand, available Insert actions and View settings. View contains Grid and Snap
+**Proposed (guide pp8–9, TASK-124a).** More opens one sheet labelled “More tools” with Text,
+Shape, Connector, Pen, Hand, available Insert actions and View settings. Tiles use
+`surface.sunken`, no border, `radius.lg` and a 24 px icon over a 12 px label. Dock cells are
+borderless, keep 44 px targets, and show the selected tool on `surface.primarySubtle`. Back is a
+chevron icon button. On phone the save state is a status dot whose accessible name remains “Save
+state”. View contains Grid and Snap
 to grid. Keep existing board actions reachable and close the sheet before opening another
 panel or choosing a tool. Choosing Pen exposes Done. Keep the dock, sheets and Done within
 the safe area as the keyboard or browser changes the viewport.
+
+### Empty board (TASK-124a)
+
+A borderless hint in `text.secondary` at 14/400 sits above three horizontal chip buttons. Chips
+carry an icon and a label, use `radius.pill` and are 36 px tall. Only “Add a sticky” is filled; the
+other choices are quiet.
 
 In Select, one finger pans on empty canvas and moves a selected object when dragged on it.
 Two fingers navigate without moving objects or drawing (spec, product p8). “Select multiple”
@@ -273,6 +286,18 @@ and PNG or SVG by default. Restore the editing preference on exit. Offer Include
 image export under existing export policy (spec, product p6, R-09). Grid preferences stay
 outside portable scene data (spec, arch p4, product p6).
 
+## Canvas fill and contrast
+
+Closed shapes use None, Solid or Hatch. The opacity choices (25%, 50%, 75% and 100%) affect only
+the fill. Hatching is spaced in board units. Keep the outline and label opaque and put a solid
+patch behind hatch labels. Existing shapes infer None for a null fill and Solid for a stored
+colour when the pattern is absent. Stickies stay solid and opaque.
+
+For a custom colour, compare `text.primary` and `text.onPrimary` with the effective fill after
+compositing its opacity over `surface.canvas`. Use the candidate that meets 4.5:1 (Q-05), choosing
+the higher ratio when both or neither meet it. Use the same rule on the canvas and in picture
+exports. Recent custom colours are a browser preference and are omitted from scene files.
+
 ## Components
 
 Use Radix in `packages/react` for menus, popovers, tooltips and dialogs. Style them through
@@ -281,9 +306,9 @@ Use Radix in `packages/react` for menus, popovers, tooltips and dialogs. Style t
 | Component                      | Behaviour and basis                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tool button                    | 20 px glyph in a 40 × 40 CSS px desktop target. Default, Hover, Pressed, Selected, Keyboard focus and Unavailable are distinct. Pressed lasts while the pointer is down. Selection persists while the tool is active and can coexist with focus. Expose name and active state. Give unavailable actions a reason (proposed, guide p5. Tool names and states are spec, Q-03). |
-| Primary and secondary buttons  | 40 px tall with 12 px side padding on desktop. Fill Share and outline Copy link. Keep the width while “Sending…” replaces the invite action (proposed, guide p5).                                                                                                                                                                                                            |
+| Primary and secondary buttons  | 40 px tall with 12 px side padding on desktop. Fill Share and outline Copy link. Secondary buttons use a `border.default` outline or ghost treatment; Close is an icon button everywhere. Keep the width while “Sending…” replaces the invite action (proposed, guide p5. TASK-124a).                                                                                        |
 | Icon button and tooltip        | Name and shortcut on hover or focus. Use a 44 × 44 CSS px target on touch and tablet, with visible labels where space allows (proposed, guide pp5, 7. Phone size is spec, Q-02 and hard rule 12).                                                                                                                                                                            |
-| Menu and colour picker         | 40 px desktop rows, 44 px minimum on phone. Label swatches and check the selected choice. Arrow keys navigate, Enter applies and Escape dismisses and returns focus (proposed, guide pp5, 13. Focus return is spec, Q-04).                                                                                                                                                   |
+| Menu and colour picker         | Menus use 40 px desktop rows and 44 px touch targets. Colour pickers use a grid of 24 px circles, each with a name and tooltip. A check and the current name identify the choice. Arrows navigate, Enter applies and Escape returns focus (R-28, guide pp5, 13, Q-01, Q-04).                                                                                                 |
 | Text field and dialog          | Persistent Email address label and a nearby role picker where room allows. Keep invalid text and show the error by the field. Trap focus in the dialog and restore it on close (proposed, guide p5. Focus management is spec, Q-04).                                                                                                                                         |
 | Save status and notification   | One persistent save label with a non-colour cue. Use a brief notification after completion and offer Undo where supported. Announce save failures once and keep the reason and recovery action available until resolved (proposed, guide p5. Durability and recovery are spec, product pp10, 25, hard rule 8).                                                               |
 | Avatar stack                   | Up to four and a remaining count on wide boards. On tablet use People (proposed, guide pp7, 16).                                                                                                                                                                                                                                                                             |

@@ -20,6 +20,15 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import { colorValue, font, size, type as typography } from "@blanco/theme";
+import {
+  closedFill,
+  hatchLine,
+  hatchSize,
+  labelBacking,
+  readableInk,
+  stickyFill,
+  styleColor,
+} from "./fill-style";
 import { wrapText } from "./text-wrap";
 
 const VIEWBOX_MARGIN = 16;
@@ -347,7 +356,43 @@ function stickyCreatorFooter(node: SceneNode, local: Pose, request: SvgExportReq
   const height = typography.metadata.size * typography.metadata.lineHeight;
   const width = local.w - 2 * padding;
   if (!name || width <= 0 || local.h < 2 * padding + height) return "";
-  return `<svg x="${fmt(padding)}" y="${fmt(local.h - padding - height)}" width="${fmt(width)}" height="${fmt(height)}" overflow="hidden"><text x="0" y="${fmt(height / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.metadata.size)}" style="fill:${colorValue("text.secondary")}">${escapeXml(name)}</text></svg>`;
+  const custom = node.props["color"];
+  const ink =
+    typeof custom === "string" && custom.startsWith("#")
+      ? readableInk(stickyFill(custom))
+      : colorValue("text.secondary");
+  return `<svg x="${fmt(padding)}" y="${fmt(local.h - padding - height)}" width="${fmt(width)}" height="${fmt(height)}" overflow="hidden"><text x="0" y="${fmt(height / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.metadata.size)}" style="fill:${ink}">${escapeXml(name)}</text></svg>`;
+}
+
+function paintClosedShape(content: string, node: SceneNode, local: Pose, index: number): string {
+  const style = closedFill(node.props);
+  const shape = /<(rect|ellipse|polygon)([^>]*?)\s*\/>/u.exec(content);
+  if (!shape) return content;
+  const [, tag = "rect", geometry = ""] = shape;
+  const id = `blanco-hatch-${String(index)}`;
+  const tile = fmt(hatchSize);
+  const defs = style.hatch
+    ? `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="${tile}" height="${tile}"><rect width="${tile}" height="${tile}" fill="${style.fill}"/><path d="M -${tile} ${tile} L 0 0 M 0 ${tile} L ${tile} 0 M ${tile} ${tile} L ${fmt(2 * hatchSize)} 0" fill="none" stroke="${hatchLine(style.fill)}"/></pattern></defs>`
+    : "";
+  const fill = style.visible
+    ? `${defs}<${tag}${geometry} fill="${style.hatch ? `url(#${id})` : style.fill}" fill-opacity="${fmt(style.opacity)}"/>`
+    : "";
+  const stroke =
+    node.props["stroke"] === null ? "none" : styleColor(node.props["stroke"], "border.strong");
+  const backing = labelBacking(local.w, local.h);
+  const patch =
+    style.hatch && node.texts["label"]
+      ? `<rect x="${fmt(backing.x)}" y="${fmt(backing.y)}" width="${fmt(backing.width)}" height="${fmt(backing.height)}" fill="${style.effective}"/>`
+      : "";
+  return content
+    .replace(
+      shape[0],
+      `${fill}<${tag}${geometry} fill="none" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}"/>`,
+    )
+    .replace(
+      /<text(?=[\s>])/u,
+      `${patch}<text text-anchor="middle" dominant-baseline="central" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
+    );
 }
 
 /** Pure, deterministic SVG exporter independent of DOM/canvas. [arch p4, p6, D-02] */
@@ -396,17 +441,18 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     const rawContent = image ?? shapeDef?.exportSvg?.(node) ?? "";
     const content = image ? rawContent : wrapSvgText(rawContent, node, local);
     let paint = "";
+    let styled = content;
     if (node.type === "core.sticky") {
-      const color = node.props["color"];
-      const fill = colorValue(
-        color === "green" ? "sticky.green" : color === "purple" ? "sticky.purple" : "sticky.yellow",
-      );
+      const fill = stickyFill(node.props["color"]);
       paint = ` class="blanco-sticky" fill="${fill}"`;
       hasSticky = true;
+      styled = content.replace(/<text(?=[\s>])/u, `<text style="fill:${readableInk(fill)}"`);
+    } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
+      styled = paintClosedShape(content, node, local, nodeElements.length);
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
-      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${content}${stickyCreatorFooter(node, local, request)}</g>`,
+      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${styled}${stickyCreatorFooter(node, local, request)}</g>`,
     );
   }
 

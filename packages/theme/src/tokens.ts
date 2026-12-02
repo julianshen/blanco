@@ -31,6 +31,14 @@ export const color = {
   "sticky.yellow": "#fff0b3",
   "sticky.purple": "#eadbfa",
   "sticky.green": "#cdebdc",
+  "sticky.orange": "#ffad61",
+  "sticky.pink": "#ffb3dc",
+  "sticky.coral": "#ff9695",
+  "sticky.blue": "#8fc9ff",
+  "sticky.teal": "#7de4d3",
+  "sticky.lime": "#c6ef7c",
+  "sticky.violet": "#c6a5ff",
+  "sticky.grey": "#d1d5e2",
   "accent.purple": "#ddd9ee",
   "accent.blue": "#b6d8ed",
   "accent.green": "#c4e5d3",
@@ -60,6 +68,7 @@ export const size = {
   },
   "icon.size": 20,
   "icon.stroke": 1.75,
+  "icon.sizeLarge": 24,
   "canvas.dotSize": 1,
   "canvas.dotSpacing": 20,
   "canvas.grid.spacing": 16,
@@ -69,6 +78,7 @@ export const size = {
   "sticky.padding": 16,
   "target.min": 44,
   "target.desktop": 40,
+  "target.chip": 36,
   "header.height": 48,
   "toolRail.width": 48,
   "inspector.width": 320,
@@ -80,7 +90,7 @@ export const size = {
 export const type = {
   label: {
     size: 11,
-    weight: 600,
+    weight: 500,
     lineHeight: 1.3,
     transform: "uppercase",
     tracking: 0.04,
@@ -97,7 +107,7 @@ export const type = {
   },
   bodyStrong: {
     size: 14,
-    weight: 600,
+    weight: 500,
     lineHeight: 1.45,
   },
   title: {
@@ -105,9 +115,14 @@ export const type = {
     weight: 600,
     lineHeight: 1.3333333333333333,
   },
+  boardName: {
+    size: 16,
+    weight: 500,
+    lineHeight: 1.5,
+  },
   button: {
     size: 14,
-    weight: 600,
+    weight: 500,
     lineHeight: 1.4285714285714286,
   },
   note: {
@@ -122,7 +137,7 @@ export const type = {
   },
   heading: {
     size: 20,
-    weight: 700,
+    weight: 600,
     lineHeight: 1.3,
   },
   "input.phone": {

@@ -112,6 +112,117 @@
       "type": "object",
       "description": "Domain properties owned by the plugin. [arch p5]"
     },
+    "customColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$",
+      "minLength": 7,
+      "maxLength": 7
+    },
+    "stickyStyle": {
+      "type": "object",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/customColor"
+            },
+            {
+              "enum": [
+                "yellow",
+                "purple",
+                "green",
+                "orange",
+                "pink",
+                "coral",
+                "blue",
+                "teal",
+                "lime",
+                "violet",
+                "grey"
+              ]
+            }
+          ]
+        },
+        "fillPattern": false,
+        "fillOpacity": false
+      }
+    },
+    "closedShapeStyle": {
+      "type": "object",
+      "properties": {
+        "fill": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/customColor"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "accent",
+                "accent.blue",
+                "accent.green",
+                "accent.purple",
+                "action.ghostHover",
+                "action.primary",
+                "action.primaryHover",
+                "border.default",
+                "border.strong",
+                "border.subtle",
+                "canvas.dot",
+                "canvas.grid.line",
+                "danger",
+                "focus.ring",
+                "outline.warning",
+                "presence.1",
+                "presence.2",
+                "presence.3",
+                "presence.4",
+                "presence.5",
+                "presence.6",
+                "status.danger",
+                "status.success",
+                "status.warning",
+                "sticky.blue",
+                "sticky.coral",
+                "sticky.green",
+                "sticky.grey",
+                "sticky.lime",
+                "sticky.orange",
+                "sticky.pink",
+                "sticky.purple",
+                "sticky.teal",
+                "sticky.violet",
+                "sticky.yellow",
+                "surface.brand",
+                "surface.canvas",
+                "surface.dangerSubtle",
+                "surface.panel",
+                "surface.primarySubtle",
+                "surface.successSubtle",
+                "surface.sunken",
+                "surface.warningSubtle",
+                "text.danger",
+                "text.link",
+                "text.onPrimary",
+                "text.primary",
+                "text.secondary",
+                "text.success",
+                "text.warning",
+                "warning"
+              ]
+            }
+          ]
+        },
+        "fillPattern": {
+          "enum": ["none", "solid", "hatch"]
+        },
+        "fillOpacity": {
+          "enum": [25, 50, 75, 100]
+        }
+      }
+    },
     "node": {
       "type": "object",
       "properties": {
@@ -166,6 +277,48 @@
         }
       },
       "required": ["id", "type", "v", "parentId", "order", "pose", "props", "texts", "assetIds"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "core.sticky"
+              },
+              "v": {
+                "const": 1
+              }
+            },
+            "required": ["type", "v"]
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/stickyStyle"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": ["core.rect", "core.ellipse", "core.diamond"]
+              },
+              "v": {
+                "const": 1
+              }
+            },
+            "required": ["type", "v"]
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/closedShapeStyle"
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false,
       "description": "[arch p5]"
     },

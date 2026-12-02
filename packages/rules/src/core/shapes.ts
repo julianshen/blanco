@@ -3,9 +3,22 @@ import { STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
+import { supportedFillTokens } from "./style-colors";
 
 const TEXT_ALIGNS = new Set<string>(["left", "center", "right"]);
-const STICKY_COLORS = new Set<string>(["yellow", "purple", "green"]);
+const STICKY_COLORS = new Set([
+  "yellow",
+  "purple",
+  "green",
+  "orange",
+  "pink",
+  "coral",
+  "blue",
+  "teal",
+  "lime",
+  "violet",
+  "grey",
+]);
 const SECTION_TITLE_HEIGHT = 32;
 
 function incompatibleVersion(node: SceneNode, type: string): Result<SceneNode> {
@@ -89,14 +102,38 @@ function isTokenOrNull(value: JsonValue | undefined): boolean {
   return value === null || (typeof value === "string" && value.length > 0);
 }
 
+function isCustomColor(value: JsonValue | undefined): boolean {
+  return typeof value === "string" && value.length === 7 && /^#[0-9a-f]{6}$/u.test(value);
+}
+
 function validateRectLikeProps(node: SceneNode): FieldIssue[] {
-  const issues = checkAllowedKeys(node.props, ["fill", "stroke"]);
-  if (!isTokenOrNull(node.props["fill"])) {
-    issues.push({ path: ["fill"], message: "fill must be a token name or null" });
+  const issues = checkAllowedKeys(node.props, ["fill", "stroke", "fillPattern", "fillOpacity"]);
+  const fill = node.props["fill"];
+  const pattern = node.props["fillPattern"];
+  const opacity = node.props["fillOpacity"];
+  if (
+    fill !== null &&
+    !isCustomColor(fill) &&
+    !(typeof fill === "string" && supportedFillTokens.has(fill))
+  ) {
+    issues.push({
+      path: ["fill"],
+      message: "Fill must be a colour token, a lower-case #rrggbb colour, or null",
+    });
   }
   if (!isTokenOrNull(node.props["stroke"])) {
     issues.push({ path: ["stroke"], message: "stroke must be a token name or null" });
   }
+  if (pattern !== undefined && pattern !== "none" && pattern !== "solid" && pattern !== "hatch")
+    issues.push({ path: ["fillPattern"], message: "Fill pattern must be none, solid, or hatch" });
+  if (
+    opacity !== undefined &&
+    opacity !== 25 &&
+    opacity !== 50 &&
+    opacity !== 75 &&
+    opacity !== 100
+  )
+    issues.push({ path: ["fillOpacity"], message: "Fill opacity must be 25, 50, 75, or 100" });
   return issues;
 }
 
@@ -189,8 +226,11 @@ const coreSticky: ShapeDefinition = {
   validate(node) {
     const issues = checkAllowedKeys(node.props, ["color"]);
     const color = node.props["color"];
-    if (typeof color !== "string" || !STICKY_COLORS.has(color)) {
-      issues.push({ path: ["color"], message: "color must be yellow, purple, or green" });
+    if (!isCustomColor(color) && (typeof color !== "string" || !STICKY_COLORS.has(color))) {
+      issues.push({
+        path: ["color"],
+        message: "Colour must be a named sticky fill or lower-case #rrggbb",
+      });
     }
     return issues;
   },

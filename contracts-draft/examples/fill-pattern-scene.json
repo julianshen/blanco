@@ -1,0 +1,55 @@
+{
+  "format": "blanco",
+  "version": 1,
+  "id": "styled-board",
+  "title": "Styled shapes",
+  "nodes": [
+    {
+      "id": "note",
+      "type": "core.sticky",
+      "v": 1,
+      "parentId": null,
+      "order": "h",
+      "pose": {
+        "x": 0,
+        "y": 0,
+        "w": 160,
+        "h": 160,
+        "r": 0
+      },
+      "props": {
+        "color": "#152237"
+      },
+      "texts": {
+        "body": "Idea"
+      },
+      "assetIds": []
+    },
+    {
+      "id": "shape",
+      "type": "core.rect",
+      "v": 1,
+      "parentId": null,
+      "order": "i",
+      "pose": {
+        "x": 200,
+        "y": 0,
+        "w": 160,
+        "h": 160,
+        "r": 0
+      },
+      "props": {
+        "fill": "#a1b2c3",
+        "stroke": "border.strong",
+        "fillPattern": "hatch",
+        "fillOpacity": 50
+      },
+      "texts": {
+        "label": "Review"
+      },
+      "assetIds": []
+    }
+  ],
+  "assets": [],
+  "edges": []
+}

@@ -3,12 +3,21 @@ import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanc
 import { color, font, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
+import {
+  closedFill,
+  hatchLine,
+  hatchSize,
+  labelBacking,
+  readableInk,
+  stickyFill,
+} from "./fill-style";
 import { wrapText } from "./text-wrap";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
 export interface Paint {
   readonly kind: "Rect" | "Ellipse" | "Line" | "Text" | "Arrow";
   readonly attrs: Readonly<Record<string, string | number | boolean | readonly number[]>>;
+  readonly hatch?: { readonly size: number; readonly line: string };
 }
 function token(value: unknown, fallback: ColorToken): string {
   return typeof value === "string" && Object.hasOwn(color, value)
@@ -147,6 +156,9 @@ export function nodePaint(
 
   const width = node.pose.w - 2 * padding;
   if (width <= 0) return paints;
+  const sticky = stickyFill(node.props["color"]);
+  const ink = readableInk(sticky);
+  const custom = node.props["color"];
   if (lines.length && !hideStickyBody) {
     paints.push({
       kind: "Text",
@@ -158,7 +170,7 @@ export function nodePaint(
         fontSize: note.size,
         fontFamily: "system-ui, sans-serif",
         lineHeight: note.lineHeight,
-        fill: color["text.primary"],
+        fill: ink,
         wrap: "none",
       },
     });
@@ -176,7 +188,7 @@ export function nodePaint(
         fontFamily: font.ui,
         fontSize: footer.size,
         lineHeight: footer.lineHeight,
-        fill: color["text.secondary"],
+        fill: typeof custom === "string" && custom.startsWith("#") ? ink : color["text.secondary"],
         wrap: "none",
       },
     });
@@ -198,16 +210,35 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
   const label = node.texts["label"] ?? node.texts["body"] ?? node.texts["title"] ?? "";
   const labelled = (shape: Paint): readonly Paint[] =>
     detail === "full" && label.length ? [shape, text(label, w, h)] : [shape];
+  const filled = (shape: Paint): readonly Paint[] => {
+    const style = closedFill(node.props);
+    const layers: Paint[] = [];
+    if (style.visible) {
+      layers.push({
+        ...shape,
+        attrs: {
+          ...shape.attrs,
+          fillEnabled: true,
+          strokeEnabled: false,
+          fill: style.fill,
+          opacity: style.opacity,
+        },
+        ...(style.hatch ? { hatch: { size: hatchSize, line: hatchLine(style.fill) } } : {}),
+      });
+    }
+    layers.push({ ...shape, attrs: { ...shape.attrs, fillEnabled: false } });
+    if (detail !== "full" || !label) return layers;
+    if (style.hatch) {
+      layers.push({ kind: "Rect", attrs: { ...labelBacking(w, h), fill: style.effective } });
+    }
+    const textPaint = text(label, w, h);
+    layers.push({ ...textPaint, attrs: { ...textPaint.attrs, fill: style.ink, align: "center" } });
+    return layers;
+  };
   if (detail !== "placeholder")
     switch (node.type) {
       case "core.sticky": {
-        const sticky = node.props["color"];
-        const fill =
-          sticky === "purple"
-            ? color["sticky.purple"]
-            : sticky === "green"
-              ? color["sticky.green"]
-              : color["sticky.yellow"];
+        const fill = stickyFill(node.props["color"]);
         return labelled({
           kind: "Rect",
           attrs: {
@@ -220,14 +251,14 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
         });
       }
       case "core.rect":
-        return labelled({ kind: "Rect", attrs: base });
+        return filled({ kind: "Rect", attrs: base });
       case "core.ellipse":
-        return labelled({
+        return filled({
           kind: "Ellipse",
           attrs: { ...base, x: w / 2, y: h / 2, radiusX: w / 2, radiusY: h / 2 },
         });
       case "core.diamond":
-        return labelled({
+        return filled({
           kind: "Line",
           attrs: { ...base, points: [w / 2, 0, w, h / 2, w / 2, h, 0, h / 2], closed: true },
         });

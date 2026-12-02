@@ -133,6 +133,27 @@ it("R-28 G-15: scene, submit and commit support optional creator member IDs", ()
   ).not.toEqual([]);
 });
 
+it("Owner request G-18 hard rules 10 and 11: fill schemas constrain only known core v1 styles", () => {
+  const fixture = readJson("examples/fill-pattern-scene.json");
+  expect(problems("scene.schema.json", fixture)).toEqual([]);
+  const [, shape] = list(at(fixture, "nodes"));
+  if (!isRecord(shape)) throw new Error("Missing styled shape");
+  const submitted = (node: unknown) =>
+    problems("model.schema.json#/$defs/op", { op: "node.add", node });
+  for (const fill of ["accent", "danger", "surface.brand", "warning"]) {
+    expect(submitted({ ...shape, props: { fill } }), fill).toEqual([]);
+  }
+  expect(
+    submitted({ ...shape, props: { fill: "#abc", fillPattern: "hatch", fillOpacity: 50 } }),
+  ).not.toEqual([]);
+  expect(
+    submitted({ ...shape, props: { fill: "#a1b2c3", fillPattern: "hatch", fillOpacity: 30 } }),
+  ).not.toEqual([]);
+  expect(
+    submitted({ ...shape, v: 2, props: { fill: { vendor: ["opaque"] }, fillPattern: "future" } }),
+  ).toEqual([]);
+});
+
 describe("TR-46 fixtures (arch p16)", () => {
   it("scene.json conforms to the scene schema", () => {
     expect(problems("scene.schema.json", scene)).toEqual([]);

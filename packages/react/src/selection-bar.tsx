@@ -21,7 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AlignLeft, Check, Ellipsis, PaintBucket } from "lucide-react";
+import { AlignLeft, Ellipsis, PaintBucket } from "lucide-react";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
 import { notifyAfterCommand, useNotify } from "./notify";
@@ -30,29 +30,16 @@ import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
+import {
+  ColorPicker,
+  CustomColorForm,
+  closedShape,
+  styleValue,
+  type FillProperty,
+} from "./color-picker";
+import { Dialog, DialogTitle } from "./ui/dialog";
 
 const SHORTCUT = "Alt+Enter";
-
-interface FillSwatch {
-  readonly label: string;
-  readonly value: JsonValue;
-  readonly token: keyof typeof color;
-}
-
-const STICKY_SWATCHES: readonly FillSwatch[] = [
-  { label: "Yellow", value: "yellow", token: "sticky.yellow" },
-  { label: "Purple", value: "purple", token: "sticky.purple" },
-  { label: "Green", value: "green", token: "sticky.green" },
-];
-
-const SHAPE_SWATCHES: readonly FillSwatch[] = [
-  { label: "Yellow", value: "sticky.yellow", token: "sticky.yellow" },
-  { label: "Purple", value: "sticky.purple", token: "sticky.purple" },
-  { label: "Green", value: "sticky.green", token: "sticky.green" },
-  { label: "Accent purple", value: "accent.purple", token: "accent.purple" },
-  { label: "Accent blue", value: "accent.blue", token: "accent.blue" },
-  { label: "Accent green", value: "accent.green", token: "accent.green" },
-];
 
 interface FillSpec {
   readonly node: SceneNode;
@@ -105,14 +92,6 @@ const selectionBarCss = `
   font: inherit;
   text-align: start;
   cursor: pointer;
-}
-.blanco-selection-swatch[aria-checked="true"] { font-weight: 600; }
-.blanco-selection-swatch-dot {
-  width: ${String(size.space["4"])}px;
-  height: ${String(size.space["4"])}px;
-  flex: none;
-  border: 1px solid ${color["border.strong"]};
-  border-radius: ${String(size.radius.pill)}px;
 }
 .blanco-selection-mixed {
   margin: 0;
@@ -212,6 +191,8 @@ export function SelectionBar(): ReactNode {
   const scene = useScene(editor);
   const preview = usePreview(editor);
   const bar = useRef<HTMLDivElement>(null);
+  const dialogRoot = useRef<HTMLElement | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
   const [placement, setPlacement] = useState<{ readonly top: number; readonly flipped: boolean }>();
   const nodes = view.selection
     .map((id) => scene.nodes.find((node) => node.id === id))
@@ -302,24 +283,23 @@ export function SelectionBar(): ReactNode {
           value: spec.current,
         }).available,
     );
-  const swatches = fillable && specs[0]?.kind === "sticky" ? STICKY_SWATCHES : SHAPE_SWATCHES;
-  const current = specs.map((spec) => spec?.current);
-  const mixed = new Set(current.map((value) => JSON.stringify(value))).size > 1;
+  const current = (field: FillProperty) => {
+    const values = nodes.map((node) => styleValue(node, field));
+    return values.every((value) => value === values[0]) ? values[0] : undefined;
+  };
+  const pattern = specs.every((spec) => spec?.kind === "shape") && nodes.every(closedShape);
+  const supportsCustom =
+    pattern || nodes.every((node) => node.type === "core.sticky" && node.v === 1);
+  const colourField = specs[0]?.kind === "sticky" ? "color" : "fill";
 
-  const applyFill = (value: JsonValue): void => {
-    const ops: Op[] = specs.flatMap((spec) =>
-      spec === undefined
-        ? []
-        : [
-            {
-              op: "field.set" as const,
-              target: "node" as const,
-              id: spec.node.id,
-              path: spec.path,
-              value,
-            },
-          ],
-    );
+  const applyFill = (field: FillProperty, value: JsonValue): void => {
+    const ops: Op[] = nodes.map((node) => ({
+      op: "field.set",
+      target: "node",
+      id: node.id,
+      path: [field],
+      value,
+    }));
     const result = editor.session.submit(ops, { description: "Change fill" });
     if (!result.ok) {
       onProblem?.(result.problem);
@@ -395,29 +375,61 @@ export function SelectionBar(): ReactNode {
             </Button>
           }
         >
-          {mixed && <p className="blanco-selection-mixed">Mixed</p>}
-          {swatches.map((swatch) => {
-            const checked = !mixed && JSON.stringify(swatch.value) === JSON.stringify(current[0]);
-            return (
-              <MenuItem
-                key={swatch.label}
-                onSelect={() => {
-                  applyFill(swatch.value);
-                }}
-              >
-                <button type="button" aria-checked={checked} className="blanco-selection-swatch">
-                  <span
-                    aria-hidden="true"
-                    className="blanco-selection-swatch-dot"
-                    style={{ background: color[swatch.token] }}
-                  />
-                  {swatch.label}
-                  {checked && <Icon icon={Check} />}
-                </button>
-              </MenuItem>
-            );
-          })}
+          <ColorPicker
+            menu
+            kind={colourField === "color" ? "sticky" : "shape"}
+            current={current(colourField)}
+            pattern={current("fillPattern")}
+            opacity={current("fillOpacity")}
+            supportsPattern={pattern}
+            supportsCustom={supportsCustom}
+            apply={applyFill}
+            openCustom={() => {
+              dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+              setCustomOpen(true);
+            }}
+          />
         </Menu>
+      )}
+      {fillable && (
+        <Dialog
+          container={dialogRoot}
+          open={customOpen}
+          onOpenChange={setCustomOpen}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            bar.current?.querySelector<HTMLElement>('button[aria-label="Fill"]')?.focus();
+          }}
+        >
+          <section
+            style={{
+              position: "absolute",
+              zIndex: 10,
+              left: centre.x,
+              top: resolved.top + gap,
+              transform: "translateX(-50%)",
+              width: 280,
+              maxWidth: "90%",
+              padding: size.space["4"],
+              background: color["surface.panel"],
+              borderRadius: size.radius.lg,
+              boxShadow: shadow.overlay,
+            }}
+          >
+            <DialogTitle>
+              <h2 style={{ marginTop: 0, fontSize: typography.heading.size }}>Custom colour</h2>
+            </DialogTitle>
+            <CustomColorForm
+              initial={current(colourField)}
+              apply={(value) => {
+                applyFill(colourField, value);
+              }}
+              close={() => {
+                setCustomOpen(false);
+              }}
+            />
+          </section>
+        </Dialog>
       )}
       {nodes.length >= 2 && (
         <Menu

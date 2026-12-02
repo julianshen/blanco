@@ -27,23 +27,34 @@ export interface StageOptions {
 export interface StageBinding {
   dispose(): void;
 }
-function paint(parent: Konva.Group | Konva.Layer, descriptions: readonly Paint[]): void {
-  for (const { kind, attrs } of descriptions) {
+function appendPaint(
+  parent: Konva.Group | Konva.Layer,
+  descriptions: readonly Paint[],
+  tile: (fill: string, hatch: NonNullable<Paint["hatch"]>) => HTMLImageElement | undefined,
+): void {
+  for (const { kind, attrs, hatch } of descriptions) {
+    const pattern =
+      hatch && typeof attrs["fill"] === "string" ? tile(attrs["fill"], hatch) : undefined;
+    const config = {
+      ...attrs,
+      listening: false,
+      ...(pattern ? { fillPatternImage: pattern, fillPriority: "pattern" } : {}),
+    };
     switch (kind) {
       case "Rect":
-        parent.add(new Konva.Rect({ ...attrs, listening: false }));
+        parent.add(new Konva.Rect(config));
         break;
       case "Ellipse":
-        parent.add(new Konva.Ellipse({ ...attrs, listening: false }));
+        parent.add(new Konva.Ellipse(config));
         break;
       case "Line":
-        parent.add(new Konva.Line({ ...attrs, listening: false }));
+        parent.add(new Konva.Line(config));
         break;
       case "Arrow":
-        parent.add(new Konva.Arrow({ ...attrs, listening: false }));
+        parent.add(new Konva.Arrow(config));
         break;
       case "Text":
-        parent.add(new Konva.Text({ ...attrs, listening: false }));
+        parent.add(new Konva.Text(config));
         break;
     }
   }
@@ -54,6 +65,23 @@ export function createStage(
   editor: Editor,
   options: StageOptions = {},
 ): StageBinding {
+  const hatchTiles = new Map<string, HTMLImageElement>();
+  const paint = (parent: Konva.Group | Konva.Layer, descriptions: readonly Paint[]) => {
+    appendPaint(parent, descriptions, (fill, hatch) => {
+      const key = `${fill}:${hatch.line}:${String(hatch.size)}`;
+      const previous = hatchTiles.get(key);
+      if (previous) return previous.naturalWidth > 0 ? previous : undefined;
+      const image = container.ownerDocument.createElement("img");
+      image.onload = () => {
+        requestDraw();
+      };
+      const unit = String(hatch.size);
+      const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="${unit}" height="${unit}"><rect width="${unit}" height="${unit}" fill="${fill}"/><path d="M -${unit} ${unit} L 0 0 M 0 ${unit} L ${unit} 0 M ${unit} ${unit} L ${String(2 * hatch.size)} 0" fill="none" stroke="${hatch.line}"/></svg>`;
+      hatchTiles.set(key, image);
+      image.src = `data:image/svg+xml,${encodeURIComponent(tile)}`;
+      return undefined;
+    });
+  };
   let disposed = false,
     activePointer: number | undefined,
     pendingMove: ToolPointer | null = null,
