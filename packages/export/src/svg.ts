@@ -6,6 +6,7 @@ import {
   poseToTransform,
   worldTransformOf,
   type Bounds,
+  type GridMode,
   type Transform,
 } from "@blanco/geometry";
 import {
@@ -18,7 +19,7 @@ import {
   type SceneEdge,
   type SceneNode,
 } from "@blanco/model";
-import { colorValue } from "@blanco/theme";
+import { colorValue, size } from "@blanco/theme";
 
 const VIEWBOX_MARGIN = 16;
 
@@ -30,6 +31,8 @@ export interface SvgExportRequest {
     | { readonly kind: "section"; readonly id: Id }
     | { readonly kind: "selection"; readonly ids: readonly Id[] };
   readonly fallback: "placeholder" | "omit";
+  /** An explicit image decoration at 100% density, anchored to the board origin. */
+  readonly includeGrid?: Exclude<GridMode, "none">;
   /** Browser-prepared raster data URLs keyed by document asset ID. */
   readonly imageSources?: ReadonlyMap<Id, string>;
 }
@@ -72,6 +75,16 @@ function escapeXml(text: string): string {
 
 function fmt(n: number): string {
   return n === 0 ? "0" : String(n);
+}
+
+function gridSvg(mode: NonNullable<SvgExportRequest["includeGrid"]>, area: string): string {
+  const spacing = fmt(size["canvas.grid.spacing"]);
+  const centre = fmt(size["canvas.grid.spacing"] / 2);
+  const mark =
+    mode === "dots"
+      ? `<circle cx="${centre}" cy="${centre}" r="${fmt(size["canvas.grid.dotSize"] / 2)}" fill="${colorValue("canvas.dot")}" />`
+      : `<path d="M 0 ${centre} H ${spacing} M ${centre} 0 V ${spacing}" stroke="${colorValue("canvas.grid.line")}" stroke-width="${fmt(size["canvas.grid.lineWidth"])}" />`;
+  return `<defs><pattern id="blanco-grid" x="-${centre}" y="-${centre}" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse">${mark}</pattern></defs><rect ${area} fill="${colorValue("surface.canvas")}" /><rect ${area} fill="url(#blanco-grid)" />`;
 }
 
 function computeWorldTransforms(nodes: readonly SceneNode[]): ReadonlyMap<Id, Transform> {
@@ -380,7 +393,13 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
   const stickyStyle = hasSticky
     ? `<style>.blanco-sticky text { fill: ${colorValue("text.primary")}; }</style>`
     : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vbX)} ${fmt(vbY)} ${fmt(vbW)} ${fmt(vbH)}">${defs}${stickyStyle}${nodeElements.join("")}${edgeElements.join("")}</svg>`;
+  const grid = request.includeGrid
+    ? gridSvg(
+        request.includeGrid,
+        `x="${fmt(vbX)}" y="${fmt(vbY)}" width="${fmt(vbW)}" height="${fmt(vbH)}"`,
+      )
+    : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fmt(vbX)} ${fmt(vbY)} ${fmt(vbW)} ${fmt(vbH)}">${defs}${stickyStyle}${grid}${nodeElements.join("")}${edgeElements.join("")}</svg>`;
 
   return {
     ok: true,

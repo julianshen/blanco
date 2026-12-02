@@ -1,6 +1,12 @@
 import type { Editor, Plugin, PluginStatus, ViewState } from "@blanco/editor";
 import type { Scene } from "@blanco/model";
-import { BOARD_SHORTCUT_IDS, Board, BoardProvider, useEditor } from "@blanco/react";
+import {
+  BOARD_SHORTCUT_IDS,
+  Board,
+  BoardProvider,
+  useEditor,
+  type GridPreferenceStore,
+} from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size, type as typography } from "@blanco/theme";
 import {
@@ -173,6 +179,7 @@ interface BoardViewsProps {
   readonly session: Session;
   readonly plugins: readonly Plugin[];
   readonly example: ExampleView;
+  readonly gridPreferences: GridPreferenceStore;
   readonly primary: (control: ViewControl, selectTool: string) => ReactNode;
 }
 
@@ -189,7 +196,13 @@ function ExampleBoardProvider({
 }
 
 /** Each pane owns one editor. The route owns the shared session. */
-export function BoardViews({ session, plugins, primary, example }: BoardViewsProps): ReactNode {
+export function BoardViews({
+  session,
+  plugins,
+  primary,
+  example,
+  gridPreferences,
+}: BoardViewsProps): ReactNode {
   const [layout, setLayout] = useState<Layout>("left");
   const tool = exampleSelectTool(example.kind);
   const leftTool = tool ?? "demo.drag";
@@ -237,6 +250,7 @@ export function BoardViews({ session, plugins, primary, example }: BoardViewsPro
             example={example}
             session={session}
             plugins={plugins}
+            gridPreferences={gridPreferences}
             selectTool={leftTool}
           >
             <Probe side="left" />
@@ -250,6 +264,7 @@ export function BoardViews({ session, plugins, primary, example }: BoardViewsPro
             example={example}
             session={session}
             plugins={rightPlugins}
+            gridPreferences={gridPreferences}
             shortcuts={hostedShortcuts}
             selectTool={rightTool}
           >

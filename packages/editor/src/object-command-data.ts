@@ -8,6 +8,7 @@ import {
   poseCorners,
   poseToTransform,
   reparentPose,
+  snapGridPose,
   worldTransformOf,
 } from "@blanco/geometry";
 import type { Transform, Bounds } from "@blanco/geometry";
@@ -121,6 +122,16 @@ export function translated(scene: Scene, n: SceneNode, delta: Point): Pose {
     x: n.pose.x + a * delta.x + c * delta.y,
     y: n.pose.y + b * delta.x + d * delta.y,
   });
+}
+export function snapPlacement(
+  context: CommandContext,
+  scene: Scene,
+  nodeType: string,
+  parentId: string | null,
+  pose: Pose,
+): Pose {
+  if (!context.view.grid?.snap || nodeType === "core.freehand") return pose;
+  return snapGridPose(pose, parentId === null ? undefined : world(scene, parentId));
 }
 export function box(context: CommandContext, scene: Scene, n: SceneNode): Bounds {
   const local = context.shape(n.type)?.geometry.bounds(n) ?? {

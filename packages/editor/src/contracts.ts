@@ -22,6 +22,7 @@ import type {
   TextAddress,
 } from "@blanco/model";
 import type { DomainRules, ShapeDefinition } from "@blanco/rules";
+import type { GridPreferences } from "@blanco/geometry";
 
 /** Re-exported so rendering packages, which may not import `@blanco/rules`, can name them. */
 export type { Port, ShapeDefinition, ShapeGeometry } from "@blanco/rules";
@@ -50,6 +51,7 @@ export interface ViewState {
   readonly groupPath: readonly Id[];
   readonly following: Id | null;
   readonly presentation: PresentationCursor | null;
+  readonly grid?: GridPreferences | undefined;
 }
 
 /** Why a command cannot run now. Shown in the panel. [arch p8] */
@@ -179,6 +181,8 @@ export type CreateEditor = (
 export interface Editor {
   readonly session: Session;
   view(): ViewState;
+  /** Updates this editor's personal grid settings without submitting a transaction. */
+  setGrid(grid: GridPreferences): void;
   subscribeView(listener: (view: ViewState) => void): Cleanup;
   /** The shape registered for a type in this editor. Renderers use it for bounds and hit tests. [draft] */
   shape(type: string): ShapeDefinition | undefined;

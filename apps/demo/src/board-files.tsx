@@ -54,12 +54,13 @@ export function BoardFiles({
 }): ReactNode {
   const editor = useEditor();
   const [menu, setMenu] = useState(false);
+  const [includeGrid, setIncludeGrid] = useState(false);
   const pictureOpen = desktop ? desktop.action === "picture" : menu;
-  const close =
-    desktop?.close ??
-    (() => {
-      setMenu(false);
-    });
+  const close = () => {
+    setIncludeGrid(false);
+    if (desktop) desktop.close();
+    else setMenu(false);
+  };
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [scale, setScale] = useState(2);
@@ -109,11 +110,13 @@ export function BoardFiles({
     const scene = pictureScene(title === undefined ? snapshot : { ...snapshot, title });
     const filename = scene.title.trim() || "board";
     const imageSources = await readSvgImages(scene, (id) => source.assets.read(id, "original"));
+    const grid = editor.view().grid?.mode === "lines" ? "lines" : "dots";
     const request = {
       scene,
       shape: (type: string) => editor.shape(type),
       scope: { kind: "board" },
       imageSources,
+      ...(includeGrid ? ({ includeGrid: grid } as const) : {}),
     } as const;
     const result = exportSvg({ ...request, fallback: "placeholder" });
     if (!result.ok) {
@@ -162,6 +165,7 @@ export function BoardFiles({
             aria-expanded={menu}
             onClick={() => {
               setMenu(!menu);
+              setIncludeGrid(false);
               setPending(null);
             }}
             disabled={busy}
@@ -219,6 +223,17 @@ export function BoardFiles({
           >
             Editable file (.blanco)
           </button>{" "}
+          <label>
+            <input
+              type="checkbox"
+              checked={includeGrid}
+              disabled={busy}
+              onChange={(event) => {
+                setIncludeGrid(event.currentTarget.checked);
+              }}
+            />
+            Include grid
+          </label>{" "}
           <label>
             PNG scale{" "}
             <select

@@ -7,6 +7,7 @@ import { color, font, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -17,6 +18,7 @@ import { IdentityChooser, InviteJoin } from "./shared-identity";
 import { ShareDialog } from "./shared-share";
 import { ExampleContents, exampleView, type ExampleView } from "./example-view";
 import { InsertImage } from "./insert-image";
+import { createSharedGrid } from "./grid-preferences";
 import {
   openSharedBoard,
   sharedApi,
@@ -444,6 +446,10 @@ function ActiveRoom({
   readonly session: SharedClientSession;
   readonly example: ExampleView;
 }): ReactNode {
+  const gridPreferences = useMemo(
+    () => createSharedGrid(route.origin, room, route.identity),
+    [route.origin, room, route.identity],
+  );
   const subscribeStatus = useCallback(
     (listener: () => void) => session.subscribeStatus(listener),
     [session],
@@ -486,7 +492,12 @@ function ActiveRoom({
   );
   return (
     <>
-      <BoardProvider session={session} plugins={plugins} selectTool="core.select">
+      <BoardProvider
+        session={session}
+        plugins={plugins}
+        selectTool="core.select"
+        gridPreferences={gridPreferences}
+      >
         <ActivityHost session={session} moreTrigger={moreTrigger}>
           <SharedComments session={session} actorId={route.identity}>
             <div ref={surface}>

@@ -1,0 +1,80 @@
+import { applyTransform, poseToTransform } from "@blanco/geometry";
+import { expect, it } from "vitest";
+import { createEditor } from "./create-editor";
+import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
+
+it("R-28 G-07 hard rules 3, 6, 12: per-editor snapping applies to writes at different zooms", () => {
+  const note = makeNode("note", {
+    type: "core.sticky",
+    pose: { x: 32, y: 48, w: 100, h: 80, r: 0 },
+  });
+  const scene = makeScene([note]);
+  const { session, submitted } = createFakeSession({ scene });
+  let count = 0;
+  const options = { plugins: [], newId: () => `grid-${String(++count)}` };
+  const left = createEditor(session, options);
+  const right = createEditor(session, options);
+  left.setGrid({ mode: "lines", snap: true });
+  expect(right.view().grid).toBeUndefined();
+  expect(session.snapshot().scene).toEqual(scene);
+  expect(session.snapshot().scene).not.toHaveProperty("grid");
+  expect(submitted).toHaveLength(0);
+
+  for (const factor of [0.5, 2, 2]) {
+    left.execute("core.view.zoom", { factor }, "keyboard");
+    expect(
+      left.execute("core.node.move", { ids: [note.id], delta: { x: 9, y: -11 } }, "keyboard"),
+    ).toMatchObject({ ok: true });
+    expect(submitted.at(-1)?.ops).toMatchObject([
+      { op: "node.place", id: note.id, pose: { x: 48, y: 32 } },
+    ]);
+  }
+  expect(submitted).toHaveLength(3);
+});
+
+it("R-28 G-07: bound ports win and drawing keeps the pen origin and points", () => {
+  const { session, submitted } = createFakeSession();
+  let count = 0;
+  const editor = createEditor(session, { plugins: [], newId: () => `grid-${String(++count)}` });
+  editor.setGrid({ mode: "none", snap: true });
+  const bound = { kind: "bound", target: "n1", portId: "east", fallback: { x: 19, y: 39 } };
+  expect(
+    editor.execute("core.edge.connect", { a: bound, b: { kind: "point", x: 41, y: 22 } }, "host"),
+  ).toMatchObject({ ok: true });
+  expect(submitted.at(-1)?.ops).toMatchObject([
+    { op: "edge.put", a: bound, b: { kind: "point", x: 48, y: 16 } },
+  ]);
+  const pose = { x: 13, y: 19 };
+  const points = [0, 0, 21, 37, 43, 55];
+  expect(
+    editor.execute("core.node.create", { type: "core.freehand", pose, props: { points } }, "host"),
+  ).toMatchObject({ ok: true });
+  expect(submitted.at(-1)?.ops).toMatchObject([
+    { op: "node.add", node: { pose, props: { points } } },
+  ]);
+});
+
+it("R-28 G-07 hard rule 12: reparent snaps in board space even inside a rotated frame", () => {
+  const frame = makeNode("frame", {
+    type: "core.section",
+    pose: { x: 300, y: 250, w: 160, h: 100, r: Math.PI / 2 },
+  });
+  const note = makeNode("note", {
+    type: "core.sticky",
+    pose: { x: 31, y: 49, w: 100, h: 80, r: 0 },
+  });
+  const { session, submitted } = createFakeSession({ scene: makeScene([frame, note]) });
+  const editor = createEditor(session, { plugins: [], newId: () => "grid-id" });
+  editor.setGrid({ mode: "dots", snap: true });
+  expect(
+    editor.execute("core.node.reparent", { id: "note", parent: "frame" }, "touch"),
+  ).toMatchObject({ ok: true });
+  expect(submitted).toHaveLength(1);
+  const placement = submitted[0]?.ops[0];
+  if (placement?.op !== "node.place" || !placement.pose) throw new Error("Missing placement");
+  expect(placement.parentId).toBe("frame");
+  const { x, y, w, h } = placement.pose;
+  const center = applyTransform(poseToTransform(frame.pose), { x: x + w / 2, y: y + h / 2 });
+  expect(center.x - w / 2).toBeCloseTo(32);
+  expect(center.y - h / 2).toBeCloseTo(48);
+});

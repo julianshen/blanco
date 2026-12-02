@@ -9,6 +9,7 @@ import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
 import { createFrameLoop } from "./frame-loop";
 import { drawPresence, type StagePresence } from "./presence-overlay";
+import { mountGridLayer } from "./grid-layer";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 export interface StageOptions {
@@ -60,6 +61,8 @@ export function createStage(
   const oldTouchAction = container.style.touchAction;
   container.style.touchAction = "none";
   const mount = container.ownerDocument.createElement("div");
+  mount.style.position = "relative";
+  mount.style.overflow = "hidden";
   container.append(mount);
   const stage = new Konva.Stage({
     container: mount,
@@ -67,6 +70,8 @@ export function createStage(
     height: viewport.height,
     listening: false,
   });
+  const grid = mountGridLayer(mount);
+  grid.update(editor.view());
   let requestDrawImpl: () => void = () => undefined;
   const requestDraw = (): void => {
     requestDrawImpl();
@@ -213,6 +218,7 @@ export function createStage(
       editor.pointer("move", pointer);
     }
     const view = editor.view();
+    grid.update(view);
     const model = updateIndex();
     const preview = model.preview;
     const captured = new Set(activePointer === undefined ? [] : view.selection);
@@ -532,6 +538,7 @@ export function createStage(
       }
       assetCache.clear();
       stage.destroy();
+      grid.dispose();
       mount.remove();
       container.style.touchAction = oldTouchAction;
     },

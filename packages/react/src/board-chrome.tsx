@@ -41,7 +41,9 @@ import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Result, Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
+import { gridStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
+import { GridViewMenu } from "./board-grid";
 import { boardElements } from "./board-dom";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import {
@@ -369,6 +371,37 @@ export function BoardRoot({
             event.preventDefault();
             sections.list();
             return;
+          }
+          if (
+            writable &&
+            target.matches("[data-blanco-stage]") &&
+            (phoneLayout ? phone.read().mode === "select" : editor.view().tool === selectTool) &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey
+          ) {
+            const { selection, grid } = editor.view();
+            const x = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+            const y = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+            if (selection.length && (x || y)) {
+              const ids = editor.session
+                .snapshot()
+                .scene.nodes.filter(({ id }) => selection.includes(id))
+                .map(({ id }) => id);
+              if (!ids.length) return;
+              event.preventDefault();
+              const step = grid?.snap ? gridStep : event.shiftKey ? 10 : 1;
+              const moved = editor.execute(
+                "core.node.move",
+                { ids, delta: { x: x * step, y: y * step } },
+                "keyboard",
+              );
+              if (!moved.ok) {
+                setProblem(moved.problem);
+                onProblem?.(moved.problem);
+              }
+              return;
+            }
           }
           if (
             (tablet || sections.mode === "closed") &&
@@ -1231,6 +1264,7 @@ function DesktopToolbar({
               >
                 <Button variant="ghost">Fit selection</Button>
               </MenuItem>
+              <GridViewMenu />
             </Menu>
           </div>
         </>

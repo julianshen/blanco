@@ -1,6 +1,7 @@
 import type {
   AssetMediaType,
   Id,
+  JsonValue,
   Result,
   Scene,
   SceneAsset,
@@ -35,6 +36,11 @@ export interface IndexedDbBackendOptions {
   readonly name?: string;
 }
 
+export interface LocalSettings {
+  read(key: string): Promise<Result<JsonValue | undefined>>;
+  write(key: string, value: JsonValue): Promise<Result<void>>;
+}
+
 function stripBoardId<T extends { readonly boardId: Id }>(record: T): Omit<T, "boardId"> {
   return Object.fromEntries(Object.entries(record).filter(([key]) => key !== "boardId")) as Omit<
     T,
@@ -49,11 +55,37 @@ const reopenStores = REOPEN_ORDER.filter((name) => name !== "txnDrafts");
  * IndexedDB-backed `LocalBackend` using the `store.ts` schema and write groups. [arch p12]
  * [draft] Resolves writes only on `transaction.oncomplete` (hard rule 8).
  */
-export function createIndexedDbBackend(options: IndexedDbBackendOptions): LocalBackend {
+export function createIndexedDbBackend(
+  options: IndexedDbBackendOptions,
+): LocalBackend & { readonly settings: LocalSettings } {
   const { getDb, onVersionChange } = createDatabaseHandle(options);
 
   return {
     onVersionChange,
+    settings: {
+      async read(key) {
+        try {
+          const value = await runTx(await getDb(), ["settings"], "readonly", async (tx) => {
+            const record = (await idbRequest(tx.objectStore("settings").get([key]))) as
+              { readonly value: JsonValue } | undefined;
+            return record?.value;
+          });
+          return { ok: true, value };
+        } catch (error) {
+          return { ok: false, problem: openProblem(error, key) };
+        }
+      },
+      async write(key, value) {
+        try {
+          await runTx(await getDb(), ["settings"], "readwrite", async (tx) => {
+            await idbRequest(tx.objectStore("settings").put({ key, value }));
+          });
+          return { ok: true, value: undefined };
+        } catch (error) {
+          return { ok: false, problem: openProblem(error, key) };
+        }
+      },
+    },
 
     async prepare(boardId) {
       try {

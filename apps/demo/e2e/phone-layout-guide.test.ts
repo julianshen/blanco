@@ -86,9 +86,9 @@ test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
   await blank(page);
   await more(page).tap();
   await expect(sheet(page)).toBeVisible();
-  await expect(sheet(page).getByRole("button", { name: "Lines" })).toHaveAccessibleDescription(
-    "Coming soon",
-  );
+  const grid = sheet(page).getByRole("group", { name: "Grid" });
+  await expect(grid.getByRole("button", { name: "Dots" })).toHaveAttribute("aria-pressed", "true");
+  await expect(grid.getByRole("button", { name: "Lines" })).toBeEnabled();
   await page.screenshot({ path: info.outputPath("phone-390-more.png") });
   await sheet(page).getByRole("button", { name: "Pen", exact: true }).tap();
   await expect(sheet(page)).toHaveCount(0);

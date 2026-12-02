@@ -1,6 +1,6 @@
 import { compareOrder, LIMITS, validateScene } from "@blanco/model";
 import type { Endpoint, JsonValue, Op, Point, Result, Scene, SceneNode } from "@blanco/model";
-import { unionBounds, poseToTransform } from "@blanco/geometry";
+import { unionBounds, poseToTransform, snapGridEndpoint, snapGridPoint } from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
 import type { CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
@@ -20,6 +20,7 @@ import {
   world,
   convertPose,
   translated,
+  snapPlacement,
   box,
   placed,
   siblings,
@@ -305,7 +306,10 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         parentId,
         lastKey(scene, parentId),
       );
-      plan.ops.push({ op: "node.add", node });
+      plan.ops.push({
+        op: "node.add",
+        node: { ...node, pose: snapPlacement(context, scene, node.type, parentId, node.pose) },
+      });
       plan.selection = [node.id];
       break;
     }
@@ -336,7 +340,14 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         };
         plan.ops.push({
           op: "node.add",
-          node: { ...n, pose: convertPose(poseToTransform(p), world(scene, parentId), p) },
+          node: {
+            ...n,
+            pose: convertPose(
+              poseToTransform(context.view.grid?.snap ? { ...p, ...snapGridPoint(p) } : p),
+              world(scene, parentId),
+              p,
+            ),
+          },
         });
       }
       plan.selection = plan.ops.flatMap((op) => (op.op === "node.add" ? [op.node.id] : []));
@@ -355,7 +366,17 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           `All objects are locked: ${plan.skipped.join(", ")}`,
           "RULE_VIOLATION",
         );
-      plan.ops = roots(scene, movable).map((n) => placed(n, translated(scene, n, delta)));
+      plan.ops = roots(scene, movable).flatMap((n) => {
+        const target = snapPlacement(
+          context,
+          scene,
+          n.type,
+          n.parentId,
+          translated(scene, n, delta),
+        );
+        if (context.view.grid?.snap && n.pose.x === target.x && n.pose.y === target.y) return [];
+        return [placed(n, target)];
+      });
       break;
     }
     case "core.node.setPose": {
@@ -364,7 +385,13 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const [node] = nodesFor(scene, [string(input["id"])]);
       if (!node) throw new CommandError("Missing node", "NOT_FOUND");
       requireUnlocked(scene, [node]);
-      plan.ops = [placed(node, target)];
+      const moved = target.x !== node.pose.x || target.y !== node.pose.y;
+      plan.ops = [
+        placed(
+          node,
+          moved ? snapPlacement(context, scene, node.type, node.parentId, target) : target,
+        ),
+      ];
       break;
     }
     case "core.node.delete": {
@@ -397,8 +424,9 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       );
     }
     case "core.template.insert": {
-      const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene),
-        position = point(input["position"]);
+      const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene);
+      const anchor = point(input["position"]);
+      const position = context.view.grid?.snap ? snapGridPoint(anchor) : anchor;
       if (!fragment.nodes.length && !fragment.edges.length)
         throw new CommandError("Empty template", "RULE_VIOLATION");
       const bounds = unionBounds(fragment.nodes.map((n) => box(context, fragment, n)));
@@ -440,13 +468,15 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         return value.order;
       };
       const order = key(neighbor(after), neighbor(before));
+      const target = convertPose(world(scene, n.id), world(scene, parent), n.pose);
       plan.ops = [
         {
           op: "node.place",
           id: n.id,
           parentId: parent,
           order,
-          pose: convertPose(world(scene, n.id), world(scene, parent), n.pose),
+          pose:
+            parent !== n.parentId ? snapPlacement(context, scene, n.type, parent, target) : target,
           between: { after, before },
         },
       ];
@@ -638,8 +668,8 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           id: context.newId(),
           type,
           v: 1,
-          a,
-          b,
+          a: context.view.grid?.snap ? snapGridEndpoint(a) : a,
+          b: context.view.grid?.snap ? snapGridEndpoint(b) : b,
           order: key([...scene.edges].sort(compareOrder).at(-1)?.order ?? null),
           props,
           texts,

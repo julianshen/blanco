@@ -9,13 +9,14 @@ import {
   type ReactNode,
 } from "react";
 import { createEditor, type CommandOutcome, type Editor, type Plugin } from "@blanco/editor";
+import type { GridPreferences } from "@blanco/geometry";
 import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@blanco/model";
 import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
 import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
-import type { BoardProviderProps, PresentationPlugin } from "./contracts";
+import type { BoardProviderProps, GridPreferenceStore, PresentationPlugin } from "./contracts";
 import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
 import type { FocusTargets } from "./focus-targets";
 import { createViewPresence, type ViewPresence } from "./presence";
@@ -29,6 +30,7 @@ export interface ShapeStore {
 
 interface BoardContextValue {
   readonly editor: Editor;
+  readonly setGrid: (grid: GridPreferences) => void;
   readonly attribution: ChangeAttributionStore;
   readonly shapeStore: ShapeStore;
   readonly panelStore: PanelStore;
@@ -122,6 +124,8 @@ export function createShapeStore(editor: Editor): ShapeStore {
 
 interface Instance {
   editor: Editor;
+  setGrid: (grid: GridPreferences) => void;
+  stopGrid?: Cleanup;
   attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
   shapeStore: ShapeStore;
@@ -138,6 +142,7 @@ function createInstance(
   plugins: readonly Plugin[],
   newId: () => Id,
   role: Role | undefined,
+  gridPreferences: GridPreferenceStore | undefined,
 ): Instance {
   const panelStore = createPanelStore();
   const presentationCleanups: (() => void)[] = [];
@@ -179,8 +184,17 @@ function createInstance(
     const result = present(panelStore);
     if (result.ok) presentationCleanups.push(result.value);
   }
+  if (gridPreferences) editor.setGrid(gridPreferences.read());
+  const stopGrid = gridPreferences?.subscribe(() => {
+    editor.setGrid(gridPreferences.read());
+  });
   return {
     editor,
+    setGrid: (grid) => {
+      if (gridPreferences) gridPreferences.set(grid);
+      else editor.setGrid(grid);
+    },
+    ...(stopGrid ? { stopGrid } : {}),
     attribution: createChangeAttributionStore(editor),
     phone,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
@@ -223,6 +237,7 @@ function createInstance(
 }
 
 function disposeInstance(instance: Instance): void {
+  instance.stopGrid?.();
   instance.disposeFocusTargets();
   instance.attribution.dispose();
   instance.presence?.dispose();
@@ -242,6 +257,7 @@ interface ActiveInstance extends Instance {
   readonly plugins: readonly Plugin[];
   readonly newId: () => Id;
   readonly role: Role | undefined;
+  readonly gridPreferences: GridPreferenceStore | undefined;
 }
 
 /** The host may supply its own registered Select tool. [draft] */
@@ -256,6 +272,7 @@ export function BoardProvider(
     shortcuts,
     selectTool = "core.select",
     onProblem,
+    gridPreferences,
     children,
   } = props;
   const [active, setActive] = useState<ActiveInstance | null>(null);
@@ -280,25 +297,27 @@ export function BoardProvider(
   );
 
   useEffect(() => {
-    const created = createInstance(session, plugins, newId, role);
-    setActive({ session, plugins, newId, role, ...created });
+    const created = createInstance(session, plugins, newId, role, gridPreferences);
+    setActive({ session, plugins, newId, role, gridPreferences, ...created });
     return () => {
       disposeInstance(created);
     };
-  }, [session, plugins, newId, role]);
+  }, [session, plugins, newId, role, gridPreferences]);
 
   const ready =
     active !== null &&
     active.session === session &&
     active.plugins === plugins &&
     active.newId === newId &&
-    active.role === role;
+    active.role === role &&
+    active.gridPreferences === gridPreferences;
 
   const value = useMemo<BoardContextValue | null>(
     () =>
       ready
         ? {
             editor: active.editor,
+            setGrid: active.setGrid,
             attribution: active.attribution,
             phone: active.phone,
             shapeStore: active.shapeStore,

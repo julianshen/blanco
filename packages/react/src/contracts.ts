@@ -8,11 +8,19 @@
 
 import type { ComponentType, ReactNode } from "react";
 import type { Editor, Plugin } from "@blanco/editor";
+import type { GridPreferences } from "@blanco/geometry";
 import type { Cleanup, Id, Problem, Result, Role, SceneNode } from "@blanco/model";
 import type { Session } from "@blanco/session";
 
 /** Overridable colour tokens. Names follow docs/design/tokens.json. [product p13 "brand colors"] */
 export type Theme = Readonly<Record<string, string>>;
+
+/** A host may share its personal board settings across panes of the same board. */
+export interface GridPreferenceStore {
+  read(): GridPreferences;
+  subscribe(listener: () => void): Cleanup;
+  set(grid: GridPreferences): void;
+}
 
 /** [product p13 "The host supplies locale, theme, role, session and plugins"] */
 export interface BoardProviderProps {
@@ -33,6 +41,7 @@ export interface BoardProviderProps {
   readonly role?: Role;
   /** Remaps shortcuts by command id. [product p13] */
   readonly shortcuts?: Readonly<Record<string, string>>;
+  readonly gridPreferences?: GridPreferenceStore;
   readonly onProblem?: (problem: Problem) => void;
   readonly children: ReactNode;
 }

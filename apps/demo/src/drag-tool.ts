@@ -1,7 +1,13 @@
 import type { Plugin, ToolDefinition, ToolPointer } from "@blanco/editor";
-import type { Point, SceneNode } from "@blanco/model";
+import { snapGridPose } from "@blanco/editor";
+import type { Point, Pose, SceneNode } from "@blanco/model";
 /** [draft] Minimal single-root-node drag for the demo until the full selection tool lands. */
 type ObservePointer = (phase: string, pointer: ToolPointer) => void;
+
+function dragPose(node: SceneNode, dx: number, dy: number, snap: boolean): Pose {
+  const target = { ...node.pose, x: node.pose.x + dx, y: node.pose.y + dy };
+  return snap && node.type !== "core.freehand" ? snapGridPose(target) : target;
+}
 
 export function demoDragTool(observe?: ObservePointer): ToolDefinition {
   let lastPointer: ToolPointer | null = null;
@@ -24,11 +30,12 @@ export function demoDragTool(observe?: ObservePointer): ToolDefinition {
         nodes: [
           {
             ...start.node,
-            pose: {
-              ...start.node.pose,
-              x: start.node.pose.x + pointer.world.x - start.point.x,
-              y: start.node.pose.y + pointer.world.y - start.point.y,
-            },
+            pose: dragPose(
+              start.node,
+              pointer.world.x - start.point.x,
+              pointer.world.y - start.point.y,
+              context.view.grid?.snap ?? false,
+            ),
           },
         ],
         edges: [],
@@ -45,6 +52,8 @@ export function demoDragTool(observe?: ObservePointer): ToolDefinition {
         dy = pointer.world.y - saved.point.y;
       const current = context.session.snapshot().scene.nodes.find((n) => n.id === saved.node.id);
       if (current?.parentId !== saved.node.parentId || current.locked || (!dx && !dy)) return;
+      const pose = dragPose(current, dx, dy, context.view.grid?.snap ?? false);
+      if (pose.x === current.pose.x && pose.y === current.pose.y) return;
       context.commit(
         [
           {
@@ -52,7 +61,7 @@ export function demoDragTool(observe?: ObservePointer): ToolDefinition {
             id: current.id,
             parentId: current.parentId,
             order: current.order,
-            pose: { ...current.pose, x: current.pose.x + dx, y: current.pose.y + dy },
+            pose,
           },
         ],
         "Move object",

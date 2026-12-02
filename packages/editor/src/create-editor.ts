@@ -72,6 +72,7 @@ type ViewDep =
   | "groupPath"
   | "tool"
   | "focus"
+  | "grid"
   | "following"
   | "previousCamera"
   | "presentation";
@@ -180,6 +181,7 @@ export const createEditor: CreateEditor = (
       if (!sameIds(prev.groupPath, viewState.groupPath)) changedDeps.push("groupPath");
       if (prev.tool !== viewState.tool) changedDeps.push("tool");
       if (prev.focus !== viewState.focus) changedDeps.push("focus");
+      if (prev.grid !== viewState.grid) changedDeps.push("grid");
       if (prev.following !== viewState.following) changedDeps.push("following");
       if (prev.presentation !== viewState.presentation) changedDeps.push("presentation");
       invalidateViewDeps(changedDeps);
@@ -338,6 +340,10 @@ export const createEditor: CreateEditor = (
       },
     };
     const recordedView: ViewState = {
+      get grid() {
+        deps.add("grid");
+        return baseView.grid;
+      },
       get camera() {
         return recordedCamera;
       },
@@ -422,6 +428,10 @@ export const createEditor: CreateEditor = (
   return {
     session,
     view: () => viewState,
+    setGrid(grid) {
+      if (viewState.grid?.mode !== grid.mode || viewState.grid.snap !== grid.snap)
+        setView({ grid: { ...grid } });
+    },
     shape: (type) => registry.shapes.get(type),
     painter: (type) => registry.painters.get(type),
     subscribeView(listener): Cleanup {

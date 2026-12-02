@@ -1,6 +1,7 @@
 import { compareOrder, keyBetween } from "@blanco/model";
 import type { Op, Pose, Result, SceneNode } from "@blanco/model";
 import type { Availability, CommandDefinition, CommandOutcome } from "./contracts";
+import { snapPlacement } from "./object-command-data";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -107,7 +108,7 @@ export function createAssetInsertCommand(): CommandDefinition {
         v: 1,
         parentId,
         order,
-        pose,
+        pose: snapPlacement(context, session.snapshot().scene, "core.image", parentId, pose),
         props: { assetId },
         texts: { alt: "" },
         assetIds: [],

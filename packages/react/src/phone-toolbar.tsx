@@ -24,6 +24,7 @@ import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
 import { useSections } from "./board-sections";
+import { PhoneGridView } from "./board-grid";
 import { useSearchState } from "./board-search";
 import { sectionName } from "./section-list";
 import { editableNode } from "./canvas-editing";
@@ -296,17 +297,7 @@ function PhoneMenuSheet({
                 ))}
             </section>
           )}
-          {canvasTools && (
-            <section className="blanco-phone-view" aria-label="View">
-              <h3>View</h3>
-              <div role="group" aria-label="Grid">
-                <span className="blanco-phone-grid-current">Dots</span>
-                <PhoneActionButton reason="Coming soon">Lines</PhoneActionButton>
-                <PhoneActionButton reason="Coming soon">None</PhoneActionButton>
-              </div>
-              <PhoneActionButton reason="Coming soon">Snap to grid · Off</PhoneActionButton>
-            </section>
-          )}
+          {canvasTools && <PhoneGridView />}
           {(["Undo", "Redo"] as const).map((label) => {
             const id = `core.history.${label.toLowerCase()}`;
             const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;

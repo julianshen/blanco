@@ -14,7 +14,7 @@ import {
   type LeaseClaim,
 } from "@blanco/local";
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
-import { Board, useEditor } from "@blanco/react";
+import { Board, useEditor, type GridPreferenceStore } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, font } from "@blanco/theme";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
@@ -24,6 +24,7 @@ import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
 import { BoardViews } from "./board-views";
 import { demoPlugin } from "./drag-tool";
+import { createBoardGrid } from "./grid-preferences";
 import { ExampleContents, exampleView, type ExampleView } from "./example-view";
 import { demoActorId, examples, type Example } from "./examples";
 import {
@@ -107,7 +108,10 @@ async function mount(): Promise<void> {
   const catalog = createBoardCatalog(indexedDB, backend);
   const temporary = new Map<
     Id,
-    BoardEntry & { readonly backend: ReturnType<typeof createMemoryBackend> }
+    BoardEntry & {
+      readonly backend: ReturnType<typeof createMemoryBackend>;
+      readonly gridPreferences: GridPreferenceStore;
+    }
   >();
   let session: Session | null = null;
   let closed = false;
@@ -191,7 +195,11 @@ async function mount(): Promise<void> {
     const saved = await catalog.create(entry);
     if (!saved.ok) {
       if (saved.problem.code !== "UNAVAILABLE") return saved;
-      temporary.set(entry.record.boardId, { ...entry, backend: createMemoryBackend() });
+      temporary.set(entry.record.boardId, {
+        ...entry,
+        backend: createMemoryBackend(),
+        gridPreferences: createBoardGrid(undefined),
+      });
     }
     if (!closed) location.hash = boardLink(entry.record.boardId);
     return { ok: true, value: undefined };
@@ -382,6 +390,17 @@ async function mount(): Promise<void> {
       start("Could not open this saved local board. Its saved content is unchanged.");
       return;
     }
+    const gridKey = `grid:${id}`;
+    const savedGrid = tabOnly ? undefined : await backend.settings.read(gridKey);
+    const gridPreferences =
+      temporary.get(id)?.gridPreferences ??
+      createBoardGrid(savedGrid?.ok ? savedGrid.value : undefined, ({ mode, snap }) => {
+        void backend.settings.write(gridKey, { mode, snap });
+      });
+    if (isClosed() || version !== routeVersion) {
+      await local.close();
+      return;
+    }
     const archive = content.value.archive;
     const assetsSession = archive ? importedAssets(local, archive) : local;
     const volatileStatus = { kind: "local", durable: false, tabOnly: true } as const;
@@ -406,6 +425,7 @@ async function mount(): Promise<void> {
           session={source}
           plugins={plugins}
           example={example}
+          gridPreferences={gridPreferences}
           primary={(viewControl, selectTool) => (
             <Demo
               observe={observe}

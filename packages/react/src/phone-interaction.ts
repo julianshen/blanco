@@ -1,5 +1,11 @@
 import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/editor";
-import { applyTransform, invertTransform, screenToWorld, worldToScreen } from "@blanco/geometry";
+import {
+  applyTransform,
+  invertTransform,
+  screenToWorld,
+  snapGridPose,
+  worldToScreen,
+} from "@blanco/geometry";
 import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
@@ -252,8 +258,20 @@ export function createPhoneInteraction(
           const node = scene.nodes.find((current) => current.id === id);
           if (!node) return [];
           const shift = localVector(scene.nodes, node.parentId, world);
+          const pose = { ...node.pose, x: node.pose.x + shift.x, y: node.pose.y + shift.y };
           return [
-            { ...node, pose: { ...node.pose, x: node.pose.x + shift.x, y: node.pose.y + shift.y } },
+            {
+              ...node,
+              pose:
+                context.view.grid?.snap && node.type !== "core.freehand"
+                  ? snapGridPose(
+                      pose,
+                      node.parentId === null
+                        ? undefined
+                        : nodeTransform(scene.nodes, node.parentId),
+                    )
+                  : pose,
+            },
           ];
         }),
         edges: [],
