@@ -19,7 +19,7 @@
 }
 
 .demo-shared-launch :is(button, input, select),
-.demo-shared-header :is(summary, a) {
+.demo-board-links :is(button, a) {
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
@@ -32,37 +32,16 @@
   color: var(--shared-danger);
 }
 
-.demo-shared-header {
-  display: flex;
+.demo-header-notices {
   position: relative;
-  z-index: 3;
-  background: var(--shared-panel);
+  z-index: 2;
 }
 
-.demo-shared-header > header {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.demo-shared-header h1 {
-  overflow-wrap: anywhere;
-}
-
-.demo-shared-header > output {
-  margin-inline: var(--shared-gap);
-  align-self: center;
-}
-
-.demo-shared-header > .demo-shared-history-notice {
+.demo-header-notices > .demo-shared-history-notice {
   box-sizing: border-box;
   max-inline-size: 100%;
   margin: 0;
   padding: var(--shared-gap);
-}
-
-[data-blanco-phone] .demo-shared-header > .demo-shared-history-notice {
-  flex-basis: 100%;
 }
 
 .demo-shared-overflow {
@@ -85,26 +64,22 @@
   color: var(--shared-danger);
 }
 
-.demo-shared-header details {
-  position: relative;
-  align-self: center;
+.demo-board-links {
+  position: absolute;
+  z-index: 6;
+  inset-inline-end: var(--shared-gap);
+  padding: var(--shared-gap);
+  background: var(--shared-panel);
+  border: thin solid var(--shared-border);
 }
 
-.demo-shared-header nav {
+.demo-board-links section,
+.demo-board-links nav {
   display: grid;
-  position: absolute;
-  inset-inline-end: 0;
-  min-width: max-content;
-  background: var(--shared-panel);
-  border: 1px solid var(--shared-border);
 }
 
 .demo-shared .demo-diagram {
   padding-block-start: var(--shared-gap);
-}
-
-[data-blanco-phone] .demo-board-navigation {
-  inset-block-end: calc(var(--phone-bar-height) + var(--split-pad));
 }
 
 [data-blanco-phone] .demo-shared-image-notices {
@@ -122,12 +97,6 @@
   list-style: none;
 }
 
-.demo-shared-header {
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.demo-share-trigger,
 .demo-share-dialog :is(button, select, input) {
   box-sizing: border-box;
   min-width: var(--shared-target);
@@ -140,7 +109,6 @@
   font: inherit;
 }
 
-.demo-share-trigger,
 .demo-share-dialog button[type="submit"] {
   border-color: var(--share-action);
   background: var(--share-action);
@@ -151,7 +119,6 @@
   font-size: var(--share-input-size);
 }
 
-.demo-share-trigger:focus-visible,
 .demo-share-dialog :focus-visible {
   outline: 2px solid var(--share-focus);
   outline-offset: 2px;

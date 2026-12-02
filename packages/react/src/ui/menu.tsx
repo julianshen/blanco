@@ -7,11 +7,13 @@ export function Menu({
   label,
   children,
   buttonGroup = false,
+  placement = "rail",
 }: {
   readonly trigger: ReactElement;
   readonly label: string;
   readonly children: ReactNode;
   readonly buttonGroup?: boolean;
+  readonly placement?: "rail" | "header";
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -46,12 +48,17 @@ export function Menu({
         <Primitive.Portal container={container}>
           <Primitive.Content
             className="blanco-ui-menu"
-            side="right"
-            align="start"
+            side={placement === "header" ? "bottom" : "right"}
+            align={placement === "header" ? "end" : "start"}
             sideOffset={size.space["2"]}
             role={buttonGroup ? "group" : "menu"}
             aria-label={label}
             aria-labelledby={undefined}
+            onCloseAutoFocus={(event) => {
+              if (placement !== "header" || !anchor) return;
+              const { activeElement, body } = anchor.ownerDocument;
+              if (activeElement !== body && activeElement !== anchor) event.preventDefault();
+            }}
             loop
           >
             {children}

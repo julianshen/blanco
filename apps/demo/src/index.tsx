@@ -11,6 +11,7 @@ import {
   createLocalAdapter,
   createMemoryBackend,
   webLocksOwnership,
+  type LeaseClaim,
 } from "@blanco/local";
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor } from "@blanco/react";
@@ -33,7 +34,7 @@ import {
   normalizeImportedAssetIds,
 } from "./imported-boards";
 import { InsertImage } from "./insert-image";
-import { saveEditableFile } from "./native-download";
+import { saveEditableFile, saveSessionEditableFile } from "./native-download";
 import { OfflineStatus } from "./offline-status";
 import { StartPage } from "./start-page";
 import "./fonts.css";
@@ -229,9 +230,9 @@ async function mount(): Promise<void> {
       unavailable: !saved.ok,
     };
   };
-  const rename = async (id: Id, title: string): Promise<Result<void>> => {
+  const rename = async (id: Id, title: string, claim?: LeaseClaim): Promise<Result<void>> => {
     const entry = temporary.get(id);
-    if (!entry) return catalog.rename(id, title);
+    if (!entry) return catalog.rename(id, title, claim);
     temporary.set(id, { ...entry, record: { ...entry.record, title } });
     return { ok: true, value: undefined };
   };
@@ -316,17 +317,40 @@ async function mount(): Promise<void> {
     }
     const stored = content.value.backend;
     const tabOnly = temporary.has(id);
+    let boardTitle = entry.value.record.title;
+    let claim: LeaseClaim | undefined;
+    let writing = Promise.resolve();
+    const writeInOrder = (operation: () => Promise<Result<void>>): Promise<Result<void>> => {
+      const result = writing.then(operation);
+      writing = result.then(
+        () => undefined,
+        () => undefined,
+      );
+      return result;
+    };
     const opened = await createLocalAdapter({
-      backend: e2e
-        ? {
-            ...stored,
-            async applyTransaction(...args: Parameters<typeof stored.applyTransaction>) {
-              writes++;
-              if (gate) await gate;
-              return stored.applyTransaction(...args);
-            },
-          }
-        : stored,
+      backend: {
+        ...stored,
+        async takeLease(...args) {
+          const result = await stored.takeLease(...args);
+          if (result.ok && result.value.kind === "acquired") claim = result.value.claim;
+          return result;
+        },
+        applyTransaction(write, lease) {
+          if (e2e) writes++;
+          return writeInOrder(async () => {
+            if (e2e && gate) await gate;
+            return stored.applyTransaction(
+              {
+                ...write,
+                board: { ...write.board, title: boardTitle },
+                scene: { ...write.scene, title: boardTitle },
+              },
+              lease,
+            );
+          });
+        },
+      },
       rules: rules.value,
       actorId: demoActorId,
       tabId: crypto.randomUUID(),
@@ -386,6 +410,16 @@ async function mount(): Promise<void> {
             <Demo
               observe={observe}
               importFile={importFile}
+              initialTitle={boardTitle}
+              rename={(title) =>
+                writeInOrder(async () => {
+                  if (!claim && !tabOnly)
+                    return fileProblem("CONFLICT", "This board is open in another tab");
+                  const result = await rename(id, title, claim);
+                  if (result.ok) boardTitle = title;
+                  return result;
+                })
+              }
               viewControl={viewControl}
               source={source}
               example={example}
@@ -424,19 +458,36 @@ function Demo({
   observe,
   importFile,
   viewControl,
+  initialTitle,
+  rename,
   source,
   example,
   selectTool,
 }: {
   readonly observe: ((editor: Editor, disposeStage: () => void) => () => void) | undefined;
   readonly importFile: (file: File) => Promise<Result<void>>;
-  readonly viewControl: ReactNode;
+  readonly viewControl: { readonly label: string; readonly onSelect: () => void };
+  readonly initialTitle: string;
+  readonly rename: (title: string) => Promise<Result<void>>;
   readonly source: Session;
   readonly example: ExampleView;
   readonly selectTool: string;
 }): ReactNode {
   const editor = useEditor();
   const [canvasVisible, setCanvasVisible] = useState(true);
+  const [title, setTitle] = useState(initialTitle);
+  const [fileAction, setFileAction] = useState<"picture" | "import">();
+  const [fileIssue, setFileIssue] = useState("");
+  const saveNative = (): void => {
+    setFileIssue("");
+    void saveSessionEditableFile(source, title)
+      .then((result) => {
+        if (!result.ok) setFileIssue(result.problem.message);
+      })
+      .catch((error: unknown) => {
+        setFileIssue(error instanceof Error ? error.message : "The file operation failed");
+      });
+  };
   useEffect(() => {
     editor.execute("core.tool.set", { tool: selectTool }, "host");
     return observe?.(editor, () => {
@@ -447,32 +498,93 @@ function Demo({
   const moreActions = (
     <>
       <a href="#">Your boards</a>
-      <BoardFiles importFile={importFile} source={source} />
+      <BoardFiles importFile={importFile} source={source} title={title} />
     </>
   );
   return (
     <>
-      <div className="demo-board-header">
-        <Board.Header
-          leading={
-            <a href="#" className="board-home">
-              Your boards
-            </a>
-          }
-        />
-        <OfflineStatus />
-      </div>
-      <div className="demo-desktop-actions">
-        <BoardFiles importFile={importFile} source={source} />
-      </div>
-      <ExampleContents
-        example={example}
-        canvasVisible={canvasVisible}
-        primary
-        insertActions={<InsertImage />}
-        moreActions={moreActions}
+      <Board.Header
+        leading={
+          <a href="#" className="blanco-header-logo" aria-label="Your boards">
+            b
+          </a>
+        }
+        title={title}
+        onRename={async (name) => {
+          const result = await rename(name);
+          if (result.ok) setTitle(name);
+          return result;
+        }}
+        moreEntries={[
+          {
+            label: "Export PNG or SVG",
+            onSelect: () => {
+              setFileAction("picture");
+            },
+          },
+          { label: "Save editable file", onSelect: saveNative },
+          {
+            label: "Import .blanco",
+            onSelect: () => {
+              setFileAction("import");
+            },
+          },
+          viewControl,
+        ]}
+        primaryAction={
+          <button
+            className="demo-header-primary demo-desktop-only"
+            type="button"
+            onClick={() => {
+              setFileAction((action) => (action === "picture" ? undefined : "picture"));
+            }}
+          >
+            Export
+          </button>
+        }
       />
-      <div className="demo-primary-view-control">{viewControl}</div>
+      <OfflineStatus />
+      {fileIssue && (
+        <p className="demo-header-notice" role="alert">
+          {fileIssue}
+        </p>
+      )}
+      <div
+        className="demo-desktop-only demo-header-file-panel"
+        data-blanco-header-tools=""
+        hidden={!fileAction}
+      >
+        {fileAction && (
+          <BoardFiles
+            key={fileAction}
+            importFile={importFile}
+            source={source}
+            title={title}
+            desktop={{
+              action: fileAction,
+              close: () => {
+                setFileAction(undefined);
+              },
+            }}
+          />
+        )}
+      </div>
+      <InsertImage>
+        {(open) => (
+          <ExampleContents
+            example={example}
+            canvasVisible={canvasVisible}
+            primary
+            insertImage={open}
+            moreActions={moreActions}
+          />
+        )}
+      </InsertImage>
+      <div className="demo-primary-view-control demo-phone-only">
+        <button className="demo-split-control" type="button" onClick={viewControl.onSelect}>
+          {viewControl.label}
+        </button>
+      </div>
     </>
   );
 }

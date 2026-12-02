@@ -10,7 +10,13 @@ interface UploadRow {
   readonly problem?: string;
 }
 
-export function InsertImage({ shared }: { readonly shared?: SharedClientSession } = {}): ReactNode {
+export function InsertImage({
+  shared,
+  children,
+}: {
+  readonly shared?: SharedClientSession;
+  readonly children: (open: (() => void) | undefined) => ReactNode;
+}): ReactNode {
   const editor = useEditor();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
@@ -63,7 +69,7 @@ export function InsertImage({ shared }: { readonly shared?: SharedClientSession 
     [shared, updateUpload],
   );
   const canInsert = editor.session.capabilities.includes("assets");
-  if (!canInsert || (shared && shared.role !== "owner" && shared.role !== "editor")) return null;
+  const allowed = canInsert && (!shared || shared.role === "owner" || shared.role === "editor");
   function stage(file: File): void {
     setBusy(true);
     setError("");
@@ -92,94 +98,75 @@ export function InsertImage({ shared }: { readonly shared?: SharedClientSession 
       });
   }
   return (
-    <section
-      aria-label="Insert image"
-      style={{
-        display: "grid",
-        gap: size.space["1"],
-        background: color["surface.panel"],
-        borderRadius: size.radius.md,
-        padding: size.space["2"],
-      }}
-    >
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => inputRef.current?.click()}
-        style={{
-          cursor: busy ? "wait" : "pointer",
-          minHeight: size["target.min"],
-          paddingInline: size.space["3"],
-          border: `1px solid ${color["border.default"]}`,
-          borderRadius: size.radius.sm,
-          background: color["surface.panel"],
-          color: color["text.primary"],
-          font: "inherit",
-        }}
-      >
-        Insert image
-      </button>
-      <input
-        ref={inputRef}
-        type="file"
-        aria-label="Insert image file"
-        aria-hidden="true"
-        tabIndex={-1}
-        accept="image/png,image/jpeg,image/webp"
-        disabled={busy}
-        style={{ display: "none" }}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) stage(file);
-        }}
-      />
-      {uploads.length > 0 && (
-        <ul aria-label="Image uploads">
-          {uploads.map(({ assetId, name, problem }) => (
-            <li key={assetId}>
-              {problem === undefined ? (
-                <span role="status">{name} · Upload pending</span>
-              ) : (
-                <>
-                  <span role="alert">
-                    {name} · {problem}
-                  </span>
-                  <button
-                    type="button"
-                    style={{ minHeight: size["target.min"] }}
-                    onClick={() => {
-                      void shared?.assets.retry(assetId).then((result) => {
-                        if (!result.ok && shared.assets.status(assetId) !== "failed") {
-                          setError(result.problem.message);
-                        }
-                      });
-                    }}
-                  >
-                    Retry upload
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <span role="alert" style={{ color: color["text.danger"] }}>
-          {error}
-        </span>
-      )}
-      {unreserved && (
-        <button
-          type="button"
-          style={{ minHeight: size["target.min"] }}
-          onClick={() => {
-            stage(unreserved);
+    <>
+      {children(allowed ? () => inputRef.current?.click() : undefined)}
+      {allowed && (
+        <input
+          ref={inputRef}
+          type="file"
+          aria-label="Insert image file"
+          aria-hidden="true"
+          tabIndex={-1}
+          accept="image/png,image/jpeg,image/webp"
+          disabled={busy}
+          style={{ display: "none" }}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) stage(file);
           }}
-        >
-          Retry reservation
-        </button>
+        />
       )}
-    </section>
+      {allowed && (uploads.length > 0 || error || unreserved) && (
+        <section aria-label="Image insertion feedback" className="demo-image-feedback">
+          {uploads.length > 0 && (
+            <ul aria-label="Image uploads">
+              {uploads.map(({ assetId, name, problem }) => (
+                <li key={assetId}>
+                  {problem === undefined ? (
+                    <span role="status">{name} · Upload pending</span>
+                  ) : (
+                    <>
+                      <span role="alert">
+                        {name} · {problem}
+                      </span>
+                      <button
+                        type="button"
+                        style={{ minHeight: size["target.min"] }}
+                        onClick={() => {
+                          void shared?.assets.retry(assetId).then((result) => {
+                            if (!result.ok && shared.assets.status(assetId) !== "failed") {
+                              setError(result.problem.message);
+                            }
+                          });
+                        }}
+                      >
+                        Retry upload
+                      </button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && (
+            <span role="alert" style={{ color: color["text.danger"] }}>
+              {error}
+            </span>
+          )}
+          {unreserved && (
+            <button
+              type="button"
+              style={{ minHeight: size["target.min"] }}
+              onClick={() => {
+                stage(unreserved);
+              }}
+            >
+              Retry reservation
+            </button>
+          )}
+        </section>
+      )}
+    </>
   );
 }

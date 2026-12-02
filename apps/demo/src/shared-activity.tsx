@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import "./shared-activity.css";
@@ -23,7 +24,7 @@ interface ActivityView {
   readonly session: SharedClientSession;
   readonly opened: boolean;
   readonly open: () => void;
-  readonly trigger: React.Ref<HTMLButtonElement>;
+  readonly trigger: RefObject<HTMLButtonElement | null>;
 }
 
 const ActivityContext = createContext<ActivityView | null>(null);
@@ -59,8 +60,10 @@ function useActivityRevision(session: SharedClientSession): number {
 export function ActivityHost({
   session,
   children,
+  moreTrigger,
 }: {
   readonly session: SharedClientSession;
+  readonly moreTrigger?: RefObject<HTMLButtonElement | null>;
   readonly children: ReactNode;
 }): ReactNode {
   const [opened, setOpened] = useState(false);
@@ -68,7 +71,7 @@ export function ActivityHost({
   const close = (returnFocus: boolean): void => {
     setOpened(false);
     if (!returnFocus) return;
-    const button = trigger.current;
+    const button = moreTrigger?.current ?? trigger.current;
     if (button?.getClientRects().length) button.focus({ preventScroll: true });
     else
       button
@@ -93,6 +96,10 @@ export function ActivityHost({
   );
 }
 
+export function useHeaderActivity(): (() => void) | undefined {
+  return useContext(ActivityContext)?.open;
+}
+
 export function ActivityAction({ phone = false }: { readonly phone?: boolean }): ReactNode {
   const view = useContext(ActivityContext);
   if (!view) return null;
@@ -104,6 +111,10 @@ export function ActivityAction({ phone = false }: { readonly phone?: boolean }):
       aria-expanded={view.opened}
       onClick={(event) => {
         if (phone) {
+          view.trigger.current =
+            event.currentTarget
+              .closest("[data-blanco-board]")
+              ?.querySelector<HTMLButtonElement>("[data-blanco-phone-more]") ?? null;
           event.currentTarget
             .closest('[role="dialog"]')
             ?.querySelector<HTMLButtonElement>("header button")

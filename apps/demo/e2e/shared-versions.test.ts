@@ -40,7 +40,10 @@ async function join(page: Page, service: Service, boardId: string, actor: string
 }
 
 const panel = (page: Page) => page.getByRole("dialog", { name: "Versions", exact: true });
-const versionsButton = (page: Page) => page.getByRole("button", { name: "Versions", exact: true });
+async function openVersions(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Versions", exact: true }).click({ timeout: 5_000 });
+}
 const card = (page: Page, title = "Walking time") =>
   page.getByRole("button", { name: `TR-46 ${title}`, exact: true });
 
@@ -97,7 +100,7 @@ test("TASK-82 A-03: a stale restore requires a fresh preview and quarantines the
     await join(viewer, service, boardId, "viewer");
     await expect(ian.getByLabel("Save state", { exact: true })).toHaveText("Synced");
     await expect(ian.getByRole("status", { name: "Version notice" })).toBeEmpty();
-    await versionsButton(yuki).click({ timeout: 5_000 });
+    await openVersions(yuki);
     await create(yuki, "Walking time baseline");
     await expect(panel(yuki).getByRole("button", { name: /^Restore/u })).toHaveCount(0);
     await panel(yuki).getByRole("button", { name: "Close versions" }).click();
@@ -119,19 +122,19 @@ test("TASK-82 A-03: a stale restore requires a fresh preview and quarantines the
     });
     await imageCommit.toBe(true);
     await expect(card(yuki, "Updated estimate")).toBeVisible();
-    await versionsButton(viewer).click();
+    await openVersions(viewer);
     await expect(
       panel(viewer).getByRole("heading", { name: "Walking time baseline" }),
     ).toBeVisible();
     await expect(panel(viewer).getByRole("button", { name: "Create version" })).toHaveCount(0);
     await expect(panel(viewer).getByRole("button", { name: /^Restore/u })).toHaveCount(0);
     await panel(viewer).getByRole("button", { name: "Close versions" }).click();
-    await versionsButton(ian).click();
+    await openVersions(ian);
     await expect(panel(ian).getByText("Yuki", { exact: true })).toBeVisible();
     await expect(panel(ian).locator("time").first()).toHaveAttribute("datetime", /^\d{4}-/u);
     await create(ian, "Updated checkpoint");
     await panel(ian).getByRole("button", { name: "Close versions" }).click();
-    await versionsButton(ian).click();
+    await openVersions(ian);
     await expect(
       panel(ian).getByRole("list", { name: "Named versions" }).getByRole("heading"),
     ).toHaveText(["Updated checkpoint", "Walking time baseline"]);
@@ -240,7 +243,9 @@ test("TASK-82 A-03 Q-02: phone Versions opens under More with reachable controls
   const phone = await context.newPage();
   try {
     await join(phone, service, boardId, "ian");
-    await expect(versionsButton(phone)).toHaveCount(0);
+    await expect(
+      phone.locator("header.blanco-header").getByRole("button", { name: "Versions" }),
+    ).toHaveCount(0);
     await phone.getByRole("button", { name: "More", exact: true }).tap();
     await phone
       .getByRole("dialog", { name: "More" })

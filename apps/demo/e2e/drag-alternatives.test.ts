@@ -601,7 +601,8 @@ test("TASK-67: desktop Shift-click and phone Select multiple change only view se
 }) => {
   const desktop = { page, phone: false };
   const initial = await blank(desktop, 2);
-  await press(desktop, page.getByRole("button", { name: "Split view", exact: true }));
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   const right = page.getByRole("region", { name: "Right view" });
   const canvas = right.getByRole("region", { name: "Whiteboard" });
   for (const node of initial.scene.nodes)

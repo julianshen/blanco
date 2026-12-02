@@ -5,7 +5,8 @@ async function split(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
-  await page.getByRole("button", { name: "Split view" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   await expect(page.getByRole("region", { name: "Whiteboard" })).toHaveCount(2);
 }
 
@@ -72,7 +73,8 @@ test("D-05: split views share edits and isolate selection, camera, shortcuts and
 
   const oldLeft = await page.evaluateHandle(() => window.__blancoSplitViews?.get("left"));
   expect(await oldLeft.evaluate((read) => read?.().selectAvailable)).toBe(true);
-  await left.getByRole("button", { name: "Close left view" }).click();
+  await left.getByRole("button", { name: "More", exact: true }).click();
+  await left.getByRole("menuitem", { name: "Close left view", exact: true }).click();
   await expect(left).toHaveCount(0);
   await expect.poll(() => state("left")).toBeUndefined();
   await expect.poll(() => oldLeft.evaluate((read) => read?.().selectAvailable)).toBe(false);
@@ -104,7 +106,7 @@ test("D-05: split canvases sit side by side and stack below 600 pixels", async (
   expect(bottom.x).toBe(top.x);
   expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
 
-  await page.getByRole("button", { name: "Close right view" }).click();
+  await page.getByRole("button", { name: "Close right view", exact: true }).click();
   await expect(page.getByRole("region", { name: "Whiteboard" })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Whiteboard" })).toBeFocused();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");

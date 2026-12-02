@@ -41,8 +41,9 @@ test("B-01: the start page creates and opens a real shared board", async ({ page
   await page.getByRole("button", { name: "Create shared board" }).click();
   await expect(page.getByRole("heading", { name: "Shared planning" })).toBeVisible();
   await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
-  await expect(page.getByLabel("Connection state")).toHaveText("Online");
-  await page.getByText("Board links", { exact: true }).click();
+  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Board links", exact: true }).click();
   await expect(page.getByRole("link", { name: "Open as Yuki" })).toHaveAttribute(
     "href",
     /identity=yuki/,
@@ -152,7 +153,7 @@ test("B-05: Ian opens and syncs a board directly from an allowlisted demo port",
   expect(signedIn.status()).toBe(200);
   expect(signedIn.request().postDataJSON()).toEqual({ identity: "ian" });
   await expect(page.getByRole("heading", { name: "Direct reference server" })).toBeVisible();
-  await expect(page.getByLabel("Connection state")).toHaveText("Online");
+  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
   await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
   const board = new URL(page.url());
   expect(board.origin).toBe(service.origin);
@@ -431,13 +432,13 @@ async function moveHistoryCard(page: Page, column: "In Review" | "Backlog"): Pro
 }
 
 async function expectRestoredHeaderToFit(page: Page): Promise<void> {
-  const header = page.locator(".demo-shared-header");
-  await expect(header.getByRole("status", { name: "Connection state" })).toHaveText("Online");
-  await expect(header.getByRole("status", { name: "Version notice" })).toHaveText(
+  const header = page.locator("header.blanco-header");
+  await expect(header.getByRole("status", { name: "Save state" })).toHaveText("Synced");
+  await expect(page.getByRole("status", { name: "Version notice" })).toHaveText(
     "A version was restored",
   );
-  await expect(header.getByRole("status", { name: "Undo history" })).toBeVisible();
-  await expect(header.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+  await expect(page.getByRole("status", { name: "Undo history" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Comments", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Vera", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Yuki", exact: true })).toBeVisible();
   const controls = await header.locator(":is(h1, button, output, summary):visible").all();
@@ -723,14 +724,13 @@ test("T-03, hard rules 8 and 9: offline editing and lost ack survive a real rest
     await editTitle(ian, "Walking time", "Edited offline");
     await expect(card(ian, "Edited offline")).toBeVisible();
     await expect(card(yuki)).toBeVisible();
-    await expect(state).toContainText("1 change");
+    await expect(state).toHaveText("Offline · Pending sync · 1 change");
     expect(wire.sent.filter((frame) => frame.t === "submit")).toHaveLength(0);
     wire.holdAcks();
     await ian.context().setOffline(false);
     await expect(card(yuki, "Edited offline")).toBeVisible();
     await expect.poll(() => wire.received.filter((frame) => frame.t === "ack")).toHaveLength(1);
     await expect(state).toHaveText("Pending sync · 1 change");
-    await expect(ian.getByLabel("Connection state")).toHaveText("Syncing");
     const first = wire.sent.find((frame) => frame.t === "submit");
     expect(first).toBeDefined();
     await service.stop();
@@ -770,7 +770,8 @@ test("B-01, hard rule 10: viewer and commenter links are read only and the servi
   const ian = await browser.newPage();
   try {
     await join(ian, service, room, "ian");
-    await ian.getByText("Board links", { exact: true }).click();
+    await ian.getByRole("button", { name: "More", exact: true }).click();
+    await ian.getByRole("menuitem", { name: "Board links", exact: true }).click();
     for (const [actor, label] of [
       ["viewer", "View only"],
       ["commenter", "Comment only"],
@@ -781,9 +782,6 @@ test("B-01, hard rule 10: viewer and commenter links are read only and the servi
       try {
         await visitor.goto(new URL(link, service.origin).href);
         await expect(visitor.getByText(label, { exact: true })).toBeVisible();
-        await expect(visitor.getByLabel("Connection state")).toHaveText(
-          `Read-only · ${actor} access`,
-        );
         await card(visitor).click();
         await expect(visitor.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
         await expect(visitor.getByRole("button", { name: "Move to" })).toHaveCount(0);
@@ -959,7 +957,7 @@ test("B-01 TASK-71: an invited editor edits and responds to live demotion and re
     await expect(role).toHaveValue("editor");
     await role.selectOption("viewer");
     await dialog.getByRole("button", { name: "Save role for Yuki" }).click();
-    await expect(guest.getByLabel("Connection state")).toHaveText("Read-only · viewer access");
+    await expect(guest.getByText("View only", { exact: true })).toBeVisible();
     await expect(guest.getByText("Your access changed", { exact: true })).toBeVisible();
     await expect(guest.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
     await expect.poll(() => wire.received.filter((frame) => frame.t === "welcome")).toHaveLength(1);
@@ -994,7 +992,6 @@ test("B-01 TASK-71: the link grants viewer and commenter roles independently of 
       await guest.goto(`${service.origin}/?shared=1`);
       await redeemInvite(guest, link, actor);
       await expect(guest.getByText(label, { exact: true })).toBeVisible();
-      await expect(guest.getByLabel("Connection state")).toHaveText(`Read-only · ${role} access`);
       await card(guest).click();
       await expect(guest.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
       await expect(guest.getByRole("button", { name: "Sticky note", exact: true })).toHaveCount(0);
@@ -1305,7 +1302,9 @@ test("C-07 S4: an offline insert and a concurrent online insert merge after reco
     await Promise.all([appendTitle(ian, " online"), appendTitle(yuki, " offline")]);
     await expect(card(ian, "Walking time online")).toBeVisible();
     await expect(card(yuki, "Walking time offline")).toBeVisible();
-    await expect(yuki.getByLabel("Save state", { exact: true })).toContainText("1 change");
+    await expect(yuki.getByLabel("Save state", { exact: true })).toHaveText(
+      "Offline · Pending sync · 1 change",
+    );
 
     await yuki.context().setOffline(false);
     await expect(yuki.getByLabel("Save state", { exact: true })).toHaveText("Synced", {
@@ -1358,7 +1357,9 @@ test("TASK76-C01: Ian inserts an image and Yuki draws it live", async ({ browser
     for (const page of [ian, yuki]) {
       await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
     }
-    await expect(ian.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
+    await ian.getByRole("button", { name: "Insert", exact: true }).click();
+    await expect(ian.getByRole("menuitem", { name: "Insert image", exact: true })).toBeVisible();
+    await ian.keyboard.press("Escape");
     await selectSharedImage(ian);
     for (const page of [ian, yuki]) {
       await expectSharedImage(page);
@@ -1403,7 +1404,7 @@ test("TASK76-C01: a reconnecting peer receives asset metadata in catch-up", asyn
   try {
     const sender = await join(ian, service, room, "ian");
     const replay = await join(peer, service, room, "commenter");
-    await expect(peer.getByLabel("Connection state")).toContainText("commenter");
+    await expect(peer.getByText("Comment only", { exact: true })).toBeVisible();
     await peer.context().setOffline(true);
     await replay.disconnect();
 
@@ -1587,7 +1588,9 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
     const wire = await watchRoom(page);
     await page.goto(url.href);
     await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
-    await expect(page.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Insert", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Insert image", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     const isUpload = (response: Response): boolean =>
       response.request().method() === "PUT" && response.url().endsWith("/content");
     const [failed] = await Promise.all([page.waitForResponse(isUpload), selectSharedImage(page)]);

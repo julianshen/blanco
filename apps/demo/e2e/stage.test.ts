@@ -217,18 +217,18 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
     "Text",
     "Connector",
     "Exit current mode",
-    "Undo",
-    "Redo",
-    "Fit",
   ];
   const tree = await toolbar.ariaSnapshot();
   for (const name of names) expect(tree).toContain(`button "${name}"`);
+  const history = await page.getByRole("toolbar", { name: "History and zoom" }).ariaSnapshot();
+  for (const name of ["Undo", "Redo", "Fit"]) expect(history).toContain(`button "${name}"`);
 
   for (const control of [
     page.getByRole("link", { name: "Your boards" }),
+    page.getByRole("heading", { name: "Untitled board" }).getByRole("button"),
     page.getByRole("button", { name: "Search", exact: true }),
+    page.getByRole("button", { name: "More", exact: true }),
     page.getByRole("button", { name: "Export", exact: true }),
-    page.getByLabel("Import .blanco"),
   ]) {
     await page.keyboard.press("Tab");
     await expect(control).toBeFocused();

@@ -42,7 +42,10 @@ export function canSaveSessionEditableFile(source: Session): boolean {
   );
 }
 
-export async function saveSessionEditableFile(source: Session): Promise<Result<void>> {
+export async function saveSessionEditableFile(
+  source: Session,
+  title?: string,
+): Promise<Result<void>> {
   const denied = {
     code: "PERMISSION_DENIED",
     message: "Export policy denies this editable file",
@@ -64,5 +67,5 @@ export async function saveSessionEditableFile(source: Session): Promise<Result<v
   if (!canSaveSessionEditableFile(source)) return { ok: false, problem: denied };
   const failure = errors.values().next();
   if (!failure.done) return { ok: false, problem: failure.value };
-  return saveEditableFile(scene, bytes);
+  return saveEditableFile(title === undefined ? scene : { ...scene, title }, bytes);
 }

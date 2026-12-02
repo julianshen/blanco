@@ -1,7 +1,6 @@
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { Board, BoardProvider } from "@blanco/react";
-import type { Session } from "@blanco/session";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
 import { OUTBOX_OVERFLOW_MESSAGE } from "@blanco/shared-client";
 import { color, font, size, type as typography } from "@blanco/theme";
@@ -12,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { IdentityChooser, InviteJoin } from "./shared-identity";
 import { ShareDialog } from "./shared-share";
@@ -24,9 +24,14 @@ import {
   sharedRoute,
   type DemoIdentity,
 } from "./shared-server-api";
-import { CommentActions, MobileCommentAction, SharedComments } from "./shared-comments";
+import {
+  MobileCommentsAction,
+  MobileCommentAction,
+  SharedComments,
+  useDiscussion,
+} from "./shared-comments";
 import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions";
-import { ActivityAction, ActivityHost } from "./shared-activity";
+import { ActivityAction, ActivityHost, useHeaderActivity } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
 import "./shared-board.css";
 import { historyUnavailableCopy } from "./history-copy";
@@ -128,36 +133,6 @@ function Launch({
       <a href={url.pathname}>Your boards</a>
     </main>
   );
-}
-
-function ConnectionState({
-  session,
-  status,
-}: {
-  readonly session: Session;
-  readonly status: ReturnType<Session["status"]>;
-}): ReactNode {
-  let label: string;
-  switch (status.kind) {
-    case "opening":
-      label = "Connecting";
-      break;
-    case "online":
-      label = status.pending ? "Syncing" : "Online";
-      break;
-    case "offline":
-      label = "Offline";
-      break;
-    case "read-only":
-      label = status.reason === "role" ? `Read-only · ${session.role} access` : "Read-only";
-      break;
-    case "closed":
-      label = "Disconnected";
-      break;
-    case "local":
-      return null;
-  }
-  return <output aria-label="Connection state">{label}</output>;
 }
 
 function Room({
@@ -314,7 +289,7 @@ function QueueOverflowNotice({ session }: { readonly session: SharedClientSessio
     <aside aria-label="Pending changes" className="demo-shared-overflow">
       <p role="status">{OUTBOX_OVERFLOW_MESSAGE}</p>
       <button
-        className="demo-share-trigger"
+        className="demo-header-primary"
         type="button"
         disabled={!canSave || busy || session.snapshot().epoch === 0}
         onClick={save}
@@ -324,6 +299,123 @@ function QueueOverflowNotice({ session }: { readonly session: SharedClientSessio
       {!canSave && <p>Export policy denies this editable file.</p>}
       {error && <p role="alert">{error}</p>}
     </aside>
+  );
+}
+
+function SharedHeader({
+  home,
+  links,
+  moreTrigger,
+  pending,
+  session,
+  openShare,
+  openVersions,
+  phoneMore,
+  showLinks,
+  setShowLinks,
+}: {
+  readonly home: string;
+  readonly links: ReactNode;
+  readonly moreTrigger: RefObject<HTMLButtonElement | null>;
+  readonly pending: number;
+  readonly session: SharedClientSession;
+  readonly openShare: () => void;
+  readonly openVersions: () => void;
+  readonly phoneMore: () => HTMLButtonElement | null | undefined;
+  readonly showLinks: boolean;
+  readonly setShowLinks: (open: boolean) => void;
+}): ReactNode {
+  const discussion = useDiscussion();
+  const openActivity = useHeaderActivity();
+  const linkPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (showLinks) linkPanel.current?.querySelector("a")?.focus({ preventScroll: true });
+  }, [showLinks]);
+  const [exportError, setExportError] = useState("");
+  const closeLinks = (): void => {
+    setShowLinks(false);
+    (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <Board.Header
+        leading={
+          <a href={home} className="blanco-header-logo" aria-label="Your boards">
+            b
+          </a>
+        }
+        pendingTransactions={pending}
+        moreTriggerRef={moreTrigger}
+        comments={
+          discussion
+            ? { expanded: discussion.panelOpen, onClick: discussion.toggleList }
+            : undefined
+        }
+        primaryAction={
+          <button type="button" className="demo-header-primary" onClick={openShare}>
+            Share
+          </button>
+        }
+        moreEntries={[
+          { label: "Versions", onSelect: openVersions },
+          ...(openActivity ? [{ label: "Activity", onSelect: openActivity }] : []),
+          ...(discussion?.canWrite
+            ? [{ label: "Comment", onSelect: discussion.startPicking }]
+            : []),
+          {
+            label: "Board links",
+            onSelect: () => {
+              setShowLinks(true);
+            },
+          },
+          ...(canSaveSessionEditableFile(session)
+            ? [
+                {
+                  label: "Save editable file",
+                  onSelect: () => {
+                    setExportError("");
+                    void saveSessionEditableFile(session)
+                      .then((result) => {
+                        if (!result.ok) setExportError(result.problem.message);
+                      })
+                      .catch((error: unknown) => {
+                        setExportError(
+                          error instanceof Error
+                            ? error.message
+                            : "Could not save the editable file",
+                        );
+                      });
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
+      <div data-blanco-header-tools="" className="demo-board-links" hidden={!showLinks}>
+        {showLinks && (
+          <section
+            ref={linkPanel}
+            aria-label="Board links"
+            data-blanco-header-tools=""
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              closeLinks();
+            }}
+          >
+            {links}
+            <button type="button" onClick={closeLinks}>
+              Close board links
+            </button>
+          </section>
+        )}
+      </div>
+      {exportError && (
+        <p className="demo-header-notice" role="alert">
+          {exportError}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -351,18 +443,19 @@ function ActiveRoom({
   const role = useSyncExternalStore(subscribeStatus, () => session.role);
   const [showShare, setShowShare] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
-  const versionsTrigger = useRef<HTMLButtonElement>(null);
+  const [showLinks, setShowLinks] = useState(false);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const openVersions = (): void => {
     setShowVersions(true);
   };
+  const phoneMore = () =>
+    surface.current
+      ?.closest("[data-blanco-board]")
+      ?.querySelector<HTMLButtonElement>("[data-blanco-phone-more]");
   const closeVersions = (): void => {
     setShowVersions(false);
-    if (versionsTrigger.current?.getClientRects().length) versionsTrigger.current.focus();
-    else
-      versionsTrigger.current
-        ?.closest("[data-blanco-board]")
-        ?.querySelector<HTMLButtonElement>(".blanco-phone-bar button:last-child")
-        ?.focus({ preventScroll: true });
+    (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });
   };
   if (status.kind === "closed") {
     return (
@@ -384,48 +477,59 @@ function ActiveRoom({
   return (
     <>
       <BoardProvider session={session} plugins={plugins} selectTool="core.select">
-        <ActivityHost session={session}>
+        <ActivityHost session={session} moreTrigger={moreTrigger}>
           <SharedComments session={session} actorId={route.identity}>
-            <div className="demo-shared-header">
-              <Board.Header pendingTransactions={outbox.pending} />
-              <ConnectionState session={session} status={status} />
-              <CommentActions />
-              <VersionsAction
-                onOpen={openVersions}
-                buttonRef={versionsTrigger}
-                expanded={showVersions}
-              />
-              <ActivityAction />
-              <RestoreNotice session={session} />
-              <button
-                className="demo-share-trigger"
-                type="button"
-                onClick={() => {
+            <div ref={surface}>
+              <SharedHeader
+                home={url.pathname}
+                links={links}
+                moreTrigger={moreTrigger}
+                pending={outbox.pending}
+                session={session}
+                openShare={() => {
                   setShowShare(true);
                 }}
-              >
-                Share
-              </button>
-              <details>
-                <summary>Board links</summary>
-                {links}
-              </details>
-              {session.history && <HistoryNotice history={session.history} />}
-              {outbox.full && <QueueOverflowNotice session={session} />}
+                openVersions={openVersions}
+                phoneMore={phoneMore}
+                showLinks={showLinks}
+                setShowLinks={setShowLinks}
+              />
+              <div className="demo-header-notices">
+                <RestoreNotice session={session} />
+                {session.history && <HistoryNotice history={session.history} />}
+                {outbox.full && <QueueOverflowNotice session={session} />}
+              </div>
             </div>
-            <ExampleContents
-              example={example}
-              primary
-              showKanbanCanvas
-              footerActions={<InsertImage shared={session} />}
-              moreActions={
-                <>
-                  <MobileCommentAction />
-                  <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
-                  <ActivityAction phone />
-                </>
-              }
-            />
+            <InsertImage shared={session}>
+              {(open) => (
+                <ExampleContents
+                  example={example}
+                  primary
+                  showKanbanCanvas
+                  insertImage={open}
+                  moreActions={
+                    <>
+                      <MobileCommentAction />
+                      <MobileCommentsAction />
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.currentTarget
+                            .closest('[role="dialog"]')
+                            ?.querySelector<HTMLButtonElement>("header button")
+                            ?.click();
+                          setShowLinks(true);
+                        }}
+                      >
+                        Board links
+                      </button>
+                      <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
+                      <ActivityAction phone />
+                    </>
+                  }
+                />
+              )}
+            </InsertImage>
             <UnavailableImages session={session} />
             {showVersions && (
               <VersionsPanel

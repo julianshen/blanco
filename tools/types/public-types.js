@@ -11,7 +11,10 @@ function engineDeclaration(declarations) {
     if (relativeFile === file) continue;
     const [scopeOrPackage, scopedPackage] = relativeFile.split("/");
     const name = scopeOrPackage === "@types" ? scopedPackage : scopeOrPackage;
-    if (["konva", "react-konva", "yjs", "lib0"].includes(name) || name.startsWith("y-")) {
+    if (
+      ["konva", "react-konva", "yjs", "lib0", "@radix-ui"].includes(name) ||
+      name.startsWith("y-")
+    ) {
       return `node_modules/${relativeFile}`;
     }
   }

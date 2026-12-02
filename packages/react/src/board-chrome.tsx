@@ -10,9 +10,14 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   Diamond,
+  Ellipsis,
+  MessageCircle,
+  Plus,
+  Search,
   Hand,
   LogOut,
   Maximize,
@@ -30,7 +35,7 @@ import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
-import type { Problem, Role } from "@blanco/model";
+import type { Problem, Result, Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { useAvailabilitySnapshot } from "./availability";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
@@ -52,7 +57,7 @@ import { phoneCss } from "./phone-styles";
 import {
   SearchContext,
   SearchOverlay,
-  SearchTrigger,
+  useSearchState,
   searchKey,
   useSearchController,
 } from "./board-search";
@@ -139,6 +144,7 @@ export function BoardRoot({
     status.kind !== "closed" &&
     status.kind !== "opening";
   const wasWritable = useRef(writable);
+  const [accessChanged, setAccessChanged] = useState(false);
   const composing = useRef(false);
   const latest = useRef(0);
   const [feedback, setFeedback] = useState("");
@@ -158,10 +164,10 @@ export function BoardRoot({
     if (wasWritable.current && !writable) {
       if (phoneLayout) phone.reset();
       editor.execute("core.tool.set", { tool: phoneLayout ? PHONE_TOOL : selectTool }, "host");
-      if (status.kind !== "read-only") setFeedback("Your access changed");
+      if (status.kind !== "read-only" || status.reason === "role") setAccessChanged(true);
     }
     wasWritable.current = writable;
-  }, [editor, phone, phoneLayout, selectTool, status.kind, writable]);
+  }, [editor, phone, phoneLayout, selectTool, status, writable]);
 
   const run = (action: Action, source: CommandSource, chosen: ShapeType = "core.rect"): void => {
     if (!availability({ editor, writable, selectTool }, action, chosen).available) return;
@@ -352,7 +358,22 @@ export function BoardRoot({
         </style>
         <SearchContext.Provider value={search}>
           <SectionsContext.Provider value={sections}>
-            <TooltipProvider>{children}</TooltipProvider>
+            <TooltipProvider>
+              {children}
+              {accessChanged && (
+                <aside className="blanco-access-notice" aria-label="Board access">
+                  <span role="alert">Your access changed</span>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setAccessChanged(false);
+                    }}
+                  >
+                    Dismiss
+                  </Button>
+                </aside>
+              )}
+            </TooltipProvider>
             {sections.mode !== "closed" && <SectionsOverlay editor={editor} root={root} />}
           </SectionsContext.Provider>
           {search.state && (
@@ -409,55 +430,238 @@ function saveLabel(
   }
 }
 
-/** Desktop board identity and observable session save state. [product p7, p10, hard rule 8] */
+interface HeaderMenuEntry {
+  readonly label: string;
+  readonly onSelect: () => void;
+  readonly disabled?: boolean;
+}
+
+/** [draft] Board identity and host actions for the board header. */
+export interface HeaderProps {
+  readonly className?: string;
+  readonly leading?: ReactNode;
+  readonly title?: string | undefined;
+  readonly onRename?: ((title: string) => Promise<Result<void>>) | undefined;
+  readonly actions?: ReactNode;
+  readonly comments?: { readonly expanded: boolean; readonly onClick: () => void } | undefined;
+  readonly moreEntries?: readonly HeaderMenuEntry[];
+  readonly moreTriggerRef?: Ref<HTMLButtonElement> | undefined;
+  readonly primaryAction?: ReactNode;
+  readonly pendingTransactions?: number;
+}
+
+function HeaderTitle({
+  title,
+  rename,
+}: {
+  readonly title: string;
+  readonly rename: HeaderProps["onRename"];
+}): ReactNode {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [issue, setIssue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const finish = (): void => {
+    returnFocus.current = true;
+    setDraft(null);
+  };
+  useEffect(() => {
+    if (draft !== null || !returnFocus.current) return;
+    returnFocus.current = false;
+    trigger.current?.focus({ preventScroll: true });
+  }, [draft]);
+  if (rename && draft !== null)
+    return (
+      <form
+        className="blanco-header-title"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const name = draft.trim();
+          if (!name || busy) return;
+          setBusy(true);
+          setIssue("");
+          void rename(name)
+            .then((result) => {
+              if (result.ok) finish();
+              else setIssue(result.problem.message);
+            })
+            .catch((error: unknown) => {
+              setIssue(error instanceof Error ? error.message : "Could not rename the board");
+            })
+            .finally(() => {
+              setBusy(false);
+            });
+        }}
+      >
+        <input
+          autoFocus
+          aria-label="Board title"
+          aria-invalid={issue ? true : undefined}
+          title={issue || undefined}
+          maxLength={200}
+          readOnly={busy}
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.currentTarget.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing || busy) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setIssue("");
+            finish();
+          }}
+        />
+        {issue && (
+          <span className="blanco-title-error" role="alert">
+            {issue}
+          </span>
+        )}
+      </form>
+    );
+  return (
+    <h1 className="blanco-header-title">
+      {rename ? (
+        <button
+          type="button"
+          ref={trigger}
+          title={title}
+          onClick={() => {
+            setDraft(title);
+          }}
+        >
+          {title}
+        </button>
+      ) : (
+        <span title={title}>{title}</span>
+      )}
+    </h1>
+  );
+}
+
+/** Board identity and observable save state. [R-27, product p7, p10, hard rule 8] */
 export function Header({
   className,
   leading,
+  title,
+  onRename,
+  actions,
+  comments,
+  moreEntries = [],
+  moreTriggerRef,
+  primaryAction,
   pendingTransactions,
-}: {
-  readonly className?: string;
-  readonly leading?: ReactNode;
-  /** A shared host may separate outbox entries from uploads in the save-state label. */
-  readonly pendingTransactions?: number;
-}): ReactNode {
+}: HeaderProps): ReactNode {
   const sections = useSections();
-  const { editor, status, role, problem } = useChrome();
+  const search = useSearchState();
+  const phone = usePhoneLayout();
+  const { editor, status, role, problem, writable } = useChrome();
   const session = editor.session;
-  const title = useSyncExternalStore(
+  const sceneTitle = useSyncExternalStore(
     useCallback((listener) => session.subscribe(listener), [session]),
     () => session.snapshot().scene.title,
   );
-  const label = saveLabel(status, problem, pendingTransactions);
+  const label =
+    status.kind === "read-only" &&
+    status.reason === "role" &&
+    (role === "viewer" || role === "commenter")
+      ? "Read-only"
+      : saveLabel(status, problem, pendingTransactions);
   const shared =
     status.kind === "online" || status.kind === "offline" || session.exportPolicy !== undefined;
+  const state =
+    label === "Saved locally" || label === "Synced"
+      ? "confirmed"
+      : label === "Local storage full"
+        ? "error"
+        : status.kind === "offline" || status.kind === "read-only" || label === "This tab only"
+          ? "warning"
+          : "pending";
   return (
-    <header className={["blanco-header", className].filter(Boolean).join(" ")}>
-      {leading}
-      <span className="blanco-brand">Blanco</span>
-      <h1>{title || "Untitled board"}</h1>
-      <SearchTrigger disabled={sections.mode !== "closed"} />
-      <span>{shared ? "Shared document" : "Local document"}</span>
-      {role === "commenter" && <span className="blanco-role">Comment only</span>}
-      {role === "viewer" && label !== "View only" && <span className="blanco-role">View only</span>}
-      <output
-        aria-label="Save state"
-        className="blanco-save"
-        data-state={
-          label === "Saved locally" || label === "Synced"
-            ? "confirmed"
-            : label === "Local storage full"
-              ? "error"
-              : status.kind === "offline" ||
-                  status.kind === "read-only" ||
-                  label === "This tab only"
-                ? "warning"
-                : "pending"
-        }
+    <>
+      <header
+        className={["blanco-header", className].filter(Boolean).join(" ")}
+        data-document={shared ? "shared" : "local"}
       >
-        {label}
-      </output>
-      <PresenceAvatars />
-    </header>
+        <div className="blanco-header-identity">
+          {leading ?? (
+            <span className="blanco-header-logo" aria-hidden="true">
+              b
+            </span>
+          )}
+          <span className="blanco-brand">Blanco</span>
+          <HeaderTitle
+            title={(title ?? sceneTitle) || "Untitled board"}
+            rename={writable ? onRename : undefined}
+          />
+          <span className="blanco-document-kind">
+            {shared ? "Shared document" : "Local document"}
+          </span>
+          {role === "commenter" && <span className="blanco-role">Comment only</span>}
+          {role === "viewer" && label !== "View only" && (
+            <span className="blanco-role">View only</span>
+          )}
+        </div>
+        <div className="blanco-header-actions">
+          <output aria-label="Save state" className="blanco-save" data-state={state} title={label}>
+            <span>{label}</span>
+          </output>
+          {!phone && <PresenceAvatars />}
+          {!phone && (
+            <IconButton
+              name="Search"
+              icon={Search}
+              shortcut={searchKey}
+              className="blanco-header-search blanco-search-trigger"
+              aria-haspopup="dialog"
+              aria-expanded={search.state !== null}
+              aria-keyshortcuts={searchKey}
+              disabled={sections.mode !== "closed"}
+              onClick={search.open}
+            />
+          )}
+          {!phone && comments && (
+            <IconButton
+              name="Comments"
+              icon={MessageCircle}
+              aria-expanded={comments.expanded}
+              onClick={comments.onClick}
+            />
+          )}
+          {!phone && actions}
+          {!phone && moreEntries.length > 0 && (
+            <Menu
+              label="More"
+              placement="header"
+              trigger={
+                <IconButton
+                  name="More"
+                  icon={Ellipsis}
+                  ref={moreTriggerRef}
+                  data-blanco-sections-trigger=""
+                />
+              }
+            >
+              {moreEntries.map(({ label, onSelect, disabled }) => (
+                <MenuItem key={label} disabled={disabled ?? false} onSelect={onSelect}>
+                  <Button variant="ghost">{label}</Button>
+                </MenuItem>
+              ))}
+              <MenuItem disabled={search.state !== null} onSelect={sections.open}>
+                <Button variant="ghost">Sections</Button>
+              </MenuItem>
+            </Menu>
+          )}
+          {primaryAction}
+        </div>
+      </header>
+      {phone && (
+        <div className="blanco-phone-presence">
+          <PresenceAvatars />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -481,11 +685,22 @@ const shapeIcons = {
 } satisfies Record<ShapeType, Glyph>;
 
 /** Desktop rail. Every action routes to the same command path as its shortcut. [R-16, Q-02] */
-export function Toolbar(props: PhoneToolbarProps): ReactNode {
-  return usePhoneLayout() ? <PhoneToolbar {...props} /> : <DesktopToolbar {...props} />;
+type ToolbarProps = PhoneToolbarProps & {
+  readonly insertImage?: (() => void) | undefined;
+  readonly insertOnly?: boolean;
+};
+
+export function Toolbar({ insertImage, insertOnly = false, ...props }: ToolbarProps): ReactNode {
+  return usePhoneLayout() ? (
+    insertOnly ? null : (
+      <PhoneToolbar {...props} />
+    )
+  ) : (
+    <DesktopToolbar {...props} insertImage={insertImage} insertOnly={insertOnly} />
+  );
 }
 
-function DesktopToolbar({ className }: { readonly className?: string }): ReactNode {
+function DesktopToolbar({ className, insertImage, insertOnly }: ToolbarProps): ReactNode {
   const chrome = useChrome();
   const { editor, writable, selectTool, shortcuts, run, problem, feedback } = chrome;
   const selected = useSyncExternalStore(
@@ -510,68 +725,95 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
     };
   }, [editor, selectTool, writable]);
   const snapshot = useAvailabilitySnapshot(editor, readAvailability);
-  return (
-    <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
-      <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
-        {snapshot?.actions.map(({ action, current }) => {
-          const tool = tools[action];
-          const reason = current?.available === false ? current.reason : undefined;
-          if (action === "shape")
-            return (
-              <div className="blanco-tool" key={action}>
-                <Menu
-                  label="Shape choices"
-                  buttonGroup
-                  trigger={<IconButton name={tool.name} icon={toolIcons.shape} />}
-                >
-                  {snapshot.shapes.map(({ type, name, available }) => (
-                    <MenuItem
-                      key={type}
-                      button
-                      disabled={!available.available}
-                      onSelect={() => {
-                        run("shape", "toolbar", type);
-                      }}
-                    >
-                      <Button
-                        variant="ghost"
-                        title={available.available ? undefined : available.reason}
-                      >
-                        <Icon icon={shapeIcons[type]} />
-                        {name}
-                      </Button>
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </div>
-            );
-          const pressed =
-            action === "select"
-              ? selected === selectTool
-              : action === "pan" || action === "text" || action === "connector"
-                ? selected === BOARD_SHORTCUT_IDS[action]
-                : undefined;
-          const shortcut = activeShortcut(action, shortcuts);
+  const insert = writable && insertImage;
+  if (insertOnly && !insert) return null;
+  const history = (action: Action): boolean =>
+    action === "undo" || action === "redo" || action === "fit";
+  const controls = (inHistory: boolean) =>
+    snapshot?.actions
+      .filter(({ action }) => history(action) === inHistory)
+      .map(({ action, current }) => {
+        const tool = tools[action];
+        const reason = current?.available === false ? current.reason : undefined;
+        if (action === "shape")
           return (
             <div className="blanco-tool" key={action}>
-              <IconButton
-                name={tool.name}
-                icon={toolIcons[action]}
-                reason={reason}
-                shortcut={shortcut?.text}
-                aria-keyshortcuts={shortcut?.aria}
-                aria-pressed={pressed}
-                onClick={() => {
-                  run(action, "toolbar");
-                }}
-              />
+              <Menu
+                label="Shape choices"
+                buttonGroup
+                trigger={<IconButton name={tool.name} icon={toolIcons.shape} />}
+              >
+                {snapshot.shapes.map(({ type, name, available }) => (
+                  <MenuItem
+                    key={type}
+                    button
+                    disabled={!available.available}
+                    onSelect={() => {
+                      run("shape", "toolbar", type);
+                    }}
+                  >
+                    <Button
+                      variant="ghost"
+                      title={available.available ? undefined : available.reason}
+                    >
+                      <Icon icon={shapeIcons[type]} />
+                      {name}
+                    </Button>
+                  </MenuItem>
+                ))}
+              </Menu>
             </div>
           );
-        })}
+        const pressed =
+          action === "select"
+            ? selected === selectTool
+            : action === "pan" || action === "text" || action === "connector"
+              ? selected === BOARD_SHORTCUT_IDS[action]
+              : undefined;
+        const shortcut = activeShortcut(action, shortcuts);
+        return (
+          <div className="blanco-tool" key={action}>
+            <IconButton
+              name={tool.name}
+              icon={toolIcons[action]}
+              reason={reason}
+              shortcut={shortcut?.text}
+              aria-keyshortcuts={shortcut?.aria}
+              aria-pressed={pressed}
+              onClick={() => {
+                run(action, "toolbar");
+              }}
+            />
+          </div>
+        );
+      });
+  return (
+    <>
+      <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
+        <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
+          {!insertOnly && controls(false)}
+          {insert && (
+            <>
+              {!insertOnly && <div className="blanco-rail-divider" role="separator" />}
+              <div className="blanco-tool">
+                <Menu label="Insert" trigger={<IconButton name="Insert" icon={Plus} />}>
+                  <MenuItem onSelect={insert}>
+                    <Button variant="ghost">Insert image</Button>
+                  </MenuItem>
+                </Menu>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="blanco-feedback" aria-live="polite">
+          {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
+        </div>
       </div>
-      <div className="blanco-feedback" aria-live="polite">
-        {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
-      </div>
-    </div>
+      {writable && !insertOnly && (
+        <div className="blanco-history-tools" role="toolbar" aria-label="History and zoom">
+          {controls(true)}
+        </div>
+      )}
+    </>
   );
 }

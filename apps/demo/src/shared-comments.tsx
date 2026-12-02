@@ -151,7 +151,9 @@ export function SharedComments({
       if (element?.isConnected) element.focus({ preventScroll: true });
       else
         board.current
-          ?.querySelector<HTMLElement>(".demo-comments-tools button:last-child")
+          ?.querySelector<HTMLElement>(
+            '[data-blanco-phone-more], .blanco-header button[aria-label="Comments"]',
+          )
           ?.focus({ preventScroll: true });
     });
   };
@@ -244,25 +246,22 @@ export function SharedComments({
   );
 }
 
-export function CommentActions(): ReactNode {
+export function MobileCommentsAction(): ReactNode {
   const discussion = useDiscussion();
   if (!discussion) return null;
   return (
-    <div className="demo-comments-tools" role="group" aria-label="Comment tools">
-      {discussion.canWrite && (
-        <button
-          type="button"
-          className="demo-comment-desktop"
-          aria-pressed={discussion.picking}
-          onClick={discussion.picking ? discussion.cancelPicking : discussion.startPicking}
-        >
-          Comment
-        </button>
-      )}
-      <button type="button" aria-expanded={discussion.panelOpen} onClick={discussion.toggleList}>
-        Comments
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={(event) => {
+        event.currentTarget
+          .closest('[role="dialog"]')
+          ?.querySelector<HTMLButtonElement>("header button")
+          ?.click();
+        discussion.toggleList();
+      }}
+    >
+      Comments
+    </button>
   );
 }
 

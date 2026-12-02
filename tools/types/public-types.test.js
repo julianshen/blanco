@@ -12,6 +12,10 @@ function fixture(source) {
       "/fixture/node_modules/konva/index.d.ts",
       "export interface Node { id: string }; export type Handle = string; export const engineKey: unique symbol;",
     ],
+    [
+      "/fixture/node_modules/@radix-ui/react-dropdown-menu/index.d.ts",
+      "export interface TriggerProps { open: boolean }",
+    ],
     ["/fixture/node_modules/react-konva/index.d.ts", "export interface Shape { kind: string }"],
     ["/fixture/node_modules/yjs/index.d.ts", "export class Doc { title: string }"],
     ["/fixture/node_modules/lib0/index.d.ts", "export interface Decoder { offset: number }"],
@@ -49,9 +53,11 @@ describe("hard rule 2: public type walker", () => {
     import type { Shape } from "react-konva";
     import type { Decoder } from "lib0";
     import { Doc } from "yjs";
+    import type { TriggerProps } from "@radix-ui/react-dropdown-menu";
     import type { Awareness } from "y-protocols";
     export { NativeNode as ReExport } from "bridge";
     export * as Native from "bridge";
+    export interface HeaderLeak { more: TriggerProps }
     export interface Direct { node: Node }
     export interface Indirect { binding: import("bridge").Binding }
     export const inferred = () => ({ doc: new Doc() });
@@ -95,6 +101,7 @@ describe("hard rule 2: public type walker", () => {
 
   it.each([
     ["Direct", /node.*konva/],
+    ["HeaderLeak", /more.*@radix-ui/],
     ["Indirect", /binding.*stage.*konva/],
     ["inferred", /return.*doc.*yjs/],
     ["MapLeak", /nodes.*type argument.*konva/],
@@ -126,7 +133,7 @@ describe("hard rule 2: public type walker", () => {
   });
 });
 
-it("hard rule 2: workspace public types have no Konva or Yjs declarations", () => {
+it("hard rule 2: workspace public types have no Konva, Yjs or Radix declarations", () => {
   expect(workspacePublicTypes(path.resolve(import.meta.dirname, "../.."))).toEqual([]);
 });
 

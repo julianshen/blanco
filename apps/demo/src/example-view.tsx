@@ -70,8 +70,7 @@ export function ExampleContents({
   canvasClassName,
   primary = false,
   showKanbanCanvas = false,
-  insertActions,
-  footerActions,
+  insertImage,
   moreActions,
 }: {
   readonly example: ExampleView;
@@ -79,8 +78,7 @@ export function ExampleContents({
   readonly canvasClassName?: string;
   readonly primary?: boolean;
   readonly showKanbanCanvas?: boolean;
-  readonly insertActions?: ReactNode;
-  readonly footerActions?: ReactNode;
+  readonly insertImage?: (() => void) | undefined;
   readonly moreActions?: ReactNode;
 }): ReactNode {
   const editor = useEditor();
@@ -102,6 +100,11 @@ export function ExampleContents({
         {canvas ? "Show diagram" : "Show canvas"}
       </button>
     );
+  const insertActions = insertImage && (
+    <button type="button" onClick={insertImage}>
+      Insert image
+    </button>
+  );
   const more = (
     <>
       {moreActions}
@@ -120,12 +123,13 @@ export function ExampleContents({
         </div>
         <ActivityInspector />
       </main>
+      {primary && <Board.Toolbar insertOnly insertImage={insertImage} />}
       <Board.Phone followSelection moreActions={more} />
     </>
   ) : (
     <>
       {primary ? (
-        <Board.Toolbar insertActions={insertActions} moreActions={more} />
+        <Board.Toolbar insertImage={insertImage} insertActions={insertActions} moreActions={more} />
       ) : (
         <Board.Phone moreActions={more} />
       )}
@@ -143,16 +147,5 @@ export function ExampleContents({
       <div className="demo-diagram-toggle">{toggle}</div>
     </>
   );
-  return (
-    <>
-      {contents}
-      <div className="demo-board-navigation">
-        <Board.Sections />
-        {primary && !showingDiagram && insertActions && (
-          <div className="demo-desktop-actions">{insertActions}</div>
-        )}
-        {footerActions}
-      </div>
-    </>
-  );
+  return contents;
 }

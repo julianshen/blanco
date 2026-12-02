@@ -69,7 +69,7 @@ test("hard rule 10: a commit without its ack leaves the header pending until con
     await expect(state).toHaveText("Pending sync · 1 change");
     wire.forwardAcks();
     await expect(state).toHaveText("Synced");
-    await expect(page.getByLabel("Connection state")).toHaveText("Online");
+    await expect(state).toHaveCount(1);
   } finally {
     await page.close();
   }

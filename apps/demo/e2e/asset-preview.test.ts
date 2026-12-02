@@ -247,7 +247,7 @@ test("R-09: the editor uploads a 1024px preview and a viewer with native none se
     expect(dimensions).toEqual({ width: 1024, height: 768 });
 
     await viewer.goto(roomUrl(service.origin, backend.server, boardId, "viewer"));
-    await expect(viewer.getByLabel("Connection state")).toHaveText("Read-only · viewer access");
+    await expect(viewer.getByText("View only", { exact: true })).toBeVisible();
     await frameImage(viewer, false);
     await expect
       .poll(async () => {
@@ -272,7 +272,7 @@ test("R-09: the editor uploads a 1024px preview and a viewer with native none se
     await viewer.screenshot({ path: info.outputPath("viewer-desktop.png"), fullPage: true });
 
     await phone.goto(roomUrl(service.origin, backend.server, boardId, "viewer"));
-    await expect(phone.getByLabel("Connection state")).toHaveText("Read-only · viewer access");
+    await expect(phone.getByText("View only", { exact: true })).toBeVisible();
     await frameImage(phone, true);
     await expect
       .poll(async () => {

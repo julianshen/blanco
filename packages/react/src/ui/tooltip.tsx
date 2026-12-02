@@ -25,7 +25,7 @@ export function Tooltip({
         <Primitive.Portal container={container}>
           <Primitive.Content
             className="blanco-ui-tooltip"
-            side="right"
+            side={anchor?.closest("header.blanco-header") ? "bottom" : "right"}
             sideOffset={size.space["2"]}
           >
             {label}

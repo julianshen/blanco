@@ -9,7 +9,7 @@ import {
 import { Tooltip } from "./tooltip";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  readonly ref?: Ref<HTMLButtonElement>;
+  readonly ref?: Ref<HTMLButtonElement> | undefined;
   readonly variant?: "primary" | "secondary" | "ghost" | "danger";
 };
 
@@ -54,6 +54,7 @@ export function IconButton({
   name,
   shortcut,
   reason,
+  className,
   onClick,
   ...props
 }: IconButtonProps): ReactNode {
@@ -63,7 +64,7 @@ export function IconButton({
     <Tooltip label={label}>
       <Button
         {...props}
-        className="blanco-ui-icon-button"
+        className={["blanco-ui-icon-button", className].filter(Boolean).join(" ")}
         variant="ghost"
         aria-label={name}
         aria-describedby={hint}

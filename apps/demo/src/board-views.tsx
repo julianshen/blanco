@@ -78,7 +78,7 @@ const shortcut = "n";
 
 interface RightCanvasProps {
   readonly solo: boolean;
-  readonly control: ReactNode;
+  readonly control: ViewControl;
   readonly example: ExampleView;
   readonly selectTool: string;
   readonly bind: (editor: Editor | null) => void;
@@ -123,18 +123,17 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
   return (
     <div className="demo-host-view" onKeyDown={onKeyDown}>
       <div className="demo-host-chrome">
-        {solo && (
-          <div className="demo-board-header">
-            <Board.Header
-              leading={
-                <a href="#" className="board-home">
-                  Your boards
-                </a>
-              }
-            />
-            <OfflineStatus />
-          </div>
-        )}
+        <Board.Header
+          leading={
+            solo ? (
+              <a href="#" className="blanco-header-logo" aria-label="Your boards">
+                b
+              </a>
+            ) : undefined
+          }
+          moreEntries={[control]}
+        />
+        {solo && <OfflineStatus />}
         <div className="demo-host-actions">
           <div className="demo-host-tools" role="toolbar" aria-label="Right view tools">
             <button
@@ -158,7 +157,13 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
               Sticky note tool
             </button>
           </div>
-          {control}
+          <button
+            className="demo-split-control demo-phone-only"
+            type="button"
+            onClick={control.onSelect}
+          >
+            {control.label}
+          </button>
         </div>
       </div>
       <ExampleContents example={example} canvasClassName="demo-host-canvas" />
@@ -166,11 +171,16 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
   );
 }
 
+interface ViewControl {
+  readonly label: string;
+  readonly onSelect: () => void;
+}
+
 interface BoardViewsProps {
   readonly session: Session;
   readonly plugins: readonly Plugin[];
   readonly example: ExampleView;
-  readonly primary: (control: ReactNode, selectTool: string) => ReactNode;
+  readonly primary: (control: ViewControl, selectTool: string) => ReactNode;
 }
 
 function ExampleBoardProvider({
@@ -213,24 +223,19 @@ export function BoardViews({ session, plugins, primary, example }: BoardViewsPro
     ],
     [plugins],
   );
-  const control = (side: Side): ReactNode => (
-    <button
-      className="demo-split-control"
-      type="button"
-      onClick={() => {
-        if (layout !== "split") {
-          setLayout("split");
-          return;
-        }
-        const remaining = side === "left" ? "right" : "left";
-        setLayout(remaining);
-        const pane = remaining === "left" ? left.current : right.current;
-        pane?.querySelector<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
-      }}
-    >
-      {layout === "split" ? `Close ${side} view` : "Split view"}
-    </button>
-  );
+  const control = (side: Side): ViewControl => ({
+    label: layout === "split" ? `Close ${side} view` : "Split view",
+    onSelect: () => {
+      if (layout !== "split") {
+        setLayout("split");
+        return;
+      }
+      const remaining = side === "left" ? "right" : "left";
+      setLayout(remaining);
+      const pane = remaining === "left" ? left.current : right.current;
+      pane?.querySelector<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+    },
+  });
   return (
     <div className="demo-views" data-layout={layout} style={style}>
       {layout !== "right" && (

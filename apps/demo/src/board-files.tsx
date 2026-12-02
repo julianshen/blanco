@@ -41,12 +41,25 @@ function pictureScene(scene: Scene): Scene {
 export function BoardFiles({
   importFile,
   source,
+  title,
+  desktop,
 }: {
   readonly importFile: (file: File) => Promise<Result<void>>;
   readonly source: Session;
+  readonly title?: string;
+  readonly desktop?: {
+    readonly action: "picture" | "import";
+    readonly close: () => void;
+  };
 }): ReactNode {
   const editor = useEditor();
   const [menu, setMenu] = useState(false);
+  const pictureOpen = desktop ? desktop.action === "picture" : menu;
+  const close =
+    desktop?.close ??
+    (() => {
+      setMenu(false);
+    });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [scale, setScale] = useState(2);
@@ -88,11 +101,12 @@ export function BoardFiles({
       download(result.value, `${filename}.png`);
     }
     setPending(null);
-    setMenu(false);
+    close();
   };
   const picture = async (format: Picture): Promise<void> => {
     setPending(null);
-    const scene = pictureScene(source.snapshot().scene);
+    const snapshot = source.snapshot().scene;
+    const scene = pictureScene(title === undefined ? snapshot : { ...snapshot, title });
     const filename = scene.title.trim() || "board";
     const imageSources = await readSvgImages(scene, (id) => source.assets.read(id, "original"));
     const request = {
@@ -116,58 +130,67 @@ export function BoardFiles({
     } else await writePicture(format, result.value, filename);
   };
   const native = async (): Promise<void> => {
-    const result = await saveSessionEditableFile(source);
+    const result = await saveSessionEditableFile(source, title);
     if (!result.ok) {
       setNotice(result.problem.message);
       return;
     }
-    setMenu(false);
+    close();
   };
 
   return (
     <section
       aria-label="Board files"
-      data-blanco-header-tools=""
-      style={{
-        position: "absolute",
-        zIndex: 2,
-        top: size["header.height"] + size.space["2"],
-        insetInlineEnd: size.space["3"],
-        background: color["surface.panel"],
-        borderRadius: size.radius.md,
-        padding: size.space["2"],
-      }}
+      style={
+        desktop
+          ? undefined
+          : {
+              position: "absolute",
+              zIndex: 2,
+              top: size["header.height"] + size.space["2"],
+              insetInlineEnd: size.space["3"],
+              background: color["surface.panel"],
+              borderRadius: size.radius.md,
+              padding: size.space["2"],
+            }
+      }
     >
-      <button
-        type="button"
-        aria-expanded={menu}
-        onClick={() => {
-          setMenu(!menu);
-          setPending(null);
-        }}
-        disabled={busy}
-      >
-        Export
-      </button>{" "}
-      <label>
-        Import .blanco{" "}
-        <input
-          type="file"
-          accept=".blanco"
-          aria-label="Import .blanco"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file)
-              work(async () => {
-                const result = await importFile(file);
-                if (!result.ok) setNotice(result.problem.message);
-              });
-          }}
-        />
-      </label>
-      {menu && (
+      {!desktop && (
+        <>
+          <button
+            type="button"
+            aria-expanded={menu}
+            onClick={() => {
+              setMenu(!menu);
+              setPending(null);
+            }}
+            disabled={busy}
+          >
+            Export
+          </button>{" "}
+        </>
+      )}
+      {(!desktop || desktop.action === "import") && (
+        <label>
+          Import .blanco{" "}
+          <input
+            type="file"
+            accept=".blanco"
+            aria-label="Import .blanco"
+            disabled={busy}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file)
+                work(async () => {
+                  const result = await importFile(file);
+                  if (!result.ok) setNotice(result.problem.message);
+                });
+            }}
+          />
+        </label>
+      )}
+      {pictureOpen && (
         <div role="group" aria-label="Export format">
           <button
             type="button"
@@ -259,6 +282,11 @@ export function BoardFiles({
             Cancel
           </button>
         </div>
+      )}
+      {desktop && (
+        <button type="button" onClick={close}>
+          Close board files
+        </button>
       )}
       {notice && (
         <p role="alert" style={{ color: color["text.danger"] }}>

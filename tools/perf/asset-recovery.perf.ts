@@ -224,8 +224,8 @@ async function openMember(
   );
   await page.getByRole("heading", { name: title }).waitFor({ timeout: 20_000 });
   await page.waitForFunction(() => {
-    const state = document.querySelector('[aria-label="Connection state"]');
-    return state?.textContent.includes("Online") === true;
+    const state = document.querySelector('[aria-label="Save state"]');
+    return state?.textContent.includes("Synced") === true;
   });
   return { context, page, capture };
 }
@@ -421,17 +421,19 @@ test("A-09 asset recovery: twenty 1 MB images across a SIGKILL and ten-minute of
     await server.start();
     restartedAt = Date.now();
     await ian.page.waitForFunction(() => {
-      const state = document.querySelector('[aria-label="Connection state"]');
+      const state = document.querySelector('[aria-label="Save state"]');
       return (
-        state?.textContent.includes("Online") === true ||
-        state?.textContent.includes("Syncing") === true
+        state?.textContent.includes("Synced") === true ||
+        state?.textContent === "Syncing" ||
+        state?.textContent.startsWith("Pending sync ·") === true
       );
     });
     await yuki.page.waitForFunction(() => {
-      const state = document.querySelector('[aria-label="Connection state"]');
+      const state = document.querySelector('[aria-label="Save state"]');
       return (
-        state?.textContent.includes("Online") === true ||
-        state?.textContent.includes("Syncing") === true
+        state?.textContent.includes("Synced") === true ||
+        state?.textContent === "Syncing" ||
+        state?.textContent.startsWith("Pending sync ·") === true
       );
     });
 

@@ -79,7 +79,8 @@ test("hard rules 3 and 4: example plugin registration belongs to each split view
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openExample(page, "Organization chart");
-  await page.getByRole("button", { name: "Split view" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   const left = page.getByRole("region", { name: "Left view" });
   const right = page.getByRole("region", { name: "Right view" });
   await left.locator('[data-org-position="platform"]').click();
@@ -114,11 +115,13 @@ test("hard rules 3 and 4: example plugin registration belongs to each split view
         .getByRole("button", { name: "Change manager" }),
     ).toHaveCount(1);
   }
-  await page.getByRole("button", { name: "Close right view" }).click();
+  await right.getByRole("button", { name: "More", exact: true }).click();
+  await right.getByRole("menuitem", { name: "Close right view", exact: true }).click();
   await expect(right).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__blancoSplitViews?.has("right"))).toBe(false);
   await expect(left.getByRole("button", { name: "Change manager" })).toBeVisible();
-  await page.getByRole("button", { name: "Split view" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   await right.locator('[data-org-position="product"]').click();
   await checkViews();
 });

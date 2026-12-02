@@ -85,7 +85,8 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
 }, info) => {
   await example(page);
   const before = await view(page);
-  await page.getByRole("button", { name: "Sections", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sections", exact: true }).click();
   const list = panel(page);
   expect(
     await list
@@ -109,18 +110,19 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
   await expect.poll(async () => (await view(page)).selection).toEqual([note.id]);
   await expect(page.locator("[data-blanco-stage]")).toBeFocused();
   const sectionsButton = await page
-    .getByRole("button", { name: "Sections", exact: true })
+    .getByRole("button", { name: "More", exact: true })
     .boundingBox();
-  const insertImage = await page.getByRole("region", { name: "Insert image" }).boundingBox();
+  const insertImage = await page.getByRole("button", { name: "Insert", exact: true }).boundingBox();
   if (!sectionsButton || !insertImage) throw new Error("Desktop navigation controls were missing");
-  expect(insertImage.x).toBeGreaterThanOrEqual(sectionsButton.x + sectionsButton.width);
+  expect(insertImage.y).toBeGreaterThanOrEqual(sectionsButton.y + sectionsButton.height);
   await page.getByRole("button", { name: "Back to sections" }).click();
   await list.getByRole("group", { name: "Review", exact: true }).getByRole("option").press("Enter");
   await frame(page, 900, 660, 280, 180);
   await page.getByRole("button", { name: "Back to sections" }).click();
   await page.getByRole("button", { name: "Close sections" }).click();
   expect(await view(page)).toEqual(before);
-  await page.getByRole("button", { name: "Sections", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sections", exact: true }).click();
   await list.getByRole("button", { name: "Present", exact: true }).click();
   await expect(presentation(page).getByRole("status")).toHaveText("Section 1 of 3Planning");
   await frame(page, 900, 200, 280, 180);
@@ -133,7 +135,7 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
   await expect(presentation(page).getByRole("status")).toContainText("Planning");
   await presentation(page).getByRole("button", { name: "Exit" }).click();
   expect(await view(page)).toEqual(before);
-  await expect(page.getByRole("button", { name: "Sections", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "More", exact: true })).toBeFocused();
 });
 
 test("TASK-85 arch p9: phone Next and Previous frame sections; deletion skips the active section", async ({
@@ -187,7 +189,7 @@ test("TASK-85 arch p9: phone Next and Previous frame sections; deletion skips th
 test("TASK-85: desktop Search opens below the board file controls", async ({ page }, info) => {
   await openExample(page, "Kanban task board");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  const files = await page.getByRole("region", { name: "Board files" }).boundingBox();
+  const files = await page.locator("header.blanco-header").boundingBox();
   const search = page.getByRole("dialog", { name: "Search board" });
   const popover = await search.boundingBox();
   if (!files || !popover) throw new Error("Header controls or Search were missing");

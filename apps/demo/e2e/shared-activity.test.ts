@@ -42,7 +42,10 @@ async function join(page: Page, service: Service, boardId: string, actor: string
 
 const activity = (page: Page) => page.getByRole("dialog", { name: "Activity", exact: true });
 const feed = (page: Page) => activity(page).getByRole("list", { name: "Recent activity" });
-const action = (page: Page) => page.getByRole("button", { name: "Activity", exact: true });
+async function openActivity(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activity", exact: true }).click({ timeout: 5_000 });
+}
 const card = (page: Page, text = "TR-46 Walking time") =>
   page.getByRole("button", { name: text, exact: true });
 
@@ -66,7 +69,7 @@ test("TASK-83: card activity and named versions update live across browsers", as
   try {
     await join(ian, service, boardId, "ian");
     await join(yuki, service, boardId, "yuki");
-    await action(ian).click({ timeout: 5_000 });
+    await openActivity(ian);
     await expect(feed(ian).getByText("Ian", { exact: true })).toBeVisible();
 
     const source = await card(yuki).boundingBox();
@@ -99,7 +102,7 @@ test("TASK-83: card activity and named versions update live across browsers", as
     await expect(inspector.getByText("Latest author: Yuki")).toBeVisible();
 
     await ian.getByRole("button", { name: "Show canvas" }).click();
-    await action(ian).click();
+    await openActivity(ian);
     await feed(ian)
       .locator(":scope > li")
       .first()
@@ -108,10 +111,12 @@ test("TASK-83: card activity and named versions update live across browsers", as
     await expect(ian.getByRole("region", { name: "Whiteboard" })).toBeFocused();
     await expect(inspector.getByText("Latest author: Yuki")).toBeVisible();
 
-    await ian.getByRole("button", { name: "Versions", exact: true }).click();
+    await ian.getByRole("button", { name: "More", exact: true }).click();
+    await ian.getByRole("menuitem", { name: "Versions", exact: true }).click();
     const ownerPanel = ian.getByRole("dialog", { name: "Versions" });
     await expect(ownerPanel.getByText("No named versions yet.")).toBeVisible();
-    await yuki.getByRole("button", { name: "Versions", exact: true }).click();
+    await yuki.getByRole("button", { name: "More", exact: true }).click();
+    await yuki.getByRole("menuitem", { name: "Versions", exact: true }).click();
     const editorPanel = yuki.getByRole("dialog", { name: "Versions" });
     await editorPanel.getByRole("textbox", { name: "Version name" }).fill("Moved to review");
     await editorPanel.getByRole("button", { name: "Create version" }).click();
@@ -124,7 +129,7 @@ test("TASK-83: card activity and named versions update live across browsers", as
         { op: "node.remove", id: "TR-46" },
       ]),
     ).toContainEqual(expect.objectContaining({ t: "ack" }));
-    await action(ian).click();
+    await openActivity(ian);
     await expect(
       feed(ian).getByText("TR-46 · Object deleted", { exact: true }).first(),
     ).toBeVisible();
@@ -159,7 +164,9 @@ test("TASK-83: phone Activity under More pages without duplicate entries", async
   const phone = await context.newPage();
   try {
     await join(phone, service, boardId, "viewer");
-    await expect(action(phone)).toHaveCount(0);
+    await expect(
+      phone.locator("header.blanco-header").getByRole("button", { name: "Activity" }),
+    ).toHaveCount(0);
     await phone.getByRole("button", { name: "More", exact: true }).tap();
     await phone
       .getByRole("dialog", { name: "More" })

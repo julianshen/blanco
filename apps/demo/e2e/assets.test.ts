@@ -81,10 +81,12 @@ test("RV30-04, RV30-05: Insert image is keyboard focusable and surfaces file rea
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page).toHaveURL(/#board\//);
 
-  const insertBtn = page.getByRole("button", { name: "Insert image" });
-  await expect(insertBtn).toBeVisible();
-  await insertBtn.focus();
-  await expect(insertBtn).toBeFocused();
+  await page.getByRole("button", { name: "Insert", exact: true }).press("Enter");
+  const insertImage = page.getByRole("menuitem", { name: "Insert image", exact: true });
+  await expect(insertImage).toBeFocused();
+  const chooser = page.waitForEvent("filechooser");
+  await insertImage.press("Enter");
+  await chooser;
 
   await page.evaluate(() => {
     Blob.prototype.arrayBuffer = () => Promise.reject(new Error("Simulated read error"));

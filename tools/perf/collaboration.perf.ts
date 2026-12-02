@@ -262,8 +262,8 @@ async function openBrowserMember(
   );
   await page.getByRole("heading", { name: title }).waitFor({ timeout: 20_000 });
   await page.waitForFunction(() => {
-    const state = document.querySelector('[aria-label="Connection state"]');
-    return state?.textContent.includes("Online") === true;
+    const state = document.querySelector('[aria-label="Save state"]');
+    return state?.textContent.includes("Synced") === true;
   });
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Object list", exact: true }).click();

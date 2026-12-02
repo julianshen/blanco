@@ -55,9 +55,10 @@ test("TASK-84 E-06: desktop search focuses a card and restores the exact prior v
   await openExample(page, "Kanban task board");
   const header = page.locator("header.blanco-header");
   const search = header.getByRole("button", { name: "Search", exact: true });
-  await expect(header.locator("h1 + button")).toHaveAccessibleName("Search");
   await page.keyboard.press("Tab");
   await expect(header.getByRole("link", { name: "Your boards" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("heading").getByRole("button")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(search).toBeFocused();
   const title = await header.getByRole("heading").boundingBox();
@@ -124,7 +125,7 @@ test("TASK-84 E-06: desktop search focuses a card and restores the exact prior v
   await field(page).dispatchEvent("compositionend", { data: "e" });
 });
 
-test("TASK-84 E-06 Q-02: phone header opens the search sheet and Back restores the diagram", async ({
+test("TASK-84 E-06 Q-02: phone More opens the search sheet and Back restores the diagram", async ({
   browser,
   baseURL,
 }, info) => {
@@ -138,10 +139,11 @@ test("TASK-84 E-06 Q-02: phone header opens the search sheet and Back restores t
     const priorSheet = phone.getByRole("dialog", { name: /Offline route map/u });
     await expect(priorSheet).toBeVisible();
     const before = await view(phone);
+    await phone.getByRole("button", { name: "More", exact: true }).tap();
     await phone
-      .locator("header.blanco-header")
+      .getByRole("dialog", { name: "More" })
       .getByRole("button", { name: "Search", exact: true })
-      .tap({ timeout: 5_000 });
+      .tap();
     await field(phone).fill("walking");
     const row = results(phone).getByRole("option", { name: /Walking time/u });
     await expect(row).toBeVisible();

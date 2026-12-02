@@ -136,13 +136,31 @@ export interface BoardCatalog {
   list(): Promise<Result<BoardRecord[]>>;
   entry(id: Id): Promise<Result<BoardEntry | null>>;
   create(entry: BoardEntry): Promise<Result<void>>;
-  rename(id: Id, title: string): Promise<Result<void>>;
+  rename(id: Id, title: string, claim?: LeaseClaim): Promise<Result<void>>;
   clear(id: Id): Promise<Result<void>>;
   migrate(): Promise<void>;
 }
 
 /** [draft] Direct gallery access to the local adapter's public IndexedDB schema. */
 export function createBoardCatalog(factory: IDBFactory, backend: LocalBackend): BoardCatalog {
+  function fencedWrite(
+    claim: LeaseClaim,
+    task: (tx: IDBTransaction, board: BoardRecord) => void,
+    stores: readonly LocalStoreName[],
+  ): Promise<Result<void>> {
+    const id = claim.boardId;
+    return transaction(factory, ["boards", "leases", ...stores], "readwrite", async (tx) => {
+      const fence = (await read<unknown>(tx.objectStore("leases").get([id]))) as
+        LeaseRecord | undefined;
+      if (fence?.tabId !== claim.tabId || fence.token !== claim.token)
+        throw new CatalogError("CONFLICT", "This board is open in another tab");
+      const board = (await read<unknown>(tx.objectStore("boards").get([id]))) as
+        BoardRecord | undefined;
+      if (!board) throw new CatalogError("NOT_FOUND", "This board is not in this browser");
+      task(tx, board);
+    });
+  }
+
   async function mutate(
     id: Id,
     task: (tx: IDBTransaction, board: BoardRecord) => void,
@@ -164,21 +182,7 @@ export function createBoardCatalog(factory: IDBFactory, backend: LocalBackend): 
         return fileProblem("CONFLICT", "This board is open in another tab");
       lease = result.value.claim;
       const claim = lease;
-      return await transaction(
-        factory,
-        ["boards", "leases", ...stores],
-        "readwrite",
-        async (tx) => {
-          const fence = (await read<unknown>(tx.objectStore("leases").get([id]))) as
-            LeaseRecord | undefined;
-          if (fence?.tabId !== claim.tabId || fence.token !== claim.token)
-            throw new CatalogError("CONFLICT", "This board is open in another tab");
-          const board = (await read<unknown>(tx.objectStore("boards").get([id]))) as
-            BoardRecord | undefined;
-          if (!board) throw new CatalogError("NOT_FOUND", "This board is not in this browser");
-          task(tx, board);
-        },
-      );
+      return await fencedWrite(claim, task, stores);
     } finally {
       try {
         if (lease) await backend.releaseLease(lease);
@@ -216,14 +220,12 @@ export function createBoardCatalog(factory: IDBFactory, backend: LocalBackend): 
           });
         await saved;
       }),
-    rename: (id: Id, title: string) =>
-      mutate(
-        id,
-        (tx, board) => {
-          tx.objectStore("boards").put({ ...board, title });
-        },
-        [],
-      ),
+    rename: (id, title, claim) => {
+      const update = (tx: IDBTransaction, board: BoardRecord): void => {
+        tx.objectStore("boards").put({ ...board, title });
+      };
+      return claim?.boardId === id ? fencedWrite(claim, update, []) : mutate(id, update, []);
+    },
     clear: (id: Id) =>
       mutate(
         id,
