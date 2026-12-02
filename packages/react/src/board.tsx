@@ -28,6 +28,7 @@ import { usePhoneLayout } from "./phone-layout";
 import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
+import { SelectionBar } from "./selection-bar";
 
 function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
   return node.id === focus.nodeId
@@ -286,7 +287,13 @@ function DraftMarks({
 }
 
 /** [draft] Canvas hosts one stage and a node's primary text field in a DOM overlay. */
-function Canvas({ className }: { readonly className?: string }): ReactNode {
+function Canvas({
+  className,
+  selectionBar = true,
+}: {
+  readonly className?: string;
+  readonly selectionBar?: boolean;
+}): ReactNode {
   const { editor, role, onProblem, clearTextFocus, phone, presence } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
@@ -459,6 +466,7 @@ function Canvas({ className }: { readonly className?: string }): ReactNode {
           }
         }}
       />
+      {selectionBar && <SelectionBar />}
       <FollowingFrame />
       {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}
       {!phoneLayout && focus && fieldStyle && (

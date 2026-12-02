@@ -74,7 +74,11 @@ export interface PresentationPlugin extends Plugin {
 
 /** Composable parts. [product p13] */
 export interface BoardComponents {
-  readonly Canvas: ComponentType<{ readonly className?: string }>;
+  readonly Canvas: ComponentType<{
+    readonly className?: string;
+    /** Mount the selection style bar. Defaults to true. [draft, R-28] */
+    readonly selectionBar?: boolean;
+  }>;
   readonly Toolbar: ComponentType<{ readonly className?: string }>;
   readonly Inspector: ComponentType<{ readonly className?: string }>;
   /** Keyboard-navigable object list by section. [product p25 Q-03] */
