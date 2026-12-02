@@ -658,14 +658,15 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         b = endpoint(endpoints["b"]);
       const type = input["type"] === undefined ? "core.connector" : string(input["type"]);
       const props = {
-        ...(type === "core.connector" ? { route: "straight" } : {}),
+        ...(type === "core.connector" ? { route: "straight", endArrow: "arrow" } : {}),
         ...(input["props"] === undefined ? {} : record(input["props"])),
       };
       const texts = input["texts"] === undefined ? {} : textMap(input["texts"]);
+      const id = context.newId();
       plan.ops = [
         {
           op: "edge.put",
-          id: context.newId(),
+          id,
           type,
           v: 1,
           a: context.view.grid?.snap ? snapGridEndpoint(a) : a,
@@ -675,6 +676,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           texts,
         },
       ];
+      if (input["select"] === true) plan.selection = [id];
       break;
     }
     case "core.edge.reattach": {

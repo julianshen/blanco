@@ -8,11 +8,15 @@ import {
 } from "@blanco/geometry";
 import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
+import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
 import {
-  jsonEndpoint,
+  connectorNodePick,
+  connectorPick,
+  type ConnectorPick,
   localVector,
   movableNodes,
   nodeTransform,
+  phonePortTolerance,
   phonePorts,
   type PhonePort,
 } from "./phone-geometry";
@@ -20,7 +24,8 @@ import {
 export const PHONE_TOOL = "blanco.phone.select";
 export type PhoneMode = "select" | "pan" | "multiple" | "connect" | "sticky" | "pen" | "plugin";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
-export type PhoneMenu = "more" | "arrange" | "move" | "ports" | "selection" | "frames";
+export type PhoneMenu =
+  "more" | "arrange" | "move" | "ports" | "selection" | "frames" | "connect-targets";
 
 interface PhoneState {
   readonly mode: PhoneMode;
@@ -30,9 +35,10 @@ interface PhoneState {
   readonly editingSticky: boolean;
   readonly pluginLabel: string;
   readonly menu: PhoneMenu | null;
-  readonly source: Endpoint | null;
+  readonly source: ConnectorPick | null;
   readonly ports: readonly PhonePort[];
   readonly message: string;
+  readonly connection: { readonly id: Id; readonly name: string } | null;
 }
 
 interface Gesture {
@@ -63,6 +69,7 @@ export interface PhoneInteraction {
   mode(next: PhoneMode): void;
   activatePlugin(tool: string, label: string): void;
   choosePort(end: Endpoint): void;
+  chooseConnectionTarget(node: SceneNode): void;
   connectFrom(node: SceneNode): void;
   report(problem: Problem): void;
   create(
@@ -90,6 +97,7 @@ export function createPhoneInteraction(
     source: null,
     ports: [],
     message: "",
+    connection: null,
   };
   const listeners = new Set<() => void>();
   let gesture: Gesture | null = null;
@@ -122,6 +130,7 @@ export function createPhoneInteraction(
       source: null,
       ports: [],
       message: "",
+      connection: null,
     });
   };
   const inspect = (id: Id, focusText = false): void => {
@@ -146,43 +155,68 @@ export function createPhoneInteraction(
   const report = (problem: Problem): void => {
     update({ message: problem.message });
   };
-  const choosePort = (end: Endpoint): void => {
+  const chooseEndpoint = (end: ConnectorPick): void => {
+    if (!canWrite()) return;
     if (!state.source) {
       update({ source: end, menu: null, ports: [], message: "" });
       return;
     }
-    if (
-      state.source.kind === "bound" &&
-      end.kind === "bound" &&
-      state.source.target === end.target
-    ) {
+    if (state.source.node !== undefined && state.source.node === end.node) {
       update({ message: "Choose another object" });
       return;
     }
-    const result = getEditor().execute(
-      "core.edge.connect",
-      { a: jsonEndpoint(state.source), b: jsonEndpoint(end) },
-      "touch",
-    );
+    const editor = getEditor();
+    const nodes = editor.session.snapshot().scene.nodes;
+    const start = nodes.find(({ id }) => id === state.source?.node);
+    const target = nodes.find(({ id }) => id === end.node);
+    const result = connectNodes(editor, state.source, end, "touch");
     if (!result.ok) report(result.problem);
     else {
       mode("select");
+      const id = editor.view().selection[0];
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) report(settled.problem);
+        else if (id && start && target && editor.view().selection.includes(id)) {
+          const from = connectorNodeName(editor, start);
+          const to = connectorNodeName(editor, target);
+          update({
+            message: `${from} connects to ${to}`,
+            connection: { id, name: `Connector from ${from} to ${to}` },
+          });
+        }
       });
     }
   };
-  const connectTap = (id: Id | undefined, point: Point): void => {
-    if (!id) {
-      choosePort({ kind: "point", ...point });
+  const choosePort = (end: Endpoint): void => {
+    chooseEndpoint(
+      end.kind === "bound" ? { point: end.fallback, node: end.target, fixed: end } : { point: end },
+    );
+  };
+  const connectTap = (targets: readonly Id[], point: Point): void => {
+    const editor = getEditor();
+    const direction = state.source ? "in" : "out";
+    const pick = connectorPick(editor, targets, point, direction, phonePortTolerance);
+    if (pick.node === undefined) {
+      chooseEndpoint(pick);
       return;
     }
-    const ports = phonePorts(getEditor(), id, point, state.source ? "in" : "out");
+    const ports = phonePorts(editor, pick.node, point, direction);
     const closest = ports[0];
-    if (!closest) {
-      update({ message: "This object has no available port" });
-    } else if (ports.length === 1) choosePort(closest.endpoint);
+    if (!closest) chooseEndpoint(pick);
+    else if (ports.length === 1) choosePort(closest.endpoint);
     else update({ menu: "ports", ports, message: "" });
+  };
+  const previewDestination = (context: ToolContext, pointer: ToolPointer): void => {
+    if (!state.source) return;
+    const editor = getEditor();
+    const targets = pointer.targets.filter((id) => id !== state.source?.node);
+    context.setPreview(
+      connectorAim(
+        editor,
+        state.source,
+        connectorPick(editor, targets, pointer.world, "in", phonePortTolerance),
+      ),
+    );
   };
   const createAt = (type: string, world: Point, focusText: boolean): void => {
     const editor = getEditor();
@@ -221,7 +255,6 @@ export function createPhoneInteraction(
   };
   const tap = (id: Id | undefined, point: Point): void => {
     if (state.mode === "sticky") createAt("core.sticky", point, true);
-    else if (state.mode === "connect") connectTap(id, point);
     else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
@@ -345,7 +378,9 @@ export function createPhoneInteraction(
             start: worldToScreen(camera, pointer.world),
             target,
             nodes,
-            pan: state.mode === "pan" || (state.mode === "select" && target === undefined),
+            pan:
+              state.mode === "pan" ||
+              ((state.mode === "select" || state.mode === "connect") && target === undefined),
             clear: () => {
               context.setPreview(null);
             },
@@ -353,6 +388,7 @@ export function createPhoneInteraction(
             longPress: undefined,
           };
           gesture = active;
+          if (state.mode === "connect" && !active.pan) previewDestination(context, pointer);
           if (state.mode === "pen") {
             const shape = context.shape("core.freehand");
             if (shape && canWrite()) {
@@ -382,6 +418,8 @@ export function createPhoneInteraction(
         },
         onPointerMove(context, pointer) {
           if (state.mode === "pen") inkPoint(context, pointer.world);
+          else if (state.mode === "connect" && gesture && !gesture.pan)
+            previewDestination(context, pointer);
           else if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
         },
         onPointerUp(context, pointer: ToolPointer) {
@@ -394,8 +432,10 @@ export function createPhoneInteraction(
           const delta = deltaAt(active, context, pointer.world);
           drag(active, context, delta);
           cancel();
-          if (!active.moved) tap(active.target, pointer.world);
-          else if (active.nodes.length && canWrite()) {
+          if (!active.moved) {
+            if (state.mode === "connect") connectTap(pointer.targets, pointer.world);
+            else tap(active.target, pointer.world);
+          } else if (active.nodes.length && canWrite()) {
             const result = getEditor().execute(
               "core.node.move",
               {
@@ -432,14 +472,12 @@ export function createPhoneInteraction(
       }
     },
     choosePort,
+    chooseConnectionTarget(node) {
+      chooseEndpoint(connectorNodePick(getEditor(), node));
+    },
     connectFrom(node) {
-      const editor = getEditor();
-      const point = applyTransform(nodeTransform(editor.session.snapshot().scene.nodes, node.id), {
-        x: node.pose.w / 2,
-        y: node.pose.h / 2,
-      });
       mode("connect");
-      connectTap(node.id, point);
+      chooseEndpoint(connectorNodePick(getEditor(), node));
     },
     report,
     create(type, viewport) {

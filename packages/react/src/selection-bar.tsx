@@ -26,6 +26,8 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
 import { notifyAfterCommand, useNotify } from "./notify";
 import { usePhoneLayout } from "./phone-layout";
+import { CONNECTOR } from "./connector-gesture";
+import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
@@ -184,7 +186,7 @@ function menuItem(
 }
 
 export function SelectionBar(): ReactNode {
-  const { editor, role, onProblem } = useBoardContext();
+  const { editor, role, onProblem, connector } = useBoardContext();
   const notify = useNotify();
   const phone = usePhoneLayout();
   const view = useView(editor);
@@ -193,11 +195,23 @@ export function SelectionBar(): ReactNode {
   const bar = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLElement | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
+  const [sourceId, setSourceId] = useState<Id>();
+  const [connection, setConnection] = useState<{ readonly id: Id; readonly name: string }>();
   const [placement, setPlacement] = useState<{ readonly top: number; readonly flipped: boolean }>();
   const nodes = view.selection
     .map((id) => scene.nodes.find((node) => node.id === id))
     .filter((node): node is SceneNode => node !== undefined);
-  const hidden = phone || nodes.length === 0 || view.focus !== null || preview !== null;
+  const hidden =
+    phone || nodes.length === 0 || view.focus !== null || (preview !== null && !preview.connector);
+  const connectSource =
+    view.tool === CONNECTOR ? scene.nodes.find(({ id }) => id === sourceId) : undefined;
+  useEffect(() => {
+    if (sourceId === undefined || connectSource) return;
+    setSourceId(undefined);
+    if (view.tool === CONNECTOR) connector.close();
+  }, [connector, connectSource, sourceId, view.tool]);
+  const activeConnection =
+    connection && view.selection.includes(connection.id) ? connection : undefined;
 
   useEffect(() => {
     if (hidden) return;
@@ -255,7 +269,10 @@ export function SelectionBar(): ReactNode {
     );
   }, [baseTop, flipped, gap]);
 
-  if (hidden || !bounds) return null;
+  if (hidden || !bounds)
+    return activeConnection ? (
+      <SelectedConnectorFocus key={activeConnection.id} name={activeConnection.name} />
+    ) : null;
 
   const resolved = placement ?? { top: baseTop, flipped };
   const style: CSSProperties = {
@@ -315,8 +332,14 @@ export function SelectionBar(): ReactNode {
   const duplicate = editor.availability("core.node.duplicate", { ids });
   const remove = editor.availability("core.node.delete", { ids });
   const lock = editor.availability("core.lock.set", { ids, locked: !allLocked });
-  const connect = editor.availability("core.tool.set", { tool: "blanco.chrome.connector" });
+  const connect = editor.availability("core.tool.set", { tool: CONNECTOR });
   const target = nodes.length === 1 ? nodes[0] : undefined;
+  const connectAvailable =
+    target &&
+    editor
+      .shape(target.type)
+      ?.geometry.ports(target)
+      .some(({ accepts }) => accepts !== "in");
   const sections = target ? frameTargets(scene.nodes, target) : [];
   const announce = (message: string, result: ReturnType<Editor["execute"]>): void => {
     if (result.ok) void notifyAfterCommand(editor, notify, result.value, message);
@@ -468,6 +491,79 @@ export function SelectionBar(): ReactNode {
           })}
         </Menu>
       )}
+      <Dialog
+        container={dialogRoot}
+        open={connectSource !== undefined}
+        modal={false}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSourceId(undefined);
+            connector.close();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          const first = dialogRoot.current?.querySelector<HTMLElement>(
+            "[data-blanco-connect-target]",
+          );
+          if (first) {
+            event.preventDefault();
+            first.focus();
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (
+            editor
+              .view()
+              .selection.some((id) =>
+                editor.session.snapshot().scene.edges.some((edge) => edge.id === id),
+              )
+          )
+            return;
+          bar.current?.querySelector<HTMLElement>('button[aria-label="More"]')?.focus();
+        }}
+      >
+        <section
+          style={{
+            position: "absolute",
+            zIndex: 10,
+            left: Math.max(size.space["4"], centre.x - 120),
+            top: size["header.height"] + gap,
+            width: 240,
+            maxWidth: "90%",
+            maxHeight: "45%",
+            overflowY: "auto",
+            padding: size.space["4"],
+            background: color["surface.panel"],
+            borderRadius: size.radius.lg,
+            boxShadow: shadow.overlay,
+          }}
+        >
+          <DialogTitle>
+            <h2 style={{ marginTop: 0, fontSize: typography.heading.size }}>Connect to…</h2>
+          </DialogTitle>
+          <p>Choose a name or click an object on the board.</p>
+          {connectSource && (
+            <ConnectTargetList
+              editor={editor}
+              scene={scene}
+              source={connectSource}
+              choose={(node) => {
+                connector.choose(node);
+              }}
+            />
+          )}
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setSourceId(undefined);
+              connector.close();
+            }}
+          >
+            Cancel
+          </Button>
+        </section>
+      </Dialog>
       <Menu
         label="More"
         placement="header"
@@ -510,11 +606,34 @@ export function SelectionBar(): ReactNode {
         {menuItem(
           "connect",
           "Connect to…",
-          !writable || !connect.available,
+          !writable || !connect.available || !connectAvailable,
           () => {
-            editor.execute("core.tool.set", { tool: "blanco.chrome.connector" }, "menu");
+            if (!target) return;
+            dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+            if (
+              connector.from(target, {
+                confirmed(outcome, from, to) {
+                  setSourceId(undefined);
+                  const id = editor.view().selection[0];
+                  if (id) {
+                    setConnection({ id, name: `Connector from ${from} to ${to}` });
+                  }
+                  void notifyAfterCommand(editor, notify, outcome, `${from} connects to ${to}`);
+                },
+                problem(problem) {
+                  onProblem?.(problem);
+                },
+              })
+            )
+              setSourceId(target.id);
           },
-          !writable ? "Session is read-only" : connect.available ? undefined : connect.reason,
+          !writable
+            ? "Session is read-only"
+            : !connect.available
+              ? connect.reason
+              : connectAvailable
+                ? undefined
+                : "Choose one object with a port",
         )}
         {menuItem(
           "lock",

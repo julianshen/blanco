@@ -131,6 +131,14 @@ export interface ToolPointer {
 export interface Preview {
   readonly nodes: readonly SceneNode[];
   readonly edges: readonly SceneEdge[];
+  readonly connector?:
+    | { readonly kind: "ports"; readonly points: readonly Point[] }
+    | {
+        readonly kind: "path";
+        readonly a: Point;
+        readonly b: Point;
+        readonly receivingNode?: Id;
+      };
   /** Selection rectangle in world coordinates. */
   readonly marquee?: {
     readonly x: number;

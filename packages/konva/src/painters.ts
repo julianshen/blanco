@@ -1,4 +1,5 @@
 import type { PaintItem } from "@blanco/editor";
+import { connectorPath } from "@blanco/geometry";
 import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanco/model";
 import { color, font, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
@@ -327,13 +328,12 @@ export function edgePaint(
 ): readonly Paint[] {
   const arrowStart = edge.props["startArrow"] === "arrow",
     arrowEnd = edge.props["endArrow"] === "arrow";
-  const points =
-    edge.props["route"] === "elbow"
-      ? [a.x, a.y, (a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x, b.y]
-      : [a.x, a.y, b.x, b.y];
+  const path = connectorPath(a, b, edge.props["route"] === "elbow");
+  const points = path.flatMap(({ x, y }) => [x, y]);
+  const core = edge.type === "core.connector";
   const paints: Paint[] = [
     {
-      kind: arrowStart || arrowEnd ? "Arrow" : "Line",
+      kind: !core && (arrowStart || arrowEnd) ? "Arrow" : "Line",
       attrs: {
         points,
         stroke: color["border.strong"],
@@ -346,6 +346,30 @@ export function edgePaint(
       },
     },
   ];
+  if (core) {
+    const marker = (tip: Point, neighbours: readonly Point[]): void => {
+      const next = neighbours.find((point) => point.x !== tip.x || point.y !== tip.y);
+      if (!next) return;
+      const angle = Math.atan2(next.y - tip.y, next.x - tip.x);
+      const length = size.space["3"];
+      const wings = [angle - Math.PI / 6, angle + Math.PI / 6].map((direction) => [
+        tip.x + length * Math.cos(direction),
+        tip.y + length * Math.sin(direction),
+      ]);
+      paints.push({
+        kind: "Line",
+        attrs: {
+          points: [...(wings[0] ?? []), tip.x, tip.y, ...(wings[1] ?? [])],
+          stroke: color["border.strong"],
+          strokeWidth: size.space["1"] / 2,
+          lineCap: "round",
+          lineJoin: "round",
+        },
+      });
+    };
+    if (arrowStart) marker(a, path);
+    if (arrowEnd) marker(b, [...path].reverse());
+  }
   const label = edge.texts["label"];
   if (detail === "full" && label)
     paints.push({

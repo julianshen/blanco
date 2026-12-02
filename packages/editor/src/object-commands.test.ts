@@ -418,7 +418,7 @@ it("E-04: delete walks descendants and leaves endpoint disposition to the pipeli
     { op: "node.remove", id: "p" },
   ]);
   expect(s.scene().nodes.map((n) => n.id)).toEqual(["b"]);
-  expect(s.scene().edges[0]?.a).toEqual({ kind: "point", x: 12, y: 13 });
+  expect(s.scene().edges[0]?.a).toEqual({ kind: "point", x: 100, y: 30 });
   expect(s.editor.view().selection).toEqual(["b"]);
 });
 it("E-02: align all six modes and distribute equal gaps in world bounds", () => {

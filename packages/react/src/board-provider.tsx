@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -14,6 +15,7 @@ import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@
 import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
+import { createConnectorGesture, type ConnectorGesture } from "./connector-gesture";
 import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, GridPreferenceStore, PresentationPlugin } from "./contracts";
@@ -38,6 +40,8 @@ interface BoardContextValue {
   readonly role: Role;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
+  readonly connector: ConnectorGesture;
+  readonly selectTool: string;
   readonly focusTargets: FocusTargets;
   readonly presence: ViewPresence | undefined;
 }
@@ -128,6 +132,7 @@ interface Instance {
   stopGrid?: Cleanup;
   attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
+  connector: ConnectorGesture;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
   clearTextFocus: () => void;
@@ -143,6 +148,7 @@ function createInstance(
   newId: () => Id,
   role: Role | undefined,
   gridPreferences: GridPreferenceStore | undefined,
+  selectTool: () => string,
 ): Instance {
   const panelStore = createPanelStore();
   const presentationCleanups: (() => void)[] = [];
@@ -158,6 +164,7 @@ function createInstance(
     );
   };
   const phone = createPhoneInteraction(() => editor, writable);
+  const connector = createConnectorGesture(() => editor, selectTool);
   const editing = createCanvasEditing(writable, (id) => {
     editor.execute(EDIT_TEXT_ID, id, "host");
   });
@@ -165,12 +172,9 @@ function createInstance(
     plugins: [
       phone.plugin,
       editing.plugin,
-      chromeTools(
-        (id, input, source) => {
-          editor.execute(id, input, source);
-        },
-        () => editor,
-      ),
+      chromeTools((id, input, source) => {
+        editor.execute(id, input, source);
+      }, connector.tool),
       ...plugins,
     ],
     newId,
@@ -197,6 +201,7 @@ function createInstance(
     ...(stopGrid ? { stopGrid } : {}),
     attribution: createChangeAttributionStore(editor),
     phone,
+    connector,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
     panelStore,
@@ -276,6 +281,10 @@ export function BoardProvider(
     children,
   } = props;
   const [active, setActive] = useState<ActiveInstance | null>(null);
+  const selectToolRef = useRef(selectTool);
+  useEffect(() => {
+    selectToolRef.current = selectTool;
+  }, [selectTool]);
   const subscribeSession = useCallback(
     (listener: () => void): Cleanup => {
       const stopStatus = session.subscribeStatus(listener);
@@ -297,7 +306,14 @@ export function BoardProvider(
   );
 
   useEffect(() => {
-    const created = createInstance(session, plugins, newId, role, gridPreferences);
+    const created = createInstance(
+      session,
+      plugins,
+      newId,
+      role,
+      gridPreferences,
+      () => selectToolRef.current,
+    );
     setActive({ session, plugins, newId, role, gridPreferences, ...created });
     return () => {
       disposeInstance(created);
@@ -320,6 +336,8 @@ export function BoardProvider(
             setGrid: active.setGrid,
             attribution: active.attribution,
             phone: active.phone,
+            connector: active.connector,
+            selectTool,
             shapeStore: active.shapeStore,
             panelStore: active.panelStore,
             clearTextFocus: active.clearTextFocus,
@@ -329,7 +347,7 @@ export function BoardProvider(
             role: liveRole,
           }
         : null,
-    [ready, active, onProblem, liveRole, presenceAvailable],
+    [ready, active, onProblem, liveRole, presenceAvailable, selectTool],
   );
 
   if (!value) return null;

@@ -48,6 +48,14 @@ export function findRedoTarget(journal: readonly JournalRecord[], actorId: Id): 
   return null;
 }
 
+function deletedIds(records: readonly JournalRecord[]): ReadonlySet<Id> {
+  return new Set(
+    records.flatMap(({ ops }) =>
+      ops.flatMap((op) => (op.op === "node.remove" || op.op === "edge.remove" ? [op.id] : [])),
+    ),
+  );
+}
+
 export function planHistoryOp(
   op: HistoryUndoOp | HistoryRedoOp,
   journal: readonly JournalRecord[],
@@ -81,7 +89,7 @@ export function planHistoryOp(
     return {
       ops: members.flatMap((m) => m.undo),
       targetTxnId: target.txnId,
-      exemptTombstoneIds: new Set(),
+      exemptTombstoneIds: deletedIds(members),
       markUndoneTxnIds: members.map((m) => m.txnId),
     };
   }
@@ -93,9 +101,6 @@ export function planHistoryOp(
   const undoRecord = byTxnId.get(target.undoneBy);
   if (!undoRecord) return null;
 
-  const exemptTombstoneIds = new Set<Id>(
-    undoRecord.ops.flatMap((o) => (o.op === "node.remove" || o.op === "edge.remove" ? [o.id] : [])),
-  );
   const clearUndoneTxnIds = journal
     .filter((r) => r.undoneBy === undoRecord.txnId)
     .map((r) => r.txnId);
@@ -103,7 +108,7 @@ export function planHistoryOp(
   return {
     ops: undoRecord.undo,
     targetTxnId: target.txnId,
-    exemptTombstoneIds,
+    exemptTombstoneIds: deletedIds([undoRecord]),
     clearUndoneTxnIds,
   };
 }

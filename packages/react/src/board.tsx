@@ -318,7 +318,8 @@ function Canvas({
   readonly className?: string;
   readonly selectionBar?: boolean;
 }): ReactNode {
-  const { editor, role, onProblem, clearTextFocus, phone, presence } = useBoardContext();
+  const { editor, role, onProblem, clearTextFocus, phone, presence, selectTool } =
+    useBoardContext();
   const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
   const canvasReporter = useRef(onProblem);
@@ -348,6 +349,7 @@ function Canvas({
     if (!element) return;
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
+      ...(phoneLayout ? {} : { connectorSelectTool: selectTool }),
       ...(editor.session.creatorName ? { creatorName: editor.session.creatorName } : {}),
       stickyBodyForLayout: (id) =>
         editor.session.snapshot().scene.nodes.find((node) => node.id === id)?.texts["body"],
@@ -377,7 +379,7 @@ function Canvas({
       presence?.viewport(undefined);
       clearTextFocus();
     };
-  }, [editor, clearTextFocus, phoneLayout, phone, presence]);
+  }, [editor, clearTextFocus, phoneLayout, phone, presence, selectTool]);
 
   const focus = view.focus && "nodeId" in view.focus ? view.focus : null;
   const node = focus && writable ? editableNode(scene.nodes, focus.nodeId) : undefined;

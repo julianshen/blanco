@@ -1,9 +1,20 @@
 import { checkInitialProps } from "./initial-props";
 import { applyOps, LIMITS } from "@blanco/model";
-import type { Applied, ApplyEnv, Id, JsonValue, Op, Result, Scene, SceneEdge } from "@blanco/model";
+import type {
+  Applied,
+  ApplyEnv,
+  Id,
+  JsonValue,
+  Op,
+  Result,
+  Scene,
+  SceneEdge,
+  SceneNode,
+} from "@blanco/model";
 import type { DomainRules, FieldIssue, RuleContext, RulePlan } from "./contracts";
 import type { RuleSet } from "./rule-set";
 import { failure, reject, RuleFailure } from "./failure";
+import { connectorPortPosition } from "./core/connector";
 
 export interface PipelineInput {
   readonly context: RuleContext;
@@ -98,6 +109,7 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
           reject("RULE_VIOLATION", "Field cannot be written by this operation", requestId, id);
       }
       if (op.op === "node.remove" && oldNode) {
+        let connectorNodes: ReadonlyMap<Id, SceneNode> | undefined;
         for (const edge of scene.edges) {
           if (![edge.a, edge.b].some((end) => end.kind === "bound" && end.target === op.id))
             continue;
@@ -107,7 +119,16 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
           else {
             const free = (end: SceneEdge["a"]): SceneEdge["a"] =>
               end.kind === "bound" && end.target === op.id
-                ? { kind: "point", ...end.fallback }
+                ? {
+                    kind: "point",
+                    ...(edge.type === "core.connector" && edge.v === 1
+                      ? (connectorPortPosition(
+                          rules,
+                          (connectorNodes ??= new Map(scene.nodes.map((node) => [node.id, node]))),
+                          end,
+                        ) ?? end.fallback)
+                      : end.fallback),
+                  }
                 : end;
             perform({ op: "edge.put", ...edge, a: free(edge.a), b: free(edge.b) }, true);
           }

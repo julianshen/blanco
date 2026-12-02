@@ -51,6 +51,7 @@ import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
+import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
 import { useSections } from "./board-sections";
@@ -190,6 +191,7 @@ const titles: Readonly<Record<PhoneMenu, string>> = {
   arrange: "Arrange",
   move: "Move by",
   ports: "Choose port",
+  "connect-targets": "Connect to…",
 };
 
 function MoveBy({
@@ -632,6 +634,21 @@ function PhoneMenuSheet({
         </button>
       ));
       break;
+    case "connect-targets": {
+      const scene = editor.session.snapshot().scene;
+      const source = scene.nodes.find(({ id }) => id === phone.read().source?.node);
+      entries = source && (
+        <ConnectTargetList
+          editor={editor}
+          scene={scene}
+          source={source}
+          choose={(node) => {
+            phone.chooseConnectionTarget(node);
+          }}
+        />
+      );
+      break;
+    }
   }
   return (
     <Dialog
@@ -791,6 +808,9 @@ function PhoneTools({
           {state.message}
         </output>
       )}
+      {state.connection && selectionIds.includes(state.connection.id) && (
+        <SelectedConnectorFocus key={state.connection.id} name={state.connection.name} />
+      )}
       {state.mode === "pen" || state.mode === "plugin" ? (
         <div
           className="blanco-phone-bar"
@@ -807,15 +827,24 @@ function PhoneTools({
           <button
             type="button"
             onClick={() => {
-              phone.back();
-              focusBoard();
+              leaveTool();
             }}
           >
-            Back
+            Cancel
           </button>
           <span role="status">
             {state.source ? "Tap the target" : "Tap the source"} or place a free endpoint
           </span>
+          {state.source?.node !== undefined && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                phone.update({ menu: "connect-targets" });
+              }}
+            >
+              Choose by name
+            </Button>
+          )}
         </div>
       ) : state.mode === "multiple" ? (
         <div className="blanco-phone-bar" role="toolbar" aria-label="Selection tools">

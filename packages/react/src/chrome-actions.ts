@@ -1,4 +1,5 @@
-import { connectorEndpoint, jsonEndpoint, nodeTransform } from "./phone-geometry";
+import { nodeTransform } from "./phone-geometry";
+import { CONNECTOR } from "./connector-gesture";
 import { applyTransform, invertTransform } from "@blanco/geometry";
 import type {
   CommandSource,
@@ -8,13 +9,12 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import type { Endpoint, JsonValue, Point, SceneNode } from "@blanco/model";
+import type { JsonValue, Point, SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
 const PAN = "blanco.chrome.pan";
-const CONNECTOR = "blanco.chrome.connector";
 const PEN = "blanco.chrome.pen";
 
 /** [draft] Tool switches use the tool ID as the remapping key. Other shortcuts use command IDs. */
@@ -91,7 +91,7 @@ export function actionCommand(
     case "pen":
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
     case "escape":
-      return editor.view().groupPath.length
+      return editor.view().tool !== CONNECTOR && editor.view().groupPath.length
         ? { id: "core.group.exit", input: {} }
         : { id: "core.tool.set", input: { tool: selectTool } };
     case "undo":
@@ -186,11 +186,9 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
 /** [draft] Camera pan, a port-aware connector, and freehand drawing. */
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
-  currentEditor: () => Editor,
+  connector: ToolDefinition,
 ): Plugin {
   let grabbed: Point | null = null;
-  let start: { readonly point: Point; readonly endpoint: Endpoint } | null = null;
-  let continuing = false;
   const dragPan = (context: ToolContext, pointer: ToolPointer): void => {
     if (!grabbed) return;
     const { camera } = context.view;
@@ -211,41 +209,6 @@ export function chromeTools(
     },
     cancel() {
       grabbed = null;
-    },
-  };
-  const connector: ToolDefinition = {
-    id: CONNECTOR,
-    onPointerDown(_context, pointer) {
-      continuing = start !== null;
-      start ??= {
-        point: pointer.world,
-        endpoint: connectorEndpoint(currentEditor(), pointer.targets, pointer.world, "out"),
-      };
-    },
-    onPointerMove: () => undefined, // Only the confirmed endpoints are used.
-    onPointerUp({ view }, pointer) {
-      if (!start) return;
-      const distance =
-        Math.hypot(start.point.x - pointer.world.x, start.point.y - pointer.world.y) *
-        view.camera.zoom;
-      if (!continuing && distance < size["hitTolerance.mouse"]) return;
-      const a = start.endpoint;
-      start = null;
-      if (distance > 0)
-        execute(
-          "core.edge.connect",
-          {
-            a: jsonEndpoint(a),
-            b: jsonEndpoint(
-              connectorEndpoint(currentEditor(), pointer.targets, pointer.world, "in"),
-            ),
-          },
-          "toolbar",
-        );
-    },
-    cancel() {
-      start = null;
-      continuing = false;
     },
   };
   return {

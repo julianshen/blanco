@@ -24,7 +24,7 @@ it("arch p6: unknown shapes use a dashed named placeholder", () => {
   expect(paints.find((p) => p.kind === "Rect")?.attrs["dash"]).toEqual([4, 4]);
   expect(paints.find((p) => p.kind === "Text")?.attrs["text"]).toBe("unknown.shape");
 });
-it("E-04: core connector arrows use their declared string values", () => {
+it("E-04: declared core connector arrows are open strokes at both endpoints", () => {
   const paints = edgePaint(
     {
       id: "e",
@@ -40,8 +40,19 @@ it("E-04: core connector arrows use their declared string values", () => {
     { x: 20, y: 30 },
     "full",
   );
-  expect(paints[0]?.kind).toBe("Arrow");
-  expect(paints[0]?.attrs).toMatchObject({ pointerAtBeginning: true, pointerAtEnding: true });
+  const [stroke, start, end, label] = paints;
+  expect(stroke).toMatchObject({ kind: "Line", attrs: { points: [0, 0, 20, 30], strokeWidth: 2 } });
+  for (const [arrow, tip] of [
+    [start, [0, 0]],
+    [end, [20, 30]],
+  ] as const) {
+    expect(arrow).toMatchObject({ kind: "Line", attrs: { strokeWidth: 2 } });
+    expect(arrow?.attrs).not.toHaveProperty("closed");
+    const points = arrow?.attrs["points"];
+    expect(points).toHaveLength(6);
+    expect(Array.isArray(points) && points.slice(2, 4)).toEqual(tip);
+  }
+  expect(label?.kind).toBe("Text");
 });
 it("TASK-35: paintItemToPaint resolves theme tokens and falls back to text.primary and body", () => {
   const rect = paintItemToPaint({

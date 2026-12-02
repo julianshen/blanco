@@ -56,12 +56,14 @@ interface RankedPort extends PhonePort {
   readonly distance: number;
 }
 
+export const phonePortTolerance = Math.max(size["hitTolerance.touch"], size["target.min"] / 2);
+
 function rankedPorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): RankedPort[] {
   const { nodes } = editor.session.snapshot().scene;
   const node = nodes.find((candidate) => candidate.id === id);
   if (!node) return [];
   const shape = editor.shape(node.type);
-  if (!shape) return [];
+  if (shape?.v !== node.v) return [];
   const transform = nodeTransform(nodes, id);
   return shape.geometry
     .ports(node)
@@ -85,24 +87,60 @@ function rankedPorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): 
 /** Prefer the tapped port and offer a list when touch targets overlap. */
 export function phonePorts(editor: Editor, id: Id, point: Point, side: "in" | "out"): PhonePort[] {
   const ports = rankedPorts(editor, id, point, side);
-  const close = ports.filter(
-    (port) => port.distance <= Math.max(size["hitTolerance.touch"], size["target.min"] / 2),
-  );
-  return close.length ? close : ports.slice(0, 1);
+  return ports.filter((port) => port.distance <= phonePortTolerance);
 }
 
-/** Mouse clicks only bind inside the port's hit tolerance. */
-export function connectorEndpoint(
+export interface ConnectorPick {
+  readonly point: Point;
+  readonly node?: Id;
+  readonly fixed?: Endpoint;
+}
+
+export function connectorNodePick(editor: Editor, node: SceneNode): ConnectorPick {
+  const nodes = editor.session.snapshot().scene.nodes;
+  const bounds = editor.shape(node.type)?.geometry.bounds(node) ?? { ...node.pose, x: 0, y: 0 };
+  const point = applyTransform(nodeTransform(nodes, node.id), {
+    x: bounds.x + bounds.w / 2,
+    y: bounds.y + bounds.h / 2,
+  });
+  return { node: node.id, point };
+}
+
+/** An explicit port wins. A body hit waits to choose a side facing the opposite end. */
+export function connectorPick(
   editor: Editor,
   targets: readonly Id[],
   point: Point,
   side: "in" | "out",
-): Endpoint {
+  tolerance: number = size["hitTolerance.mouse"],
+): ConnectorPick {
   for (const target of targets) {
     const port = rankedPorts(editor, target, point, side)[0];
-    if (port && port.distance <= size["hitTolerance.mouse"]) return port.endpoint;
+    if (port)
+      return {
+        point,
+        node: target,
+        ...(port.distance <= tolerance ? { fixed: port.endpoint } : {}),
+      };
   }
-  return { kind: "point", ...point };
+  return { point };
+}
+
+export function resolveConnectorPick(
+  editor: Editor,
+  pick: ConnectorPick,
+  toward: Point,
+  direction: "out" | "in",
+): Endpoint {
+  if (pick.fixed) return pick.fixed;
+  const port = pick.node && rankedPorts(editor, pick.node, toward, direction)[0];
+  return port ? port.endpoint : { kind: "point", ...pick.point };
+}
+
+export function connectorSourcePorts(editor: Editor, node: Id, point: Point): readonly Point[] {
+  return rankedPorts(editor, node, point, "out").flatMap(({ endpoint }) =>
+    endpoint.kind === "bound" ? [endpoint.fallback] : [],
+  );
 }
 
 export function jsonEndpoint(end: Endpoint): JsonValue {

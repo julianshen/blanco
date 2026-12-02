@@ -14,6 +14,8 @@ import { mountGridLayer } from "./grid-layer";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 export interface StageOptions {
+  /** The host's custom Select tool can focus connectors without implementing node drag for them. */
+  readonly connectorSelectTool?: string;
   readonly onFrame?: () => void;
   /** Fires once per rebuild of the scene-derived index, order and transforms. [TASK-41] */
   readonly onIndexBuild?: () => void;
@@ -240,7 +242,8 @@ export function createStage(
   };
   const updateIndex = (): RenderModel => {
     const snapshot = editor.session.snapshot();
-    const preview = editor.preview();
+    const active = editor.preview();
+    const preview = active?.connector ? null : active;
     const focus = editor.view().focus;
     if (!focus || !("nodeId" in focus) || focus.field !== "body" || focus.partId !== undefined)
       return renderCache.prepare(snapshot.scene, snapshot.seq, preview);
@@ -269,6 +272,7 @@ export function createStage(
     grid.update(view);
     const model = updateIndex();
     const preview = model.preview;
+    const connector = editor.preview()?.connector;
     const captured = new Set(activePointer === undefined ? [] : view.selection);
     const editing = new Set(
       view.focus ? ("nodeId" in view.focus ? [view.focus.nodeId] : [view.focus.edgeId]) : [],
@@ -392,6 +396,26 @@ export function createStage(
     for (const id of view.selection) {
       const rec = index.get(id);
       if (!rec) continue;
+      if (rec.kind === "edge" && rec.edge.type === "core.connector" && !connector) {
+        const handle = size.space["2"] / view.camera.zoom;
+        for (const [point, endpoint] of [
+          [rec.a, rec.edge.a],
+          [rec.b, rec.edge.b],
+        ] as const) {
+          overlay.add(
+            new Konva.Circle({
+              ...point,
+              radius: handle,
+              fill: endpoint.kind === "bound" ? color["focus.ring"] : color["surface.panel"],
+              stroke: color["focus.ring"],
+              strokeWidth: 2,
+              strokeScaleEnabled: false,
+              listening: false,
+            }),
+          );
+        }
+        continue;
+      }
       const b = rec.worldBounds;
       overlay.add(
         new Konva.Rect({
@@ -405,6 +429,56 @@ export function createStage(
           listening: false,
         }),
       );
+    }
+    if (connector?.kind === "ports") {
+      for (const point of connector.points)
+        overlay.add(
+          new Konva.Circle({
+            ...point,
+            radius: size.space["1"] / view.camera.zoom,
+            fill: color["surface.panel"],
+            stroke: color["focus.ring"],
+            strokeWidth: 2,
+            strokeScaleEnabled: false,
+            listening: false,
+          }),
+        );
+    }
+    if (connector?.kind === "path") {
+      const target = connector.receivingNode && index.get(connector.receivingNode);
+      if (target && target.kind === "node") {
+        const { minX, minY, maxX, maxY } = target.worldBounds;
+        overlay.add(
+          new Konva.Rect({
+            x: minX,
+            y: minY,
+            width: maxX - minX,
+            height: maxY - minY,
+            stroke: color["focus.ring"],
+            strokeWidth: 2,
+            strokeScaleEnabled: false,
+            listening: false,
+          }),
+        );
+      }
+      overlay.add(
+        new Konva.Line({
+          points: [connector.a.x, connector.a.y, connector.b.x, connector.b.y],
+          dash: [6, 4],
+          stroke: color["focus.ring"],
+          strokeWidth: 2,
+          listening: false,
+        }),
+      );
+      if (connector.receivingNode)
+        overlay.add(
+          new Konva.Circle({
+            ...connector.b,
+            radius: size.space["2"] / view.camera.zoom,
+            fill: color["focus.ring"],
+            listening: false,
+          }),
+        );
     }
     if (preview?.marquee)
       overlay.add(
@@ -447,10 +521,11 @@ export function createStage(
     );
     if (!result.ok) return null;
     const model = updateIndex();
+    const pointerType =
+      event.pointerType === "touch" ? "touch" : event.pointerType === "pen" ? "pen" : "mouse";
     return {
       world: result.value,
-      pointerType:
-        event.pointerType === "touch" ? "touch" : event.pointerType === "pen" ? "pen" : "mouse",
+      pointerType,
       buttons: event.buttons,
       modifiers: { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey },
       targets: hitTest({
@@ -461,6 +536,7 @@ export function createStage(
         toleranceCss:
           event.pointerType === "mouse" ? size["hitTolerance.mouse"] : size["hitTolerance.touch"],
         zoom: camera.zoom,
+        pointerType,
       }),
     };
   };
@@ -472,7 +548,25 @@ export function createStage(
     activePointer = event.pointerId;
     lastPointer = p;
     container.setPointerCapture(event.pointerId);
+    const view = editor.view();
+    const target = p.targets[0];
+    const record = target && index.get(target);
     editor.pointer("down", p);
+    if (
+      view.tool !== "core.select" &&
+      view.tool === options.connectorSelectTool &&
+      record &&
+      record.kind === "edge" &&
+      record.edge.type === "core.connector"
+    ) {
+      const id = record.edge.id;
+      const ids = !p.modifiers.shift
+        ? [id]
+        : view.selection.includes(id)
+          ? view.selection.filter((selected) => selected !== id)
+          : [...view.selection, id];
+      editor.execute("core.select.set", { ids }, "host");
+    }
     frames.request();
   };
   const move = (event: PointerEvent): void => {
@@ -505,6 +599,11 @@ export function createStage(
     if (lastPointer) editor.pointer("cancel", lastPointer);
     release();
     frames.request();
+  };
+  const leave = (): void => {
+    if (activePointer !== undefined || editor.preview()?.connector?.kind !== "ports") return;
+    pendingMove = null;
+    if (lastPointer) editor.pointer("cancel", lastPointer);
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();
@@ -543,6 +642,7 @@ export function createStage(
   options.onViewport?.(viewport);
   container.addEventListener("pointerdown", down);
   container.addEventListener("pointermove", move);
+  container.addEventListener("pointerleave", leave);
   container.addEventListener("pointerup", up);
   container.addEventListener("pointercancel", cancel);
   container.addEventListener("lostpointercapture", cancel);
@@ -585,6 +685,7 @@ export function createStage(
       for (const cleanup of cleanups) cleanup();
       container.removeEventListener("pointerdown", down);
       container.removeEventListener("pointermove", move);
+      container.removeEventListener("pointerleave", leave);
       container.removeEventListener("pointerup", up);
       container.removeEventListener("pointercancel", cancel);
       container.removeEventListener("lostpointercapture", cancel);

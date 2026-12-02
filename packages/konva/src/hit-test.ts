@@ -1,19 +1,13 @@
 import {
   applyTransform,
+  connectorPath,
   distancePointToSegment,
   invertTransform,
   type Bounds,
 } from "@blanco/geometry";
-import {
-  compareOrder,
-  type Id,
-  type Point,
-  type Scene,
-  type SceneEdge,
-  type SceneNode,
-} from "@blanco/model";
+import { compareOrder, type Id, type Point, type Scene, type SceneNode } from "@blanco/model";
 import type { ShapeDefinition } from "@blanco/editor";
-import type { SceneIndex } from "./scene-index";
+import type { EdgeRecord, SceneIndex } from "./scene-index";
 
 export interface HitTestInput {
   readonly scene: Scene;
@@ -22,10 +16,20 @@ export interface HitTestInput {
   readonly world: Point;
   readonly toleranceCss: number;
   readonly zoom: number;
+  readonly pointerType?: "mouse" | "touch" | "pen";
 }
 
-function edgeHits(edge: SceneEdge, a: Point, b: Point, world: Point, tolerance: number): boolean {
-  return distancePointToSegment(world, { a, b }) <= tolerance;
+function edgeHits(record: EdgeRecord, world: Point, tolerance: number): boolean {
+  const { edge, a, b } = record;
+  const path = connectorPath(
+    a,
+    b,
+    edge.type === "core.connector" && edge.props["route"] === "elbow",
+  );
+  return path.slice(1).some((b, i) => {
+    const a = path[i];
+    return a !== undefined && distancePointToSegment(world, { a, b }) <= tolerance;
+  });
 }
 
 function nodeDepth(node: SceneNode, nodesById: ReadonlyMap<Id, SceneNode>): number {
@@ -44,11 +48,13 @@ function nodeDepth(node: SceneNode, nodesById: ReadonlyMap<Id, SceneNode>): numb
 export function hitTest(input: HitTestInput): readonly Id[] {
   const { index, lookup, world, toleranceCss, zoom } = input;
   const tolWorld = toleranceCss / zoom;
+  const connectorTolerance = (input.pointerType === "touch" ? 22 : 6) / zoom;
+  const queryTolerance = Math.max(tolWorld, connectorTolerance);
   const rect = {
-    minX: world.x - tolWorld,
-    minY: world.y - tolWorld,
-    maxX: world.x + tolWorld,
-    maxY: world.y + tolWorld,
+    minX: world.x - queryTolerance,
+    minY: world.y - queryTolerance,
+    maxX: world.x + queryTolerance,
+    maxY: world.y + queryTolerance,
   };
   const candidates = index.query(rect);
   const scene = index.scene() ?? input.scene;
@@ -75,7 +81,8 @@ export function hitTest(input: HitTestInput): readonly Id[] {
         });
       }
     } else {
-      if (edgeHits(rec.edge, rec.a, rec.b, world, tolWorld))
+      const tolerance = rec.edge.type === "core.connector" ? connectorTolerance : tolWorld;
+      if (edgeHits(rec, world, tolerance))
         edgeHitsList.push({ id: rec.edge.id, order: rec.edge.order });
     }
   }
