@@ -68,8 +68,8 @@ for (const [width, height] of [
     }
     if (width === 844) {
       await header.getByRole("button", { name: "Board outline" }).tap();
-      await expect(page.getByRole("dialog", { name: "Sections" })).toBeVisible();
-      await page.getByRole("button", { name: "Close sections" }).tap();
+      await expect(page.getByRole("dialog", { name: "Board outline" })).toBeVisible();
+      await page.getByRole("button", { name: "Close board outline" }).tap();
       await more(page).tap();
       const menu = await rect(sheet(page));
       expect(menu.y).toBeGreaterThanOrEqual(0);

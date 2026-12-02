@@ -8,6 +8,7 @@ export function Menu({
   children,
   buttonGroup = false,
   placement = "rail",
+  within = "[data-blanco-board]",
   onOpenChange,
 }: {
   readonly trigger: ReactElement;
@@ -15,6 +16,7 @@ export function Menu({
   readonly children: ReactNode;
   readonly buttonGroup?: boolean;
   readonly placement?: "rail" | "header" | "dock";
+  readonly within?: string;
   readonly onOpenChange?: (open: boolean) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -23,7 +25,7 @@ export function Menu({
     onOpenChange?.(value);
   };
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const container = anchor?.closest("[data-blanco-board]");
+  const container = anchor?.closest(within);
   return (
     <Primitive.Root open={open} onOpenChange={changeOpen} modal={false}>
       <Primitive.Trigger

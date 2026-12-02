@@ -49,6 +49,59 @@ export const sectionsCss = `
   inset-inline-start: ${String(inset)}px;
   inset-block-end: ${String(target + 2 * inset)}px;
 }
+.blanco-board-outline {
+  inset-block-start: calc(var(--blanco-outline-clearance, ${String(size["header.height"])}px) + ${String(gap)}px);
+  inset-block-end: auto;
+  max-block-size: calc(100% - var(--blanco-outline-clearance, ${String(size["header.height"])}px) - ${String(target + 3 * inset)}px);
+}
+.blanco-outline-search {
+  display: grid;
+  margin-block-end: ${String(gap)}px;
+}
+.blanco-outline-search-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.blanco-outline-search input {
+  box-sizing: border-box;
+  min-block-size: ${String(target)}px;
+  padding-inline: ${String(gap)}px;
+  border: ${String(thin)}px solid ${color["border.strong"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.sunken"]};
+  color: ${color["text.primary"]};
+  font: inherit;
+}
+.blanco-board-outline [data-blanco-outline-row] {
+  display: flex;
+  align-items: center;
+  border-block-start: ${String(thin)}px solid ${color["border.default"]};
+}
+.blanco-board-outline [data-blanco-outline-row] > button:first-child {
+  flex: 1;
+  min-inline-size: 0;
+  border-block-start: 0;
+}
+.blanco-board-outline [data-blanco-outline-row][data-frame] > button:first-child {
+  font-weight: ${String(type.heading.weight)};
+}
+.blanco-board-outline [data-section="true"] > [data-blanco-outline-row]:not([data-frame]) {
+  margin-inline-start: ${String(gap)}px;
+  border-inline-start: ${String(thin)}px solid ${color["border.default"]};
+}
+.blanco-board-outline [data-blanco-outline-row] > button + button {
+  flex: none;
+  inline-size: ${String(target)}px;
+  border: 0;
+  padding: 0;
+}
+.blanco-board-outline button[aria-pressed="true"] {
+  background: ${color["surface.primarySubtle"]};
+}
+.blanco-outline-problem { color: ${color["text.danger"]}; }
 .blanco-sections-panel header, .blanco-sections-present [role="group"] {
   display: flex;
   flex-wrap: wrap;
@@ -118,6 +171,16 @@ export const sectionsCss = `
   border-radius: 0;
   padding-block-start: max(${String(gap)}px, env(safe-area-inset-top, 0px));
   padding-block-end: max(${String(gap)}px, env(safe-area-inset-bottom, 0px));
+}
+[data-blanco-phone] .blanco-board-outline {
+  inset-block-start: auto;
+  inset-block-end: var(--blanco-outline-keyboard, 0px);
+  max-block-size: min(82%, calc(var(--blanco-outline-viewport-height, 100%) - ${String(gap)}px));
+  border-start-start-radius: ${String(size.radius.lg)}px;
+  border-start-end-radius: ${String(size.radius.lg)}px;
+}
+[data-blanco-phone] .blanco-outline-search input {
+  font-size: ${String(type["input.phone"].size)}px;
 }
 [data-blanco-phone] .blanco-sections-focused {
   inset-block-end: calc(${String(gap)}px + var(--phone-bar-height, ${String(target)}px));

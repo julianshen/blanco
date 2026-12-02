@@ -3,7 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
 import { openExample, phoneViewport } from "./demo-example.config";
 
-const panel = (page: Page) => page.getByRole("dialog", { name: "Sections" });
+const outline = (page: Page) => page.getByRole("dialog", { name: "Board outline" });
+const objectList = (page: Page) => page.getByRole("dialog", { name: "Sections" });
 const presentation = (page: Page) => page.getByRole("region", { name: "Present sections" });
 
 async function example(page: Page, phone = false) {
@@ -86,15 +87,15 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
   await example(page);
   const before = await view(page);
   await page.getByRole("button", { name: "Board outline" }).click();
-  const list = panel(page);
+  const list = outline(page);
   expect(
     await list
       .getByRole("group")
       .evaluateAll((groups) => groups.map((group) => group.getAttribute("aria-label"))),
   ).toEqual(["Planning", "Review", "Launch", "Outside sections"]);
   const planning = list.getByRole("group", { name: "Planning", exact: true });
-  const jump = planning.getByRole("option", { name: "Section: Planning" });
-  const row = planning.getByRole("option", { name: "Sticky note: Review notes" });
+  const jump = planning.getByRole("button", { name: "Section: Planning", exact: true });
+  const row = planning.getByRole("button", { name: "Sticky note: Review notes", exact: true });
   await expect(row).toHaveAccessibleDescription(/X 920, Y 254.*Focus object/u);
   await expect(jump).toHaveAccessibleDescription(/X 900, Y 200.*Jump to section/u);
   await axe(page, ".blanco-sections-panel");
@@ -115,11 +116,14 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
     .boundingBox();
   if (!sectionsButton || !insertImage) throw new Error("Desktop navigation controls were missing");
   expect(insertImage.y).toBeGreaterThanOrEqual(sectionsButton.y + sectionsButton.height);
-  await page.getByRole("button", { name: "Back to sections" }).click();
-  await list.getByRole("group", { name: "Review", exact: true }).getByRole("option").press("Enter");
+  await page.getByRole("button", { name: "Back to outline" }).click();
+  await list
+    .getByRole("group", { name: "Review", exact: true })
+    .getByRole("button", { name: "Section: Review", exact: true })
+    .press("Enter");
   await frame(page, 900, 660, 280, 180);
-  await page.getByRole("button", { name: "Back to sections" }).click();
-  await page.getByRole("button", { name: "Close sections" }).click();
+  await page.getByRole("button", { name: "Back to outline" }).click();
+  await page.getByRole("button", { name: "Close board outline" }).click();
   expect(await view(page)).toEqual(before);
   await page.getByRole("button", { name: "Board outline" }).click();
   await list.getByRole("button", { name: "Present", exact: true }).click();
@@ -151,10 +155,12 @@ test("TASK-85 arch p9: phone Next and Previous frame sections; deletion skips th
     await expect(priorSheet).toBeVisible();
     await page.getByRole("button", { name: "More", exact: true }).tap();
     await page.getByRole("button", { name: "Object list", exact: true }).tap();
-    await expect(panel(page).getByRole("group", { name: "Planning", exact: true })).toBeVisible();
+    await expect(
+      objectList(page).getByRole("group", { name: "Planning", exact: true }),
+    ).toBeVisible();
     await axe(page, ".blanco-sections-panel");
     await page.screenshot({ path: info.outputPath("phone-sections.png"), animations: "disabled" });
-    await panel(page).getByRole("button", { name: "Present", exact: true }).tap();
+    await objectList(page).getByRole("button", { name: "Present", exact: true }).tap();
     const next = presentation(page).getByRole("button", { name: "Next", exact: true });
     const nextBox = await next.boundingBox();
     expect(nextBox?.width).toBeGreaterThanOrEqual(44);

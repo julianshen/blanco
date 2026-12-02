@@ -120,7 +120,7 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
   });
   await page.getByRole("button", { name: "Board outline" }).click();
   await page
-    .getByRole("dialog", { name: "Sections" })
+    .getByRole("dialog", { name: "Board outline" })
     .getByRole("button", { name: "Present", exact: true })
     .click();
   await expect(grid(page)).toHaveAttribute("data-blanco-grid", "none");

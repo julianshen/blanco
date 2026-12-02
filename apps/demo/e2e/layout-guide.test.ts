@@ -241,7 +241,7 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
     await owner.screenshot({ path: info.outputPath("layout-tablet-800.png") });
     const outline = owner.getByRole("button", { name: "Board outline" });
     await outline.click();
-    const sections = owner.getByRole("dialog", { name: "Sections" });
+    const sections = owner.getByRole("dialog", { name: "Board outline" });
     await expect(sections).toBeVisible();
     await expect(roster).toHaveCount(0);
     await owner.getByRole("button", { name: "Search", exact: true }).click();
@@ -257,7 +257,7 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
     await outline.click();
     await expect(sections).toBeVisible();
     await expect(versions).toHaveCount(0);
-    await sections.getByRole("button", { name: "Close sections" }).click();
+    await sections.getByRole("button", { name: "Close board outline" }).click();
     const comment = dock(owner).getByRole("button", { name: "Comment", exact: true });
     expect(
       await dock(owner)

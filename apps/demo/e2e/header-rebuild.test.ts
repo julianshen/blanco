@@ -63,10 +63,11 @@ for (const width of [1100, 1440]) {
     await page.keyboard.press("Escape");
     await expect(more(page)).toBeFocused();
 
-    await choose(page, "Sections");
-    const sections = page.getByRole("dialog", { name: "Sections" });
-    await sections.getByRole("button", { name: "Close sections" }).click();
-    await expect(more(page)).toBeFocused();
+    const outline = header(page).getByRole("button", { name: "Board outline" });
+    await outline.click();
+    const sections = page.getByRole("dialog", { name: "Board outline" });
+    await sections.getByRole("button", { name: "Close board outline" }).click();
+    await expect(outline).toBeFocused();
     await choose(page, "Export PNG or SVG");
     await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
     await page.getByRole("button", { name: "Close board files" }).click();

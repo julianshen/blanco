@@ -202,9 +202,13 @@ export function BoardRoot({
   };
   const sections = {
     ...sectionsController,
-    open() {
+    open(trigger?: HTMLElement) {
       beforePanel("sections");
-      sectionsController.open();
+      sectionsController.open(trigger);
+    },
+    openObjectList(trigger?: HTMLElement) {
+      beforePanel("sections");
+      sectionsController.openObjectList(trigger);
     },
   };
   const session = editor.session;
@@ -700,7 +704,6 @@ export function Header({
   const search = useSearchState();
   const phone = usePhoneLayout();
   const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
-  const identity = useRef<HTMLDivElement>(null);
   const session = editor.session;
   const sceneTitle = useSyncExternalStore(
     useCallback((listener) => session.subscribe(listener), [session]),
@@ -748,7 +751,6 @@ export function Header({
       >
         <div
           className="blanco-header-identity"
-          ref={identity}
           role={phone ? undefined : "group"}
           aria-label={phone ? undefined : "Board identity"}
           data-blanco-header-tools={phone ? undefined : ""}
@@ -761,7 +763,9 @@ export function Header({
             aria-haspopup="dialog"
             aria-expanded={sections.mode !== "closed"}
             disabled={!tablet && search.state !== null}
-            onClick={sections.open}
+            onClick={(event) => {
+              sections.open(event.currentTarget);
+            }}
           />
           <span className="blanco-brand">Blanco</span>
           <HeaderTitle
@@ -794,17 +798,6 @@ export function Header({
                   <Button variant="ghost">{label}</Button>
                 </MenuItem>
               ))}
-              <MenuItem
-                disabled={!tablet && search.state !== null}
-                onSelect={() => {
-                  identity.current
-                    ?.querySelector<HTMLButtonElement>('button[aria-label="Board actions"]')
-                    ?.focus({ preventScroll: true });
-                  sections.open();
-                }}
-              >
-                <Button variant="ghost">Sections</Button>
-              </MenuItem>
             </Menu>
           )}
         </div>

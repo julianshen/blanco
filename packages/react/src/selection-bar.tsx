@@ -25,6 +25,8 @@ import { AlignLeft, Check, Ellipsis, PaintBucket } from "lucide-react";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
 import { usePhoneLayout } from "./phone-layout";
+import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
+import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 
@@ -185,13 +187,6 @@ function fillSpec(editor: Editor, node: SceneNode): FillSpec | undefined {
   return undefined;
 }
 
-function sectionName(editor: Editor, node: SceneNode): string {
-  const text = Object.values(node.texts)
-    .map((value) => value.trim())
-    .find((value) => value.length > 0);
-  return text ?? editor.shape(node.type)?.accessibleName(node) ?? "Section";
-}
-
 function menuItem(
   key: string,
   children: ReactNode,
@@ -334,13 +329,13 @@ export function SelectionBar(): ReactNode {
   };
 
   const ids = nodes.map((node) => node.id);
-  const sections = scene.nodes.filter((node) => node.type === "core.section");
   const allLocked = nodes.every((node) => node.locked);
   const duplicate = editor.availability("core.node.duplicate", { ids });
   const remove = editor.availability("core.node.delete", { ids });
   const lock = editor.availability("core.lock.set", { ids, locked: !allLocked });
   const connect = editor.availability("core.tool.set", { tool: "blanco.chrome.connector" });
   const target = nodes.length === 1 ? nodes[0] : undefined;
+  const sections = target ? frameTargets(scene.nodes, target) : [];
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLElement)) return;
@@ -476,25 +471,13 @@ export function SelectionBar(): ReactNode {
         {target && sections.length > 0 && <p className="blanco-selection-mixed">Move to frame</p>}
         {target &&
           sections.map((section) => {
-            const available = editor.availability("core.node.reparent", {
-              id: target.id,
-              parent: section.id,
-              neighbours: { after: null, before: null },
-            });
+            const { input, availability: available } = frameMove(editor, target.id, section.id);
             return menuItem(
               `frame-${section.id}`,
-              sectionName(editor, section),
+              sectionName(section),
               !available.available,
               () => {
-                editor.execute(
-                  "core.node.reparent",
-                  {
-                    id: target.id,
-                    parent: section.id,
-                    neighbours: { after: null, before: null },
-                  },
-                  "menu",
-                );
+                editor.execute(MOVE_TO_FRAME, input, "menu");
               },
               available.available ? undefined : available.reason,
             );

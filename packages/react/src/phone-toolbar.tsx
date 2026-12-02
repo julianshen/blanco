@@ -56,6 +56,7 @@ import { useSections } from "./board-sections";
 import { PhoneGridView } from "./board-grid";
 import { useSearchState } from "./board-search";
 import { sectionName } from "./section-list";
+import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { editableNode } from "./canvas-editing";
 
 export interface PhoneToolbarProps {
@@ -434,7 +435,7 @@ function PhoneMenuSheet({
               label="Object list"
               onClick={() => {
                 phone.update({ menu: null });
-                sections.open();
+                sections.openObjectList();
               }}
             />
           </section>
@@ -551,28 +552,20 @@ function PhoneMenuSheet({
     case "frames":
       entries =
         selected &&
-        editor.session
-          .snapshot()
-          .scene.nodes.filter(
-            (frame) =>
-              frame.type === "core.section" &&
-              frame.id !== selected.id &&
-              frame.id !== selected.parentId,
-          )
-          .map((frame) => {
-            const input = { id: selected.id, parent: frame.id };
-            return (
-              <PhoneActionButton
-                key={frame.id}
-                reason={reasonFor(editor.availability("core.node.reparent", input))}
-                onClick={() => {
-                  finish("core.node.reparent", input);
-                }}
-              >
-                {sectionName(frame)}
-              </PhoneActionButton>
-            );
-          });
+        frameTargets(editor.session.snapshot().scene.nodes, selected).map((frame) => {
+          const { input, availability } = frameMove(editor, selected.id, frame.id);
+          return (
+            <PhoneActionButton
+              key={frame.id}
+              reason={reasonFor(availability)}
+              onClick={() => {
+                finish(MOVE_TO_FRAME, input);
+              }}
+            >
+              {sectionName(frame)}
+            </PhoneActionButton>
+          );
+        });
       break;
     case "arrange":
       entries = (
@@ -760,10 +753,7 @@ function PhoneTools({
       : undefined;
   const selectionBar =
     !!selected && state.mode === "select" && !state.editingSticky && state.sheet !== "full";
-  const hasFrames = scene.nodes.some(
-    (frame) =>
-      frame.type === "core.section" && frame.id !== selected?.id && frame.id !== selected?.parentId,
-  );
+  const hasFrames = selected && frameTargets(scene.nodes, selected).length > 0;
   const openMore = () => {
     phone.update({ menu: "more" });
   };
