@@ -244,9 +244,7 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "SVG", exact: true }).click();
   const fallback = page.getByRole("group", { name: "Export fallback" });
-  await expect(fallback.getByRole("listitem")).toHaveText(
-    "outside.widget (plugin-node) · No vector exporter",
-  );
+  await expect(fallback.getByRole("listitem")).toHaveText("outside.widget · No vector exporter");
   const [svg] = await Promise.all([
     page.waitForEvent("download"),
     fallback.getByRole("button", { name: "Omit unavailable objects" }).click(),

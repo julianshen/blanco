@@ -3,6 +3,7 @@ export { BoardProvider, canWriteWithRole } from "./board-provider";
 export { useFocusTargets } from "./focus-targets";
 export { useCommand, useEditor, useSelection, useShape } from "./hooks";
 export { Board } from "./board";
+export { Button } from "./ui/button";
 export { EmptyBoard } from "./empty-board";
 export { Notifications, notifyAfterCommand, useNotify, type Notice, type Notify } from "./notify";
 export { BOARD_SHORTCUT_IDS } from "./chrome-actions";

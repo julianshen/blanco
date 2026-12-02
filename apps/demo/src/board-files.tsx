@@ -3,9 +3,9 @@ import { ROLES } from "@blanco/model";
 import type { Result, Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
-import { useEditor } from "@blanco/react";
+import { Button, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import { color, size } from "@blanco/theme";
+import { color, shadow, size, type as typography } from "@blanco/theme";
 import { useRef, useState, type ReactNode } from "react";
 import { canSaveSessionEditableFile, download, saveSessionEditableFile } from "./native-download";
 
@@ -15,6 +15,24 @@ interface PendingExport {
   readonly image: SvgExport;
   readonly omitted: SvgExport;
   readonly filename: string;
+  readonly scene: Scene;
+}
+
+function missingObjectLabel(
+  scene: Scene,
+  editor: ReturnType<typeof useEditor>,
+  id: string,
+  type: string,
+): string {
+  const node = scene.nodes.find((n) => n.id === id);
+  const text = node
+    ? [node.texts["title"], node.texts["label"], node.texts["body"], node.texts["alt"]]
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0)
+        ?.trim()
+    : undefined;
+  const accessible = node ? editor.shape(type)?.accessibleName(node).trim() : undefined;
+  const display = text ?? accessible;
+  return display && display !== type ? `${display} (${type})` : type;
 }
 
 function pictureScene(scene: Scene): Scene {
@@ -153,7 +171,7 @@ export function BoardFiles({
         setNotice(omitted.problem.message);
         return;
       }
-      setPending({ format, image: result.value, omitted: omitted.value, filename });
+      setPending({ format, image: result.value, omitted: omitted.value, filename, scene });
     } else await writePicture(format, result.value, filename);
   };
   const native = async (): Promise<void> => {
@@ -184,8 +202,8 @@ export function BoardFiles({
     >
       {!desktop && (
         <>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-expanded={menu}
             onClick={() => {
               setMenu(!menu);
@@ -195,7 +213,7 @@ export function BoardFiles({
             disabled={busy}
           >
             Export
-          </button>{" "}
+          </Button>{" "}
         </>
       )}
       {importFile && (!desktop || desktop.action === "import") && (
@@ -219,52 +237,78 @@ export function BoardFiles({
         </label>
       )}
       {pictureOpen && (
-        <div role="group" aria-label="Export format">
-          <button
-            type="button"
+        <div
+          role="group"
+          aria-label="Export format"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: size.space["2"],
+            padding: size.space["2"],
+            borderRadius: size.radius.md,
+            background: color["surface.panel"],
+            border: `thin solid ${color["border.subtle"]}`,
+            boxShadow: shadow.raised,
+            fontSize: typography.body.size,
+            color: color["text.primary"],
+          }}
+        >
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={() => {
               work(() => picture("PNG"));
             }}
           >
             PNG
-          </button>{" "}
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={() => {
               work(() => picture("SVG"));
             }}
           >
             SVG
-          </button>{" "}
+          </Button>
           {canSaveSessionEditableFile(source) && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={busy}
               onClick={() => {
                 work(native);
               }}
             >
               Editable file (.blanco)
-            </button>
-          )}{" "}
-          <label>
+            </Button>
+          )}
+          <label style={{ display: "inline-flex", alignItems: "center", gap: size.space["1"] }}>
             <input
               type="checkbox"
               checked={includeGrid}
               disabled={busy}
+              style={{ accentColor: color["action.primary"] }}
               onChange={(event) => {
                 setIncludeGrid(event.currentTarget.checked);
               }}
             />
             Include grid
-          </label>{" "}
-          <label>
-            PNG scale{" "}
+          </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: size.space["1"] }}>
+            PNG scale
             <select
               value={scale}
               disabled={busy}
+              style={{
+                minHeight: size["target.desktop"],
+                paddingInline: size.space["2"],
+                borderRadius: size.radius.md,
+                border: `thin solid ${color["border.strong"]}`,
+                background: color["surface.panel"],
+                color: color["text.primary"],
+                font: "inherit",
+              }}
               onChange={(event) => {
                 setScale(Number(event.currentTarget.value));
               }}
@@ -277,57 +321,74 @@ export function BoardFiles({
         </div>
       )}
       {pending && (
-        <div role="group" aria-label="Export fallback">
-          <p>Some objects cannot be exported as drawn.</p>
-          <ul>
+        <div
+          role="group"
+          aria-label="Export fallback"
+          style={{
+            display: "grid",
+            gap: size.space["2"],
+            padding: size.space["3"],
+            borderRadius: size.radius.md,
+            background: color["surface.panel"],
+            border: `thin solid ${color["border.subtle"]}`,
+            boxShadow: shadow.float,
+            fontSize: typography.body.size,
+            color: color["text.primary"],
+          }}
+        >
+          <p style={{ margin: 0 }}>Some objects cannot be exported as drawn.</p>
+          <ul style={{ margin: 0, paddingInlineStart: size.space["4"] }}>
             {pending.image.missing.map(({ id, type, reason }) => (
               <li key={id}>
-                {type} ({id}) · {reason === "asset" ? "Asset unavailable" : "No vector exporter"}
+                {missingObjectLabel(pending.scene, editor, id, type)} ·{" "}
+                {reason === "asset" ? "Asset unavailable" : "No vector exporter"}
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              work(() => picture(pending.format));
-            }}
-          >
-            Retry
-          </button>{" "}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              work(() => writePicture(pending.format, pending.image, pending.filename));
-            }}
-          >
-            Export with placeholders
-          </button>{" "}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              work(() => writePicture(pending.format, pending.omitted, pending.filename));
-            }}
-          >
-            Omit unavailable objects
-          </button>{" "}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setPending(null);
-            }}
-          >
-            Cancel
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: size.space["2"] }}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                work(() => picture(pending.format));
+              }}
+            >
+              Retry
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                work(() => writePicture(pending.format, pending.image, pending.filename));
+              }}
+            >
+              Export with placeholders
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                work(() => writePicture(pending.format, pending.omitted, pending.filename));
+              }}
+            >
+              Omit unavailable objects
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                setPending(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
         </div>
       )}
       {desktop && (
-        <button type="button" onClick={close}>
+        <Button variant="ghost" onClick={close}>
           Close board files
-        </button>
+        </Button>
       )}
       {notice && (
         <p role="alert" style={{ color: color["text.danger"] }}>

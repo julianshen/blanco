@@ -11,6 +11,7 @@ import {
 } from "@blanco/geometry";
 import {
   compareOrder,
+  comparePaintOrder,
   type Id,
   type Point,
   type Pose,
@@ -218,7 +219,7 @@ function orderNodes(nodes: readonly SceneNode[]): readonly SceneNode[] {
     list.push(n);
     childrenByParent.set(key, list);
   }
-  for (const list of childrenByParent.values()) list.sort(compareOrder);
+  for (const list of childrenByParent.values()) list.sort(comparePaintOrder);
 
   const ordered: SceneNode[] = [];
   const visited = new Set<Id>();
@@ -310,9 +311,36 @@ function missingReason(
   shapeDef: ShapeDefinition | undefined,
 ): MissingReason | null {
   if (node.type === "core.image") return "asset";
+  if (node.type === "core.section" || node.type === "core.text" || node.type === "core.group") {
+    return null;
+  }
   if (!shapeDef) return "unknown-type";
   if (!shapeDef.exportSvg) return "no-exporter";
   return null;
+}
+
+function renderBuiltInNode(node: SceneNode, local: Pose): string | undefined {
+  if (node.type === "core.group") return "";
+  if (node.type === "core.text") {
+    const body = node.texts["body"] ?? "";
+    if (!body) return "";
+    const padding = size.space["3"];
+    return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
+  }
+  if (node.type === "core.section") {
+    const title = node.texts["title"] ?? "";
+    const displayTitle = title === "" ? "Untitled section" : title;
+    const padding = size.space["3"];
+    const headerHeight = size["header.height"];
+    const stroke = escapeXml(colorValue("border.default"));
+    const titleFill = escapeXml(
+      title === "" ? colorValue("text.secondary") : colorValue("text.primary"),
+    );
+    const rect = `<rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="none" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" />`;
+    const textEl = `<text x="${fmt(padding)}" y="${fmt(headerHeight / 2)}" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${titleFill}">${escapeXml(displayTitle)}</text>`;
+    return `${rect}${textEl}`;
+  }
+  return undefined;
 }
 
 function renderPlaceholder(node: SceneNode, local: Pose): string {
@@ -391,7 +419,7 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     )
     .replace(
       /<text(?=[\s>])/u,
-      `${patch}<text text-anchor="middle" dominant-baseline="central" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
+      `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
     );
 }
 
@@ -438,17 +466,30 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
       continue;
     }
 
-    const rawContent = image ?? shapeDef?.exportSvg?.(node) ?? "";
+    const builtIn = image ? undefined : renderBuiltInNode(node, local);
+    if (builtIn === "") continue;
+    const rawContent = image ?? builtIn ?? shapeDef?.exportSvg?.(node) ?? "";
     const content = image ? rawContent : wrapSvgText(rawContent, node, local);
     let paint = "";
     let styled = content;
     if (node.type === "core.sticky") {
       const fill = stickyFill(node.props["color"]);
+      const stroke = escapeXml(colorValue("border.subtle"));
       paint = ` class="blanco-sticky" fill="${fill}"`;
       hasSticky = true;
-      styled = content.replace(/<text(?=[\s>])/u, `<text style="fill:${readableInk(fill)}"`);
+      styled = content
+        .replace(
+          /<rect(?=[\s>])/u,
+          `<rect fill="${fill}" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" rx="${fmt(size.radius.sm)}" ry="${fmt(size.radius.sm)}"`,
+        )
+        .replace(/<text(?=[\s>])/u, `<text style="fill:${readableInk(fill)}"`);
     } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
       styled = paintClosedShape(content, node, local, nodeElements.length);
+    } else if (node.type === "core.freehand") {
+      styled = content.replace(
+        /<polyline(?=[\s>])/u,
+        `<polyline stroke="${escapeXml(colorValue("text.primary"))}" stroke-linecap="round" stroke-linejoin="round"`,
+      );
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(

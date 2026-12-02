@@ -15,6 +15,16 @@ export function compareOrder(
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
+/** Sibling paint order: sections render behind non-section siblings, then compareOrder. */
+export function comparePaintOrder(
+  a: { readonly type: string; readonly order: string; readonly id: Id },
+  b: { readonly type: string; readonly order: string; readonly id: Id },
+): number {
+  const aSection = a.type === "core.section" ? 0 : 1;
+  const bSection = b.type === "core.section" ? 0 : 1;
+  return aSection - bSection || compareOrder(a, b);
+}
+
 /** Provisional R-11 alphabet; length limits belong to authoritative rebalancing. */
 export function isOrderKey(value: string): boolean {
   return value.length > 0 && !/[^0-9a-z]/.test(value) && !value.endsWith("0");

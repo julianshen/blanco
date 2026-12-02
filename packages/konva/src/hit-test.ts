@@ -5,7 +5,14 @@ import {
   invertTransform,
   type Bounds,
 } from "@blanco/geometry";
-import { compareOrder, type Id, type Point, type Scene, type SceneNode } from "@blanco/model";
+import {
+  compareOrder,
+  comparePaintOrder,
+  type Id,
+  type Point,
+  type Scene,
+  type SceneNode,
+} from "@blanco/model";
 import type { ShapeDefinition } from "@blanco/editor";
 import type { EdgeRecord, SceneIndex } from "./scene-index";
 
@@ -95,7 +102,7 @@ export function hitTest(input: HitTestInput): readonly Id[] {
     arr.push(n);
     childrenByParent.set(k, arr);
   }
-  for (const arr of childrenByParent.values()) arr.sort(compareOrder);
+  for (const arr of childrenByParent.values()) arr.sort(comparePaintOrder);
   let i = 0;
   const walk = (parentId: Id | null): void => {
     for (const n of childrenByParent.get(parentId) ?? []) {

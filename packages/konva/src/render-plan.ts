@@ -1,4 +1,11 @@
-import { compareOrder, type Id, type Scene, type SceneEdge, type SceneNode } from "@blanco/model";
+import {
+  compareOrder,
+  comparePaintOrder,
+  type Id,
+  type Scene,
+  type SceneEdge,
+  type SceneNode,
+} from "@blanco/model";
 import type { Camera, Preview } from "@blanco/editor";
 import { composeTransforms, poseToTransform, type Transform } from "@blanco/geometry";
 import type { SceneIndex } from "./scene-index";
@@ -110,7 +117,7 @@ export function buildRenderModel(input: {
     siblings.push(node);
     childrenByParent.set(node.parentId, siblings);
   }
-  for (const siblings of childrenByParent.values()) siblings.sort(compareOrder);
+  for (const siblings of childrenByParent.values()) siblings.sort(comparePaintOrder);
 
   const orderedNodes: SceneNode[] = [];
   const walk = (parentId: Id | null): void => {
