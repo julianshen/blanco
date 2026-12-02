@@ -197,6 +197,8 @@ export interface DraftPort {
 export interface Session {
   readonly boardId: Id;
   readonly role: Role;
+  /** Resolves creator IDs to display names for this board. [draft, R-28] */
+  readonly creatorName?: (memberId: Id) => string | undefined;
   /** What the adapter can do. Whether this member may is `role` and `exportPolicy`. [arch p11] */
   readonly capabilities: readonly Capability[];
   /**

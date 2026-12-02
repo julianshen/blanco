@@ -1,6 +1,6 @@
 import type { PaintItem } from "@blanco/editor";
-import type { Point, SceneNode, SceneEdge } from "@blanco/model";
-import { color, size, type as typography } from "@blanco/theme";
+import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanco/model";
+import { color, font, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
 
@@ -118,7 +118,70 @@ function text(value: string, w: number, h: number): Paint {
   };
 }
 /** Core object painters; asset and unregistered views use an explicit placeholder. [arch p7; draft] */
-export function nodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
+export function nodePaint(
+  node: SceneNode,
+  detail: DetailLevel,
+  creatorName?: string,
+  hideStickyBody = false,
+): readonly Paint[] {
+  if (node.type !== "core.sticky" || detail === "placeholder") return coreNodePaint(node, detail);
+
+  const padding = size["sticky.padding"];
+  const note = typography.note;
+  const footer = typography.metadata;
+  const footerHeight = footer.size * footer.lineHeight;
+  const { height, lines } = stickyLayout(
+    node,
+    padding,
+    note.size,
+    note.size * note.lineHeight,
+    footerHeight,
+  );
+  const paints = [
+    ...coreNodePaint({ ...node, texts: {}, pose: { ...node.pose, h: height } }, detail),
+  ];
+  if (detail !== "full") return paints;
+
+  const width = node.pose.w - 2 * padding;
+  if (width <= 0) return paints;
+  if (lines.length && !hideStickyBody) {
+    paints.push({
+      kind: "Text",
+      attrs: {
+        text: lines.join("\n"),
+        x: padding,
+        y: padding,
+        width,
+        fontSize: note.size,
+        fontFamily: "system-ui, sans-serif",
+        lineHeight: note.lineHeight,
+        fill: color["text.primary"],
+        wrap: "none",
+      },
+    });
+  }
+  const name = node.createdBy === undefined ? undefined : creatorName?.trim();
+  if (name) {
+    paints.push({
+      kind: "Text",
+      attrs: {
+        text: name,
+        x: padding,
+        y: height - padding - footerHeight,
+        width,
+        height: footerHeight,
+        fontFamily: font.ui,
+        fontSize: footer.size,
+        lineHeight: footer.lineHeight,
+        fill: color["text.secondary"],
+        wrap: "none",
+      },
+    });
+  }
+  return paints;
+}
+
+function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
   const { w, h } = node.pose;
   const base = {
     width: w,

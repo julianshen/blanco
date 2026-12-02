@@ -1,4 +1,4 @@
-import type { SceneNode } from "@blanco/model";
+import { STICKY_GEOMETRY, type SceneNode } from "@blanco/model";
 
 /** Default pose, props, and texts for each built-in `core.*` shape. [draft] */
 export const CORE_SHAPE_DEFAULTS = {
@@ -8,7 +8,7 @@ export const CORE_SHAPE_DEFAULTS = {
     texts: { body: "" },
   }),
   "core.sticky": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
-    pose: { x: 0, y: 0, w: 200, h: 200, r: 0 },
+    pose: { x: 0, y: 0, w: STICKY_GEOMETRY.edge, h: STICKY_GEOMETRY.edge, r: 0 },
     props: { color: "yellow" },
     texts: { body: "" },
   }),

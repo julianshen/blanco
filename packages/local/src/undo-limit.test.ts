@@ -72,7 +72,7 @@ it("OD2-06, R-25: local undo reaches the shared cap and the older receipt surviv
       ok: false,
       problem: { code: "RULE_VIOLATION" },
     });
-    expect(session.snapshot().scene.nodes).toEqual([node]);
+    expect(session.snapshot().scene.nodes).toEqual([{ ...node, createdBy: "owner" }]);
   } finally {
     await session.close();
   }

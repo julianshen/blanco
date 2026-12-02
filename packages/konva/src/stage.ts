@@ -1,6 +1,7 @@
 import Konva from "konva";
 import type { Editor, ToolPointer } from "@blanco/editor";
 import { clientToWorld } from "@blanco/geometry";
+import type { SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
@@ -19,6 +20,9 @@ export interface StageOptions {
   readonly presence?: StagePresence;
   readonly onViewport?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onProblem?: (nodeId: string, error: unknown) => void;
+  readonly creatorName?: (memberId: string) => string | undefined;
+  /** Original text used for sticky layout when the host masks the active editor label. */
+  readonly stickyBodyForLayout?: (nodeId: string) => string | undefined;
 }
 export interface StageBinding {
   dispose(): void;
@@ -208,7 +212,23 @@ export function createStage(
   };
   const updateIndex = (): RenderModel => {
     const snapshot = editor.session.snapshot();
-    return renderCache.prepare(snapshot.scene, snapshot.seq, editor.preview());
+    const preview = editor.preview();
+    const focus = editor.view().focus;
+    if (!focus || !("nodeId" in focus) || focus.field !== "body" || focus.partId !== undefined)
+      return renderCache.prepare(snapshot.scene, snapshot.seq, preview);
+    const id = focus.nodeId;
+    const sticky = snapshot.scene.nodes.find(
+      (node) => node.id === id && node.type === "core.sticky",
+    );
+    const body = sticky && options.stickyBodyForLayout?.(id);
+    if (body === undefined) return renderCache.prepare(snapshot.scene, snapshot.seq, preview);
+    const forLayout = (node: SceneNode): SceneNode =>
+      node.id === id ? { ...node, texts: { ...node.texts, body } } : node;
+    return renderCache.prepare(
+      { ...snapshot.scene, nodes: snapshot.scene.nodes.map(forLayout) },
+      snapshot.seq,
+      preview && { ...preview, nodes: preview.nodes.map(forLayout) },
+    );
   };
   const draw = (): void => {
     if (disposed) return;
@@ -320,7 +340,23 @@ export function createStage(
             paint(group, nodePaint(record.node, "placeholder"));
           }
         } else {
-          paint(group, nodePaint(record.node, item.detail));
+          const id = record.node.createdBy;
+          const focus = view.focus;
+          const editingBody =
+            focus !== null &&
+            "nodeId" in focus &&
+            focus.nodeId === record.node.id &&
+            focus.field === "body" &&
+            focus.partId === undefined;
+          paint(
+            group,
+            nodePaint(
+              record.node,
+              item.detail,
+              id ? options.creatorName?.(id) : undefined,
+              editingBody,
+            ),
+          );
         }
         layer.add(group);
       } else paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
@@ -504,8 +540,7 @@ export function createStage(
     }),
     editor.subscribeAvailability(() => {
       const before = renderCache.builds();
-      const snapshot = editor.session.snapshot();
-      renderCache.prepare(snapshot.scene, snapshot.seq, editor.preview());
+      updateIndex();
       if (renderCache.builds() !== before) frames.request();
     }),
   ];

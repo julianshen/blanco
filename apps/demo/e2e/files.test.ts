@@ -83,8 +83,8 @@ test("D-02: PNG is 2× the document bounds and paints the two sticky notes with 
     };
   }, data);
   expect(image).toEqual({
-    width: 944,
-    height: 464,
+    width: 864,
+    height: 384,
     first: [255, 240, 179, 255],
     second: [255, 240, 179, 255],
     margin: [0, 0, 0, 0],

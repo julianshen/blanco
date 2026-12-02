@@ -618,6 +618,7 @@ describe("S2 submit pipeline", () => {
           "presence",
           "assets",
           "comments",
+          "export",
         ],
       });
     } finally {

@@ -156,6 +156,10 @@
           },
           "uniqueItems": true
         },
+        "createdBy": {
+          "$ref": "#/$defs/id",
+          "description": "Authenticated creator's member ID. Optional for existing objects. [draft, R-28]"
+        },
         "locked": {
           "type": "boolean",
           "description": "[arch p9 rule; name is draft]"

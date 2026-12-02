@@ -1,4 +1,5 @@
 import { distancePointToSegment } from "@blanco/geometry";
+import { STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
@@ -166,6 +167,21 @@ const coreText: ShapeDefinition = {
   fieldAccess: () => "writable",
 };
 
+const {
+  padding: stickyPadding,
+  textSize: stickyTextSize,
+  lineHeight: stickyLineHeight,
+  footerHeight: stickyFooterHeight,
+} = STICKY_GEOMETRY;
+
+const layoutSticky = (node: SceneNode) =>
+  stickyLayout(node, stickyPadding, stickyTextSize, stickyLineHeight, stickyFooterHeight);
+
+function visibleSticky(node: SceneNode): SceneNode {
+  const { height } = layoutSticky(node);
+  return { ...node, pose: { ...node.pose, h: height } };
+}
+
 const coreSticky: ShapeDefinition = {
   type: "core.sticky",
   v: 1,
@@ -180,14 +196,20 @@ const coreSticky: ShapeDefinition = {
   },
   migrateOne: (node) => incompatibleVersion(node, "core.sticky"),
   geometry: {
-    bounds: localBoxBounds,
-    hitTest: hitLocalBox,
-    ports: cardinalPorts,
+    bounds: (node) => localBoxBounds(visibleSticky(node)),
+    hitTest: (node, point, tolerance) => hitLocalBox(visibleSticky(node), point, tolerance),
+    ports: (node) => cardinalPorts(visibleSticky(node)),
   },
   accessibleName: (node) => formatAccessibleName("Sticky note", node.texts["body"]),
   exportSvg(node) {
-    const body = escapeXml(node.texts["body"] ?? "");
-    return `<g><rect width="${String(node.pose.w)}" height="${String(node.pose.h)}" /><text x="12" y="24">${body}</text></g>`;
+    const { height, lines } = layoutSticky(node);
+    const text = lines
+      .map(
+        (line, index) =>
+          `<tspan x="${String(stickyPadding)}" y="${String(stickyPadding + stickyTextSize + index * stickyLineHeight)}">${escapeXml(line)}</tspan>`,
+      )
+      .join("");
+    return `<g><rect width="${String(node.pose.w)}" height="${String(height)}" /><text font-size="${String(stickyTextSize)}" font-family="system-ui, sans-serif">${text}</text></g>`;
   },
   fieldAccess: () => "writable",
 };

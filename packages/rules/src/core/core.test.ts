@@ -31,7 +31,9 @@ function portsAt(type: string, w: number, h: number) {
 }
 function exportText(type: string, text: string) {
   const field = type === "core.sticky" ? "body" : "label";
-  const svg = def(type).exportSvg?.(makeNode(type, "x", { texts: { [field]: text } }));
+  const svg = def(type).exportSvg?.(
+    makeNode(type, "x", { pose: { x: 0, y: 0, w: 400, h: 200, r: 0 }, texts: { [field]: text } }),
+  );
   expect(svg).toBeDefined();
   return svg ?? "";
 }

@@ -1,6 +1,6 @@
 import type { Capability } from "@blanco/model";
 
-/** What the reference server implements: durable submits, retries, undo, text, presence and assets. */
+/** Reference server features and policy-gated export supported by the demo. */
 export const SERVER_CAPABILITIES: readonly Capability[] = [
   "offlineQueue",
   "history",
@@ -8,4 +8,5 @@ export const SERVER_CAPABILITIES: readonly Capability[] = [
   "presence",
   "assets",
   "comments",
+  "export",
 ];

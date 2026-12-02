@@ -30,6 +30,7 @@ import { MobileCommentsAction, SharedComments, useDiscussion } from "./shared-co
 import { RestoreNotice, VersionsPanel } from "./shared-versions";
 import { ActivityHost, useHeaderActivity } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
+import { BoardFiles, canExportBoardPicture } from "./board-files";
 import "./shared-board.css";
 import { historyUnavailableCopy } from "./history-copy";
 
@@ -338,6 +339,10 @@ function SharedHeader({
     if (showLinks) linkPanel.current?.querySelector("a")?.focus({ preventScroll: true });
   }, [showLinks]);
   const [exportError, setExportError] = useState("");
+  const [showPictures, setShowPictures] = useState(false);
+  const closePictures = (): void => {
+    setShowPictures(false);
+  };
   const closeLinks = (): void => {
     setShowLinks(false);
     (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });
@@ -368,6 +373,17 @@ function SharedHeader({
         dismissPrimaryPanel={dismissShare}
         moreEntries={[
           { label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
+          ...(canExportBoardPicture(session)
+            ? [
+                {
+                  label: "Export PNG or SVG",
+                  onSelect: () => {
+                    setShowPictures(true);
+                  },
+                  onDismiss: closePictures,
+                },
+              ]
+            : []),
           ...(activity
             ? [{ label: "Activity", onSelect: activity.open, onDismiss: activity.dismiss }]
             : []),
@@ -403,6 +419,20 @@ function SharedHeader({
             : []),
         ]}
       />
+      {showPictures && canExportBoardPicture(session) && (
+        <div className="demo-header-file-panel" data-blanco-header-tools="">
+          <BoardFiles
+            source={session}
+            desktop={{
+              action: "picture",
+              close: () => {
+                closePictures();
+                (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });
+              },
+            }}
+          />
+        </div>
+      )}
       <div data-blanco-header-tools="" className="demo-board-links" hidden={!showLinks}>
         {showLinks && (
           <section

@@ -88,6 +88,7 @@ function worldStyle(
   scene: Scene,
   node: SceneNode,
   camera: ReturnType<Editor["view"]>["camera"],
+  stickyHeight?: number,
 ): CSSProperties {
   const byId = new Map(scene.nodes.map((node) => [node.id, node]));
   const chain: Pose[] = [];
@@ -99,6 +100,9 @@ function worldStyle(
   }
   const [a, b, c, d, x, y] = worldTransformOf(chain.reverse());
   const { zoom, offsetX, offsetY } = camera;
+  const stickyColor = node.props["color"];
+  const footer =
+    node.createdBy === undefined ? 0 : typography.metadata.size * typography.metadata.lineHeight;
   return {
     position: "absolute",
     left: 0,
@@ -115,6 +119,25 @@ function worldStyle(
     background: color["surface.panel"],
     border: `1px solid ${color["focus.ring"]}`,
     padding: size.space["3"],
+    ...(stickyHeight === undefined
+      ? {}
+      : {
+          height: stickyHeight - footer,
+          padding: size["sticky.padding"],
+          fontSize: typography.note.size,
+          lineHeight: typography.note.lineHeight,
+          background:
+            color[
+              stickyColor === "green"
+                ? "sticky.green"
+                : stickyColor === "purple"
+                  ? "sticky.purple"
+                  : "sticky.yellow"
+            ],
+          backgroundClip: "content-box",
+          border: 0,
+          outline: `1px solid ${color["focus.ring"]}`,
+        }),
   };
 }
 
@@ -325,6 +348,9 @@ function Canvas({
     if (!element) return;
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
+      ...(editor.session.creatorName ? { creatorName: editor.session.creatorName } : {}),
+      stickyBodyForLayout: (id) =>
+        editor.session.snapshot().scene.nodes.find((node) => node.id === id)?.texts["body"],
       ...(presence
         ? {
             presence,
@@ -356,7 +382,11 @@ function Canvas({
   const focus = view.focus && "nodeId" in view.focus ? view.focus : null;
   const node = focus && writable ? editableNode(scene.nodes, focus.nodeId) : undefined;
   const fieldKey = focus ? JSON.stringify([focus.nodeId, textKey(focus)]) : null;
-  const liveStyle = node ? worldStyle(scene, node, view.camera) : undefined;
+  const stickyHeight =
+    focus?.field === "body" && focus.partId === undefined && node?.type === "core.sticky"
+      ? editor.shape(node.type)?.geometry.bounds(node).h
+      : undefined;
+  const liveStyle = node ? worldStyle(scene, node, view.camera, stickyHeight) : undefined;
   const lastStyle = useRef<{ readonly key: string; readonly style: CSSProperties } | undefined>(
     undefined,
   );

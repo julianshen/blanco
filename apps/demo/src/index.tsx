@@ -361,6 +361,7 @@ async function mount(): Promise<void> {
       },
       rules: rules.value,
       actorId: demoActorId,
+      actorName: "You",
       tabId: crypto.randomUUID(),
       ...(!tabOnly && "locks" in navigator
         ? { ownership: webLocksOwnership(navigator.locks) }

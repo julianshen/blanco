@@ -189,6 +189,9 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   measurements and timing values as proposed defaults. The source PDFs and hard rules govern
   behaviour where an accepted revision leaves them in force. See the
   [guide backlog and conflict register](guide-backlog.md).
+- **Proposed copy attribution (TASK-121):** a pasted or duplicated node records the member who
+  made the copy. The source node keeps its creator. Opening a saved file or restoring the same
+  object through history preserves its original creator or the absence of one.
 
 ## Proposed
 

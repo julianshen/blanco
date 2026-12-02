@@ -22,6 +22,7 @@ import type { PendingStore } from "./pending-store";
 
 /** [draft] Phase 2 extends the existing connection options with host-supplied services. */
 export interface SharedAdapterOptions extends ConnectionOptions {
+  readonly memberName?: (memberId: Id) => string | undefined;
   readonly http?: (operationId: string, input: JsonValue) => Promise<Result<JsonValue>>;
   readonly getMyHistory?: (
     boardId: Id,

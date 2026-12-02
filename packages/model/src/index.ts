@@ -9,3 +9,4 @@ export * from "./validate";
 export * from "./digest";
 export * from "./sha256";
 export * from "./apply";
+export { STICKY_GEOMETRY, stickyLayout } from "./sticky-layout";

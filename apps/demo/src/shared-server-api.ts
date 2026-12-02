@@ -303,6 +303,7 @@ export async function openSharedBoard(
   const versions = versionCalls(api, path);
   return createSharedAdapter({
     actor: auth.value.actor,
+    memberName: (id) => (isDemoIdentity(id) ? demoIdentities[id] : undefined),
     exportPolicy: board.value.exportPolicy,
     rules,
     transport: createWebSocketTransport(),

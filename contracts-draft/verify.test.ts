@@ -119,6 +119,20 @@ describe("schemas", () => {
   });
 });
 
+it("R-28 G-15: scene, submit and commit support optional creator member IDs", () => {
+  const fixture = readJson("examples/creator-scene.json");
+  const [node, legacy] = list(at(fixture, "nodes"));
+  expect(at(node, "createdBy")).toBe("ian");
+  expect(at(legacy, "createdBy")).toBeUndefined();
+  expect(problems("scene.schema.json", fixture)).toEqual([]);
+  if (!isRecord(node)) throw new Error("Missing attributed fixture node");
+  const op = { op: "node.add", node };
+  expect(problems("model.schema.json#/$defs/op", op)).toEqual([]);
+  expect(
+    problems("model.schema.json#/$defs/op", { ...op, node: { ...node, createdBy: 42 } }),
+  ).not.toEqual([]);
+});
+
 describe("TR-46 fixtures (arch p16)", () => {
   it("scene.json conforms to the scene schema", () => {
     expect(problems("scene.schema.json", scene)).toEqual([]);

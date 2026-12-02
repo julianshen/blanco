@@ -94,6 +94,7 @@ export function validOperation(value: unknown): value is Op {
         props(n["props"]) &&
         texts(n["texts"]) &&
         ids(n["assetIds"]) &&
+        (n["createdBy"] === undefined || id(n["createdBy"])) &&
         (n["locked"] === undefined || typeof n["locked"] === "boolean")
       );
     }

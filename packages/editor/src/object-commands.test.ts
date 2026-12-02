@@ -85,7 +85,7 @@ describe("core object commands", () => {
     });
     expect(s.scene().nodes[0]).toMatchObject({
       id: "new-1",
-      pose: { x: 10, y: 20, w: 200, h: 200 },
+      pose: { x: 10, y: 20, w: 160, h: 160 },
       props: { color: "green" },
     });
     expect(s.editor.view().selection).toEqual(out.affected);

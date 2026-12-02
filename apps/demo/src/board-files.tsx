@@ -1,4 +1,5 @@
 import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
+import { ROLES } from "@blanco/model";
 import type { Result, Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
@@ -6,7 +7,7 @@ import { useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, size } from "@blanco/theme";
 import { useRef, useState, type ReactNode } from "react";
-import { download, saveSessionEditableFile } from "./native-download";
+import { canSaveSessionEditableFile, download, saveSessionEditableFile } from "./native-download";
 
 type Picture = "PNG" | "SVG";
 interface PendingExport {
@@ -37,6 +38,16 @@ function pictureScene(scene: Scene): Scene {
   };
 }
 
+export function canExportBoardPicture(source: Session): boolean {
+  const minimum = source.exportPolicy?.image;
+  return (
+    source.capabilities.includes("export") &&
+    source.status().kind !== "closed" &&
+    minimum !== "none" &&
+    (minimum === undefined || ROLES.indexOf(source.role) <= ROLES.indexOf(minimum))
+  );
+}
+
 /** [draft] Whole-board downloads with an explicit choice when objects need fallback. */
 export function BoardFiles({
   importFile,
@@ -44,7 +55,7 @@ export function BoardFiles({
   title,
   desktop,
 }: {
-  readonly importFile: (file: File) => Promise<Result<void>>;
+  readonly importFile?: (file: File) => Promise<Result<void>>;
   readonly source: Session;
   readonly title?: string;
   readonly desktop?: {
@@ -86,6 +97,10 @@ export function BoardFiles({
     image: SvgExport,
     filename: string,
   ): Promise<void> => {
+    if (!canExportBoardPicture(source)) {
+      setNotice("Export policy denies this picture");
+      return;
+    }
     if (format === "SVG") {
       download(new Blob([image.svg], { type: "image/svg+xml" }), `${filename}.svg`);
     } else {
@@ -99,6 +114,10 @@ export function BoardFiles({
         setNotice(result.problem.message);
         return;
       }
+      if (!canExportBoardPicture(source)) {
+        setNotice("Export policy denies this picture");
+        return;
+      }
       download(result.value, `${filename}.png`);
     }
     setPending(null);
@@ -106,6 +125,10 @@ export function BoardFiles({
   };
   const picture = async (format: Picture): Promise<void> => {
     setPending(null);
+    if (!canExportBoardPicture(source)) {
+      setNotice("Export policy denies this picture");
+      return;
+    }
     const snapshot = source.snapshot().scene;
     const scene = pictureScene(title === undefined ? snapshot : { ...snapshot, title });
     const filename = scene.title.trim() || "board";
@@ -116,6 +139,7 @@ export function BoardFiles({
       shape: (type: string) => editor.shape(type),
       scope: { kind: "board" },
       imageSources,
+      ...(source.creatorName ? { creatorName: source.creatorName } : {}),
       ...(includeGrid ? ({ includeGrid: grid } as const) : {}),
     } as const;
     const result = exportSvg({ ...request, fallback: "placeholder" });
@@ -174,7 +198,7 @@ export function BoardFiles({
           </button>{" "}
         </>
       )}
-      {(!desktop || desktop.action === "import") && (
+      {importFile && (!desktop || desktop.action === "import") && (
         <label>
           Import .blanco{" "}
           <input
@@ -214,15 +238,17 @@ export function BoardFiles({
           >
             SVG
           </button>{" "}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              work(native);
-            }}
-          >
-            Editable file (.blanco)
-          </button>{" "}
+          {canSaveSessionEditableFile(source) && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                work(native);
+              }}
+            >
+              Editable file (.blanco)
+            </button>
+          )}{" "}
           <label>
             <input
               type="checkbox"

@@ -642,6 +642,7 @@ describe("local personal undo and redo (TASK-13 linear stack redesign)", () => {
           nodes: [
             {
               ...makeNode("a"),
+              createdBy: "seed",
               props: {
                 ...references.alice.snapshots[references.alice.cursor],
                 ...references.bob.snapshots[references.bob.cursor],

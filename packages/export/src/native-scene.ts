@@ -77,6 +77,7 @@ export function checkedScene(value: unknown): Scene {
       fields(node, path, {
         type: (v) => str(v) && /^[a-z0-9]+(\.[A-Za-z0-9-]+)+$/.test(v),
         parentId: (v) => v === null || id(v),
+        createdBy: (v) => v === undefined || id(v),
         locked: (v) => v === undefined || typeof v === "boolean",
       });
       const pose = shape(node["pose"], `${path}.pose`);

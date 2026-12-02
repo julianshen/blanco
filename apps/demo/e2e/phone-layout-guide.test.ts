@@ -228,7 +228,7 @@ test("R-28 G-32 Q-05 product p8 hard rule 7: Sticky placement keeps active IME a
     note: window.__blancoTest?.snapshot().nodes[0],
     selection: window.__blancoTest?.selection(),
   }));
-  expect(object.note?.pose).toMatchObject({ x: 80, y: 50 });
+  expect(object.note?.pose).toMatchObject({ x: 100, y: 70 });
   expect(object.selection).toEqual([object.note?.id]);
 });
 

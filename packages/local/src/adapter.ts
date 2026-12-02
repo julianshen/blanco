@@ -41,6 +41,7 @@ export interface LocalAdapterOptions {
   readonly rules: RuleSet;
   readonly clock: LocalClock;
   readonly actorId: Id;
+  readonly actorName?: string;
   readonly tabId: string;
   readonly ownership?: TabOwnership;
 }
@@ -466,6 +467,7 @@ function makeSession(
           readPrivate: (key) => (Object.hasOwn(privateState, key) ? privateState[key] : undefined),
         },
         ops: opsToRun,
+        attributeCreations: !historyPlan,
         env: {
           requestId: txnId,
           ...(historyPlan
@@ -599,6 +601,7 @@ function makeSession(
   return {
     boardId,
     role: "owner",
+    creatorName: (id) => (id === actorId ? options.actorName : undefined),
     capabilities: ["history", "export", "assets"],
     snapshot,
     status,

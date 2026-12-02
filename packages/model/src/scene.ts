@@ -89,6 +89,8 @@ export interface SceneNode {
   readonly texts: Readonly<Record<TextKey, string>>;
   /** [arch p5] */
   readonly assetIds: readonly Id[];
+  /** Authenticated creator's member ID. Absent on older objects. [draft, R-28] */
+  readonly createdBy?: Id;
   /** Persistent lock enforced by the authority. [arch p9 states the rule; field name is draft] */
   readonly locked?: boolean;
 }

@@ -1,0 +1,33 @@
+{
+  "format": "blanco",
+  "version": 1,
+  "id": "creator-board",
+  "title": "Sticky creators",
+  "nodes": [
+    {
+      "id": "new-note",
+      "type": "core.sticky",
+      "v": 1,
+      "parentId": null,
+      "order": "h",
+      "pose": { "x": 0, "y": 0, "w": 160, "h": 160, "r": 0 },
+      "props": { "color": "yellow" },
+      "texts": { "body": "Attributed" },
+      "assetIds": [],
+      "createdBy": "ian"
+    },
+    {
+      "id": "old-note",
+      "type": "core.sticky",
+      "v": 1,
+      "parentId": null,
+      "order": "i",
+      "pose": { "x": 240, "y": 0, "w": 200, "h": 200, "r": 0 },
+      "props": { "color": "green" },
+      "texts": { "body": "Older saved note" },
+      "assetIds": []
+    }
+  ],
+  "edges": [],
+  "assets": []
+}

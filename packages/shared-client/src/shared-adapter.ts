@@ -243,6 +243,8 @@ class SharedSession implements SharedClientSession {
   };
 
   readonly assets: SharedAssets;
+  readonly creatorName = (id: Id): string | undefined =>
+    id === this.options.actor.id ? this.options.actor.name : this.options.memberName?.(id);
 
   constructor(
     readonly boardId: Id,
@@ -706,6 +708,7 @@ class SharedSession implements SharedClientSession {
         readPrivate: (key) => privateValues.get(key),
       },
       ops: txn.ops,
+      attributeCreations: true,
       env: {
         requestId: txn.id,
         isTombstoned: (id) => tombstones.has(id),
@@ -986,7 +989,9 @@ class SharedSession implements SharedClientSession {
               ? this.options.http !== undefined
               : item === "history"
                 ? this.options.getMyHistory !== undefined
-                : implementedCapabilities.includes(item),
+                : item === "export"
+                  ? this.options.exportPolicy !== undefined
+                  : implementedCapabilities.includes(item),
         ),
       ),
     ];

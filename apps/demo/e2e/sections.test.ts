@@ -104,7 +104,7 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
   await page.keyboard.press("ArrowDown");
   await expect(row).toBeFocused();
   await page.keyboard.press("Enter");
-  await frame(page, 920, 254, 120, 80);
+  await frame(page, 920, 254, 120, 96);
   const note = before.scene.nodes.find((node) => node.texts["body"] === "Review notes");
   if (!note) throw new Error("Missing Review notes");
   await expect.poll(async () => (await view(page)).selection).toEqual([note.id]);

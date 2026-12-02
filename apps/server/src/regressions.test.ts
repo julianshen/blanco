@@ -330,6 +330,7 @@ it("TASK49-08: a board advertises the S3 and S4 capabilities", async () => {
       "presence",
       "assets",
       "comments",
+      "export",
     ]);
   } finally {
     await server.close();

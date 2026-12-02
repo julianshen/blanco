@@ -9,6 +9,8 @@ export interface PipelineInput {
   readonly context: RuleContext;
   readonly ops: readonly Op[];
   readonly env: ApplyEnv;
+  /** Attribute new nodes to the trusted context actor. Leave history restores as recorded. */
+  readonly attributeCreations?: boolean;
 }
 export interface PipelineOutput {
   readonly applied: Applied;
@@ -57,7 +59,11 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
       if (!rules.shape(type)) reject("RULE_VIOLATION", `Missing shape ${type}`, requestId, id);
       requireOwner("node", type, id);
     };
-    const perform = (op: Op, planned: boolean): void => {
+    const perform = (requested: Op, planned: boolean): void => {
+      const op =
+        input.attributeCreations && requested.op === "node.add"
+          ? { ...requested, node: { ...requested.node, createdBy: context.actorId } }
+          : requested;
       if (op.op === "domain.run" || op.op === "history.undo" || op.op === "history.redo")
         reject("VALIDATION", "Nested commands and history must be expanded elsewhere", requestId);
       const id =

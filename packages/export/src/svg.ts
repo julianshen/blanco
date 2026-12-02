@@ -19,7 +19,7 @@ import {
   type SceneEdge,
   type SceneNode,
 } from "@blanco/model";
-import { colorValue, size } from "@blanco/theme";
+import { colorValue, font, size, type as typography } from "@blanco/theme";
 
 const VIEWBOX_MARGIN = 16;
 
@@ -35,6 +35,8 @@ export interface SvgExportRequest {
   readonly includeGrid?: Exclude<GridMode, "none">;
   /** Browser-prepared raster data URLs keyed by document asset ID. */
   readonly imageSources?: ReadonlyMap<Id, string>;
+  /** Board member or local identity lookup at the time of export. */
+  readonly creatorName?: (memberId: Id) => string | undefined;
 }
 
 export interface SvgExport {
@@ -304,6 +306,16 @@ function renderEdge(edge: SceneEdge, a: Point, b: Point): { svg: string; usesArr
   };
 }
 
+function stickyCreatorFooter(node: SceneNode, local: Pose, request: SvgExportRequest): string {
+  if (node.type !== "core.sticky" || node.createdBy === undefined) return "";
+  const name = request.creatorName?.(node.createdBy)?.trim();
+  const padding = size["sticky.padding"];
+  const height = typography.metadata.size * typography.metadata.lineHeight;
+  const width = local.w - 2 * padding;
+  if (!name || width <= 0 || local.h < 2 * padding + height) return "";
+  return `<svg x="${fmt(padding)}" y="${fmt(local.h - padding - height)}" width="${fmt(width)}" height="${fmt(height)}" overflow="hidden"><text x="0" y="${fmt(height / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.metadata.size)}" style="fill:${colorValue("text.secondary")}">${escapeXml(name)}</text></svg>`;
+}
+
 /** Pure, deterministic SVG exporter independent of DOM/canvas. [arch p4, p6, D-02] */
 export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
   const scoped = resolveScope(request.scene, request.scope);
@@ -359,7 +371,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
-      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${content}</g>`,
+      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${content}${stickyCreatorFooter(node, local, request)}</g>`,
     );
   }
 
