@@ -1,3 +1,4 @@
+import { Popover } from "./ui/popover";
 import {
   searchScene,
   searchTargetCenter,
@@ -189,17 +190,19 @@ export function SearchOverlay({
       </section>
     );
   }
-  return <SearchPanel editor={editor} search={search} position={position} />;
+  return <SearchPanel editor={editor} search={search} position={position} root={root} />;
 }
 
 function SearchPanel({
   editor,
   search,
   position,
+  root,
 }: {
   readonly editor: Editor;
   readonly search: SearchController;
   readonly position: CSSProperties;
+  readonly root: RefObject<HTMLDivElement | null>;
 }): ReactNode {
   const [query, setQuery] = useState("");
   const [current, setCurrent] = useState<Id | null>(null);
@@ -228,103 +231,111 @@ function SearchPanel({
   const active = matches.findIndex(({ id }) => id === current);
   const highlighted = matches[active];
 
-  useLayoutEffect(() => {
-    input.current?.focus({ preventScroll: true });
-  }, []);
-
   return (
-    <section
-      role="dialog"
-      aria-labelledby={heading}
-      className="blanco-search-panel"
-      style={style}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape" && !composing.current && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          search.back();
-        }
+    <Popover
+      container={root}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        input.current?.focus({ preventScroll: true });
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
       }}
     >
-      <header className="blanco-search-heading">
-        <h2 id={heading}>Search board</h2>
-        <button type="button" aria-label="Close search" onClick={search.back}>
-          Close
-        </button>
-      </header>
-      <label htmlFor={inputId}>Search board</label>
-      <input
-        ref={input}
-        id={inputId}
-        type="search"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={matches.length > 0}
-        aria-controls={matches.length ? listId : undefined}
-        aria-activedescendant={highlighted ? optionId(highlighted.id) : undefined}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setCurrent(null);
-        }}
-        onCompositionStart={() => {
-          composing.current = true;
-        }}
-        onCompositionEnd={() => {
-          composing.current = false;
-        }}
+      <section
+        role="dialog"
+        aria-labelledby={heading}
+        className="blanco-search-panel"
+        style={style}
         onKeyDown={(event) => {
-          if (composing.current || event.nativeEvent.isComposing) return;
-          if (event.key === "Enter") {
-            const match = highlighted ?? matches[0];
-            if (match) {
-              event.preventDefault();
-              search.choose(match);
-            }
-          } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+          event.stopPropagation();
+          if (event.key === "Escape" && !composing.current && !event.nativeEvent.isComposing) {
             event.preventDefault();
-            const index =
-              event.key === "ArrowDown"
-                ? Math.min(active + 1, matches.length - 1)
-                : active < 0
-                  ? matches.length - 1
-                  : Math.max(active - 1, 0);
-            const next = matches[index];
-            if (next) {
-              setCurrent(next.id);
-              list.current?.children.item(index)?.scrollIntoView({ block: "nearest" });
-            }
+            search.back();
           }
         }}
-      />
-      <p role="status" aria-live="polite">
-        {query.trim() && (matches.length === 1 ? "1 result" : `${String(matches.length)} results`)}
-      </p>
-      {matches.length > 0 ? (
-        <ul ref={list} id={listId} role="listbox" aria-label="Search results">
-          {matches.map((match) => (
-            <li
-              id={optionId(match.id)}
-              key={match.id}
-              role="option"
-              aria-selected={match.id === highlighted?.id}
-              onMouseDown={(event) => {
+      >
+        <header className="blanco-search-heading">
+          <h2 id={heading}>Search board</h2>
+          <button type="button" aria-label="Close search" onClick={search.back}>
+            Close
+          </button>
+        </header>
+        <label htmlFor={inputId}>Search board</label>
+        <input
+          ref={input}
+          id={inputId}
+          type="search"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={matches.length > 0}
+          aria-controls={matches.length ? listId : undefined}
+          aria-activedescendant={highlighted ? optionId(highlighted.id) : undefined}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setCurrent(null);
+          }}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onKeyDown={(event) => {
+            if (composing.current || event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") {
+              const match = highlighted ?? matches[0];
+              if (match) {
                 event.preventDefault();
-              }}
-              onClick={() => {
                 search.choose(match);
-              }}
-            >
-              <strong>{match.name}</strong>
-              <span>
-                {typeLabel(match.type)} · {match.section ?? "No section"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        query.trim() && <p>Nothing on this board matches.</p>
-      )}
-    </section>
+              }
+            } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              event.preventDefault();
+              const index =
+                event.key === "ArrowDown"
+                  ? Math.min(active + 1, matches.length - 1)
+                  : active < 0
+                    ? matches.length - 1
+                    : Math.max(active - 1, 0);
+              const next = matches[index];
+              if (next) {
+                setCurrent(next.id);
+                list.current?.children.item(index)?.scrollIntoView({ block: "nearest" });
+              }
+            }
+          }}
+        />
+        <p role="status" aria-live="polite">
+          {query.trim() &&
+            (matches.length === 1 ? "1 result" : `${String(matches.length)} results`)}
+        </p>
+        {matches.length > 0 ? (
+          <ul ref={list} id={listId} role="listbox" aria-label="Search results">
+            {matches.map((match) => (
+              <li
+                id={optionId(match.id)}
+                key={match.id}
+                role="option"
+                aria-selected={match.id === highlighted?.id}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => {
+                  search.choose(match);
+                }}
+              >
+                <strong>{match.name}</strong>
+                <span>
+                  {typeLabel(match.type)} · {match.section ?? "No section"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          query.trim() && <p>Nothing on this board matches.</p>
+        )}
+      </section>
+    </Popover>
   );
 }

@@ -6,13 +6,29 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type Ref,
 } from "react";
+import {
+  Diamond,
+  Hand,
+  LogOut,
+  Maximize,
+  MousePointer2,
+  Redo2,
+  Circle,
+  Square,
+  ArrowUpRight,
+  StickyNote,
+  Type,
+  Undo2,
+} from "lucide-react";
+import { Button, Icon, IconButton, type Glyph } from "./ui/button";
+import { Menu, MenuItem } from "./ui/menu";
+import { TooltipProvider } from "./ui/tooltip";
+import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
@@ -332,10 +348,11 @@ export function BoardRoot({
           {phoneCss}
           {searchCss}
           {sectionsCss}
+          {uiCss}
         </style>
         <SearchContext.Provider value={search}>
           <SectionsContext.Provider value={sections}>
-            {children}
+            <TooltipProvider>{children}</TooltipProvider>
             {sections.mode !== "closed" && <SectionsOverlay editor={editor} root={root} />}
           </SectionsContext.Provider>
           {search.state && (
@@ -444,50 +461,24 @@ export function Header({
   );
 }
 
-interface ToolButtonProps {
-  readonly name: string;
-  readonly icon: string;
-  readonly reason?: string | undefined;
-  readonly shortcut?: ReturnType<typeof activeShortcut>;
-  readonly pressed?: boolean | undefined;
-  readonly buttonRef?: Ref<HTMLButtonElement> | undefined;
-  readonly onClick: () => void;
-}
+const toolIcons = {
+  select: MousePointer2,
+  pan: Hand,
+  shape: Square,
+  sticky: StickyNote,
+  text: Type,
+  connector: ArrowUpRight,
+  escape: LogOut,
+  undo: Undo2,
+  redo: Redo2,
+  fit: Maximize,
+} satisfies Record<Action, Glyph>;
 
-function ToolButton({
-  name,
-  icon,
-  reason,
-  shortcut,
-  pressed,
-  buttonRef,
-  onClick,
-}: ToolButtonProps): ReactNode {
-  const tooltip = useId();
-  return (
-    <div className="blanco-tool">
-      <button
-        type="button"
-        aria-label={name}
-        ref={buttonRef}
-        aria-describedby={tooltip}
-        aria-keyshortcuts={shortcut?.aria}
-        aria-disabled={reason === undefined ? undefined : true}
-        aria-pressed={pressed}
-        onClick={() => {
-          if (reason === undefined) onClick();
-        }}
-      >
-        <span aria-hidden="true">{icon}</span>
-      </button>
-      <span className="blanco-tooltip" role="tooltip" id={tooltip}>
-        {name}
-        {shortcut ? ` · ${shortcut.text}` : ""}
-        {reason ? ` · ${reason}` : ""}
-      </span>
-    </div>
-  );
-}
+const shapeIcons = {
+  "core.rect": Square,
+  "core.ellipse": Circle,
+  "core.diamond": Diamond,
+} satisfies Record<ShapeType, Glyph>;
 
 /** Desktop rail. Every action routes to the same command path as its shortcut. [R-16, Q-02] */
 export function Toolbar(props: PhoneToolbarProps): ReactNode {
@@ -497,10 +488,6 @@ export function Toolbar(props: PhoneToolbarProps): ReactNode {
 function DesktopToolbar({ className }: { readonly className?: string }): ReactNode {
   const chrome = useChrome();
   const { editor, writable, selectTool, shortcuts, run, problem, feedback } = chrome;
-  const [shapeOpen, setShapeOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const firstShape = useRef<HTMLButtonElement>(null);
-  const popup = useId();
   const selected = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     useCallback(() => editor.view().tool, [editor]),
@@ -523,13 +510,6 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
     };
   }, [editor, selectTool, writable]);
   const snapshot = useAvailabilitySnapshot(editor, readAvailability);
-  useEffect(() => {
-    if (shapeOpen) firstShape.current?.focus();
-  }, [shapeOpen]);
-  const closeShapes = (): void => {
-    setShapeOpen(false);
-    trigger.current?.focus();
-  };
   return (
     <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
       <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
@@ -538,66 +518,31 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
           const reason = current?.available === false ? current.reason : undefined;
           if (action === "shape")
             return (
-              <div
-                className="blanco-tool"
-                key={action}
-                onBlur={(event) => {
-                  if (!event.currentTarget.contains(event.relatedTarget)) setShapeOpen(false);
-                }}
-              >
-                <button
-                  type="button"
-                  ref={trigger}
-                  aria-label="Shapes"
-                  aria-expanded={shapeOpen}
-                  aria-controls={shapeOpen ? popup : undefined}
-                  onClick={() => {
-                    setShapeOpen(!shapeOpen);
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    setShapeOpen(true);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-                      event.preventDefault();
-                      setShapeOpen(true);
-                    }
-                  }}
+              <div className="blanco-tool" key={action}>
+                <Menu
+                  label="Shape choices"
+                  buttonGroup
+                  trigger={<IconButton name={tool.name} icon={toolIcons.shape} />}
                 >
-                  <span aria-hidden="true">{tool.icon}</span>
-                </button>
-                <span className="blanco-tooltip" role="tooltip">
-                  Shapes
-                </span>
-                {shapeOpen && (
-                  <div
-                    className="blanco-shapes"
-                    id={popup}
-                    role="group"
-                    aria-label="Shape choices"
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        closeShapes();
-                      }
-                    }}
-                  >
-                    {snapshot.shapes.map(({ type, name, available }, i) => (
-                      <ToolButton
-                        key={type}
-                        name={name}
-                        icon={name}
-                        buttonRef={i === 0 ? firstShape : undefined}
-                        reason={available.available ? undefined : available.reason}
-                        onClick={() => {
-                          run("shape", "toolbar", type);
-                          closeShapes();
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
+                  {snapshot.shapes.map(({ type, name, available }) => (
+                    <MenuItem
+                      key={type}
+                      button
+                      disabled={!available.available}
+                      onSelect={() => {
+                        run("shape", "toolbar", type);
+                      }}
+                    >
+                      <Button
+                        variant="ghost"
+                        title={available.available ? undefined : available.reason}
+                      >
+                        <Icon icon={shapeIcons[type]} />
+                        {name}
+                      </Button>
+                    </MenuItem>
+                  ))}
+                </Menu>
               </div>
             );
           const pressed =
@@ -606,18 +551,21 @@ function DesktopToolbar({ className }: { readonly className?: string }): ReactNo
               : action === "pan" || action === "text" || action === "connector"
                 ? selected === BOARD_SHORTCUT_IDS[action]
                 : undefined;
+          const shortcut = activeShortcut(action, shortcuts);
           return (
-            <ToolButton
-              key={action}
-              name={tool.name}
-              icon={tool.icon}
-              reason={reason}
-              shortcut={activeShortcut(action, shortcuts)}
-              pressed={pressed}
-              onClick={() => {
-                run(action, "toolbar");
-              }}
-            />
+            <div className="blanco-tool" key={action}>
+              <IconButton
+                name={tool.name}
+                icon={toolIcons[action]}
+                reason={reason}
+                shortcut={shortcut?.text}
+                aria-keyshortcuts={shortcut?.aria}
+                aria-pressed={pressed}
+                onClick={() => {
+                  run(action, "toolbar");
+                }}
+              />
+            </div>
           );
         })}
       </div>

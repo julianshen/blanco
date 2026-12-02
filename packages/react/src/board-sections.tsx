@@ -1,3 +1,4 @@
+import { Dialog, DialogTitle } from "./ui/dialog";
 import { sectionGroups, type Editor, type ViewState } from "@blanco/editor";
 import type { Id } from "@blanco/model";
 import {
@@ -148,7 +149,7 @@ export function SectionsOverlay({
   const focused = sections.mode === "focused" ? sections.target : null;
 
   useLayoutEffect(() => {
-    if (sections.mode === "list" || sections.mode === "present") {
+    if (sections.mode === "present") {
       heading.current?.focus({ preventScroll: true });
     }
   }, [sections.mode]);
@@ -214,48 +215,52 @@ export function SectionsOverlay({
     );
   }
   return (
-    <section
-      className="blanco-sections-panel"
-      role="dialog"
-      aria-label="Sections"
-      aria-modal={phone || undefined}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          sections.close();
-        } else if (phone && event.key === "Tab") {
-          const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-            "button:not(:disabled):not([tabindex='-1'])",
-          );
-          const first = controls[0];
-          const last = controls[controls.length - 1];
-          if (
-            event.shiftKey
-              ? event.target === first || event.target === heading.current
-              : event.target === last
-          ) {
-            event.preventDefault();
-            (event.shiftKey ? last : first)?.focus();
-          }
-        }
+    <Dialog
+      container={root}
+      open
+      modal={phone}
+      onOpenChange={(open) => {
+        if (!open) sections.close();
+      }}
+      onEscapeKeyDown={(event) => {
+        if (!phone) event.preventDefault();
+      }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        heading.current?.focus({ preventScroll: true });
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
       }}
     >
-      <header>
-        <h2 ref={heading} tabIndex={-1}>
-          Sections
-        </h2>
-        <button
-          type="button"
-          disabled={!groups.some(({ section }) => section)}
-          onClick={sections.present}
-        >
-          Present
-        </button>
-        <button type="button" aria-label="Close sections" onClick={sections.close}>
-          Close
-        </button>
-      </header>
-      <SectionList onFocusObject={sections.focus} />
-    </section>
+      <section
+        className="blanco-sections-panel"
+        onKeyDown={(event) => {
+          if (!phone && event.key === "Escape") {
+            event.preventDefault();
+            sections.close();
+          }
+        }}
+      >
+        <header>
+          <DialogTitle>
+            <h2 ref={heading} tabIndex={-1}>
+              Sections
+            </h2>
+          </DialogTitle>
+          <button
+            type="button"
+            disabled={!groups.some(({ section }) => section)}
+            onClick={sections.present}
+          >
+            Present
+          </button>
+          <button type="button" aria-label="Close sections" onClick={sections.close}>
+            Close
+          </button>
+        </header>
+        <SectionList onFocusObject={sections.focus} />
+      </section>
+    </Dialog>
   );
 }

@@ -1,10 +1,12 @@
+import { Button } from "./ui/button";
+import { Dialog, DialogTitle } from "./ui/dialog";
 import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
 import type { Editor } from "@blanco/editor";
 import { applyTransform, worldToScreen } from "@blanco/geometry";
 import type { Id, SceneEdge, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { connectionName } from "./connection-inspector";
 import { CopyDraftText } from "./drafts";
 import { InspectorContent } from "./panels";
@@ -29,6 +31,7 @@ function scrollField(root: HTMLElement): void {
 }
 
 export function PhoneSheet({
+  container,
   phone,
   editor,
   target,
@@ -39,6 +42,7 @@ export function PhoneSheet({
   hidden,
   restoreFocus,
 }: {
+  readonly container: RefObject<HTMLDivElement | null>;
   readonly phone: PhoneInteraction;
   readonly editor: Editor;
   readonly target: Id;
@@ -50,9 +54,8 @@ export function PhoneSheet({
   readonly restoreFocus: () => void;
 }): ReactNode {
   const { attribution } = useBoardContext();
-  const dialog = useRef<HTMLElement>(null);
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const titleId = useId();
   const previousName = useRef(target);
   const draft = useRef<string | null>(null);
   const preview = useRef<HTMLTextAreaElement>(null);
@@ -69,7 +72,7 @@ export function PhoneSheet({
   }, [name, node, edge]);
   useLayoutEffect(() => {
     if (hidden || sheet === "closed") return;
-    const root = dialog.current;
+    const root = dialog;
     if (!root) return;
     if (focusText) {
       const field = root.querySelector<HTMLElement>("textarea, input:not([type='number'])");
@@ -92,112 +95,132 @@ export function PhoneSheet({
     const centre = worldToScreen(editor.view().camera, world);
     if (bottom > size["header.height"] && centre.y > bottom)
       editor.execute("core.view.pan", { dx: 0, dy: bottom - centre.y }, "touch");
-  }, [editor, focusText, hidden, keyboard, phone, sheet, target]);
+  }, [dialog, editor, focusText, hidden, keyboard, phone, sheet, target]);
   useLayoutEffect(() => {
-    if (dialog.current && keyboard) scrollField(dialog.current);
-  }, [keyboard, viewportHeight]);
+    if (dialog && keyboard) scrollField(dialog);
+  }, [dialog, keyboard, viewportHeight]);
   const back = (): void => {
     phone.back();
     if (phone.read().sheet === "closed") restoreFocus();
   };
   return (
-    <section
-      ref={dialog}
-      className="blanco-phone-sheet"
-      role="dialog"
-      aria-labelledby={titleId}
-      data-height={sheet}
-      hidden={hidden || sheet === "closed"}
-      onFocusCapture={() => {
-        if (dialog.current && keyboard) scrollField(dialog.current);
-      }}
-      onInputCapture={(event) => {
-        const field = event.target;
+    <Dialog
+      container={container}
+      open={!hidden && sheet !== "closed"}
+      modal={false}
+      onEscapeKeyDown={(event) => {
+        event.preventDefault();
+        const board = container.current?.closest("[data-blanco-board]");
         if (
-          field instanceof HTMLTextAreaElement ||
-          (field instanceof HTMLInputElement && /^(text|search)$/.test(field.type))
+          !event.isComposing &&
+          event.target instanceof Element &&
+          event.target.closest("[data-blanco-board]") === board
         )
-          draft.current = field.value;
+          back();
+      }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
       }}
     >
-      <button
-        type="button"
-        className="blanco-phone-handle"
-        aria-label={sheet === "full" ? "Collapse sheet" : "Expand sheet"}
-        onPointerDown={(event) => {
-          start.current = event.clientY;
-          swiped.current = false;
-          if (event.nativeEvent.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+      <section
+        ref={setDialog}
+        className="blanco-phone-sheet"
+        data-height={sheet}
+        onFocusCapture={() => {
+          if (dialog && keyboard) scrollField(dialog);
         }}
-        onPointerUp={(event) => {
-          const initial = start.current;
-          start.current = null;
-          if (initial === null) return;
-          const delta = event.clientY - initial;
-          if (Math.abs(delta) < size["target.min"]) return;
-          swiped.current = true;
-          if (delta > 0) back();
-          else phone.update({ sheet: sheet === "peek" ? "half" : "full" });
-        }}
-        onPointerCancel={() => {
-          start.current = null;
-        }}
-        onClick={(event) => {
-          if (event.detail > 0 && swiped.current) return;
-          if (sheet === "full") back();
-          else phone.update({ sheet: sheet === "peek" ? "half" : "full" });
+        onInputCapture={(event) => {
+          const field = event.target;
+          if (
+            field instanceof HTMLTextAreaElement ||
+            (field instanceof HTMLInputElement && /^(text|search)$/.test(field.type))
+          )
+            draft.current = field.value;
         }}
       >
-        <span aria-hidden="true" />
-      </button>
-      <header className="blanco-phone-sheet-title">
-        <button type="button" onClick={back}>
-          Back
-        </button>
-        <h2 ref={title} id={titleId} tabIndex={-1}>
-          {name}
-        </h2>
-      </header>
-      {node && <AttributionLine editor={editor} nodes={[node]} store={attribution} />}
-      <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>
-        <InspectorContent
-          selection={[target]}
-          surface="sheet"
-          missingContent={
-            node || edge ? undefined : (
-              <div className="blanco-phone-menu">
-                <strong>Deleted</strong>
-                {draft.current !== null && (
-                  <>
-                    <textarea
-                      ref={preview}
-                      aria-label="Draft text"
-                      readOnly
-                      value={draft.current}
-                    />
-                    <CopyDraftText
-                      read={() => draft.current ?? ""}
-                      select={() => preview.current?.select()}
-                    />
-                  </>
-                )}
-              </div>
-            )
-          }
-        />
-      </div>
-      <footer>
         <button
           type="button"
-          className="blanco-phone-primary"
-          onClick={() => {
-            phone.close();
-            restoreFocus();
+          className="blanco-phone-handle"
+          aria-label={sheet === "full" ? "Collapse sheet" : "Expand sheet"}
+          onPointerDown={(event) => {
+            start.current = event.clientY;
+            swiped.current = false;
+            if (event.nativeEvent.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerUp={(event) => {
+            const initial = start.current;
+            start.current = null;
+            if (initial === null) return;
+            const delta = event.clientY - initial;
+            if (Math.abs(delta) < size["target.min"]) return;
+            swiped.current = true;
+            if (delta > 0) back();
+            else phone.update({ sheet: sheet === "peek" ? "half" : "full" });
+          }}
+          onPointerCancel={() => {
+            start.current = null;
+          }}
+          onClick={(event) => {
+            if (event.detail > 0 && swiped.current) return;
+            if (sheet === "full") back();
+            else phone.update({ sheet: sheet === "peek" ? "half" : "full" });
           }}
         >
-          Done
+          <span aria-hidden="true" />
         </button>
-      </footer>
-    </section>
+        <header className="blanco-phone-sheet-title">
+          <button type="button" onClick={back}>
+            Back
+          </button>
+          <DialogTitle>
+            <h2 ref={title} tabIndex={-1}>
+              {name}
+            </h2>
+          </DialogTitle>
+        </header>
+        {node && <AttributionLine editor={editor} nodes={[node]} store={attribution} />}
+        <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>
+          <InspectorContent
+            selection={[target]}
+            surface="sheet"
+            missingContent={
+              node || edge ? undefined : (
+                <div className="blanco-phone-menu">
+                  <strong>Deleted</strong>
+                  {draft.current !== null && (
+                    <>
+                      <textarea
+                        ref={preview}
+                        aria-label="Draft text"
+                        readOnly
+                        value={draft.current}
+                      />
+                      <CopyDraftText
+                        read={() => draft.current ?? ""}
+                        select={() => preview.current?.select()}
+                      />
+                    </>
+                  )}
+                </div>
+              )
+            }
+          />
+        </div>
+        <footer>
+          <Button
+            variant="primary"
+            onClick={() => {
+              phone.close();
+              restoreFocus();
+            }}
+          >
+            Done
+          </Button>
+        </footer>
+      </section>
+    </Dialog>
   );
 }

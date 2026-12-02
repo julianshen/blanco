@@ -1,3 +1,6 @@
+import { Ellipsis, Hand, MousePointer2, Plus, StickyNote, Type } from "lucide-react";
+import { Button, Icon } from "./ui/button";
+import { Dialog, DialogTitle } from "./ui/dialog";
 import type { Availability, Editor } from "@blanco/editor";
 import type { Id, JsonValue, Scene } from "@blanco/model";
 import { size } from "@blanco/theme";
@@ -5,7 +8,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +15,7 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
@@ -76,7 +79,7 @@ function PhoneActionButton({
   const reasonId = useId();
   return (
     <>
-      <button
+      <Button
         {...props}
         type="button"
         disabled={reason !== undefined}
@@ -84,7 +87,7 @@ function PhoneActionButton({
         aria-describedby={reason !== undefined ? reasonId : undefined}
       >
         {children}
-      </button>
+      </Button>
       {reason !== undefined && (
         <span id={reasonId} hidden>
           {reason}
@@ -157,7 +160,8 @@ function MoveBy({
   );
 }
 
-function Menu({
+function PhoneMenuSheet({
+  container,
   menu,
   editor,
   phone,
@@ -172,6 +176,7 @@ function Menu({
   insertActions,
   moreActions,
 }: {
+  readonly container: RefObject<HTMLDivElement | null>;
   readonly menu: PhoneMenu;
   readonly editor: Editor;
   readonly phone: PhoneInteraction;
@@ -189,9 +194,8 @@ function Menu({
   const search = useSearchState();
   const sections = useSections();
   const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [menu]);
+  const opener = useRef<HTMLElement | null>(null);
+  const escaped = useRef(false);
   const insertable = [
     ["core.rect", "Rectangle"],
     ["core.ellipse", "Ellipse"],
@@ -385,28 +389,47 @@ function Menu({
       break;
   }
   return (
-    <section
-      className="blanco-phone-sheet"
-      role="dialog"
-      aria-label={titles[menu]}
-      data-height="half"
+    <Dialog
+      container={container}
+      open
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        const active = container.current?.ownerDocument.activeElement;
+        if (active instanceof HTMLElement && container.current?.contains(active))
+          opener.current = active;
+        heading.current?.focus({ preventScroll: true });
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        if (escaped.current) opener.current?.focus({ preventScroll: true });
+      }}
+      onEscapeKeyDown={(event) => {
+        event.preventDefault();
+        if (event.isComposing) return;
+        phone.back();
+        escaped.current = phone.read().menu === null;
+      }}
     >
-      <header className="blanco-phone-sheet-title">
-        <button
-          type="button"
-          onClick={() => {
-            phone.back();
-            if (!phone.read().menu) focusBoard();
-          }}
-        >
-          Back
-        </button>
-        <h2 ref={heading} tabIndex={-1}>
-          {titles[menu]}
-        </h2>
-      </header>
-      <div className="blanco-phone-body blanco-phone-menu">{entries}</div>
-    </section>
+      <section className="blanco-phone-sheet" data-height="half">
+        <header className="blanco-phone-sheet-title">
+          <button
+            type="button"
+            onClick={() => {
+              phone.back();
+              if (!phone.read().menu) focusBoard();
+            }}
+          >
+            Back
+          </button>
+          <DialogTitle>
+            <h2 ref={heading} tabIndex={-1}>
+              {titles[menu]}
+            </h2>
+          </DialogTitle>
+        </header>
+        <div className="blanco-phone-body blanco-phone-menu">{entries}</div>
+      </section>
+    </Dialog>
   );
 }
 
@@ -576,7 +599,7 @@ function PhoneTools({
                 phone.mode(state.mode === "pan" ? "select" : "pan");
               }}
             >
-              <span aria-hidden="true">{state.mode === "pan" ? "✥" : "↖"}</span>
+              <Icon icon={state.mode === "pan" ? Hand : MousePointer2} />
               {state.mode === "pan" ? "Pan" : "Select"}
             </button>
           )}
@@ -588,7 +611,8 @@ function PhoneTools({
                   create("core.sticky");
                 }}
               >
-                <span aria-hidden="true">▤</span>Sticky
+                <Icon icon={StickyNote} />
+                Sticky
               </button>
               <button
                 type="button"
@@ -596,7 +620,8 @@ function PhoneTools({
                   create("core.text");
                 }}
               >
-                <span aria-hidden="true">T</span>Text
+                <Icon icon={Type} />
+                Text
               </button>
               <button
                 type="button"
@@ -605,7 +630,8 @@ function PhoneTools({
                   phone.update({ menu: state.menu === "insert" ? null : "insert" });
                 }}
               >
-                <span aria-hidden="true">+</span>Insert
+                <Icon icon={Plus} />
+                Insert
               </button>
             </>
           )}
@@ -617,13 +643,15 @@ function PhoneTools({
               phone.update({ menu: state.menu === "more" ? null : "more" });
             }}
           >
-            <span aria-hidden="true">⋯</span>More
+            <Icon icon={Ellipsis} />
+            More
           </button>
         </div>
       )}
       {state.target && state.sheet !== "closed" && (
         <PhoneSheet
           key={state.target}
+          container={root}
           phone={phone}
           editor={editor}
           target={state.target}
@@ -642,7 +670,9 @@ function PhoneTools({
         />
       )}
       {state.menu && !search && sections.mode === "closed" && (
-        <Menu
+        <PhoneMenuSheet
+          key={state.menu}
+          container={root}
           menu={state.menu}
           editor={editor}
           phone={phone}

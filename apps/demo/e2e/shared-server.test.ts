@@ -295,16 +295,20 @@ test("TASK-89 R-25 U-02 R-19 C-04: Workshop Undo frees a point and respects a cl
     const round = member.getByLabel("Voting round", { exact: true });
     const points = round.getByLabel("Points remaining");
     const undo = async () => {
-      const more = member.getByRole("button", { name: "More", exact: true });
-      if (isPhone) await more.tap();
-      const button = member.getByRole("button", { name: "Undo", exact: true });
+      if (isPhone) {
+        const more = member.getByRole("button", { name: "More", exact: true });
+        const box = await more.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        await more.tap();
+      }
+      const actions = isPhone ? member.getByRole("dialog", { name: "More", exact: true }) : member;
+      const button = actions.getByRole("button", { name: "Undo", exact: true });
       await expect(button).toBeEnabled();
       if (isPhone) {
-        for (const target of [more, button]) {
-          const box = await target.boundingBox();
-          expect(box?.width).toBeGreaterThanOrEqual(44);
-          expect(box?.height).toBeGreaterThanOrEqual(44);
-        }
+        const box = await button.boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+        expect(box?.height).toBeGreaterThanOrEqual(44);
         await button.tap();
       } else await button.click();
     };
