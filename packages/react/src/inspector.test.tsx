@@ -24,6 +24,11 @@ function SelectOnMount({ id }: { id: string }) {
   );
 }
 
+function openPosition(): void {
+  const button = screen.getByRole("button", { name: "Position and size" });
+  if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button);
+}
+
 function renderInspector(nodes: SceneNode[], role?: "viewer" | "editor" | "owner" | "commenter") {
   const fake = createFakeSession({ scene: makeScene(nodes), role: role ?? "editor" });
   const submitSpy = vi.spyOn(fake.session, "submit");
@@ -40,6 +45,7 @@ function renderInspector(nodes: SceneNode[], role?: "viewer" | "editor" | "owner
 it("editing x in inspector submits one node.place; invalid input not submitted and shows error", () => {
   const node = makeNode("r1", { type: "core.rect", pose: { x: 10, y: 20, w: 100, h: 50, r: 0 } });
   const { submitSpy } = renderInspector([node]);
+  openPosition();
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });
   fireEvent.blur(x);
@@ -123,6 +129,7 @@ it("registered plugin panel replaces form; cleanup removes it", () => {
     cleanupPanel?.();
   });
   expect(screen.queryByText("Custom Panel")).toBeNull();
+  openPosition();
   expect(screen.getByLabelText("X")).toBeTruthy();
   r.unmount();
 });
@@ -132,6 +139,7 @@ it("viewer sees no inputs", () => {
   renderInspector([node], "viewer");
   expect(screen.queryByLabelText("X")).toBeNull();
   expect(screen.queryByRole("button", { name: /lock|unlock/i })).toBeNull();
+  openPosition();
   expect(screen.getByText("1")).toBeTruthy();
 });
 
@@ -146,6 +154,7 @@ it("lock button submits core.lock.set", () => {
 it("RV25-01: invalid pose is held for correction after Apply", () => {
   const node = makeNode("r1", { type: "core.rect", pose: { x: 0, y: 0, w: 10, h: 10, r: 0 } });
   renderInspector([node]);
+  openPosition();
   const x = screen.getByLabelText<HTMLInputElement>("X");
   x.focus();
   fireEvent.change(x, { target: { value: "" } });
@@ -160,6 +169,7 @@ it("RV25-02: untouched fractional rotation blur does not submit", () => {
     pose: { x: 0, y: 0, w: 10, h: 10, r: Math.PI / 720 },
   });
   const { submitSpy } = renderInspector([node]);
+  openPosition();
   const r = screen.getByLabelText<HTMLInputElement>("Rotation");
   r.focus();
   fireEvent.blur(r);
@@ -181,6 +191,7 @@ it("RV25-04 ruling: locked ancestor makes pose read-only", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  openPosition();
   expect(screen.queryByLabelText("X")).toBeNull();
   expect(screen.getByText("1")).toBeTruthy();
   expect(screen.getAllByRole("status").some((s) => /locked by ancestor/i.test(s.textContent))).toBe(
@@ -256,6 +267,7 @@ it("RV25-03: pose submit rejection is surfaced", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  openPosition();
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));

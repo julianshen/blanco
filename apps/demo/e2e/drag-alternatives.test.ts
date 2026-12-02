@@ -73,6 +73,13 @@ function panel({ page, phone }: View): Locator {
   return phone ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Inspector" });
 }
 
+async function openPosition(view: View): Promise<void> {
+  const toggle = panel(view).getByRole("button", { name: "Position and size" });
+  if ((await toggle.count()) === 0) return;
+  if ((await toggle.getAttribute("aria-expanded")) === "true") return;
+  await press(view, toggle);
+}
+
 async function target({ phone }: View, control: Locator): Promise<void> {
   await expect(control).toBeVisible();
   if (!phone) return;
@@ -553,6 +560,7 @@ test("TASK-67: core horizontal move matches the pose field in one durable write"
   const compare = async (view: View): Promise<void> => {
     const before = await blank(view, 1);
     await onCanvas(view, 114, 183);
+    await openPosition(view);
     const after = await placed(
       view,
       before,
@@ -574,6 +582,7 @@ test("TASK-67: width, height and angle fields each persist a single pose change"
   const verify = async (view: View): Promise<void> => {
     let state = await blank(view, 1);
     await onCanvas(view, 114, 183);
+    await openPosition(view);
     const inspector = panel(view);
     for (const [name, key, value, result] of [
       ["W", "w", "104", 104],
@@ -945,6 +954,7 @@ test("TASK69-01: a two-axis Inspector move matches the drag in one transaction",
   const verify = async (view: View): Promise<void> => {
     const before = await blank(view, 1);
     await onCanvas(view, 114, 183);
+    await openPosition(view);
     const inspector = panel(view);
     const x = inspector.getByRole("spinbutton", { name: "X", exact: true });
     const y = inspector.getByRole("spinbutton", { name: "Y", exact: true });
@@ -964,6 +974,7 @@ test("TASK69-01: a two-axis Inspector move matches the drag in one transaction",
     if (view.phone) await press(view, inspector.getByRole("button", { name: "Done", exact: true }));
     else await onCanvas(view, 235, 320);
     await onCanvas(view, 130, 207);
+    await openPosition(view);
     await expect(x).toHaveValue("112");
     expect(await fixtureState(view.page, "demo")).toEqual(settled);
   };

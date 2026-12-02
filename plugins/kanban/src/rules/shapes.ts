@@ -123,6 +123,10 @@ export const cardShape: ShapeDefinition = {
   },
   geometry: rectGeometry,
   accessibleName: (node) => `Kanban card: ${node.texts["title"] ?? ""}`,
+  displayId: (node) => {
+    const taskId = node.props["taskId"];
+    return typeof taskId === "string" && taskId.trim() !== "" ? taskId.trim() : undefined;
+  },
   fieldAccess: () => writable,
 };
 

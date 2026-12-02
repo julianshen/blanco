@@ -325,6 +325,8 @@ it.each([
       </BoardProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Select test card" }));
+    if (["X", "Y", "W", "H", "Rotation"].includes(name))
+      fireEvent.click(screen.getByRole("button", { name: "Position and size" }));
     const input = screen.getByRole<HTMLInputElement | HTMLTextAreaElement>(role, { name });
     act(() => {
       input.focus();

@@ -64,6 +64,8 @@ export interface ShapeDefinition {
   migrateOne(node: SceneNode, from: number): Result<SceneNode>;
   readonly geometry: ShapeGeometry;
   accessibleName(node: SceneNode): string;
+  /** Human-readable identifier for UI, when the object has one. Never the internal id. [draft] */
+  displayId?(node: SceneNode): string | undefined;
   /** Returns SVG markup for export, when the plugin provides vector output. */
   exportSvg?(node: SceneNode): string;
   fieldAccess(path: readonly string[]): FieldAccess;

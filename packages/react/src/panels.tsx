@@ -1,7 +1,9 @@
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { AttributionLine } from "./change-attribution";
 import {
   createElement,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -21,13 +23,14 @@ import {
   type Scene,
   type SceneNode,
 } from "@blanco/model";
-import { color, size, type as typography } from "@blanco/theme";
+import { color, shadow, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
-import { ConnectionInspector } from "./connection-inspector";
+import { ConnectionInspector, connectionName } from "./connection-inspector";
 import { CopyDraftText, rejectedOutline } from "./drafts";
 import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
+import { Icon, IconButton } from "./ui/button";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
 interface PanelDef {
@@ -112,19 +115,88 @@ const fieldStyle: CSSProperties = {
   boxSizing: "border-box",
   minHeight: size["target.desktop"],
   padding: `${String(size.space["1"])}px ${String(size.space["2"])}px`,
-  border: `1px solid ${color["border.default"]}`,
+  border: `1px solid ${color["border.subtle"]}`,
   borderRadius: size.radius.sm,
   font: "inherit",
   color: color["text.primary"],
-  background: color["surface.panel"],
+  background: color["surface.sunken"],
 };
 const labelStyle: CSSProperties = {
   display: "grid",
   gap: size.space["1"],
-  fontSize: typography.caption.size,
+  fontSize: typography.label.size,
+  fontWeight: typography.label.weight,
+  letterSpacing: `${String(typography.label.tracking)}em`,
+  textTransform: "uppercase",
   color: color["text.secondary"],
 };
 const sectionStyle: CSSProperties = { display: "grid", gap: size.space["2"] };
+const cardStyle: CSSProperties = {
+  boxSizing: "border-box",
+  width: size["inspector.width"],
+  maxHeight: `calc(100% - ${String(size.space["3"] * 2)}px)`,
+  margin: size.space["3"],
+  overflow: "auto",
+  background: color["surface.panel"],
+  border: `1px solid ${color["border.subtle"]}`,
+  borderRadius: size.radius.lg,
+  boxShadow: shadow.float,
+};
+const headerStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "start",
+  justifyContent: "space-between",
+  gap: size.space["2"],
+};
+const headerTitleStyle: CSSProperties = {
+  minWidth: 0,
+  overflowWrap: "anywhere",
+  fontSize: typography.bodyStrong.size,
+  fontWeight: typography.bodyStrong.weight,
+};
+const disclosureStyle: CSSProperties = { display: "grid", gap: size.space["2"] };
+const disclosureButtonStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  width: "100%",
+  minHeight: size["target.desktop"],
+  padding: `${String(size.space["1"])}px ${String(size.space["2"])}px`,
+  border: `1px solid ${color["border.subtle"]}`,
+  borderRadius: size.radius.sm,
+  background: color["surface.sunken"],
+  color: color["text.primary"],
+  font: "inherit",
+  fontSize: typography.label.size,
+  fontWeight: typography.label.weight,
+  letterSpacing: `${String(typography.label.tracking)}em`,
+  textTransform: "uppercase",
+  cursor: "pointer",
+};
+const inspectorCss = `
+.blanco-desktop-inspector :is(input, textarea, select):focus-visible,
+.blanco-phone-sheet :is(input, textarea, select):focus-visible,
+.blanco-inspector-disclosure > button:focus-visible {
+  outline: 2px solid ${color["focus.ring"]};
+  outline-offset: 1px;
+}
+.blanco-desktop-inspector .blanco-inspector-panel label,
+.blanco-phone-sheet .blanco-inspector-panel label {
+  font-size: ${String(typography.label.size)}px;
+  font-weight: ${String(typography.label.weight)};
+  letter-spacing: ${String(typography.label.tracking)}em;
+  text-transform: uppercase;
+  color: ${color["text.secondary"]};
+}
+.blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
+.blanco-phone-sheet .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select) {
+  background: ${color["surface.sunken"]};
+  border: 1px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.sm)}px;
+  color: ${color["text.primary"]};
+  font: inherit;
+}
+`;
 
 function problemMessage(problem: Problem): string {
   return problem.message;
@@ -222,6 +294,60 @@ function PoseInput({
         <CopyDraftText read={() => value} select={() => input.current?.select()} />
       )}
     </label>
+  );
+}
+
+function nodeTitle(editor: Editor, node: SceneNode): string {
+  const shape = editor.shape(node.type);
+  const text = Object.values(node.texts)
+    .map((value) => value.trim())
+    .find((value) => value.length > 0);
+  const name = text ?? (shape ? shape.accessibleName(node) : node.type);
+  const displayId = shape?.displayId?.(node);
+  return displayId ? `${displayId} · ${name}` : name;
+}
+
+function InspectorHeader({
+  title,
+  onClose,
+}: {
+  readonly title: string;
+  readonly onClose: (() => void) | undefined;
+}): ReactNode {
+  return (
+    <header className="blanco-inspector-header" style={headerStyle}>
+      <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        <div style={headerTitleStyle}>{title}</div>
+      </div>
+      {onClose && <IconButton name="Close inspector" icon={X} onClick={onClose} />}
+    </header>
+  );
+}
+
+function PositionDisclosure({ children }: { readonly children: ReactNode }): ReactNode {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="blanco-inspector-disclosure" style={disclosureStyle}>
+      <button
+        type="button"
+        aria-controls={id}
+        aria-expanded={open}
+        style={disclosureButtonStyle}
+        onClick={() => {
+          setOpen((value) => !value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          setOpen((value) => !value);
+        }}
+      >
+        Position and size
+        <Icon icon={open ? ChevronDown : ChevronRight} />
+      </button>
+      {open && <div id={id}>{children}</div>}
+    </div>
   );
 }
 
@@ -548,12 +674,16 @@ function DefaultInspector({
   role,
   retained,
   dismissDeleted,
+  onClose,
+  showHeader = true,
 }: {
   editor: Editor;
   selection: readonly Id[];
   role: "owner" | "editor" | "commenter" | "viewer";
   retained: { readonly node: SceneNode; readonly field: string } | undefined;
   dismissDeleted: (() => void) | undefined;
+  onClose?: () => void;
+  showHeader?: boolean;
 }) {
   const scene = useScene(editor);
   const deletedLabel = useId();
@@ -567,13 +697,16 @@ function DefaultInspector({
     const edge = scene.edges.find(({ id }) => id === selection[0]);
     if (edge)
       return (
-        <ConnectionInspector
-          key={edge.id}
-          editor={editor}
-          scene={scene}
-          edge={edge}
-          writable={canWrite}
-        />
+        <div style={sectionStyle}>
+          {showHeader && <InspectorHeader title={connectionName(edge)} onClose={onClose} />}
+          <ConnectionInspector
+            key={edge.id}
+            editor={editor}
+            scene={scene}
+            edge={edge}
+            writable={canWrite}
+          />
+        </div>
       );
   }
   if (nodes.length === 0)
@@ -586,7 +719,7 @@ function DefaultInspector({
     <div style={{ display: "grid", gap: size.space["4"], padding: size.space["4"] }}>
       {nodes.map((node) => {
         const shape = editor.shape(node.type);
-        const title = shape ? shape.accessibleName(node) : node.type;
+        const title = nodeTitle(editor, node);
         const lockedAncestor = hasLockedAncestor(scene, node);
         const nodeWritable = canWrite && !lockedAncestor && !retained;
         return (
@@ -596,22 +729,12 @@ function DefaultInspector({
             data-blanco-inspector-node={node.id}
             style={retained ? { ...sectionStyle, outline: rejectedOutline } : sectionStyle}
           >
-            <div style={{ fontWeight: typography.heading.weight }}>{title}</div>
+            {showHeader && <InspectorHeader title={title} onClose={onClose} />}
             {retained && <p id={deletedLabel}>Deleted</p>}
             {!shape ? (
               <UnknownPlaceholder node={node} />
             ) : (
               <>
-                <PoseEditor
-                  editor={editor}
-                  node={node}
-                  writable={nodeWritable}
-                  deletedField={retained?.field}
-                  deletedLabel={deletedLabel}
-                  readOnlyReason={
-                    lockedAncestor ? "Locked by ancestor; unlock ancestor to edit pose." : undefined
-                  }
-                />
                 {Object.keys(node.texts).map((tk) => (
                   <TextField
                     key={tk}
@@ -672,6 +795,20 @@ function DefaultInspector({
                     <div>{node.locked ? "Locked" : "Unlocked"}</div>
                   </div>
                 )}
+                <PositionDisclosure>
+                  <PoseEditor
+                    editor={editor}
+                    node={node}
+                    writable={nodeWritable}
+                    deletedField={retained?.field}
+                    deletedLabel={deletedLabel}
+                    readOnlyReason={
+                      lockedAncestor
+                        ? "Locked by ancestor; unlock ancestor to edit pose."
+                        : undefined
+                    }
+                  />
+                </PositionDisclosure>
               </>
             )}
             {retained && dismissDeleted && (
@@ -691,10 +828,14 @@ export function InspectorContent({
   selection,
   surface,
   missingContent,
+  onClose,
+  onRetainChange,
 }: {
   readonly selection: readonly Id[];
   readonly surface: PanelProps["surface"];
   readonly missingContent?: ReactNode;
+  readonly onClose?: () => void;
+  readonly onRetainChange?: (retained: boolean) => void;
 }): ReactNode {
   const { editor, role, panelStore, attribution } = useBoardContext();
   const scene = useScene(editor);
@@ -705,12 +846,25 @@ export function InspectorContent({
   const [focused, setFocused] = useState<{ readonly node: SceneNode; readonly field: string }>();
   const retained =
     focused && !scene.nodes.some(({ id }) => id === focused.node.id) ? focused : undefined;
+  useEffect(() => {
+    onRetainChange?.(focused !== undefined);
+  }, [focused, onRetainChange]);
   const canWrite = writableView(editor, role);
   const match =
     canWrite && !retained && !missingContent
       ? panels.find((p) => p.appliesTo(selectedNodes))
       : undefined;
   const Panel = match?.[surface];
+  const panelNode = selectedNodes.length === 1 ? selectedNodes[0] : undefined;
+  const panelTitle = panelNode
+    ? nodeTitle(editor, panelNode)
+    : `${String(selectedNodes.length)} objects`;
+  const close = onClose
+    ? () => {
+        setFocused(undefined);
+        onClose();
+      }
+    : undefined;
   return (
     <div
       onFocusCapture={(event) => {
@@ -732,11 +886,19 @@ export function InspectorContent({
         if (focused && nodeExists(editor, focused.node.id)) setFocused(undefined);
       }}
     >
+      <style>{inspectorCss}</style>
       {surface === "sidebar" && (
         <AttributionLine editor={editor} nodes={selectedNodes} store={attribution} />
       )}
       {Panel ? (
-        <Panel editor={editor} selection={selection} surface={surface} />
+        <>
+          {close && selectedNodes.length > 0 && (
+            <InspectorHeader title={panelTitle} onClose={close} />
+          )}
+          <div className="blanco-inspector-panel">
+            <Panel editor={editor} selection={selection} surface={surface} />
+          </div>
+        </>
       ) : missingContent && !retained ? (
         missingContent
       ) : (
@@ -752,6 +914,8 @@ export function InspectorContent({
                 }
               : undefined
           }
+          {...(close ? { onClose: close } : {})}
+          showHeader={surface === "sidebar"}
         />
       )}
     </div>
@@ -761,19 +925,22 @@ export function InspectorContent({
 export function Inspector({ className }: { readonly className?: string }): ReactNode {
   const { editor } = useBoardContext();
   const { selection } = useView(editor);
-  if (usePhoneLayout()) return null;
+  const [retained, setRetained] = useState(false);
+  if (usePhoneLayout() || (selection.length === 0 && !retained)) return null;
   return (
     <aside
       className={["blanco-desktop-inspector", className].filter(Boolean).join(" ")}
       aria-label="Inspector"
-      style={{
-        width: size["inspector.width"],
-        borderInlineStart: `1px solid ${color["border.default"]}`,
-        background: color["surface.panel"],
-        overflow: "auto",
-      }}
+      style={cardStyle}
     >
-      <InspectorContent selection={selection} surface="sidebar" />
+      <InspectorContent
+        selection={selection}
+        surface="sidebar"
+        onRetainChange={setRetained}
+        onClose={() => {
+          editor.execute("core.select.clear", {}, "host");
+        }}
+      />
     </aside>
   );
 }

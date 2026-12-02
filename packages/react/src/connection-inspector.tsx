@@ -1,7 +1,7 @@
 import type { Editor } from "@blanco/editor";
 import { applyTransform } from "@blanco/geometry";
 import type { Endpoint, Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
-import { color, size } from "@blanco/theme";
+import { color, size, type as typography } from "@blanco/theme";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { jsonEndpoint, nodeTransform } from "./phone-geometry";
 
@@ -13,8 +13,24 @@ interface EndpointDraft {
   readonly portId: string;
 }
 
-const fieldStyle: CSSProperties = { display: "grid", gap: size.space["1"] };
-const controlStyle: CSSProperties = { minHeight: size["target.min"], boxSizing: "border-box" };
+const fieldStyle: CSSProperties = {
+  display: "grid",
+  gap: size.space["1"],
+  fontSize: typography.label.size,
+  fontWeight: typography.label.weight,
+  letterSpacing: `${String(typography.label.tracking)}em`,
+  textTransform: "uppercase",
+  color: color["text.secondary"],
+};
+const controlStyle: CSSProperties = {
+  minHeight: size["target.min"],
+  boxSizing: "border-box",
+  background: color["surface.sunken"],
+  border: `1px solid ${color["border.subtle"]}`,
+  borderRadius: size.radius.sm,
+  color: color["text.primary"],
+  font: "inherit",
+};
 
 export function connectionName(edge: SceneEdge): string {
   const label = (edge.texts["label"] ?? "").trim();
@@ -203,6 +219,7 @@ export function ConnectionInspector({
 
   return (
     <form
+      className="blanco-connection-inspector"
       aria-label="Connection endpoints"
       noValidate
       style={{ display: "grid", gap: size.space["2"], padding: size.space["3"] }}
