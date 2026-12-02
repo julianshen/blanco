@@ -867,7 +867,7 @@ test("TASK-67: two phone taps make a durable link between named Table field port
   await asPhone(browser, baseURL, async (view) => {
     const { page } = view;
     const initial = await openFixture(page, "ER tables", "demo");
-    await press(view, page.getByRole("button", { name: "Insert", exact: true }));
+    await press(view, page.getByRole("button", { name: "More", exact: true }));
     await press(view, page.getByRole("button", { name: "Connector", exact: true }));
     const from = fieldPortId("customer-email", "right");
     const to = fieldPortId("order-id", "left");
@@ -996,7 +996,7 @@ test("TASK69-02: phone Connector puts free endpoints at the same two points as t
   await asPhone(browser, baseURL, async (view) => {
     const before = await blank(view);
     const { page } = view;
-    await press(view, page.getByRole("button", { name: "Insert", exact: true }));
+    await press(view, page.getByRole("button", { name: "More", exact: true }));
     await press(view, page.getByRole("button", { name: "Connector", exact: true }));
     await expect(page.getByRole("toolbar", { name: "Connector tools" })).toContainText(
       "free endpoint",

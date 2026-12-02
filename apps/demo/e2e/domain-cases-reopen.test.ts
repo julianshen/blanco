@@ -126,7 +126,7 @@ async function canvasDrag(surface: Surface, id: string, dx: number, dy: number, 
 }
 
 async function more(surface: Surface): Promise<Locator> {
-  const menu = surface.page.getByRole("dialog", { name: "More", exact: true });
+  const menu = surface.page.getByRole("dialog", { name: "More tools", exact: true });
   if (!(await menu.isVisible()))
     await activate(surface, surface.page.getByRole("button", { name: "More", exact: true }));
   return menu;

@@ -12,15 +12,17 @@ import {
 } from "./phone-geometry";
 
 export const PHONE_TOOL = "blanco.phone.select";
-export type PhoneMode = "select" | "pan" | "multiple" | "connect";
+export type PhoneMode = "select" | "pan" | "multiple" | "connect" | "sticky" | "pen" | "plugin";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
-export type PhoneMenu = "insert" | "more" | "arrange" | "move" | "ports";
+export type PhoneMenu = "more" | "arrange" | "move" | "ports" | "selection" | "frames";
 
 interface PhoneState {
   readonly mode: PhoneMode;
   readonly sheet: SheetHeight;
   readonly target: Id | null;
   readonly focusText: boolean;
+  readonly editingSticky: boolean;
+  readonly pluginLabel: string;
   readonly menu: PhoneMenu | null;
   readonly source: Endpoint | null;
   readonly ports: readonly PhonePort[];
@@ -53,7 +55,9 @@ export interface PhoneInteraction {
   inspect(id: Id, focusText?: boolean): void;
   close(): void;
   mode(next: PhoneMode): void;
+  activatePlugin(tool: string, label: string): void;
   choosePort(end: Endpoint): void;
+  connectFrom(node: SceneNode): void;
   report(problem: Problem): void;
   create(
     type: string,
@@ -74,6 +78,8 @@ export function createPhoneInteraction(
     sheet: "closed",
     target: null,
     focusText: false,
+    editingSticky: false,
+    pluginLabel: "",
     menu: null,
     source: null,
     ports: [],
@@ -81,6 +87,7 @@ export function createPhoneInteraction(
   };
   const listeners = new Set<() => void>();
   let gesture: Gesture | null = null;
+  let ink: { readonly node: SceneNode; readonly points: Point[] } | null = null;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
@@ -88,6 +95,7 @@ export function createPhoneInteraction(
     for (const listener of listeners) listener();
   };
   const cancel = (): void => {
+    ink = null;
     if (!gesture) return;
     const active = gesture;
     gesture = null;
@@ -96,10 +104,14 @@ export function createPhoneInteraction(
   };
   const mode = (next: PhoneMode): void => {
     cancel();
+    if (state.mode === "plugin" && next !== "plugin") {
+      getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
+    }
     update({
       mode: next,
       sheet: "closed",
       focusText: false,
+      editingSticky: false,
       menu: null,
       source: null,
       ports: [],
@@ -107,11 +119,23 @@ export function createPhoneInteraction(
     });
   };
   const inspect = (id: Id, focusText = false): void => {
-    getEditor().execute("core.select.set", { ids: [id] }, "touch");
-    update({ sheet: focusText ? "full" : "half", target: id, focusText, menu: null });
+    const editor = getEditor();
+    editor.execute("core.select.set", { ids: [id] }, "touch");
+    const editingSticky =
+      focusText &&
+      editor.session
+        .snapshot()
+        .scene.nodes.some((node) => node.id === id && node.type === "core.sticky");
+    update({
+      sheet: focusText ? "full" : "half",
+      target: id,
+      focusText,
+      editingSticky,
+      menu: null,
+    });
   };
   const close = (): void => {
-    update({ sheet: "closed", focusText: false });
+    update({ sheet: "closed", focusText: false, editingSticky: false });
   };
   const report = (problem: Problem): void => {
     update({ message: problem.message });
@@ -154,6 +178,30 @@ export function createPhoneInteraction(
     } else if (ports.length === 1) choosePort(closest.endpoint);
     else update({ menu: "ports", ports, message: "" });
   };
+  const createAt = (type: string, world: Point, focusText: boolean): void => {
+    const editor = getEditor();
+    const defaults = editor.shape(type)?.defaults().pose;
+    if (!defaults || !canWrite()) return;
+    const nodes = editor.session.snapshot().scene.nodes;
+    const inverse = invertTransform(nodeTransform(nodes, editor.view().groupPath.at(-1) ?? null));
+    if (!inverse.ok) return;
+    const point = applyTransform(inverse.value, world);
+    const result = editor.execute(
+      "core.node.create",
+      { type, pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 } },
+      "touch",
+    );
+    if (!result.ok) {
+      report(result.problem);
+      return;
+    }
+    if (state.mode === "sticky") mode("select");
+    const id = editor.view().selection[0];
+    if (id) inspect(id, focusText);
+    void result.value.receipt?.settled.then((settled) => {
+      if (!settled.ok) report(settled.problem);
+    });
+  };
   const toggle = (id: Id): void => {
     const editor = getEditor();
     const ids = editor.view().selection;
@@ -166,7 +214,8 @@ export function createPhoneInteraction(
     );
   };
   const tap = (id: Id | undefined, point: Point): void => {
-    if (state.mode === "connect") connectTap(id, point);
+    if (state.mode === "sticky") createAt("core.sticky", point, true);
+    else if (state.mode === "connect") connectTap(id, point);
     else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
@@ -211,6 +260,43 @@ export function createPhoneInteraction(
       });
     }
   };
+  const inkPoint = (context: ToolContext, world: Point): void => {
+    if (!ink) return;
+    const { node, points } = ink;
+    const inverse = invertTransform(
+      nodeTransform(context.session.snapshot().scene.nodes, node.parentId),
+    );
+    if (!inverse.ok) return;
+    const point = applyTransform(inverse.value, world);
+    const previous = points.at(-1);
+    if (previous?.x === point.x && previous.y === point.y) return;
+    points.push(point);
+    context.setPreview({
+      nodes: [{ ...node, props: { ...node.props, points: points.flatMap(({ x, y }) => [x, y]) } }],
+      edges: [],
+    });
+  };
+  const finishInk = (context: ToolContext, world: Point): void => {
+    inkPoint(context, world);
+    const points = ink?.points;
+    const first = points?.[0];
+    cancel();
+    if (!points || !first || points.length < 2 || !canWrite()) return;
+    const result = getEditor().execute(
+      "core.node.create",
+      {
+        type: "core.freehand",
+        pose: { x: first.x, y: first.y },
+        props: { points: points.flatMap(({ x, y }) => [x - first.x, y - first.y]) },
+      },
+      "touch",
+    );
+    if (!result.ok) report(result.problem);
+    else
+      void result.value.receipt?.settled.then((settled) => {
+        if (!settled.ok) report(settled.problem);
+      });
+  };
   const plugin: Plugin = {
     manifest: {
       id: "blanco.phone",
@@ -249,6 +335,25 @@ export function createPhoneInteraction(
             longPress: undefined,
           };
           gesture = active;
+          if (state.mode === "pen") {
+            const shape = context.shape("core.freehand");
+            if (shape && canWrite()) {
+              ink = {
+                node: {
+                  ...shape.defaults(),
+                  id: context.newId(),
+                  type: shape.type,
+                  v: shape.v,
+                  order: "a0",
+                  parentId: context.view.groupPath.at(-1) ?? null,
+                  assetIds: [],
+                },
+                points: [],
+              };
+              inkPoint(context, pointer.world);
+            }
+            return;
+          }
           if (state.mode === "select" && target !== undefined) {
             active.longPress = setTimeout(() => {
               mode("multiple");
@@ -258,11 +363,16 @@ export function createPhoneInteraction(
           }
         },
         onPointerMove(context, pointer) {
-          if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
+          if (state.mode === "pen") inkPoint(context, pointer.world);
+          else if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
         },
         onPointerUp(context, pointer: ToolPointer) {
           const active = gesture;
           if (!active) return;
+          if (state.mode === "pen") {
+            finishInk(context, pointer.world);
+            return;
+          }
           const delta = deltaAt(active, context, pointer.world);
           drag(active, context, delta);
           cancel();
@@ -295,38 +405,33 @@ export function createPhoneInteraction(
     inspect,
     close,
     mode,
+    activatePlugin(tool, label) {
+      const result = getEditor().execute("core.tool.set", { tool }, "touch");
+      if (!result.ok) report(result.problem);
+      else {
+        mode("plugin");
+        update({ pluginLabel: label });
+      }
+    },
     choosePort,
+    connectFrom(node) {
+      const editor = getEditor();
+      const point = applyTransform(nodeTransform(editor.session.snapshot().scene.nodes, node.id), {
+        x: node.pose.w / 2,
+        y: node.pose.h / 2,
+      });
+      mode("connect");
+      connectTap(node.id, point);
+    },
     report,
     create(type, viewport) {
       const editor = getEditor();
-      const defaults = editor.shape(type)?.defaults().pose;
-      if (!viewport || !defaults || !canWrite()) return;
-      const view = editor.view();
-      const nodes = editor.session.snapshot().scene.nodes;
-      const center = screenToWorld(view.camera, {
+      if (!viewport) return;
+      const center = screenToWorld(editor.view().camera, {
         x: viewport.clientWidth / 2,
         y: Math.max(size["header.height"], viewport.clientHeight / 2 - size["target.min"]),
       });
-      const inverse = invertTransform(nodeTransform(nodes, view.groupPath.at(-1) ?? null));
-      if (!center.ok || !inverse.ok) return;
-      const point = applyTransform(inverse.value, center.value);
-      const result = editor.execute(
-        "core.node.create",
-        {
-          type,
-          pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
-        },
-        "touch",
-      );
-      if (!result.ok) {
-        report(result.problem);
-        return;
-      }
-      const id = editor.view().selection[0];
-      if (id) inspect(id, type === "core.text");
-      void result.value.receipt?.settled.then((settled) => {
-        if (!settled.ok) report(settled.problem);
-      });
+      if (center.ok) createAt(type, center.value, type === "core.text");
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
@@ -342,10 +447,15 @@ export function createPhoneInteraction(
       if (state.menu) {
         update({ menu: null });
       } else if (state.sheet !== "closed") {
-        update({ sheet: previousHeight[state.sheet], focusText: false });
+        const sheet = previousHeight[state.sheet];
+        update({
+          sheet,
+          focusText: false,
+          editingSticky: sheet !== "closed" && state.editingSticky,
+        });
       } else if (state.mode === "connect" && state.source) {
         update({ source: null, message: "" });
-      } else if (state.mode === "multiple" || state.mode === "connect") mode("select");
+      } else if (state.mode !== "select") mode("select");
       else return false;
       return true;
     },

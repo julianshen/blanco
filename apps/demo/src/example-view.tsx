@@ -148,7 +148,12 @@ export function ExampleContents({
         <ActivityInspector />
       </main>
       {primary && <Board.Toolbar insertOnly insertImage={insertImage} comment={comment} />}
-      <Board.Phone followSelection moreActions={more} />
+      <Board.Phone
+        followSelection
+        moreActions={more}
+        insertActions={insertActions}
+        phoneComment={comment}
+      />
     </>
   ) : (
     <>
@@ -158,6 +163,10 @@ export function ExampleContents({
           insertActions={insertActions}
           moreActions={more}
           comment={comment}
+          phoneComment={comment}
+          phonePluginTools={
+            placement ? insertEntries.map(({ label }) => ({ tool: placement, label })) : []
+          }
           insertEntries={insertEntries}
         />
       ) : (

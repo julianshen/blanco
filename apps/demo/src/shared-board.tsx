@@ -24,14 +24,9 @@ import {
   sharedRoute,
   type DemoIdentity,
 } from "./shared-server-api";
-import {
-  MobileCommentsAction,
-  MobileCommentAction,
-  SharedComments,
-  useDiscussion,
-} from "./shared-comments";
-import { RestoreNotice, VersionsAction, VersionsPanel } from "./shared-versions";
-import { ActivityAction, ActivityHost, useHeaderActivity } from "./shared-activity";
+import { MobileCommentsAction, SharedComments, useDiscussion } from "./shared-comments";
+import { RestoreNotice, VersionsPanel } from "./shared-versions";
+import { ActivityHost, useHeaderActivity } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
 import "./shared-board.css";
 import { historyUnavailableCopy } from "./history-copy";
@@ -528,26 +523,7 @@ function ActiveRoom({
                   primary
                   showKanbanCanvas
                   insertImage={open}
-                  moreActions={
-                    <>
-                      <MobileCommentAction />
-                      <MobileCommentsAction />
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.currentTarget
-                            .closest('[role="dialog"]')
-                            ?.querySelector<HTMLButtonElement>("header button")
-                            ?.click();
-                          setShowLinks(true);
-                        }}
-                      >
-                        Board links
-                      </button>
-                      <VersionsAction phone onOpen={openVersions} expanded={showVersions} />
-                      <ActivityAction phone />
-                    </>
-                  }
+                  moreActions={<MobileCommentsAction />}
                 />
               )}
             </InsertImage>

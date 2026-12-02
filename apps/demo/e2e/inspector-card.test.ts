@@ -92,7 +92,7 @@ test("R-27, product p8: the phone tool bar keeps labels and 44 px targets", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await blankBoard(page);
   const toolbar = page.getByRole("toolbar", { name: "Phone tools" });
-  for (const label of ["Select", "Sticky", "Text", "Insert", "More"]) {
+  for (const label of ["Select", "Sticky", "More"]) {
     const button = toolbar.getByRole("button", { name: label, exact: true });
     await expect(button).toContainText(label);
     const box = await button.boundingBox();
@@ -100,7 +100,11 @@ test("R-27, product p8: the phone tool bar keeps labels and 44 px targets", asyn
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
 
-  await toolbar.getByRole("button", { name: "Select", exact: true }).click();
+  await toolbar.getByRole("button", { name: "More", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "More tools" })
+    .getByRole("button", { name: "Hand", exact: true })
+    .click();
   const pan = toolbar.getByRole("button", { name: "Pan", exact: true });
   await expect(pan).toHaveAttribute("aria-pressed", "true");
   await expect
@@ -108,7 +112,7 @@ test("R-27, product p8: the phone tool bar keeps labels and 44 px targets", asyn
     .toBe("rgb(238, 233, 255)");
 
   await page.setViewportSize({ width: 360, height: 640 });
-  for (const label of ["Pan", "Sticky", "Text", "Insert", "More"]) {
+  for (const label of ["Pan", "Sticky", "More"]) {
     const button = toolbar.getByRole("button", { name: label, exact: true });
     await expect(button).toContainText(label);
     const box = await button.boundingBox();
@@ -129,8 +133,8 @@ test("Q-05, product p8: Done stays visible at 360 px, full height and 200% text"
       exact: true,
     })
     .click();
+  await page.mouse.click(180, 200);
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: "Expand sheet" }).click();
   await expect(sheet).toHaveAttribute("data-height", "full");
   await page.addStyleTag({
     content:

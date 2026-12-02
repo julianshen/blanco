@@ -209,7 +209,7 @@ test("TASK-80: Ian and Yuki share a card pin, keep a composing reply, and export
   }
 });
 
-test("TASK-80: phone Comment is under More and role and authorship govern the thread sheet", async ({
+test("TASK-80: phone Comment is in the dock and role and authorship govern the thread sheet", async ({
   browser,
   service,
 }, testInfo) => {
@@ -227,10 +227,8 @@ test("TASK-80: phone Comment is under More and role and authorship govern the th
   try {
     await openRoom(phone, service, boardId, "commenter");
     await expect(phone.getByText("Comment only", { exact: true })).toBeVisible();
-    await expect(phone.getByRole("button", { name: "Comment", exact: true })).toHaveCount(0);
-    await phone.getByRole("button", { name: "More", exact: true }).tap();
     await phone
-      .getByRole("dialog", { name: "More" })
+      .getByRole("toolbar", { name: "Phone tools" })
       .getByRole("button", { name: "Comment", exact: true })
       .tap();
     await phone
@@ -249,7 +247,7 @@ test("TASK-80: phone Comment is under More and role and authorship govern the th
     const beforePan = await own.boundingBox();
     if (!beforePan) throw new Error("The point pin was not laid out");
     await phone.getByRole("button", { name: "More", exact: true }).tap();
-    const more = phone.getByRole("dialog", { name: "More", exact: true });
+    const more = phone.getByRole("dialog", { name: "More tools", exact: true });
     await more.getByRole("button", { name: "Pan right", exact: true }).tap();
     await more.getByRole("button", { name: "Back", exact: true }).tap();
     await expect.poll(async () => (await own.boundingBox())?.x).toBe(beforePan.x - 44);

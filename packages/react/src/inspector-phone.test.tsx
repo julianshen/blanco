@@ -29,7 +29,7 @@ it("R-27, Q-02, product p8: phone bar entries keep their visible labels", () => 
     </BoardProvider>,
   );
   const toolbar = screen.getByRole("toolbar", { name: "Phone tools" });
-  for (const label of ["Select", "Sticky", "Text", "Insert", "More"])
+  for (const label of ["Select", "Sticky", "More"])
     expect(within(toolbar).getByRole("button", { name: label }).textContent).toContain(label);
 });
 

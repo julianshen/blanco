@@ -11,11 +11,10 @@ export const phoneCss = `
   );
 }
 [data-blanco-phone] .blanco-header {
-  flex-wrap: wrap;
-  gap: var(--phone-space);
-  padding-block-start: max(var(--phone-space), env(safe-area-inset-top, 0px));
-  padding-inline-start: max(var(--phone-pad), env(safe-area-inset-left, 0px));
-  padding-inline-end: max(var(--phone-pad), env(safe-area-inset-right, 0px));
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding-inline-start: max(4px, env(safe-area-inset-left, 0px));
+  padding-inline-end: max(4px, env(safe-area-inset-right, 0px));
 }
 [data-blanco-phone] .blanco-header h1 {
   overflow-wrap: anywhere;
@@ -69,7 +68,56 @@ export const phoneCss = `
 .blanco-phone-bar button span {
   font-size: ${String(type.title.size)}px;
 }
-.blanco-phone :is(button, a, input, textarea, select, [role="button"], [role="option"]) {
+.blanco-phone .blanco-phone-dock {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.blanco-phone-select { grid-column: 1; }
+.blanco-phone-sticky { grid-column: 2; }
+.blanco-phone-comment { grid-column: 3; }
+.blanco-phone-more { grid-column: 4; grid-row: 1; }
+.blanco-phone .blanco-phone-dock > button {
+  block-size: var(--phone-target);
+  display: grid;
+  padding-block: 0;
+  padding-inline: 2px;
+}
+.blanco-phone .blanco-phone-dock > button:not([aria-pressed="true"], [aria-expanded="true"]) {
+  border: 1px solid ${color["border.subtle"]};
+  background: ${color["surface.panel"]};
+}
+.blanco-phone-fit, .blanco-phone-selection, .blanco-phone-tool-hint {
+  position: absolute;
+  inset-block-end: var(--phone-bar-height);
+  pointer-events: auto;
+  box-shadow: ${shadow.float};
+  background: ${color["surface.panel"]};
+}
+.blanco-phone-fit {
+  inset-inline-end: max(var(--phone-pad), env(safe-area-inset-right, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px;
+}
+.blanco-phone-tool-hint {
+  inset-inline-start: max(var(--phone-pad), env(safe-area-inset-left, 0px));
+  padding: var(--phone-space);
+  border-radius: var(--phone-radius);
+}
+.blanco-phone-selection {
+  inset-inline: max(var(--phone-space), env(safe-area-inset-left, 0px)) max(var(--phone-space), env(safe-area-inset-right, 0px));
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--phone-radius);
+}
+.blanco-phone-selection > button { flex: 1; }
+.blanco-phone[data-selection-bar="true"] .blanco-phone-fit { display: none; }
+.blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu)) {
+  inset-block-end: calc(var(--phone-bar-height) + var(--phone-target) + 12px);
+}
+.blanco-phone :is(button, a, input, textarea, select, summary, [role="button"], [role="option"]) {
   min-width: var(--phone-target);
   min-height: var(--phone-target) !important;
   box-sizing: border-box;
@@ -155,10 +203,42 @@ export const phoneCss = `
 .blanco-phone-body nav {
   max-width: 100%;
 }
+.blanco-phone-sheet[data-editing-sticky="true"] .blanco-phone-handle,
+.blanco-phone-sheet[data-editing-sticky="true"] [data-blanco-inspector-node] > :is(label:not(:has(textarea)), .blanco-inspector-disclosure) {
+  display: none !important;
+}
+.blanco-phone-sheet[data-editing-sticky="true"] footer {
+  align-items: center;
+  justify-content: space-between;
+}
 .blanco-phone-menu {
   display: grid;
   gap: var(--phone-space);
   padding: var(--phone-pad);
+}
+.blanco-phone-menu-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--phone-space);
+}
+.blanco-phone-shapes > summary {
+  display: grid;
+  place-items: center;
+  border: 1px solid ${color["border.default"]};
+  border-radius: ${String(size.radius.md)}px;
+  cursor: pointer;
+}
+.blanco-phone-shapes[open] > button { display: block; width: 100%; }
+.blanco-phone-view h3 { font-size: ${String(type.bodyStrong.size)}px; margin: 0; }
+.blanco-phone-view [role="group"] { display: flex; gap: var(--phone-space); margin-block: 4px; }
+.blanco-phone-grid-current {
+  display: inline-grid;
+  place-items: center;
+  padding-inline: var(--phone-space);
+  border-radius: ${String(size.radius.md)}px;
+  color: ${color["text.link"]};
+  background: ${color["surface.primarySubtle"]};
 }
 .blanco-phone-camera {
   display: flex;
@@ -185,7 +265,7 @@ export const phoneCss = `
   color: ${color["text.danger"]};
   background: ${color["surface.dangerSubtle"]};
 }
-.blanco-phone[data-keyboard="true"] .blanco-phone-bar,
+.blanco-phone[data-keyboard="true"] :is(.blanco-phone-bar, .blanco-phone-fit, .blanco-phone-selection),
 .blanco-phone[data-keyboard="true"] .blanco-phone-handle {
   display: none;
 }
@@ -197,5 +277,15 @@ export const phoneCss = `
 }
 @media (prefers-reduced-motion: reduce) {
   .blanco-phone-sheet { transition: none; }
+}
+@media (height < 500px) and (orientation: landscape) {
+  [data-blanco-phone] { --phone-bar-height: calc(var(--phone-target) + 18px + env(safe-area-inset-bottom, 0px)); }
+  .blanco-phone-bar { padding: 4px; }
+  .blanco-phone-sheet:not([data-height="peek"]) {
+    max-height: calc(var(--phone-visual-height) - var(--phone-bar-height));
+  }
+  .blanco-phone[data-keyboard="true"] .blanco-phone-sheet {
+    max-height: var(--phone-visual-height);
+  }
 }
 `;

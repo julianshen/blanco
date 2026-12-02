@@ -230,7 +230,7 @@ test("TASK-82 A-03: a stale restore requires a fresh preview and quarantines the
   }
 });
 
-test("TASK-82 A-03 Q-02: phone Versions opens under More with reachable controls", async ({
+test("TASK-82 A-03 Q-02: phone Versions opens under Board actions with reachable controls", async ({
   browser,
   service,
 }, testInfo) => {
@@ -246,11 +246,8 @@ test("TASK-82 A-03 Q-02: phone Versions opens under More with reachable controls
     await expect(
       phone.locator("header.blanco-header").getByRole("button", { name: "Versions" }),
     ).toHaveCount(0);
-    await phone.getByRole("button", { name: "More", exact: true }).tap();
-    await phone
-      .getByRole("dialog", { name: "More" })
-      .getByRole("button", { name: "Versions", exact: true })
-      .tap({ timeout: 5_000 });
+    await phone.getByRole("button", { name: "Board actions", exact: true }).tap();
+    await phone.getByRole("menuitem", { name: "Versions", exact: true }).tap();
     await create(phone, "Phone baseline");
     await expect(phone.getByRole("status", { name: "Version notice" })).toBeEmpty();
     const input = panel(phone).getByRole("textbox", { name: "Version name" });

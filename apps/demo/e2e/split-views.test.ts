@@ -110,7 +110,9 @@ test("D-05: split canvases sit side by side and stack below 600 pixels", async (
   expect(bottom.x).toBe(top.x);
   expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
 
-  await page.getByRole("button", { name: "Close right view", exact: true }).click();
+  const rightView = page.getByRole("region", { name: "Right view" });
+  await rightView.getByRole("button", { name: "Board actions", exact: true }).click();
+  await rightView.getByRole("menuitem", { name: "Close right view", exact: true }).click();
   await expect(page.getByRole("region", { name: "Whiteboard" })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Whiteboard" })).toBeFocused();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");

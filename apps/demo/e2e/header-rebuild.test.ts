@@ -162,18 +162,21 @@ test("R-27, product p7, Q-02, Q-04: shared header actions, save state and access
     await expect(header(phone).getByRole("button", { name: "Share" })).toBeVisible();
     await phone.screenshot({ path: info.outputPath("shared-390.png") });
     const mobileMore = phone.getByRole("button", { name: "More", exact: true });
-    const mobileMenu = phone.getByRole("dialog", { name: "More", exact: true });
+    const mobileMenu = phone.getByRole("dialog", { name: "More tools", exact: true });
     await mobileMore.tap();
-    for (const name of ["Search", "Comments", "Board links"]) {
+    for (const name of ["Search", "Comments"]) {
       await expect(header(phone).getByRole("button", { name, exact: true })).toHaveCount(0);
       const box = await mobileMenu.getByRole("button", { name, exact: true }).boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
-    await mobileMenu.getByRole("button", { name: "Board links" }).tap();
+    await mobileMenu.getByRole("button", { name: "Back" }).tap();
+    const boardActions = header(phone).getByRole("button", { name: "Board actions" });
+    await boardActions.tap();
+    await phone.getByRole("menuitem", { name: "Board links", exact: true }).tap();
     await expect(phone.getByRole("navigation", { name: "Shared board links" })).toBeVisible();
     await phone.getByRole("button", { name: "Close board links" }).tap();
-    await expect(mobileMore).toBeFocused();
+    await expect(boardActions).toBeFocused();
 
     const avatar = header(owner).getByRole("button", { name: "Yuki", exact: true });
     await expect(avatar).toBeVisible();
@@ -257,9 +260,9 @@ test.describe("Q-02: local phone header", () => {
     await oneRow(page);
     await expect(header(page).getByRole("button", { name: "Search" })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("local-390.png") });
-    await page.getByRole("button", { name: "Insert", exact: true }).tap();
+    await page.getByRole("button", { name: "More", exact: true }).tap();
     const insertImage = page
-      .getByRole("dialog", { name: "Insert" })
+      .getByRole("dialog", { name: "More tools" })
       .getByRole("button", { name: "Insert image" });
     const box = await insertImage.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);

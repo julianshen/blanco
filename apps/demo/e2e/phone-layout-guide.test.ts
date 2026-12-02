@@ -1,0 +1,273 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type {} from "../src/index";
+import type { HttpBodies } from "@blanco/model";
+import { launchSharedServer } from "./shared-server-process.test";
+import { identity, request } from "./shared-server-wire.test";
+
+const tools = (page: Page) => page.getByRole("toolbar", { name: "Phone tools" });
+const more = (page: Page) => tools(page).getByRole("button", { name: "More", exact: true });
+const sheet = (page: Page) => page.getByRole("dialog", { name: "More tools", exact: true });
+
+async function blank(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).tap();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+}
+
+async function rect(control: Locator) {
+  const box = await control.boundingBox();
+  if (!box) throw new Error("Missing visible control");
+  return box;
+}
+
+test.use({ hasTouch: true, isMobile: true });
+
+for (const [width, height] of [
+  [320, 700],
+  [360, 760],
+  [390, 844],
+  [430, 900],
+  [844, 390],
+] as const) {
+  test(`R-28 G-31 Q-02: phone workspace fits ${String(width)} × ${String(height)}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height });
+    await blank(page);
+    const header = page.locator("header.blanco-header");
+    await expect(header.getByRole("button", { name: "Board outline" })).toBeVisible();
+    await expect(header.getByRole("button", { name: "Export", exact: true })).toBeVisible();
+    const dock = await rect(tools(page));
+    const fit = await rect(page.getByRole("button", { name: "Fit", exact: true }));
+    expect(fit.width).toBeGreaterThanOrEqual(44);
+    expect(fit.height).toBeGreaterThanOrEqual(44);
+    expect(fit.y + fit.height).toBeLessThanOrEqual(dock.y);
+    expect(dock.y + dock.height).toBeLessThan(height);
+    const buttons = tools(page).getByRole("button");
+    await expect(buttons).toHaveText(["Select", "Sticky", "More"]);
+    const entries = await Promise.all((await buttons.all()).map(rect));
+    const headerButtons = await header.getByRole("button").all();
+    const headerEntries = await Promise.all(headerButtons.map(rect));
+    for (const row of [entries, headerEntries]) {
+      for (const [index, box] of row.entries()) {
+        expect(box.y).toBe(row[0]?.y);
+        const next = row[index + 1];
+        if (next) expect(box.x + box.width).toBeLessThanOrEqual(next.x);
+      }
+    }
+    for (const control of [...headerButtons, ...(await buttons.all())]) {
+      const box = await rect(control);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+    }
+    if (width === 390 || width === 844) {
+      await page.screenshot({ path: info.outputPath(`phone-${String(width)}-navigate.png`) });
+    }
+    if (width === 844) {
+      await header.getByRole("button", { name: "Board outline" }).tap();
+      await expect(page.getByRole("dialog", { name: "Sections" })).toBeVisible();
+      await page.getByRole("button", { name: "Close sections" }).tap();
+      await more(page).tap();
+      const menu = await rect(sheet(page));
+      expect(menu.y).toBeGreaterThanOrEqual(0);
+      expect(menu.y + menu.height).toBeLessThanOrEqual(dock.y);
+    }
+  });
+}
+
+test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
+  page,
+  context,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await blank(page);
+  await more(page).tap();
+  await expect(sheet(page)).toBeVisible();
+  await expect(sheet(page).getByRole("button", { name: "Lines" })).toHaveAccessibleDescription(
+    "Coming soon",
+  );
+  await page.screenshot({ path: info.outputPath("phone-390-more.png") });
+  await sheet(page).getByRole("button", { name: "Pen", exact: true }).tap();
+  await expect(sheet(page)).toHaveCount(0);
+  const pen = page.getByRole("toolbar", { name: "Pen tools" });
+  await expect(pen.getByRole("button", { name: "Done" })).toBeVisible();
+  const cdp = await context.newCDPSession(page);
+  const camera = () => page.evaluate(() => window.__blancoTest!.camera());
+  const before = await camera();
+  const first = { id: 1, x: 95, y: 230 };
+  const points = [first, { id: 2, x: 160, y: 260 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: points.map(({ id, x, y }) => ({ id, x: x + 12, y: y + 30 })),
+  });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(camera).not.toEqual(before);
+  const nodes = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes);
+  expect(await nodes()).toHaveLength(0);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ id: 1, x: 145, y: 275 }],
+  });
+  expect(await nodes()).toHaveLength(0);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(nodes).toMatchObject([{ type: "core.freehand" }]);
+  await pen.getByRole("button", { name: "Done" }).tap();
+  await expect(tools(page).getByRole("button", { name: "Select" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("R-28 G-31 Q-02: hiding Comment keeps each shared dock slot fixed", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await blank(page);
+  const service = await launchSharedServer();
+  try {
+    const { token } = await identity(service.server, "ian");
+    const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+      token,
+      key: "phone-layout-dock",
+      body: { title: "Shared board" },
+    });
+    await service.stop();
+    await service.provisionMembers(boardId);
+    await service.start();
+    const member = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    await member.goto(
+      `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=ian`,
+    );
+    await expect(member.getByRole("status", { name: "Save state" })).toHaveText("Synced");
+    const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
+    await expect(comment).toBeVisible();
+    expect((await rect(comment)).height).toBeGreaterThanOrEqual(44);
+    for (const name of ["Select", "Sticky", "More"]) {
+      const slot = (candidate: Page) => tools(candidate).getByRole("button", { name, exact: true });
+      expect(await rect(slot(page))).toEqual(await rect(slot(member)));
+    }
+    await member.goto(
+      `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=viewer`,
+    );
+    await expect(member.getByText("View only", { exact: true })).toBeVisible();
+    await expect(comment).toHaveCount(0);
+    const sticky = tools(member).getByRole("button", { name: "Sticky", exact: true });
+    await expect(sticky).toBeDisabled();
+    expect(await rect(sticky)).toEqual(
+      await rect(tools(page).getByRole("button", { name: "Sticky", exact: true })),
+    );
+    await member.close();
+  } finally {
+    await service.close();
+  }
+});
+
+test("R-28 G-32 Q-05 product p8 hard rule 7: Sticky placement keeps active IME and selects on Done", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await blank(page);
+  await tools(page).getByRole("button", { name: "Sticky", exact: true }).tap();
+  await expect(page.getByText("Tap to place a sticky")).toBeVisible();
+  expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(0);
+  await page.touchscreen.tap(180, 150);
+  const editor = page.getByRole("dialog");
+  const field = editor.getByRole("textbox", { name: "body", exact: true });
+  await expect(field).toBeFocused();
+  await expect(editor.getByText("Editing sticky")).toBeVisible();
+  const done = editor.getByRole("button", { name: "Done" });
+  const writes = () => page.evaluate(() => window.__blancoTest!.writes());
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  const before = await writes();
+  await field.evaluate((element) => {
+    element.dataset["imeInput"] = "original";
+    element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    for (const key of ["Enter", "Escape"]) {
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key, isComposing: true, bubbles: true }),
+      );
+    }
+    const viewport = window.visualViewport;
+    if (!viewport) throw new Error("Missing visual viewport");
+    Object.defineProperty(viewport, "height", { configurable: true, value: 462 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect(field).toHaveAttribute("data-ime-input", "original");
+  await expect(field).toBeFocused();
+  expect(await writes()).toBe(before);
+  await field.evaluate((element) => {
+    element.dispatchEvent(new CompositionEvent("compositionend", { data: "下午", bubbles: true }));
+  });
+  await field.fill("下午的想法");
+  expect((await rect(done)).y + (await rect(done)).height).toBeLessThanOrEqual(463);
+  await page.evaluate(() => {
+    const keyboard = document.createElement("div");
+    keyboard.style.cssText =
+      "position:fixed;inset:462px 0 0;display:grid;place-items:center;background:#eeeef3;color:#292735;z-index:20;pointer-events:none";
+    keyboard.textContent = "Keyboard area (simulated)";
+    keyboard.setAttribute("aria-hidden", "true");
+    document.body.append(keyboard);
+  });
+  await page.screenshot({ path: info.outputPath("phone-390-editing.png") });
+  await done.tap();
+  await expect(editor).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes[0]?.texts["body"]))
+    .toBe("下午的想法");
+  const object = await page.evaluate(() => ({
+    note: window.__blancoTest?.snapshot().nodes[0],
+    selection: window.__blancoTest?.selection(),
+  }));
+  expect(object.note?.pose).toMatchObject({ x: 80, y: 50 });
+  expect(object.selection).toEqual([object.note?.id]);
+});
+
+test("R-28 G-32 Q-02: Move to frame reparents the selected note without dragging", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await blank(page);
+  await page.evaluate(() => {
+    const hook = window.__blancoTest;
+    hook?.execute("core.node.create", {
+      type: "core.section",
+      pose: { x: 250, y: 245, w: 100, h: 100 },
+      texts: { title: "Ideas" },
+    });
+    hook?.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 90, y: 140, w: 80, h: 60 },
+      texts: { body: "Loose note" },
+    });
+  });
+  await page.touchscreen.tap(125, 170);
+  const actions = page.getByRole("toolbar", { name: "Object actions" });
+  await actions.getByRole("button", { name: "Move to frame" }).tap();
+  const frames = page.getByRole("dialog", { name: "Move to frame" });
+  await frames.getByRole("button", { name: "Ideas" }).tap();
+  await expect(frames).toHaveCount(0);
+  const readParent = () =>
+    page.evaluate(() => {
+      const nodes = window.__blancoTest?.snapshot().nodes ?? [];
+      return {
+        chosen: nodes.find(({ type }) => type === "core.sticky")?.parentId,
+        frame: nodes.find(({ type }) => type === "core.section")?.id,
+      };
+    });
+  await expect
+    .poll(async () => {
+      const { chosen, frame } = await readParent();
+      return !!frame && chosen === frame;
+    })
+    .toBe(true);
+});

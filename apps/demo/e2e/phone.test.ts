@@ -45,7 +45,11 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   const initial = (await state()).camera;
   await drag(185, 360, 14, 24);
   await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 24);
-  await toolbar.getByRole("button", { name: "Select", exact: true }).tap();
+  await toolbar.getByRole("button", { name: "More", exact: true }).tap();
+  await page
+    .getByRole("dialog", { name: "More tools" })
+    .getByRole("button", { name: "Hand", exact: true })
+    .tap();
   await expect(toolbar.getByRole("button", { name: "Pan", exact: true })).toBeVisible();
   await drag(115, 177, 9, 15);
   await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 39);
@@ -92,7 +96,7 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   if (process.env["TASK_33_SCREENSHOT"])
     await page.screenshot({ path: process.env["TASK_33_SCREENSHOT"] });
   await revised.getByRole("button", { name: "Done" }).tap();
-  await toolbar.getByRole("button", { name: "Insert" }).tap();
+  await toolbar.getByRole("button", { name: "More", exact: true }).tap();
   await page.getByRole("button", { name: "Connector" }).tap();
   await tap(145, 171);
   await tap(280, 208);
@@ -138,7 +142,11 @@ test("product p8: a resized visual viewport leaves the same focused field and Do
   await page.goto("/");
   await page.getByRole("button", { name: "Blank board" }).tap();
   const toolbar = page.getByRole("toolbar", { name: "Phone tools" });
-  await toolbar.getByRole("button", { name: "Text", exact: true }).tap();
+  await toolbar.getByRole("button", { name: "More", exact: true }).tap();
+  await page
+    .getByRole("dialog", { name: "More tools" })
+    .getByRole("button", { name: "Text", exact: true })
+    .tap();
   const sheet = page.getByRole("dialog");
   const title = sheet.getByRole("heading");
   const field = sheet.getByRole("textbox", { name: "body", exact: true });

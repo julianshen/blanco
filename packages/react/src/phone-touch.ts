@@ -1,6 +1,7 @@
 import type { Editor } from "@blanco/editor";
+import { screenToWorld } from "@blanco/geometry";
 import type { Point } from "@blanco/model";
-import type { PhoneInteraction } from "./phone-interaction";
+import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 
 function measure(points: ReadonlyMap<number, Point>) {
   const [a, b] = points.values();
@@ -16,6 +17,7 @@ export function bindPhoneTouches(
   phone: PhoneInteraction,
 ): () => void {
   const points = new Map<number, Point>();
+  let navigating = false;
   const local = (event: PointerEvent): Point => {
     const rect = element.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -24,11 +26,24 @@ export function bindPhoneTouches(
     if (event.pointerType !== "touch") return;
     points.set(event.pointerId, local(event));
     if (points.size < 2) return;
+    navigating = true;
     phone.setMulti(true);
+    if (editor.view().tool !== PHONE_TOOL) {
+      const world = screenToWorld(editor.view().camera, local(event));
+      if (world.ok)
+        editor.pointer("cancel", {
+          world: world.value,
+          pointerType: "touch",
+          buttons: 0,
+          targets: [],
+          modifiers: { shift: false, alt: false, meta: false },
+        });
+    }
     element.setPointerCapture(event.pointerId);
   };
   const move = (event: PointerEvent): void => {
     if (!points.has(event.pointerId)) return;
+    if (navigating) event.stopImmediatePropagation();
     const before = measure(points);
     points.set(event.pointerId, local(event));
     const next = measure(points);
@@ -48,7 +63,10 @@ export function bindPhoneTouches(
   };
   const end = (event: PointerEvent): void => {
     points.delete(event.pointerId);
-    if (!points.size) phone.setMulti(false);
+    if (!points.size) {
+      navigating = false;
+      phone.setMulti(false);
+    }
   };
   element.addEventListener("pointerdown", down, true);
   element.addEventListener("pointermove", move, true);

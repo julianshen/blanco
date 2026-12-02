@@ -4,8 +4,12 @@
   display: none;
 }
 
-[data-blanco-phone] .demo-primary-view-control {
-  inset-block-end: calc(var(--phone-bar-height) + var(--phone-space));
+[data-blanco-phone] .demo-header-file-panel {
+  inset-block-start: calc(var(--split-header) + env(safe-area-inset-top, 0px));
+  inset-block-end: var(--phone-bar-height);
+  inset-inline: max(var(--phone-space), env(safe-area-inset-left, 0px))
+    max(var(--phone-space), env(safe-area-inset-right, 0px));
+  overflow: auto;
 }
 
 [data-blanco-phone] .demo-board-header {

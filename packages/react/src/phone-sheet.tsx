@@ -61,7 +61,7 @@ export function PhoneSheet({
   const preview = useRef<HTMLTextAreaElement>(null);
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
-  const { sheet, focusText } = phone.read();
+  const { sheet, focusText, editingSticky } = phone.read();
   const name = node
     ? (editor.shape(node.type)?.accessibleName(node) ?? node.type)
     : edge
@@ -129,6 +129,7 @@ export function PhoneSheet({
         ref={setDialog}
         className="blanco-phone-sheet"
         data-height={sheet}
+        data-editing-sticky={editingSticky || undefined}
         onFocusCapture={() => {
           if (dialog && keyboard) scrollField(dialog);
         }}
@@ -210,6 +211,7 @@ export function PhoneSheet({
           />
         </div>
         <footer>
+          {editingSticky && <span>Editing sticky</span>}
           <Button
             variant="primary"
             onClick={() => {

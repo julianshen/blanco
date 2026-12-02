@@ -720,23 +720,16 @@ export function Header({
           aria-label={phone ? undefined : "Board identity"}
           data-blanco-header-tools={phone ? undefined : ""}
         >
-          {leading ??
-            (phone && (
-              <span className="blanco-header-logo" aria-hidden="true">
-                b
-              </span>
-            ))}
-          {!phone && (
-            <IconButton
-              name="Board outline"
-              icon={ListTree}
-              data-blanco-sections-trigger=""
-              aria-haspopup="dialog"
-              aria-expanded={sections.mode !== "closed"}
-              disabled={!tablet && search.state !== null}
-              onClick={sections.open}
-            />
-          )}
+          {!phone && leading}
+          <IconButton
+            name="Board outline"
+            icon={ListTree}
+            data-blanco-sections-trigger=""
+            aria-haspopup="dialog"
+            aria-expanded={sections.mode !== "closed"}
+            disabled={!tablet && search.state !== null}
+            onClick={sections.open}
+          />
           <span className="blanco-brand">Blanco</span>
           <HeaderTitle
             title={(title ?? sceneTitle) || "Untitled board"}
@@ -750,7 +743,7 @@ export function Header({
             <span className="blanco-role">View only</span>
           )}
           {!phone && save}
-          {!phone && moreEntries.length > 0 && (
+          {moreEntries.length > 0 && (
             <Menu
               label="Board actions"
               placement="header"

@@ -157,13 +157,6 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
               Sticky note tool
             </button>
           </div>
-          <button
-            className="demo-split-control demo-phone-only"
-            type="button"
-            onClick={control.onSelect}
-          >
-            {control.label}
-          </button>
         </div>
       </div>
       <ExampleContents example={example} canvasClassName="demo-host-canvas" />

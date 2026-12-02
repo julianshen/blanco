@@ -191,7 +191,7 @@ it("TASK-43: phone toolbar does not re-render on pan, and viewer/lease-loss disa
     for (const listener of [...statusListeners]) listener(currentStatus);
     await Promise.resolve();
   });
-  expect(screen.queryByRole("button", { name: "Sticky" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sticky" }).disabled).toBe(true);
 
   // Viewer role also disables write tools
   cleanup();
@@ -201,7 +201,7 @@ it("TASK-43: phone toolbar does not re-render on pan, and viewer/lease-loss disa
       <Board.Toolbar />
     </BoardProvider>,
   );
-  expect(screen.queryByRole("button", { name: "Sticky" })).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sticky" }).disabled).toBe(true);
 });
 
 it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, caches preflight, and shows reasons on disabled write controls", async () => {

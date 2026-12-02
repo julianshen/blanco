@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { breakpoint } from "@blanco/theme";
 
-const query = `(width < ${String(breakpoint.tablet.min)}px)`;
+const query = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
 const matches = (): boolean =>
   typeof globalThis.matchMedia === "function" && matchMedia(query).matches;
 function subscribe(listener: () => void): () => void {

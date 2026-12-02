@@ -139,7 +139,7 @@ test("TASK-83: card activity and named versions update live across browsers", as
   }
 });
 
-test("TASK-83: phone Activity under More pages without duplicate entries", async ({
+test("TASK-83: phone Activity under Board actions pages without duplicate entries", async ({
   browser,
   service,
 }, testInfo) => {
@@ -167,11 +167,8 @@ test("TASK-83: phone Activity under More pages without duplicate entries", async
     await expect(
       phone.locator("header.blanco-header").getByRole("button", { name: "Activity" }),
     ).toHaveCount(0);
-    await phone.getByRole("button", { name: "More", exact: true }).tap();
-    await phone
-      .getByRole("dialog", { name: "More" })
-      .getByRole("button", { name: "Activity", exact: true })
-      .tap({ timeout: 5_000 });
+    await phone.getByRole("button", { name: "Board actions", exact: true }).tap();
+    await phone.getByRole("menuitem", { name: "Activity", exact: true }).tap();
     const rows = feed(phone).locator(":scope > li");
     await expect(rows).toHaveCount(25);
     const more = activity(phone).getByRole("button", { name: "Load more" });

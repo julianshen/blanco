@@ -1,8 +1,8 @@
-import { Ellipsis, Hand, MousePointer2, Plus, StickyNote, Type } from "lucide-react";
+import { Ellipsis, Hand, Maximize, MessageCircle, MousePointer2, StickyNote } from "lucide-react";
 import { Button, Icon } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import type { Availability, Editor } from "@blanco/editor";
-import type { Id, JsonValue, Scene } from "@blanco/model";
+import type { Id, JsonValue, Scene, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
   useCallback,
@@ -25,11 +25,15 @@ import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
 import { useSections } from "./board-sections";
 import { useSearchState } from "./board-search";
+import { sectionName } from "./section-list";
+import { editableNode } from "./canvas-editing";
 
 export interface PhoneToolbarProps {
   readonly className?: string;
   readonly insertActions?: ReactNode;
   readonly moreActions?: ReactNode;
+  readonly phoneComment?: { readonly active: boolean; readonly onClick: () => void } | undefined;
+  readonly phonePluginTools?: readonly { readonly tool: string; readonly label: string }[];
   /** Use a host's object selection and omit actions that require a canvas. */
   readonly followSelection?: boolean;
 }
@@ -98,8 +102,9 @@ function PhoneActionButton({
 }
 
 const titles: Readonly<Record<PhoneMenu, string>> = {
-  insert: "Insert",
-  more: "More",
+  more: "More tools",
+  selection: "Selection actions",
+  frames: "Move to frame",
   arrange: "Arrange",
   move: "Move by",
   ports: "Choose port",
@@ -175,6 +180,8 @@ function PhoneMenuSheet({
   focusBoard,
   insertActions,
   moreActions,
+  selected,
+  pluginTools,
 }: {
   readonly container: RefObject<HTMLDivElement | null>;
   readonly menu: PhoneMenu;
@@ -190,50 +197,116 @@ function PhoneMenuSheet({
   readonly focusBoard: () => void;
   readonly insertActions: ReactNode;
   readonly moreActions: ReactNode;
+  readonly selected: SceneNode | undefined;
+  readonly pluginTools: NonNullable<PhoneToolbarProps["phonePluginTools"]>;
 }): ReactNode {
   const search = useSearchState();
   const sections = useSections();
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const escaped = useRef(false);
-  const insertable = [
-    ["core.rect", "Rectangle"],
-    ["core.ellipse", "Ellipse"],
-    ["core.diamond", "Diamond"],
-    ["core.section", "Section"],
-  ] as const;
+  const changeMode = (mode: "connect" | "pan" | "pen") => {
+    phone.mode(mode);
+    focusBoard();
+  };
+  const finish = (id: string, input: JsonValue) => {
+    if (!run(id, input)) return;
+    phone.update({ menu: null });
+    focusBoard();
+  };
   let entries: ReactNode;
   switch (menu) {
-    case "insert":
-      entries = (
-        <>
-          {insertable.map(([type, label]) => (
-            <PhoneActionButton
-              key={type}
-              reason={writeReason}
-              onClick={() => {
-                create(type);
-              }}
-            >
-              {label}
-            </PhoneActionButton>
-          ))}
-          <PhoneActionButton
-            reason={writeReason}
-            onClick={() => {
-              phone.mode("connect");
-              focusBoard();
-            }}
-          >
-            Connector
-          </PhoneActionButton>
-          {insertActions}
-        </>
-      );
-      break;
     case "more":
       entries = (
         <>
+          {(canvasTools || insertActions) && (
+            <section className="blanco-phone-menu-group" aria-label="Creation tools">
+              {canvasTools && (
+                <>
+                  <PhoneActionButton
+                    reason={writeReason}
+                    onClick={() => {
+                      create("core.text");
+                    }}
+                  >
+                    Text
+                  </PhoneActionButton>
+                  <details className="blanco-phone-shapes">
+                    <summary>Shape</summary>
+                    {(["Rectangle", "Ellipse", "Diamond"] as const).map((label, index) => (
+                      <PhoneActionButton
+                        key={label}
+                        reason={writeReason}
+                        onClick={() => {
+                          const type = ["core.rect", "core.ellipse", "core.diamond"][index];
+                          if (type) create(type);
+                        }}
+                      >
+                        {label}
+                      </PhoneActionButton>
+                    ))}
+                  </details>
+                  <PhoneActionButton
+                    reason={writeReason}
+                    onClick={() => {
+                      changeMode("connect");
+                    }}
+                  >
+                    Connector
+                  </PhoneActionButton>
+                  <PhoneActionButton
+                    reason={writeReason}
+                    onClick={() => {
+                      changeMode("pen");
+                    }}
+                  >
+                    Pen
+                  </PhoneActionButton>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      changeMode("pan");
+                    }}
+                  >
+                    Hand
+                  </button>
+                  <PhoneActionButton
+                    reason={writeReason}
+                    onClick={() => {
+                      create("core.section");
+                    }}
+                  >
+                    Section
+                  </PhoneActionButton>
+                </>
+              )}
+              {!writeReason && insertActions}
+              {!writeReason &&
+                pluginTools.map(({ tool, label }) => (
+                  <PhoneActionButton
+                    key={tool}
+                    reason={reasonFor(editor.availability("core.tool.set", { tool }))}
+                    onClick={() => {
+                      phone.activatePlugin(tool, label);
+                      focusBoard();
+                    }}
+                  >
+                    {label}
+                  </PhoneActionButton>
+                ))}
+            </section>
+          )}
+          {canvasTools && (
+            <section className="blanco-phone-view" aria-label="View">
+              <h3>View</h3>
+              <div role="group" aria-label="Grid">
+                <span className="blanco-phone-grid-current">Dots</span>
+                <PhoneActionButton reason="Coming soon">Lines</PhoneActionButton>
+                <PhoneActionButton reason="Coming soon">None</PhoneActionButton>
+              </div>
+              <PhoneActionButton reason="Coming soon">Snap to grid · Off</PhoneActionButton>
+            </section>
+          )}
           {(["Undo", "Redo"] as const).map((label) => {
             const id = `core.history.${label.toLowerCase()}`;
             const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
@@ -337,6 +410,83 @@ function PhoneMenuSheet({
         </>
       );
       break;
+    case "selection":
+      entries = selected && (
+        <>
+          <PhoneActionButton
+            reason={reasonFor(availability?.duplicate)}
+            onClick={() => {
+              finish("core.node.duplicate", { ids });
+            }}
+          >
+            Duplicate
+          </PhoneActionButton>
+          <PhoneActionButton
+            reason={reasonFor(
+              editor.availability("core.lock.set", { ids, locked: !selected.locked }),
+            )}
+            onClick={() => {
+              finish("core.lock.set", { ids, locked: !selected.locked });
+            }}
+          >
+            {selected.locked ? "Unlock" : "Lock"}
+          </PhoneActionButton>
+          <PhoneActionButton
+            reason={reasonFor(availability?.delete)}
+            onClick={() => {
+              finish("core.node.delete", { ids });
+            }}
+          >
+            Delete
+          </PhoneActionButton>
+          {canvasTools && (
+            <PhoneActionButton
+              reason={
+                writeReason ??
+                (editor
+                  .shape(selected.type)
+                  ?.geometry.ports(selected)
+                  .some(({ accepts }) => accepts !== "in")
+                  ? undefined
+                  : "This object has no available port")
+              }
+              onClick={() => {
+                phone.connectFrom(selected);
+                focusBoard();
+              }}
+            >
+              Connect to…
+            </PhoneActionButton>
+          )}
+        </>
+      );
+      break;
+    case "frames":
+      entries =
+        selected &&
+        editor.session
+          .snapshot()
+          .scene.nodes.filter(
+            (frame) =>
+              frame.type === "core.section" &&
+              frame.id !== selected.id &&
+              frame.id !== selected.parentId,
+          )
+          .map((frame) => {
+            const input = { id: selected.id, parent: frame.id };
+            return (
+              <PhoneActionButton
+                key={frame.id}
+                reason={reasonFor(editor.availability("core.node.reparent", input))}
+                onClick={() => {
+                  finish("core.node.reparent", input);
+                }}
+              >
+                {sectionName(frame)}
+              </PhoneActionButton>
+            );
+          });
+      break;
     case "arrange":
       entries = (
         <>
@@ -437,6 +587,8 @@ function PhoneTools({
   className,
   insertActions,
   moreActions,
+  phoneComment,
+  phonePluginTools = [],
   followSelection,
 }: PhoneToolbarProps): ReactNode {
   const { editor, phone } = useBoardContext();
@@ -513,19 +665,48 @@ function PhoneTools({
   const ids = useMemo(() => selectedNodes(scene, selectionIds), [scene, selectionIds]);
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
   const edge = scene.edges.find((candidate) => candidate.id === state.target);
+  const selected =
+    selectionIds.length === 1
+      ? scene.nodes.find((candidate) => candidate.id === selection)
+      : undefined;
+  const selectionBar =
+    !!selected && state.mode === "select" && !state.editingSticky && state.sheet !== "full";
+  const hasFrames = scene.nodes.some(
+    (frame) =>
+      frame.type === "core.section" && frame.id !== selected?.id && frame.id !== selected?.parentId,
+  );
+  const openMore = () => {
+    phone.update({ menu: "more" });
+  };
+  const leaveTool = () => {
+    phone.mode("select");
+    focusBoard();
+  };
   return (
     <div
       className={["blanco-phone", className].filter(Boolean).join(" ")}
       ref={root}
       style={style}
       data-keyboard={keyboard}
+      data-selection-bar={selectionBar || undefined}
     >
       {state.message && (
         <output className="blanco-phone-message" aria-label="Phone board feedback">
           {state.message}
         </output>
       )}
-      {state.mode === "connect" ? (
+      {state.mode === "pen" || state.mode === "plugin" ? (
+        <div
+          className="blanco-phone-bar"
+          role="toolbar"
+          aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
+        >
+          <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
+          <Button className="blanco-phone-primary" onClick={leaveTool}>
+            Done
+          </Button>
+        </div>
+      ) : state.mode === "connect" ? (
         <div className="blanco-phone-bar" role="toolbar" aria-label="Connector tools">
           <button
             type="button"
@@ -590,63 +771,109 @@ function PhoneTools({
           )}
         </div>
       ) : (
-        <div className="blanco-phone-bar" role="toolbar" aria-label="Phone tools">
-          {!followSelection && (
+        <>
+          {canvasTools && (
             <button
+              className="blanco-phone-fit"
               type="button"
-              aria-pressed={state.mode === "pan"}
               onClick={() => {
-                phone.mode(state.mode === "pan" ? "select" : "pan");
+                run("core.view.fit", { target: "board" });
+              }}
+            >
+              <Icon icon={Maximize} /> Fit
+            </button>
+          )}
+          <div
+            className="blanco-phone-bar blanco-phone-dock"
+            role="toolbar"
+            aria-label="Phone tools"
+          >
+            <button
+              className="blanco-phone-select"
+              type="button"
+              aria-pressed={state.mode === "select" || state.mode === "pan"}
+              onClick={() => {
+                phone.mode(state.mode === "select" ? "pan" : "select");
+                focusBoard();
               }}
             >
               <Icon icon={state.mode === "pan" ? Hand : MousePointer2} />
               {state.mode === "pan" ? "Pan" : "Select"}
             </button>
+            {canvasTools && (
+              <PhoneActionButton
+                className="blanco-phone-sticky"
+                reason={writeReason}
+                aria-pressed={state.mode === "sticky"}
+                onClick={() => {
+                  if (state.mode === "sticky") leaveTool();
+                  else {
+                    phone.mode("sticky");
+                    focusBoard();
+                  }
+                }}
+              >
+                <Icon icon={StickyNote} /> Sticky
+              </PhoneActionButton>
+            )}
+            {phoneComment && (
+              <button
+                className="blanco-phone-comment"
+                type="button"
+                aria-pressed={phoneComment.active}
+                onClick={phoneComment.onClick}
+              >
+                <Icon icon={MessageCircle} /> Comment
+              </button>
+            )}
+            <button
+              className="blanco-phone-more"
+              type="button"
+              data-blanco-phone-more=""
+              aria-expanded={state.menu === "more"}
+              onClick={openMore}
+            >
+              <Icon icon={Ellipsis} /> More
+            </button>
+          </div>
+          {state.mode === "sticky" && (
+            <span className="blanco-phone-tool-hint" role="status">
+              Tap to place a sticky
+            </span>
           )}
-          {writable && !followSelection && (
-            <>
-              <button
-                type="button"
+          {selected && selectionBar && (
+            <div className="blanco-phone-selection" role="toolbar" aria-label="Object actions">
+              <PhoneActionButton
+                reason={
+                  writeReason ??
+                  (editableNode(scene.nodes, selected.id) ? undefined : "This object is locked")
+                }
                 onClick={() => {
-                  create("core.sticky");
+                  phone.inspect(selected.id, true);
                 }}
               >
-                <Icon icon={StickyNote} />
-                Sticky
-              </button>
-              <button
-                type="button"
+                Edit
+              </PhoneActionButton>
+              <PhoneActionButton
+                reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
                 onClick={() => {
-                  create("core.text");
+                  phone.update({ menu: "frames" });
                 }}
               >
-                <Icon icon={Type} />
-                Text
-              </button>
+                Move to frame
+              </PhoneActionButton>
               <button
                 type="button"
-                aria-expanded={state.menu === "insert"}
+                aria-label="More selection actions"
                 onClick={() => {
-                  phone.update({ menu: state.menu === "insert" ? null : "insert" });
+                  phone.update({ menu: "selection" });
                 }}
               >
-                <Icon icon={Plus} />
-                Insert
+                More
               </button>
-            </>
+            </div>
           )}
-          <button
-            type="button"
-            data-blanco-phone-more=""
-            aria-expanded={state.menu === "more"}
-            onClick={() => {
-              phone.update({ menu: state.menu === "more" ? null : "more" });
-            }}
-          >
-            <Icon icon={Ellipsis} />
-            More
-          </button>
-        </div>
+        </>
       )}
       {state.target && state.sheet !== "closed" && (
         <PhoneSheet
@@ -686,6 +913,8 @@ function PhoneTools({
           focusBoard={focusBoard}
           insertActions={insertActions}
           moreActions={moreActions}
+          selected={selected}
+          pluginTools={phonePluginTools}
         />
       )}
     </div>

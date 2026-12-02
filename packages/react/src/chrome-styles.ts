@@ -127,6 +127,10 @@ export const chromeCss = `
   inline-size: ${String(size["target.min"])}px;
 }
 [data-blanco-phone] .blanco-header-title > :is(button, span) { white-space: nowrap; }
+[data-blanco-phone] .blanco-header-title:has(> button, > input),
+[data-blanco-phone] .blanco-header-title > :is(button, input) {
+  min-inline-size: var(--blanco-ui-target);
+}
 [data-blanco-phone] .blanco-header-identity { flex: 1; gap: ${String(size.space["1"])}px; }
 [data-blanco-phone] .blanco-header-actions {
   max-inline-size: calc(100% - var(--blanco-ui-target) - ${String(size.space["4"])}px);
@@ -135,6 +139,7 @@ export const chromeCss = `
   font-size: ${String(type.caption.size)}px;
 }
 [data-blanco-phone] .blanco-header-actions .blanco-save { min-inline-size: 0; }
+[data-blanco-phone] .blanco-header-actions .blanco-save { max-inline-size: 100px; }
 .blanco-save > span { overflow: hidden; text-overflow: ellipsis; }
 .blanco-phone-presence {
   position: absolute;

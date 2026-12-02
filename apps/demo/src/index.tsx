@@ -539,7 +539,7 @@ function Demo({
         ]}
         primaryAction={
           <button
-            className="demo-header-primary demo-desktop-only"
+            className="demo-header-primary"
             type="button"
             onClick={() => {
               setFileAction((action) => (action === "picture" ? undefined : "picture"));
@@ -558,11 +558,7 @@ function Demo({
           {fileIssue}
         </p>
       )}
-      <div
-        className="demo-desktop-only demo-header-file-panel"
-        data-blanco-header-tools=""
-        hidden={!fileAction}
-      >
+      <div className="demo-header-file-panel" data-blanco-header-tools="" hidden={!fileAction}>
         {fileAction && (
           <BoardFiles
             key={fileAction}
@@ -589,11 +585,6 @@ function Demo({
           />
         )}
       </InsertImage>
-      <div className="demo-primary-view-control demo-phone-only">
-        <button className="demo-split-control" type="button" onClick={viewControl.onSelect}>
-          {viewControl.label}
-        </button>
-      </div>
     </>
   );
 }

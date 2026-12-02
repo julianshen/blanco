@@ -303,7 +303,9 @@ test("TASK-89 R-25 U-02 R-19 C-04: Workshop Undo frees a point and respects a cl
         expect(box?.height).toBeGreaterThanOrEqual(44);
         await more.tap();
       }
-      const actions = isPhone ? member.getByRole("dialog", { name: "More", exact: true }) : member;
+      const actions = isPhone
+        ? member.getByRole("dialog", { name: "More tools", exact: true })
+        : member;
       const button = actions.getByRole("button", { name: "Undo", exact: true });
       await expect(button).toBeEnabled();
       if (isPhone) {
@@ -1664,7 +1666,7 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
       if (surface === "phone") {
         await viewerPage.getByRole("button", { name: "More", exact: true }).tap();
         await canvas.tap();
-        const menu = viewerPage.getByRole("dialog", { name: "More", exact: true });
+        const menu = viewerPage.getByRole("dialog", { name: "More tools", exact: true });
         if (await menu.isVisible()) await menu.getByRole("button", { name: "Back" }).tap();
         await expect(menu).toHaveCount(0);
       } else await canvas.click();

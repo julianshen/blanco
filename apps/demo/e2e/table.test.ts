@@ -164,7 +164,7 @@ test("P-04, arch p10: two phone taps connect named field ports at 390 × 844", a
   try {
     const page = await phone.newPage();
     await open(page);
-    await page.getByRole("button", { name: "Insert", exact: true }).tap();
+    await page.getByRole("button", { name: "More", exact: true }).tap();
     await page.getByRole("button", { name: "Connector", exact: true }).tap();
     const canvas = pane(page).getByRole("region", { name: "Whiteboard" });
     const bounds = await canvas.boundingBox();
