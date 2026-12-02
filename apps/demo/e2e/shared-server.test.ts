@@ -1612,7 +1612,7 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
     expect(retried.status()).toBe(204);
     const assetUrl = retried.url().slice(0, -"/content".length);
     const headers = { Authorization: `Bearer ${token}` };
-    const read = await fetch(assetUrl, { headers });
+    const read = await fetch(`${assetUrl}?variant=original`, { headers });
     expect((await fetch(`${assetUrl}?variant=preview`, { headers })).status).toBe(200);
     expect((await fetch(`${assetUrl}?variant=original`, { headers })).status).toBe(200);
     const viewerHeaders = { Authorization: `Bearer ${viewer.token}` };
