@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -191,6 +192,7 @@ function MoveTo({
       <button
         ref={triggerRef}
         type="button"
+        className="blanco-kanban-secondary"
         aria-expanded={open}
         onClick={() => {
           if (open) {
@@ -296,6 +298,7 @@ function CardFields({
   readonly focusCard: (cardId: Id) => boolean;
 }): ReactNode {
   const [problem, report] = useState("");
+  const checklistLabel = useId();
   useStatus(editor);
   const writable = canEdit(editor, card.id);
   const column = scene.nodes.find((node) => node.id === card.parentId && node.type === COLUMN);
@@ -370,8 +373,15 @@ function CardFields({
             .filter(Boolean)
         }
       />
-      <fieldset>
-        <legend>Checklist</legend>
+      <div
+        role="group"
+        className="blanco-kanban-group"
+        aria-labelledby={checklistLabel}
+        aria-label="Checklist"
+      >
+        <span id={checklistLabel} className="blanco-kanban-group-label">
+          Checklist
+        </span>
         {checklist(card).map((item) => (
           <label
             key={item.id}
@@ -394,7 +404,7 @@ function CardFields({
             {item.text}
           </label>
         ))}
-      </fieldset>
+      </div>
       {problem && (
         <div role="alert" style={{ color: color["text.danger"] }}>
           {problem}

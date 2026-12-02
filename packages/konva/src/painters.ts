@@ -3,6 +3,7 @@ import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanc
 import { color, font, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
+import { wrapText } from "./text-wrap";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
 export interface Paint {
@@ -101,14 +102,16 @@ export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "imag
     }
   }
 }
-function text(value: string, w: number, h: number): Paint {
+function text(value: string, w: number, h: number, wrap = true): Paint {
+  const padding = size.space["3"];
+  const lines = wrap ? wrapText(value, w - 2 * padding, typography.body.size) : [value];
   return {
     kind: "Text",
     attrs: {
-      text: value,
+      text: lines.join("\n"),
       width: w,
       height: h,
-      padding: size.space["3"],
+      padding,
       fontSize: typography.body.size,
       fontFamily: "system-ui, sans-serif",
       fill: color["text.primary"],
@@ -281,7 +284,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
         dash: [size.space["1"], size.space["1"]],
       },
     },
-    text(node.type, w, h),
+    text(node.type, w, h, false),
   ];
 }
 /** Edges are painted in world coordinates after nodes, with canonical core arrow props. [E-04; draft] */

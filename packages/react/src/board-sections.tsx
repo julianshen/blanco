@@ -1,6 +1,16 @@
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { sectionGroups, type Editor, type ViewState } from "@blanco/editor";
-import type { Id } from "@blanco/model";
+import {
+  applyTransform,
+  pointsBounds,
+  poseCorners,
+  unionBounds,
+  worldTransformOf,
+  type Bounds,
+} from "@blanco/geometry";
+import type { Id, Pose, Scene, SceneNode } from "@blanco/model";
+import { size } from "@blanco/theme";
+import { X } from "lucide-react";
 import {
   createContext,
   useCallback,
@@ -20,6 +30,7 @@ import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { useSearchState } from "./board-search";
 import { useFocusTargets } from "./focus-targets";
 import { SectionList, sectionName, useSectionScene } from "./section-list";
+import { Button, Icon } from "./ui/button";
 
 interface SectionsController {
   readonly mode: "closed" | "list" | "focused" | "present";
@@ -53,15 +64,72 @@ function usePresentation(editor: Editor) {
   );
 }
 
+const OUTLINE_INSET = size.space["4"];
+const OUTLINE_WIDTH = size["inspector.width"] + size.space["6"];
+const OUTLINE_GAP = size.space["3"];
+
+function outlineBounds(editor: Editor, scene: Scene, ids: readonly Id[]): Bounds | null {
+  const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+  const boxes: Bounds[] = [];
+  for (const id of ids) {
+    const node: SceneNode | undefined = byId.get(id);
+    if (!node) continue;
+    const chain: Pose[] = [];
+    const seen = new Set<Id>();
+    let current: SceneNode | undefined = node;
+    while (current) {
+      if (seen.has(current.id)) break;
+      seen.add(current.id);
+      chain.unshift(current.pose);
+      current = current.parentId === null ? undefined : byId.get(current.parentId);
+    }
+    const shape = editor.shape(node.type);
+    const local =
+      shape?.v === node.v
+        ? shape.geometry.bounds(node)
+        : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+    const transform = worldTransformOf(chain);
+    const box = pointsBounds(poseCorners(local).map((point) => applyTransform(transform, point)));
+    if (box) boxes.push(box);
+  }
+  return unionBounds(boxes);
+}
+
+function revealOutline(editor: Editor, root: RefObject<HTMLDivElement | null>): void {
+  const stage = boardElements(root.current, "[data-blanco-stage]")[0];
+  if (!stage || stage.clientWidth <= 0) return;
+  const scene = editor.session.snapshot().scene;
+  const view = editor.view();
+  const ids = view.selection.length ? view.selection : scene.nodes.map(({ id }) => id);
+  const bounds = outlineBounds(editor, scene, ids);
+  if (!bounds) return;
+  const camera = view.camera;
+  const panelRight = OUTLINE_INSET + OUTLINE_WIDTH + OUTLINE_GAP;
+  const margin = size.space["3"];
+  const left = bounds.minX * camera.zoom + camera.offsetX;
+  const shift = panelRight + margin - left;
+  if (shift <= 0) return;
+  editor.execute(
+    "core.view.set",
+    {
+      camera: { ...camera, offsetX: camera.offsetX + shift },
+      selection: [...view.selection],
+    },
+    "menu",
+  );
+}
+
 export function useSectionsController(
   editor: Editor,
   root: RefObject<HTMLDivElement | null>,
   stopFollowing: (() => boolean) | undefined,
 ): SectionsController {
+  const phone = usePhoneLayout();
   const [location, setLocation] = useState<{ readonly target: Id | null } | null>(null);
   const [panel, setPanel] = useState<SectionsController["panel"]>("outline");
   const cursor = usePresentation(editor);
   const saved = useRef<Pick<ViewState, "camera" | "selection"> | null>(null);
+  const outlineCamera = useRef<ViewState["camera"] | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const returningFocus = useRef(false);
   useEffect(() => {
@@ -87,8 +155,10 @@ export function useSectionsController(
     if (location || cursor) return;
     const active = document.activeElement;
     opener.current = trigger ?? (active instanceof HTMLElement ? active : null);
+    outlineCamera.current = next === "outline" ? { ...editor.view().camera } : null;
     setPanel(next);
     setLocation({ target: null });
+    if (next === "outline" && !phone) revealOutline(editor, root);
   };
   return {
     mode: cursor ? "present" : location === null ? "closed" : location.target ? "focused" : "list",
@@ -115,8 +185,17 @@ export function useSectionsController(
         editor.execute("core.sections.present", { action: "exit" }, "menu");
       }
       restore();
+      const camera = outlineCamera.current;
+      outlineCamera.current = null;
       returningFocus.current = true;
       setLocation(null);
+      if (camera) {
+        editor.execute(
+          "core.view.set",
+          { camera: { ...camera }, selection: [...editor.view().selection] },
+          "menu",
+        );
+      }
     },
     present() {
       stopFollowing?.();
@@ -283,20 +362,21 @@ export function SectionsOverlay({
               {isOutline ? "Board outline" : "Sections"}
             </h2>
           </DialogTitle>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={!groups.some(({ section }) => section)}
             onClick={sections.present}
           >
             Present
-          </button>
-          <button
-            type="button"
-            aria-label={isOutline ? "Close board outline" : "Close sections"}
+          </Button>
+          <Button
+            variant="ghost"
+            className="blanco-ui-icon-button"
+            aria-label="Close"
             onClick={sections.close}
           >
-            Close
-          </button>
+            <Icon icon={X} />
+          </Button>
         </header>
         <SectionList
           onFocusObject={sections.focus}

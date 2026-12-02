@@ -257,7 +257,7 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
     await outline.click();
     await expect(sections).toBeVisible();
     await expect(versions).toHaveCount(0);
-    await sections.getByRole("button", { name: "Close board outline" }).click();
+    await sections.getByRole("button", { name: "Close", exact: true }).click();
     const comment = dock(owner).getByRole("button", { name: "Comment", exact: true });
     expect(
       await dock(owner)

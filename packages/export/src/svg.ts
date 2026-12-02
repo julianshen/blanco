@@ -20,6 +20,7 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import { colorValue, font, size, type as typography } from "@blanco/theme";
+import { wrapText } from "./text-wrap";
 
 const VIEWBOX_MARGIN = 16;
 
@@ -77,6 +78,39 @@ function escapeXml(text: string): string {
 
 function fmt(n: number): string {
   return n === 0 ? "0" : String(n);
+}
+
+function decodeXmlText(value: string): string {
+  return value
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'");
+}
+
+const TEXT_ELEMENT = /<text([^>]*)>([^<]*)<\/text>/gu;
+
+/** Wraps node text with the same word model as the canvas painter. [R-28 G-09] */
+function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
+  if (node.type === "core.sticky") return content;
+  const maxWidth = Math.max(0, local.w - 2 * size.space["3"]);
+  if (!(maxWidth > 0)) return content;
+  const fontSize = typography.body.size;
+  return content.replace(TEXT_ELEMENT, (element, attrs: string, raw: string) => {
+    const decoded = decodeXmlText(raw);
+    const lines = wrapText(decoded, maxWidth, fontSize);
+    if (lines.length <= 1) return element;
+    const x = /\bx="([^"]*)"/u.exec(attrs)?.[1] ?? "0";
+    const lineHeight = fontSize * 1.3;
+    const spans = lines
+      .map(
+        (line, index) =>
+          `<tspan x="${x}" dy="${index === 0 ? "0" : fmt(lineHeight)}">${escapeXml(line)}</tspan>`,
+      )
+      .join("");
+    return `<text${attrs}>${spans}</text>`;
+  });
 }
 
 function gridSvg(mode: NonNullable<SvgExportRequest["includeGrid"]>, area: string): string {
@@ -359,7 +393,8 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
       continue;
     }
 
-    const content = image ?? shapeDef?.exportSvg?.(node) ?? "";
+    const rawContent = image ?? shapeDef?.exportSvg?.(node) ?? "";
+    const content = image ? rawContent : wrapSvgText(rawContent, node, local);
     let paint = "";
     if (node.type === "core.sticky") {
       const color = node.props["color"];

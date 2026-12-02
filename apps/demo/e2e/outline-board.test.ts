@@ -91,7 +91,7 @@ test("R-28 G-02 Q-03 Q-04: keyboard outline reads by position and selects overla
   await page.getByRole("button", { name: "Back to outline" }).press("Enter");
   await expect(search).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(outline(page).getByRole("button", { name: "Close board outline" })).toBeFocused();
+  await expect(outline(page).getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(trigger(page)).toBeFocused();
 });
@@ -128,7 +128,7 @@ test("R-28 G-19 hard rule 12: outline and selection bar move in one transaction 
   ).toBeVisible();
   await expect.poll(() => writes(page)).toBe(before + 2);
 
-  await outline(page).getByRole("button", { name: "Close board outline" }).click();
+  await outline(page).getByRole("button", { name: "Close", exact: true }).click();
   await page.evaluate((id) => {
     window.__blancoTest?.execute("core.select.set", { ids: [id] });
   }, loose);

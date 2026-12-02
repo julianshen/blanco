@@ -11,6 +11,7 @@ import {
   Ellipsis,
   Frame,
   Hand,
+  Image as ImageIcon,
   List,
   Maximize,
   MessageCircle,
@@ -383,7 +384,12 @@ function PhoneMenuSheet({
                     />
                   </>
                 )}
-                {!writeReason && insertActions}
+                {!writeReason && insertActions && (
+                  <div className="blanco-phone-insert-action">
+                    <Icon icon={ImageIcon} />
+                    {insertActions}
+                  </div>
+                )}
                 {!writeReason &&
                   pluginTools.map(({ tool, label }) => (
                     <PhoneToolButton

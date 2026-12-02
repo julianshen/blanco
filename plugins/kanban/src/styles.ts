@@ -1,6 +1,9 @@
 import { color, size, type } from "@blanco/theme";
 
 export const controlsCss = `
+.blanco-kanban-board {
+  padding-block-start: calc(${String(size["header.height"])}px + ${String(size.space["4"])}px);
+}
 .blanco-kanban-fields {
   display: grid;
   box-sizing: border-box;
@@ -23,6 +26,14 @@ export const controlsCss = `
 }
 .blanco-kanban-fields :is(input:not([type=checkbox]), textarea, select) { width: 100%; }
 .blanco-kanban-fields [role=group] { display: flex; align-items: end; flex-wrap: wrap; gap: ${String(size.space["2"])}px; }
+.blanco-kanban-fields .blanco-kanban-secondary {
+  border-radius: ${String(size.radius.md)}px;
+  padding-inline: ${String(size.space["3"])}px;
+  background: ${color["surface.panel"]};
+  border: ${String(size.space["1"] / 4)}px solid ${color["border.strong"]};
+}
+.blanco-kanban-fields .blanco-kanban-group { display: grid; gap: ${String(size.space["2"])}px; }
+.blanco-kanban-fields .blanco-kanban-group-label { font-size: ${String(type.label.size)}px; font-weight: ${String(type.label.weight)}; }
 .blanco-kanban-fields .blanco-kanban-checklist { display: flex; align-items: center; min-height: var(--kanban-target); }
 .blanco-kanban-fields :is(input, textarea, select, button):focus-visible, .blanco-kanban-board button:focus-visible {
   outline: ${String(size.space["1"] / 2)}px solid ${color["focus.ring"]};

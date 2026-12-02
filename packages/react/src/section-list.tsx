@@ -329,9 +329,7 @@ export function SectionList({
                       >
                         {label}
                         <span aria-hidden="true" className="blanco-section-position">
-                          {jump && parentFrame ? `${membership} · ` : ""}
-                          {position}
-                          {isOutline ? "" : ` · ${action}`}
+                          {isOutline ? typeLabel(item.type) : `${position} · ${action}`}
                         </span>
                       </button>
                     );

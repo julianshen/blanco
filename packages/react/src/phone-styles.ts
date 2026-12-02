@@ -244,6 +244,29 @@ export const phoneCss = `
   background: transparent;
   color: ${color["text.secondary"]};
 }
+.blanco-phone-insert-action {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--phone-space);
+  box-sizing: border-box;
+  min-height: var(--phone-target);
+  padding-inline: var(--phone-space);
+  border: 1px solid ${color["border.strong"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+}
+.blanco-phone-insert-action > button {
+  min-width: 0;
+  min-height: var(--phone-target) !important;
+  padding: 0;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
 .blanco-phone-tool {
   position: relative;
   display: grid;

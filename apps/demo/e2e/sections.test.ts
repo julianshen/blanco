@@ -123,7 +123,7 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
     .press("Enter");
   await frame(page, 900, 660, 280, 180);
   await page.getByRole("button", { name: "Back to outline" }).click();
-  await page.getByRole("button", { name: "Close board outline" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   expect(await view(page)).toEqual(before);
   await page.getByRole("button", { name: "Board outline" }).click();
   await list.getByRole("button", { name: "Present", exact: true }).click();
