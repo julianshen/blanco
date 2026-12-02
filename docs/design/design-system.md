@@ -1,7 +1,9 @@
 # Design system
 
-Working draft. R-14 and R-16 record proposed design values and toolbar grouping. R-27 records
-the owner's 2026-12-02 approval of the UI direction. Its proposed working details are marked below.
+Working draft. [R-28](../specs/revisions.md#r-28-whiteboard-guide-adoption) adopts the
+[Whiteboard UI Design Guide](guide/whiteboard-ui-guide.txt) over several rounds. R-27 B–D retain
+Radix, the UI fonts and Lucide. R-14 and R-16 record token and grouping decisions. The
+[guide backlog](../specs/guide-backlog.md) records implementation status and source conflicts.
 
 The product spec shows the design through ten mockups (product p7, p8, p14 to p21, rendered in this
 directory) and one sentence of visual direction (Q-01). This file turns that into rules an
@@ -27,7 +29,7 @@ them on every `npm test`.
 
 ## Colour
 
-All colours are semantic tokens. Components never use a raw hex value. Hosts may override any
+R-28 retains Blanco’s measured purple primary and sticky fills (guide p3). All colours are semantic tokens. Components never use a raw hex value. Hosts may override any
 token (spec, product p13), and an override must still pass the contrast pairs in `tokens.json`.
 
 ### Measured from the mockups
@@ -58,6 +60,7 @@ token (spec, product p13), and an override must still pass the contrast pairs in
 | `action.primaryHover`                           | `#5843b3`            | Hover and pressed state                                                                       |
 | `action.ghostHover`                             | `#eeeef3`            | Ghost and icon button hover and pressed fill (R-27 working value, owner approval 2026-12-02). |
 | `canvas.dot`                                    | `#d4d2df`            | Decorative Q-01 workspace texture (R-27 working value, owner approval 2026-12-02).            |
+| `canvas.grid.line`                              | `#e0dee9`            | Decorative line grid in Blanco’s `border.subtle` neutral (proposed, guide p4).                |
 | `presence.3` to `presence.6`                    | see tokens           | The mockups show two collaborators. C-07 needs more.                                          |
 
 Rules:
@@ -78,7 +81,8 @@ Rules:
   the colour, is what identifies the clearance envelope.
 - `text.secondary` is below 4.5:1 on the three `accent.*` colours (3.8 to 4.2). Text on an accent
   uses `text.primary`.
-- The neutral dotted workspace uses 1 px dots every 20 px (`canvas.dotSize` and `canvas.dotSpacing`).
+- The current backdrop uses `canvas.dotSize` and `canvas.dotSpacing`. The R-28 grid defaults
+  are defined in [Canvas grid](#canvas-grid).
   `canvas.dot` is exempt from the 3:1 graphic contrast check because the texture conveys no
   state, control boundary or action (Q-01).
 - No dark theme in v1. Tokens are semantic so one can be added without touching components.
@@ -95,28 +99,31 @@ mockups draw selection only. The rest is proposed.
 | Keyboard focus                 | 2 px `focus.ring` offset 2 px outside the element                                                   | Offset gap distinguishes it from selection                    |
 | Hover (desktop only)           | 1 px `border.strong` outline                                                                        | Cursor change. Never the only cue (A-08).                     |
 | Locked                         | Lock icon at the top-right corner whether or not it is selected. When selected, handles are dimmed. | Lock icon                                                     |
-| Read-only board (viewer)       | Tool rail collapses to Select and Pan                                                               | "View only" chip in the header                                |
-| Comment-only board (commenter) | Tool rail keeps Select, Pan and Comment                                                             | "Comment only" chip in the header                             |
+| Read-only board (viewer)       | Creation dock keeps Select and access to Hand                                                       | "View only" chip by board identity                            |
+| Comment-only board (commenter) | Creation dock also keeps Comment                                                                    | "Comment only" chip by board identity                         |
 | Warning                        | 1.5 px dashed `outline.warning` outline                                                             | Dash pattern, warning icon and a text reason in the inspector |
 | Error or rejected              | 1.5 px solid `status.danger` outline                                                                | Error icon and a text reason with an action                   |
 | Missing plugin                 | Hatched fill inside the object's bounds                                                             | Plugin name and version as text (P-05)                        |
-| Pending sync                   | No change to the object                                                                             | One save-state chip. The pending list gives the count (C-06). |
+| Pending sync                   | No change to the object                                                                             | One save-state chip gives the count (C-06, product p10).      |
 | Remote edit in progress        | Field outlined in the editor's presence colour                                                      | "Yuki · phone" label (measured, p7)                           |
 | Drop target                    | `surface.primarySubtle` fill                                                                        | Insertion line (measured, p16)                                |
 
 ## Typography
 
-Sizes are proposed. The constraints are from the spec.
+Type roles are proposed at 100% zoom. The existing roles remain available.
 
-| Role          | Size / weight       | Used for                                    |
-| ------------- | ------------------- | ------------------------------------------- |
-| `label`       | 11 / 600, uppercase | Inspector field labels (measured style, p7) |
-| `caption`     | 12 / 400            | Sub-labels, attribution lines               |
-| `body`        | 14 / 400            | Default UI text                             |
-| `bodyStrong`  | 14 / 600            | Card titles, inspector values               |
-| `title`       | 16 / 600            | Panel titles, board title                   |
-| `heading`     | 20 / 700            | Section names on the canvas, dialog titles  |
-| `input.phone` | 16 / 400            | Every text input on a phone                 |
+| Role          | Size / line height · weight | Use and basis                                                |
+| ------------- | --------------------------- | ------------------------------------------------------------ |
+| `title`       | 18 / 24 · 600               | Board and panel titles (proposed, guide p3).                 |
+| `button`      | 14 / 20 · 600               | Button labels (proposed, guide p3).                          |
+| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6). |
+| `metadata`    | 12 / 16 · 400               | Creator footers and timestamps (proposed, guide pp3, 14–15). |
+| `label`       | 11 px · 600, uppercase      | Inspector field labels (measured style, product p7).         |
+| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                         |
+| `body`        | 14 px · 400                 | Existing default UI text.                                    |
+| `bodyStrong`  | 14 px · 600                 | Existing card titles and inspector values.                   |
+| `heading`     | 20 px · 700                 | Existing canvas section names and dialog titles.             |
+| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                |
 
 **Proposed working stack (R-27 C, owner approved 2026-12-02).** Use `font.ui` for UI text.
 The demo self-hosts Inter for Latin and Noto Sans TC for Traditional Chinese. Canvas objects
@@ -140,78 +147,66 @@ Constraints:
 
 ### Shell
 
-**Proposed working layout (R-27 A, owner approved 2026-12-02).**
+**Proposed defaults under R-28 (guide pp1, 7–8).** Float a board pill at the top left with
+Board outline, the in-place board title and one save state. Float People and Share at the top
+right. Keep a horizontal creation dock at bottom centre, Undo and Redo at bottom left, and
+zoom controls (−, %, +, Fit) at bottom right. Anchor Fill, Type, Align and More to the selection.
+Flip the style bar below the selection near the top edge (guide pp1, 5, 13).
 
-- The desktop header is a single row. The left side has the logo, product name, board title
-  with in-place rename, and role chip. The right side has the save-state chip, avatar stack,
-  Search and Comments icon buttons, the More (⋯) overflow menu, and the filled Share button.
-- More holds Versions, Activity, Sections, Board links, Export PNG or SVG, and Save editable
-  file. [Header action locations](screens.md#boardheader)
-- Tool rail: floating, vertically centred on the left edge, one column.
-- Zoom and Undo sit in a floating pill at the bottom left.
-- The desktop inspector floats as a card on the right while an object is selected or a panel is
-  open (spec, product p7 “keeping the workspace visible”).
+Keep the right inspector for card and plugin fields (spec, product p7). Keep Fit and the
+selected object in view when a panel opens (proposed, guide p7). See
+[board.header](screens.md#boardheader) for action locations.
 
-Proposed sizes: header 48 px, rail 48 px, inspector 320 px.
+### Creation dock (R-16)
 
-### Tool rail (R-16)
+**Proposed grouping under R-28 (guide pp1–2, 5–8).** Keep Select and Sticky in fixed positions.
 
-The mockups show seven icons. E-03 lists nine object types.
+| Position | Entry     | Shortcut and grouping                                                                          |
+| -------- | --------- | ---------------------------------------------------------------------------------------------- |
+| 1        | Select    | `V` (spec).                                                                                    |
+| 2        | Sticky    | `N` (spec).                                                                                    |
+| 3        | Text      | `T` (spec).                                                                                    |
+| 4        | Shape     | `R` (proposed). Rectangle, ellipse and diamond.                                                |
+| 5        | Pen       | `D` (proposed). Freehand drawing.                                                              |
+| 6        | Connector | `C` (proposed). Straight or elbow.                                                             |
+| 7        | Comment   | `M` (proposed). Requires comment capability and permission.                                    |
+| 8        | More      | Hand (`H`, spec), Image, Section, templates, library items and plugin objects where available. |
 
-| Position        | Entry       | Shortcut       | Contains                                                       |
-| --------------- | ----------- | -------------- | -------------------------------------------------------------- |
-| 1               | Select      | `V` (spec)     | Pan is `H` (spec) and the hand toggle on phone                 |
-| 2               | Shape       | `R` (proposed) | Rectangle, ellipse, diamond. The last one used is the default. |
-| 3               | Sticky note | `N` (spec)     |                                                                |
-| 4               | Draw        | `D` (proposed) | Freehand stroke                                                |
-| 5               | Text        | `T` (spec)     |                                                                |
-| 6               | Connector   | `C` (proposed) | Straight or elbow                                              |
-| 7               | Comment     | `M` (proposed) | Hidden when the adapter lacks `comments`                       |
-| below a divider | Insert      |                | Image, Section, template, library item, plugin objects         |
-
-- Every entry shows its name and shortcut on hover and on keyboard focus (spec, product p7).
-- A grouped entry opens on long press, right click or the arrow keys.
-- A plugin adds its objects to Insert, not to the rail, unless the host composes its own toolbar.
+Show name and active shortcut on hover and keyboard focus (spec, product pp7, 13).
+Single-use tools return to Select after placement or initial editing (proposed, guide pp2, 6,
+10). Pen stays active until Done or Escape (guide pp6, 8). Preserve consecutive sticky
+placement (spec, E-03) via a repeat action or mode.
 
 ### Breakpoints
 
-The spec requires checks at 360, 390, 768 and 1440 CSS px (product p25). Which layout each width
-gets is proposed.
+| Width           | Proposed layout (guide pp7–9)                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ≥ 1024 CSS px   | Dock at bottom centre, separate history and zoom groups, right inspector and a side panel for threads.                                                                                                       |
+| 600–1023 CSS px | Replace the avatar stack with a People button. Allow one panel at a time. Use 44 × 44 CSS px controls.                                                                                                       |
+| < 600 CSS px    | Header shows Board outline, title and Share where available. Use the Select, Sticky, Comment and More dock. Keep Fit above the dock. Properties and threads open in sheets. Adapt to short landscape height. |
 
-| Width       | Layout  | Inspector                                                            | Tools                                                        |
-| ----------- | ------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Below 600   | Phone   | Bottom sheet                                                         | Bottom bar: Select or Pan toggle, Sticky, Text, Insert, More |
-| 600 to 1023 | Tablet  | Bottom sheet in portrait. Overlay panel from the right in landscape. | Left rail                                                    |
-| 1024 and up | Desktop | Floating card on the right                                           | Floating left rail                                           |
+Keep 44 × 44 CSS px targets on phone (spec, Q-02 and hard rule 12) and coarse-pointer layouts
+(proposed, guide p5). Verify 360, 390, 768 and 1440 CSS px (spec, product p25). Add 320 and
+430 CSS px and short landscape checks (proposed, guide p9).
 
-World coordinates never change with width (spec, arch p7).
+### Phone creation dock
 
-- Touch targets are 44 × 44 CSS px whenever the pointer is coarse or the width is below 1024, so a
-  touch tablet gets phone-sized targets (spec for phones, Q-02. Extension to tablets is proposed).
-- The tablet overlay inspector is 320 px wide and full height, and closes on outside tap.
+**Proposed (guide pp8–9).** More opens one sheet labelled “More tools” with Text, Shape,
+Connector, Pen, Hand, available Insert actions and View settings. View contains Grid and Snap
+to grid. Keep existing board actions reachable and close the sheet before opening another
+panel or choosing a tool. Choosing Pen exposes Done. Keep the dock, sheets and Done within
+the safe area as the keyboard or browser changes the viewport.
 
-### Phone tool bar (proposed)
-
-Use `radius.xl` (16 px) for the phone sheet and phone tool bar (R-27 working value, owner
-approval 2026-12-02).
-
-| Entry               | Behaviour                                                                                                                                                  |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Select / Pan toggle | Shows the active mode as icon and label (spec, product p8 "show the active tool mode"). In Select mode a one-finger drag on empty space still pans (spec). |
-| Sticky              | Places a sticky at the view centre and opens its sheet                                                                                                     |
-| Text                | Places text at the view centre and opens the keyboard                                                                                                      |
-| Insert              | Shape, Draw, Connector, Image (photo, file or camera), Section, plugin objects                                                                             |
-| More                | Undo, Redo, "Select multiple", Search, Object list, Export, Share                                                                                          |
-
-"Select multiple" (spec, product p8): the bar is replaced by a selection bar showing the count,
-with Done, Arrange, Duplicate and Delete. Each tap toggles one object. Long press on an object
-enters the same mode (spec, arch p9). Done or Back leaves it and keeps the selection.
+In Select, one finger pans on empty canvas and moves a selected object when dragged on it.
+Two fingers navigate without moving objects or drawing (spec, product p8). “Select multiple”
+replaces the dock with the count, Done, Arrange, Duplicate and Delete. Tap to toggle selection.
+Long press enters the same mode. Done or Back keeps the selection (spec, product p8, arch p9).
 
 ### Phone (measured, p8)
 
 ```
 ┌──────────────────────────┐
-│ Blanco  Title  ● Synced(I)│  header, 48
+│ Blanco  Title  ● Synced(I)│  source mockup header
 ├──────────────────────────┤
 │                          │
 │   canvas, stays visible  │
@@ -239,51 +234,66 @@ enters the same mode (spec, arch p9). Done or Back leaves it and keeps the selec
 - The sheet never covers the selected object. The camera pans so the object stays in the visible
   strip (proposed).
 
-## Elevation
+## Spacing
 
-**Proposed working values (R-27, owner approved 2026-12-02).** Combine every elevation
-shadow with a 1 px `border.subtle` ring. Keep the ring and shadow as separate tokens.
+Use 4 px increments, 8 px between related controls, 16 px inside panels and 24 px between groups
+(proposed, guide p3). Use 16 canvas units of padding inside the 160 × 160 sticky default. Wrap
+text and grow the note downward as needed (proposed, guide pp6, 14).
 
-| Token            | Shadow                            |
-| ---------------- | --------------------------------- |
-| `shadow.raised`  | `0 1px 3px rgba(41,39,53,0.08)`   |
-| `shadow.float`   | `0 4px 16px rgba(41,39,53,0.10)`  |
-| `shadow.overlay` | `0 12px 32px rgba(41,39,53,0.16)` |
+## Shape and elevation
+
+Use `radius.md` (8 px) on controls and `radius.lg` (12 px) on panels. Give floating controls a
+thin `border.subtle` ring and a soft shadow. Keep canvas frames flat (proposed, guide p3).
+
+| Token            | Shadow (proposed, R-27 working values) |
+| ---------------- | -------------------------------------- |
+| `shadow.raised`  | `0 1px 3px rgba(41,39,53,0.08)`        |
+| `shadow.float`   | `0 4px 16px rgba(41,39,53,0.10)`       |
+| `shadow.overlay` | `0 12px 32px rgba(41,39,53,0.16)`      |
+
+## Screen versus canvas
+
+Board objects and their text scale with zoom. Toolbars, focus rings, handles and hit areas use
+fixed screen sizes (proposed, guide pp3, 9, 11. Larger phone port hit areas are spec, Q-02).
+World coordinates are independent of view width and zoom (spec, arch p7).
+
+## Canvas grid
+
+**Proposed (guide p4).** Default to Dots on the neutral canvas (spec, Q-01). Offer Dots, Lines
+and None in View. At 100% use a 16-canvas-unit interval, 1.5 CSS px dots in Blanco’s
+`canvas.dot` (`#d4d2df`) and 1 CSS px lines in `canvas.grid.line` (`#e0dee9`) on
+`surface.canvas`. Draw behind all content. Anchor the grid to the board origin. Keep marks
+at fixed screen sizes and double the display interval as needed when the screen gap falls
+below 12 px. At 50%, draw every second point.
+
+Keep display and Snap to grid independent personal view preferences. Snap defaults off and
+aligns an object’s top-left corner in 16-unit steps at every zoom. Freehand ink stays free.
+Attached connector ends use ports and free ends may snap (guide p10). Hide the grid in Present
+and PNG or SVG by default. Restore the editing preference on exit. Offer Include grid for
+image export under existing export policy (spec, product p6, R-09). Grid preferences stay
+outside portable scene data (spec, arch p4, product p6).
 
 ## Components
 
-Only what the spec needs. Each has a desktop and a phone form with the same command behind it.
+Use Radix in `packages/react` for menus, popovers, tooltips and dialogs. Style them through
+`@blanco/theme` (accepted, R-27 B).
 
-**Proposed working hierarchy and status treatment (R-27, owner approved 2026-12-02).**
-
-- Use one filled primary action per surface. Secondary buttons use `surface.sunken` fill
-  without an outline. Ghost and icon buttons use `action.ghostHover` on hover and press.
-  Danger buttons use `surface.dangerSubtle` fill with `text.danger`.
-- Icon buttons use a 32 × 32 CSS px target on desktop and 44 × 44 CSS px on touch, with a
-  tooltip and an accessible name. Keep `border.strong` for functional glyphs.
-- Use one save-state chip. “Syncing” replaces the pending chip text. Put the count in
-  the pending list or save-state details. “Your access changed” appears once as a canvas
-  banner when the role changes.
-- Use Radix primitives in `packages/react` for menus, popovers, tooltips and dialogs.
-  Style them from `@blanco/theme` (R-27 B, TASK-107).
-
-| Component       | Desktop                                                                                                      | Phone                                                       | Spec basis                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| Button          | 32 px high                                                                                                   | 44 px high                                                  | Q-02                                                               |
-| Icon button     | 32 × 32 with tooltip                                                                                         | 44 × 44 with tooltip and a visible label where space allows | Q-02, product p7, R-27                                             |
-| Save-state chip | Dot plus text in the header                                                                                  | Dot plus short text. Tap opens details.                     | product p10                                                        |
-| Avatar stack    | Up to four, then "+n"                                                                                        | Up to two, then "+n"                                        | C-07                                                               |
-| Inspector field | Uppercase label above value                                                                                  | Same, full width                                            | measured, p7                                                       |
-| Status chip     | Pill with `surface.*Subtle` fill                                                                             | Same                                                        | measured, p8                                                       |
-| Banner          | Top of canvas, icon, text, one action                                                                        | Top of sheet or canvas                                      | product p25 "every blocking message offers a feasible next action" |
-| Dialog          | Centred, focus trapped, Esc closes                                                                           | Full-height sheet, Back closes                              | Q-04                                                               |
-| Menu            | Popover with shortcuts shown                                                                                 | Action sheet                                                | product p13 "menus show the active shortcuts"                      |
-| Presence cursor | Arrow plus name tag (measured, p7)                                                                           | Not shown for the local user                                | C-07                                                               |
-| Port            | 8 px dot, 24 px hit area                                                                                     | 8 px dot, 44 px hit area, port list where they overlap      | Q-02                                                               |
-| Nudge pad       | Arrow keys, 1 px and 10 px with Shift                                                                        | Four direction buttons plus X and Y fields                  | Q-06, product p8                                                   |
-| Object list     | Tree by section in a left panel                                                                              | Full-screen list                                            | Q-03                                                               |
-| Content view    | Selecting a row in the object list shows the object's full text and fields as ordinary DOM, in reading order | Same, full screen                                           | Q-03 "Text, cards and equipment have readable content views"       |
-| Placeholder     | Skeleton block in the object's bounds                                                                        | Same                                                        | product p4                                                         |
+| Component                      | Behaviour and basis                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool button                    | 20 px glyph in a 40 × 40 CSS px desktop target. Default, Hover, Pressed, Selected, Keyboard focus and Unavailable are distinct. Pressed lasts while the pointer is down. Selection persists while the tool is active and can coexist with focus. Expose name and active state. Give unavailable actions a reason (proposed, guide p5. Tool names and states are spec, Q-03). |
+| Primary and secondary buttons  | 40 px tall with 12 px side padding on desktop. Fill Share and outline Copy link. Keep the width while “Sending…” replaces the invite action (proposed, guide p5).                                                                                                                                                                                                            |
+| Icon button and tooltip        | Name and shortcut on hover or focus. Use a 44 × 44 CSS px target on touch and tablet, with visible labels where space allows (proposed, guide pp5, 7. Phone size is spec, Q-02 and hard rule 12).                                                                                                                                                                            |
+| Menu and colour picker         | 40 px desktop rows, 44 px minimum on phone. Label swatches and check the selected choice. Arrow keys navigate, Enter applies and Escape dismisses and returns focus (proposed, guide pp5, 13. Focus return is spec, Q-04).                                                                                                                                                   |
+| Text field and dialog          | Persistent Email address label and a nearby role picker where room allows. Keep invalid text and show the error by the field. Trap focus in the dialog and restore it on close (proposed, guide p5. Focus management is spec, Q-04).                                                                                                                                         |
+| Save status and notification   | One persistent save label with a non-colour cue. Use a brief notification after completion and offer Undo where supported. Announce save failures once and keep the reason and recovery action available until resolved (proposed, guide p5. Durability and recovery are spec, product pp10, 25, hard rule 8).                                                               |
+| Avatar stack                   | Up to four and a remaining count on wide boards. On tablet use People (proposed, guide pp7, 16).                                                                                                                                                                                                                                                                             |
+| Inspector field                | Uppercase label above value (measured, product p7). Phone uses a full-width sheet field.                                                                                                                                                                                                                                                                                     |
+| Status chip                    | Pill with a semantic subtle fill and a text or shape cue (measured, product pp7–8. Distinct state cues are spec, Q-01).                                                                                                                                                                                                                                                      |
+| Presence cursor                | Arrow with named tag (measured, product p7). Keep the name readable at screen size (proposed, guide p16).                                                                                                                                                                                                                                                                    |
+| Port                           | 8 px dot and 24 px desktop hit area (proposed). Use 44 px on phone and offer a list for overlapping targets (spec, Q-02. Guide pp9, 11).                                                                                                                                                                                                                                     |
+| Nudge and position             | Arrow keys and a visible position or nudge control serve the same command (spec, Q-06, product p8).                                                                                                                                                                                                                                                                          |
+| Board outline and content view | Keyboard-navigable tree by section and ordinary DOM for selected object text and fields (spec, Q-03. Entry point proposed, guide pp1, 7, 9).                                                                                                                                                                                                                                 |
+| Placeholder                    | Skeleton in the object's bounds (spec, product p4).                                                                                                                                                                                                                                                                                                                          |
 
 ### Icons
 
@@ -297,7 +307,7 @@ and `icon.stroke` (1.75). TASK-107 adds the dependency and applies the icons.
 | ------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Esc or Back exits in order: inner editor, tool, selection, panel.                                                  | spec, product p4, arch p9 |
 | Opening a panel moves focus into it. Closing returns focus to the trigger.                                         | spec, Q-04                |
-| Tab order is header, tools, content, panel.                                                                        | spec, Q-04                |
+| Tab order is board identity and collaboration controls, tools, content, panel.                                     | spec, Q-04                |
 | Shortcuts act on the focused board only.                                                                           | spec, D-05                |
 | Inside a text editor, system text shortcuts win. During IME composition, Enter and Esc belong to the input method. | spec, E-05                |
 | A drag shows a preview and commits once on release. Esc during a drag restores the start.                          | spec, E-02                |
@@ -316,7 +326,7 @@ them (product p13).
 | "Create shared copy"                                           | Share panel                              | product p3  |
 | "Saved locally"                                                | Save state                               | product p10 |
 | "Local storage full"                                           | Save state                               | product p10 |
-| "Pending sync · n changes"                                     | Pending-list details                     | product p10 |
+| "Pending sync · n changes"                                     | Save state                               | product p10 |
 | "Syncing"                                                      | Save state                               | product p10 |
 | "Synced"                                                       | Save state                               | product p10 |
 | "A version was restored"                                       | Banner                                   | product p10 |
@@ -335,7 +345,7 @@ them (product p13).
 | "Unassigned"                                                   | Rack equipment returned after a conflict | product p20 |
 | "Ian just updated this card."                                  | Attribution line                         | arch p16    |
 
-The pending-list count uses “Pending sync · 1 change” at n = 1 (owner, 2026-12-01).
+The save chip uses “Pending sync · 1 change” at n = 1 (owner, 2026-12-01).
 Every other count uses “changes”.
 
 ### Undrawn working copy (R-15)

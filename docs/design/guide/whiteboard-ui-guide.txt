@@ -1,0 +1,954 @@
+===== PAGE 1 =====
+WHITEBOARD  /  INTERFACE DESIGN
+LAYOUT
+The whiteboard workspace
+A desktop-first canvas for teams to capture ideas, group them, and decide what to try next.
+Product design reference     /     Collaborative whiteboard for web and touch
+01  /  20
+Board outline
+Checkout research
+Saved
+AL
+JM
+Share
+1
+Feedback
+“I lost my cart
+on mobile.”
+Ali
+“I wanted to see
+shipping first.”
+Jo
+Aa
+Align
+3
+Jo
+What we’ll test
+Show shipping earlier
+Ali
+Try a saved-cart link
+Jo
+Undo    Redo
+T
+2
+−    100%    +    Fit
+4
+1
+Board identity
+Keep the outline, board name, and save state together. Put people and
+Share on the opposite edge.
+2
+Creation dock
+Keep Select and Sticky in fixed positions. Put less frequent tools and the
+Hand tool in More.
+3
+Object editing
+Anchor fill, type, and alignment to the selection. Flip the bar below a note
+near the top edge.
+4
+View controls
+Keep zoom and Fit visible while panning. Fit returns a lost participant to
+the board’s contents.
+
+===== PAGE 2 =====
+WHITEBOARD  /  INTERFACE DESIGN
+RESEARCH
+What the references contribute
+Each design decision has a source and a concrete use on the example board.
+Product design reference     /     Collaborative whiteboard for web and touch
+02  /  20
+REFERENCE  /  CLICK TITLE TO OPEN
+WHAT THE SOURCE SHOWS
+DESIGN DECISION
+Arounda · Dribbble
+Online whiteboard – Web app
+The published palette pairs a near-white neutral with
+saturated blue and green.
+Keep large surfaces neutral. Give the active tool a stronger
+accent so it stays legible beside colorful notes.
+Mintype · Dribbble
+UI Components: Whiteboards
+Mintype describes note cards with the same
+appearance while reading and editing.
+Edit sticky text in place. Preserve its width and fill so
+collaborators can still recognize it.
+FLUMBERG et al. · Behance
+ROOM Product/UX/UI Design
+ROOM frames the whiteboard around a teacher
+holding a class’s attention.
+Give facilitators a way to lead a group to a frame. Make
+following visible and easy to leave.
+Figma Learn
+Guide to FigJam
+A participant can choose a sticky, click a location, and
+type. Sections group objects on the board.
+Design the first note as one continuous action. Give a group of
+notes a named frame.
+Miro Help Center
+Toolbars
+Miro separates board, creation, collaboration, and
+navigation controls. Most creation tools are single-use.
+Keep commands grouped by purpose. Switch back to Select
+after placing and editing a note.
+Apple Design
+Human Interface Guidelines · Context menus
+Context menus expose item-specific actions, but users
+must discover how to open them.
+Offer Duplicate and Move to frame from a visible More button
+as well as a right-click menu.
+W3C · WAI
+Web Content Accessibility Guidelines 2.2
+WCAG addresses contrast, keyboard operation, pointer
+targets, and alternatives to dragging.
+Give placement and movement a click-based path. Test an
+entire workshop task using the keyboard.
+Portfolio descriptions inform visual direction. Product documentation informs behavior. The proposed layout and dimensions are original.
+
+===== PAGE 3 =====
+WHITEBOARD  /  INTERFACE DESIGN
+FOUNDATIONS
+Color, type, and scale
+Use a small set of interface colors so workshop participants can assign meaning to their own notes.
+Product design reference     /     Collaborative whiteboard for web and touch
+03  /  20
+INTERFACE PALETTE
+Canvas
+#F4F6F2
+Surface
+#FFFFFF
+Text
+#182620
+Secondary
+#495B52
+Action / focus
+#155C49
+Active fill
+#DFEEE6
+CONTENT PALETTE
+INTERFACE TYPE  /  SYSTEM SANS
+Idea
+#F8E69A
+Lemon
+Idea
+#BFE3CD
+Mint
+Idea
+#F5C9C0
+Coral
+Let teams name their categories. Pair meaningful colors with a written tag
+such as “Question” or “Decision.” Use dark text on all three fills.
+Board title
+18 / 24 · semibold
+Button label
+14 / 20 · semibold
+Note text
+16 / 24 · regular
+Metadata
+12 / 16 · regular
+Spacing
+Use 4 px increments. Allow 8 px between
+related controls, 16 px inside panels and 24 px
+between groups.
+Shape & elevation
+Use 8 px radii on controls and 12 px on panels.
+Give floating controls a thin border and a soft
+shadow. Keep frames flat.
+Screen vs. canvas
+Board objects scale with zoom. Toolbars, focus
+rings, resize handles, and their hit areas stay at
+screen size.
+Dimensions are proposed CSS pixels unless otherwise noted. Type pairs show font size / line height at 100% zoom.
+
+===== PAGE 4 =====
+WHITEBOARD  /  INTERFACE DESIGN
+FOUNDATIONS
+Canvas dots and grid lines
+Use a faint dot grid for everyday work. Offer lines for diagramming and a plain background for review.
+Product design reference     /     Collaborative whiteboard for web and touch
+04  /  20
+Customer
+question
+Test idea
+Dots
+Default for brainstorming and sketching.
+Customer
+question
+Test idea
+Lines
+Useful for aligning a flowchart.
+Customer
+question
+Test idea
+None
+A plain surface for presenting work.
+DRAWING THE GRID
+CONTROLS AND BEHAVIOR
+At 100% zoom
+Space dots 16 canvas units apart. Use 1.5 CSS px dots in #CED7CF on
+#F4F6F2. For lines, use a 1 CSS px stroke in #DDE4DC. Draw the grid behind
+all content.
+When zooming or panning
+Keep marks anchored to the board origin and their thickness fixed on screen.
+Below a 12 px gap, double the displayed interval until the marks are legible.
+At 50% zoom, show every second grid point.
+Keep display and snapping independent
+In the View menu, offer Dots, Lines, and None. Put Snap to grid on its own
+switch, off by default. When enabled, snap an object’s top-left corner in
+16-unit steps at every zoom. Leave pen strokes freehand.
+When presenting or exporting
+Remember each person’s grid choice. Hide the grid in presentation mode and
+exports by default. Restore their editing view on return and offer Include grid
+in export options.
+Check: Pan the viewport across a note, then zoom from 100% to 50%. A note aligned to a visible intersection should stay at the same board coordinates as
+the grid thins.
+Reference: Miro Help Center · Toolbars (Grid). Measurements and defaults above are proposed for this design.
+
+===== PAGE 5 =====
+WHITEBOARD  /  INTERFACE DESIGN
+COMPONENT LIBRARY
+Controls and their states
+Use the same button vocabulary in the dock, share dialog, object toolbar, and board outline.
+Product design reference     /     Collaborative whiteboard for web and touch
+05  /  20
+TOOL BUTTON  /  20 PX ICON IN A 40 × 40 PX TARGET
+Default
+Hover
+Pressed
+Selected
+Keyboard focus
+Unavailable
+Pressed lasts while the pointer is down. Selected persists while the tool is active. Keyboard focus can coexist with selection. Expose tool name and pressed
+state to assistive technology.
+COMPONENT
+CONSTRUCTION
+BEHAVIOR
+Primary / secondary button
+40 px tall, 12 px side padding. Use a filled Share button
+and a bordered Copy link button.
+Give each button a verb. While an invite is sending, retain its width
+and show “Sending…”.
+Icon button / tooltip
+20 px glyph, 40 px target on desktop and 44 px on touch.
+Provide an accessible name.
+Show tool name and shortcut on hover or focus, e.g., “Sticky note
+(N)”. Keep tap actions discoverable in More.
+Menu / color picker
+Use 40 px menu rows with text labels. Pair swatches with
+names and mark the current fill with a check.
+Arrow keys move between options. Enter applies. Escape dismisses
+and returns focus to the trigger.
+Text field / dialog
+Put a persistent Email address label above the invite
+field. Place the role picker beside it when space permits.
+On an invalid address, keep the input and show the error by the
+field. Trap focus in the dialog until it closes.
+Status / notification
+Use a persistent save label for sync. Use a brief message
+for a completed action and include Undo when relevant.
+Announce save failures once. Keep failure messages and recovery
+actions available until resolved.
+
+===== PAGE 6 =====
+WHITEBOARD  /  INTERFACE DESIGN
+COMPONENT LIBRARY
+Objects on the canvas
+Start with six object types. Each has a visible editing state and a predictable way to finish.
+Product design reference     /     Collaborative whiteboard for web and touch
+06  /  20
+Ask why
+Mina
+Sticky note
+Default to 160 × 160 canvas units with 16 units of
+padding. Wrap text and grow vertically as needed.
+Place the note, type, then press Escape to select it. Keep
+the note’s fill and width when editing.
+Next steps
+Text block
+Start at 16/24. Show a caret for editing and a
+bounding box for selection.
+Click to size to content. Drag to set a wrapping width.
+Enter on a selected block edits its text.
+Review
+Shape
+Start with rectangle, ellipse, and diamond. Use a
+2-unit outline and a centered text label.
+Click to place a default size. Use handles or numeric
+width and height fields to resize.
+Connector
+Show ports on eligible targets. Draw an arrowhead
+for direction and a dot at each selected endpoint.
+Click the source, then the target. Moving either shape
+preserves the attachment. Escape cancels an unfinished
+line.
+Pen stroke
+Offer three widths with previews and named
+colors. Treat one continuous stroke as one
+selectable object.
+Pen stays active for the next stroke. Undo removes one
+stroke. Escape returns to Select.
+Themes
+Frame
+Use a named container with a quiet outline. Its title
+also appears in the board outline.
+Moving a frame carries its contents. Offer Move to
+frame in each object’s menu.
+
+===== PAGE 7 =====
+WHITEBOARD  /  INTERFACE DESIGN
+INTERACTION
+Moving around and working together
+A camera move, a content edit, and another person’s presence each need different feedback.
+Product design reference     /     Collaborative whiteboard for web and touch
+07  /  20
+NAVIGATION
+Pan, zoom, and recover
+Drag empty space with Hand, hold Space and drag, or pan with two
+fingers. Zoom about the pointer or pinch midpoint. Keep +, −, Fit board,
+and Fit selection in the zoom menu. The outline jumps directly to a named
+frame.
+SELECTION
+Select, edit, and undo
+Click an object to select it. Shift-click adds or removes it from a selection.
+Drag empty space with Select for a marquee. Show shared properties for
+mixed objects. One Undo reverses a group move. Undo applies to the user’s
+own edits.
+PRESENCE
+Know who is here
+Use initials in the people menu and a name beside each remote cursor.
+Let participants hide cursors. Following a presenter displays “Following Jo”
+and a Leave button. Manual panning also leaves follow mode and keeps
+the current view.
+COMMENTS & ACCESS
+Discuss an object in context
+Anchor a numbered pin to the object, and keep it attached as the object
+moves. A thread supports Reply, Resolve, and Reopen. Editors change
+content, commenters add threads, and viewers navigate. Show the current
+role in Share.
+LAYOUT BY AVAILABLE WIDTH  /  PROPOSED STARTING POINTS
+Desktop
+≥ 1024 px
+Float the dock at bottom center. A thread uses a
+side panel. Keep Fit and the selected object clear of
+it.
+Tablet
+600–1023 px
+Collapse avatar stacks to a People button. Allow
+one panel at a time and use 44 px touch controls.
+Phone
+< 600 px
+Pin Select, Sticky, Comment, and More to the
+bottom. Open properties in a sheet. Keep the
+edited note above the keyboard.
+
+===== PAGE 8 =====
+WHITEBOARD  /  INTERFACE DESIGN
+PHONE LAYOUTS
+A whiteboard that fits a phone
+Keep the board in view while someone finds a frame, adds an idea, or joins a discussion.
+Product design reference     /     Collaborative whiteboard for web and touch
+08  /  20
+NAVIGATE
+Checkout research
+Share
+Feedback
+Shipping
+cost?
+Ali
+Save my
+cart
+Jo
+Next experiment
+Fit
+Select
+Sticky
+Comment
+More
+A tap on the outline opens named frames. Keep
+Fit above the dock. Select, Sticky, Comment, and
+More retain their positions.
+EDIT A STICKY
+Checkout research
+Share
+Feedback
+Show shipping
+cost earlier
+Ali
+Editing sticky
+Done
+Q
+W
+E
+R
+T
+Y
+U
+I
+O
+P
+A
+S
+D
+F
+G
+H
+J
+K
+L
+Z
+X
+C
+V
+B
+N
+M
+space
+Tap Sticky, then tap a location to start typing.
+Make room for the caret and Done above the
+keyboard. Done selects the edited note.
+FIND ANOTHER TOOL
+Checkout research
+Share
+Feedback
+Shipping
+cost?
+Ali
+Save my
+cart
+Jo
+More tools
+Close
+T
+Text
+Shape
+Connector
+Pen
+View
+Grid
+Dots
+Snap to grid
+Off
+More opens one labeled sheet for tools and view
+settings. Choosing Pen closes the sheet and
+exposes a Done action for leaving draw mode.
+Phone diagrams show the same board in three states. Keep headers, sheets, and the dock within the device safe area as the browser and keyboard change height.
+
+===== PAGE 9 =====
+WHITEBOARD  /  INTERFACE DESIGN
+PHONE INTERACTIONS
+Touch, text, and recovery
+Apply the phone layout below 600 CSS px. In short landscape windows, also adapt to the available height.
+Product design reference     /     Collaborative whiteboard for web and touch
+09  /  20
+COMPONENT OR TASK
+PHONE BEHAVIOR
+CHECK ON DEVICE
+Canvas gestures
+In Select, drag empty space to pan. Tap an object to select it, then
+drag it to move. A two-finger pan or pinch always navigates. In
+Pen, one finger draws.
+Start a two-finger gesture over a sticky. Its position stays
+fixed on the board and no stray ink appears.
+Selection and precision
+Open object actions from the selection bar. Offer Edit, Move to
+frame, and More. Use the outline to select overlapping items.
+Keep resize hit areas at screen size.
+Move a note into a named frame without dragging.
+Connect two shapes by tapping their endpoints.
+Keyboard and sheets
+Pan only far enough to reveal the caret. At low heights, use a
+full-height text editor with Done pinned above the keyboard.
+Restore selection and zoom on exit.
+Rotate with a draft open. With larger text, the editor
+scrolls, Done stays reachable, and returning to the canvas
+preserves the text.
+Threads and permissions
+Tap a pin to open one thread sheet. Keep Reply above the
+keyboard. After closing, return focus to the pin. In view-only
+mode, keep Outline and Fit available.
+Open a comment from the outline using a screen reader.
+Hear the author and message, then return to the
+associated object.
+Touch target sizes
+Use at least 44 × 44 CSS px for this mobile web design. For native
+controls, use at least 44 × 44 pt on iOS and 48 × 48 dp on Android.
+Labels can wrap as text grows.
+Test at 320, 390, and 430 CSS px in portrait, then in
+landscape. Dock targets stay distinct and clear of system
+gesture areas.
+Platform references
+Apple · UI Design Dos and Don’ts
+Android · Make apps more accessible
+Miro · Mobile app
+
+===== PAGE 10 =====
+WHITEBOARD  /  INTERFACE DESIGN
+CONNECTOR BEHAVIOR
+Connecting two objects
+A connector has a start and an end. Each end can attach to an object or rest at a point on the canvas.
+Product design reference     /     Collaborative whiteboard for web and touch
+10  /  20
+Draft
+Review
+Choose a destination
+A dashed preview follows the pointer. Highlight the
+receiving object and show the port that will capture
+the endpoint.
+Draft
+Review
+Confirm the link
+The default solid stroke and open arrow now point
+to Review. On selection, filled endpoint handles
+identify both attachments.
+Draft
+Review
+Move the destination
+Review has moved down. The elbow adjusts, and the
+arrow still enters the same side of Review.
+MOUSE OR TRACKPAD
+PHONE OR KEYBOARD
+Choose Connector, then click the source and the destination. Dragging
+from a visible port is a shortcut. Click blank canvas to leave an end free.
+Escape cancels a preview and returns to Select.
+On a phone, choose More tools > Connector, tap the source, then tap the
+destination. Pan or pinch between taps. Show “Choose destination” and
+Cancel while the source is pending. After placement, return to Select with
+the link selected.
+A tap on the object body lets the app choose a side. Choosing a side port
+fixes that side. Object attachment takes priority over grid snapping. A free
+end uses the grid only when Snap to grid is on.
+For keyboard and screen readers, offer Connect to… in the source object’s
+menu. List target names by frame. Enter confirms. Announce “Draft connects
+to Review” and move focus to the new connector.
+
+===== PAGE 11 =====
+WHITEBOARD  /  INTERFACE DESIGN
+CONNECTOR BEHAVIOR
+Editing a connection
+Show endpoint and bend handles only on the selected connector. Give each handle a distinct job.
+Product design reference     /     Collaborative whiteboard for web and touch
+11  /  20
+ACTION
+PROPOSED BEHAVIOR
+ACCEPTANCE CHECK
+Reconnect one end
+Select the line, then drag its endpoint or choose Change start / Change
+end and tap a target. Keep the original link until the change is
+confirmed.
+Cancel midway. The old attachment is intact. Confirm on a
+different shape. Only the chosen end moves.
+Route the line
+Use a straight segment for a direct path. Offer Elbow for right-angle
+diagrams. In automatic elbow routing, prefer few bends and avoid
+object interiors where space allows.
+Moving or resizing a node updates the path. Crossing lines
+stay independent. A crossing creates no junction.
+Move a bend
+Drag the square handle on an elbow segment to shift it parallel to itself.
+Preserve manual bends as endpoints move. Reset route restores
+automatic routing.
+Move a bend while both ends are attached. The path
+changes and both objects remain attached. Undo restores
+the old path.
+Label and direction
+Choose Add label, or double-click the line on desktop. Keep the label
+horizontal with a gap in the stroke. Reverse direction swaps start and
+end and keeps the label.
+Change “Draft to Review” to “Review to Draft.” The
+arrowhead and the accessible connection description both
+reverse.
+Delete and undo
+Deleting a connector removes only the line and its label. Deleting an
+attached object leaves that end free at its last position. Treat each
+confirmed edit as one undo step.
+Delete Review. The surviving line still starts at Draft. Undo
+restores Review and reattaches the free end.
+Select on a phone
+Give the thin stroke a wider invisible tap area. Keep endpoint controls
+at least 44 CSS px across. For overlapping targets, offer a named
+destination list grouped by frame.
+At overview zoom, select the intended link in the outline and
+reconnect it by name without dragging or zooming in.
+Product references
+FigJam · Create diagrams and flows with connectors
+Miro · Connection lines
+
+===== PAGE 12 =====
+WHITEBOARD  /  INTERFACE DESIGN
+STYLE REFERENCE
+Lines and arrowheads
+Use stroke pattern for the kind of relationship, weight for emphasis, and arrowheads for direction.
+Product design reference     /     Collaborative whiteboard for web and touch
+12  /  20
+STROKE PATTERN
+ENDPOINT MARKER
+Solid
+Default for a connection.
+None
+An undirected association.
+Dashed
+Suggested for a proposed path.
+Open arrow
+Default at the destination.
+Dotted
+Suggested for a reference link.
+Filled triangle
+A more prominent direction marker.
+STROKE WEIGHT AT 100% ZOOM
+START AND END
+Fine · 1 px
+Regular · 2 px
+Heavy · 4 px
+Set Start and End independently. Choose None at both ends for an
+association, or arrows at both ends for a two-way flow. Markers inherit the
+stroke color and rotate with the final segment.
+Pattern spacing
+At 2 px, use a 6 px dash with a 4 px gap, or 2 px round dots spaced 6 px
+center to center. Scale the pattern with stroke weight and board zoom.
+Meaning on the board
+If a team uses dashes for a proposed path, add a “Proposed” label or a
+legend. During creation, pair the temporary preview with a highlighted
+target. On release, restore the chosen pattern.
+Default connector: 2 px solid stroke in #495B52, no start marker, open arrow at the destination.
+
+===== PAGE 13 =====
+WHITEBOARD  /  INTERFACE DESIGN
+STYLE REFERENCE
+Fills and the style picker
+Use fills on closed shapes. Keep stroke, text, and fill independently editable.
+Product design reference     /     Collaborative whiteboard for web and touch
+13  /  20
+Review
+None
+Shows the canvas through the shape.
+Review
+Solid
+Creates an opaque surface for a label.
+Review
+Hatch
+Adds a pattern for a second category.
+Shape defaults
+Start with solid white fill and a 2 px outline. Offer the board’s Lemon, Mint,
+and Coral swatches. Keep sticky notes opaque and reserve hatch for diagram
+shapes.
+Opacity and labels
+For solid and hatch fills, offer 25%, 50%, 75%, and 100%. Change only the fill
+layer. Keep the outline and label opaque. Leave a solid patch behind text
+when hatch reduces legibility.
+Desktop and phone
+Select an object and open Style. On desktop, anchor the picker to the selection
+toolbar. On phone, open a bottom sheet with labeled samples and 44 CSS px
+tap targets. Show Line and Ends for connectors, Line and Fill for shapes.
+Selection and undo
+Mark the active choice with a check and readable name. Show Mixed when
+selected objects differ. Choosing a value updates only that property across
+eligible objects. One Undo restores their individual values.
+Product references
+Figma Learn · Apply colors in FigJam
+Figma Learn · Connectors in FigJam
+
+===== PAGE 14 =====
+WHITEBOARD  /  INTERFACE DESIGN
+COLLABORATION
+Sticky notes people can edit together
+Keep the note’s creator, its current editors, and its discussion visibly distinct.
+Product design reference     /     Collaborative whiteboard for web and touch
+14  /  20
+Show delivery
+costs earlier
+Ali · Creator
+At rest
+Show the idea first. Put the creator’s name in a
+small footer.
+Show delivery
+costs earlier
+Ali · Creator
+Selected
+A single tap or click selects the whole note. Handles
+move or resize the object.
+Show delivery
+costs earlier
+Ali · Creator
+Jo
+Editing together
+Show a named caret at each remote insertion point.
+Keep the creator in the footer.
+Create and edit
+Choose Sticky, place it, and type. Start at 160 × 160 canvas units with 16 units
+of padding. Wrap and grow downward. In Select, double-click or press Enter
+to edit. On a phone, tap the selection’s Edit action.
+Two people, one note
+Merge concurrent text edits and keep each person’s caret with their text.
+Undo reverses the local edit. Keep the original creator when another person
+types or moves the note.
+Test with two editors: Ali adds a word at the start while Jo adds one at the end. Both see both words. Ali presses Undo; Jo’s word remains. Reconnecting must
+preserve both people’s work or offer a recoverable draft.
+Product reference
+Figma Learn · Sticky notes in FigJam
+
+===== PAGE 15 =====
+WHITEBOARD  /  INTERFACE DESIGN
+COLLABORATION
+Comments that stay with the work
+Use a numbered pin for location and a thread for the conversation. Keep the same number when the object moves.
+Product design reference     /     Collaborative whiteboard for web and touch
+15  /  20
+Show delivery
+costs earlier
+Ali · Creator
+7
+Feedback frame
+THREAD 7  /  FEEDBACK
+Resolve
+Jo
+10:12
+Can we show shipping before sign-in?
+Ali
+10:14
+Yes. I’ll test it with the guest checkout.
+Reply to thread 7…
+Send
+Place and follow a pin
+In Comment mode, select a note to attach a thread, or select blank canvas to
+pin it at board coordinates. Post creates the pin. If its object is deleted,
+preserve the thread at its last board position and label it “Original object
+removed.”
+Read, reply, and resolve
+Open one thread at a time. Resolve hides its pin from the open view. Reopen
+from the Resolved filter restores the same pin and replies. Keep a failed reply
+in the composer with Retry and prevent duplicate posts.
+Phone and keyboard
+Open a bottom sheet on phone. Keep Reply and Send above the keyboard.
+Let keyboard and screen-reader users open “Thread 7, Show delivery costs
+earlier” from the outline. Return focus there on close.
+Access and unread state
+Editors and commenters can post and reply. Viewers can read. Show unread
+state for each person in the thread list with a dot and the word “Unread.”
+Opening a thread marks it read for that person.
+Product reference
+Miro Help Center · Comments
+
+===== PAGE 16 =====
+WHITEBOARD  /  INTERFACE DESIGN
+COLLABORATION
+Where collaborators are working
+A live pointer answers “where?” A name answers “who?” A text caret shows where the next character will appear.
+Product design reference     /     Collaborative whiteboard for web and touch
+16  /  20
+Delivery costs
+before sign-in
+Ali · Creator
+Jo
+Mina
+Mina is pointing. Jo is editing.
+People
+J
+Jo
+Editing a note
+M
+Mina
+On board
+A
+Ali (you)
+On board
+Show collaborator cursors
+On
+Pointer and label
+Give each participant a stable session color and a short display name. Use a
+contrasting pointer edge and a readable name chip at fixed screen size. Let
+clicks pass through both. Shift the chip inward near screen edges.
+Idle, hidden, or disconnected
+As a starting point, fade the name after 3 seconds of pointer inactivity and
+the pointer after 10. Bring them back on movement. Remove a disconnected
+cursor. Keep connected people listed even while their pointers are idle.
+Touch and crowded boards
+Touch has no hover position. Show a brief named pulse on deliberate
+selection or placement. Pinching and scrolling produce no pulse. On small
+screens, collapse overlapping labels and offer full names plus editing status in
+People.
+Following and accessibility
+Follow from People, show “Following Mina” with Leave, and exit on local pan.
+Hiding cursors is a personal preference. Expose the participant list to screen
+readers and omit pointer movement from live announcements.
+Product reference
+Miro Help Center · Toolbars and People bar
+
+===== PAGE 17 =====
+WHITEBOARD  /  INTERFACE DESIGN
+HANDOFF
+Acceptance checks for the first release
+Exercise the same board with a first-time participant, a keyboard user, and two simultaneous editors.
+Product design reference     /     Collaborative whiteboard for web and touch
+17  /  20
+SCENARIO
+EXERCISE
+PASS CONDITION
+First contribution
+Open an empty board and choose Add a sticky. Type an
+idea, then press Escape.
+The action places a note in view with typing focus. Escape selects the
+note. The empty-state prompt disappears.
+Keyboard-only workshop
+Tab to the board outline. Select a frame and use Add
+sticky, Edit, Move to frame, and Undo.
+Each action is reachable with visible focus. The outline announces
+object type, name, and frame. Closing a menu restores focus.
+Movement without dragging
+Use an object’s Move menu to choose a frame or enter
+X/Y. Connect two objects by clicking their ports.
+Both operations work using a single pointer without dragging.
+Attached connectors follow their endpoints.
+Color and target checks
+Measure text, essential icons, and focus indicators on
+each supported surface. Check controls on touch.
+Normal text reaches 4.5:1 and large text 3:1. Essential control
+graphics reach 3:1 against adjacent colors. Touch targets meet the 44
+px design target.
+Collaboration and access
+Have one editor move a sticky and another add a
+comment. Open the board as a viewer.
+The pin follows its sticky. Undoing the move preserves the comment.
+The viewer can navigate and see their role.
+Offline and recovery
+Disconnect after an edit. Reconnect after a peer has
+changed the same note.
+Show local or unsaved status accurately. Mark Saved only after sync
+succeeds. Preserve conflicting text for review with a copyable
+recovery version.
+Small screen and zoom
+At 390 px wide, edit a note with the keyboard open.
+Close the sheet, pan away, and use Fit board.
+The input and Done remain reachable. Fit reveals the board’s frames.
+Users can recover their place with the outline.
+Accessibility reference: WCAG 2.2, particularly 1.4.3, 1.4.11, 2.1.1, 2.4.7, 2.5.7 and 2.5.8. Run usability sessions before finalizing these defaults.
+
+===== PAGE 18 =====
+WHITEBOARD  /  INTERFACE DESIGN
+REFERENCES
+Visual direction and workspace layout
+Select a source title to open the original. The page column points to the relevant part of this guide.
+Product design reference     /     Collaborative whiteboard for web and touch
+18  /  20
+PUBLISHER AND SOURCE
+RELEVANCE
+PAGES
+Kate for Arounda, Dribbble
+Online whiteboard – Web app
+The neutral canvas and bright accents informed the distinction between
+board content and active tools.
+1–3
+Mintype, Dribbble
+Mintype UI Components: Whiteboards
+The note-card concept informed how a sticky keeps its shape and color when
+someone edits its text.
+2, 6, 14
+FLUMBERG and collaborators, Behance
+ROOM Product/UX/UI Design (Website, Web App)
+The classroom case study informed the workshop scenario in which a
+facilitator guides attention across frames.
+2, 7, 16
+Figma Learn
+Guide to FigJam
+The board, file toolbar, object tools, and sections informed the workspace
+layout and click-to-place flow.
+1–2, 5–7
+Miro Help Center
+Toolbars
+Documents creation tools, optional grid snapping, collaborator visibility, and
+the People menu.
+1–2, 4, 7, 16
+Apple Design
+Human Interface Guidelines: Context menus
+Informed the contextual actions shown for a selected object, including a
+visible way to open the menu.
+2, 5, 8–9
+W3C
+Web Content Accessibility Guidelines (WCAG) 2.2
+Criteria for contrast, keyboard access, visible focus, pointer target size, and
+alternatives to dragging.
+2–5, 9, 17
+The portfolio studies informed the visual direction. Product documentation and accessibility guidance informed interaction decisions. The guide’s visual measurements and timing
+values are proposed design defaults.
+
+===== PAGE 19 =====
+WHITEBOARD  /  INTERFACE DESIGN
+REFERENCES
+Mobile, connectors, and collaboration
+Select a source title to open the original. The page column points to the relevant part of this guide.
+Product design reference     /     Collaborative whiteboard for web and touch
+19  /  20
+PUBLISHER AND SOURCE
+RELEVANCE
+PAGES
+Apple Developer
+UI Design Dos and Don’ts
+Recommends touch targets of at least 44 × 44 points for Apple interfaces.
+8–9
+Android Developers
+Make apps more accessible
+Recommends at least 48 × 48 dp for interactive touch targets on Android.
+8–9
+Miro Help Center
+Mobile app
+Documents mobile support for sticky notes, comments, connectors, and pen
+input.
+8–9
+Figma Learn
+Create diagrams and flows with connectors in FigJam
+Shows attachment, free endpoints, path adjustment, and connector styling.
+6, 10–13
+Miro Help Center
+Connection lines
+Shows how to edit bends, attach endpoints, add a label, and change line
+endings.
+10–12
+Figma Learn
+Apply colors in FigJam
+Documents shape color and opacity and how color choices apply to sticky
+notes.
+3, 12–14
+Figma Learn
+Sticky notes in FigJam
+Documents note placement, immediate typing, fill choices, and author labels.
+6, 14
+Miro Help Center
+Comments
+Shows object-attached threads that travel with their object when it moves.
+7, 15
+Page numbers refer to the Whiteboard UI Design Guide. Platform touch-target recommendations use their native units.
+
+===== PAGE 20 =====
+WHITEBOARD  /  INTERFACE DESIGN
+REFERENCES
+Further reading from the research
+Select a source title to open the original. The page column points to the relevant part of this guide.
+Product design reference     /     Collaborative whiteboard for web and touch
+20  /  20
+PUBLISHER AND SOURCE
+RELEVANCE
+PAGES
+Miro Help Center
+Miro for mapping & diagramming
+Background grid controls and diagramming tools.
+4, 10–11
+Miro Help Center
+Sticky notes
+Author labels, note creation, and contextual alignment controls.
+6, 14
+Figma Learn
+Visualize information using shapes with text
+Shape outlines, resizing, text, and connector placement.
+6, 12–13
+tldraw Docs
+Tools
+How selection, drawing, and panning work as distinct tool modes.
+5–7
+W3C Web Accessibility Initiative
+Understanding SC 2.5.7: Dragging Movements
+Explains the single-pointer alternative for actions that use dragging.
+5, 9–11, 17
+W3C Web Accessibility Initiative
+What’s New in WCAG 2.2
+Summarizes the target-size and dragging criteria added in WCAG 2.2.
+5, 9, 17
+These supplementary sources provide more detail on grid controls, shape editing, input modes, and accessible movement.
+

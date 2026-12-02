@@ -49,7 +49,8 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-24 | Structural apply and its problem codes | proposed    | TASK-03                |
 | R-25 | Shared undo history                    | accepted    | TASK-86b               |
 | R-26 | Close codes and retryability           | proposed    | OC-04                  |
-| R-27 | UI chrome refresh                      | accepted    | TASK-106               |
+| R-27 | UI chrome refresh (B–D)                | accepted    | A superseded by R-28   |
+| R-28 | Whiteboard guide adoption              | accepted    | TASK-112               |
 
 ## Accepted
 
@@ -152,8 +153,9 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 
 - **Source:** the owner reviewed the “Blanco UI direction” design canvas on 2026-12-02.
   Product p7 shows the shared board shell. Q-01 calls for a neutral dotted workspace.
-- **Ruling (owner, 2026-12-02):** A through D are accepted.
-  - **A. Desktop shell.** The header is a single row with the logo, product name, board
+- **Ruling (owner, 2026-12-02):** B through D remain accepted. [R-28](#r-28-whiteboard-guide-adoption)
+  supersedes A.
+  - **A. Desktop shell (superseded).** The header is a single row with the logo, product name, board
     title (rename in place) and role chip on the left. The save-state chip, avatar stack,
     Search and Comments buttons, More (⋯), and filled Share button sit on the right. More
     holds Versions, Activity, Sections, Board links, Export PNG or SVG, and Save editable
@@ -164,9 +166,29 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
     The canvas object font stays as it is for now (TASK-108).
   - **D. Icons.** Use Lucide (`lucide-react`, ISC licence) in `packages/react` and
     `apps/demo` at `icon.size` 20 px and `icon.stroke` 1.75 (TASK-107).
-- **Working details:** the proposed values follow [R-14](#r-14-design-tokens) and the
-  existing tool grouping follows [R-16](#r-16-toolbar-grouping). See the
-  [design system](../design/design-system.md) and the [header action locations](../design/screens.md#boardheader).
+- **Working details:** see the [design system](../design/design-system.md) for the values under
+  R-14 and R-28.
+
+### R-28 Whiteboard guide adoption
+
+- **Status:** accepted (owner, 2026-12-02).
+- **Source:** [Whiteboard UI Design Guide](../design/guide/whiteboard-ui-guide.txt), pp1–20.
+- **Palette (guide p3):** retain Blanco’s measured palette, including purple `action.primary`
+  and the measured sticky fills. The guide supplies structure, components, states, spacing and
+  type sizes. Blanco’s colours take precedence over the guide’s green palette.
+- **Layout (guide pp1, 7–8):** replace the full-width desktop header with a floating board pill
+  at the top left containing Board outline, the board name and save state. People and Share
+  float at the top right. The horizontal creation dock sits at bottom centre, with Select and
+  Sticky in fixed positions and less frequent tools and Hand in More. Undo and Redo sit at
+  bottom left. Zoom controls (−, %, +, Fit) sit at bottom right. A selection-anchored style
+  bar offers Fill, Type, Align and More. Keep the right inspector for card and plugin fields
+  as required by product p7 (“Select a card to open the sidebar”). This supersedes R-27 A.
+  R-27 B, C and D stand.
+- **Font (guide p3):** retain Inter and Noto Sans TC under R-27 C. Use the guide’s type sizes.
+- **Scope (guide pp1–20):** adopt the full guide over several rounds. Guide p18 identifies its
+  measurements and timing values as proposed defaults. The source PDFs and hard rules govern
+  behaviour where an accepted revision leaves them in force. See the
+  [guide backlog and conflict register](guide-backlog.md).
 
 ## Proposed
 
@@ -292,9 +314,10 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 
 - **Source:** product p5 (E-03) lists nine built-in object types. The tool rail in every mockup
   has seven icons.
-- **Revised:** the rail keeps seven entries. Rectangle, ellipse and diamond share the Shape entry.
-  Image and Section are in an Insert menu at the bottom of the rail. Details in
-  `docs/design/design-system.md`.
+- **Revised:** under [R-28](#r-28-whiteboard-guide-adoption), the creation dock groups Select,
+  Sticky, Text, Shape, Pen, Connector, Comment and More in that order. Shape groups rectangle,
+  ellipse and diamond. More holds Hand and less frequent creation tools, including Image,
+  Section and host-provided plugin objects. See the [creation dock](../design/design-system.md#creation-dock-r-16).
 - **Owner:** design.
 
 ### R-17 Draft contracts

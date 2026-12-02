@@ -1,0 +1,49 @@
+Whiteboard UI design references
+Visual direction and workspace layout
+The portfolio studies informed the visual direction. Product documentation and accessibility guidance informed interaction decisions. The guide’s visual measurements and timing values are proposed design defaults.
+Online whiteboard – Web app
+Kate for Arounda, Dribbble. Guide pp. 1–3. The neutral canvas and bright accents informed the distinction between board content and active tools.
+Mintype UI Components: Whiteboards
+Mintype, Dribbble. Guide pp. 2, 6, 14. The note-card concept informed how a sticky keeps its shape and color when someone edits its text.
+ROOM Product/UX/UI Design (Website, Web App)
+FLUMBERG and collaborators, Behance. Guide pp. 2, 7, 16. The classroom case study informed the workshop scenario in which a facilitator guides attention across frames.
+Guide to FigJam
+Figma Learn. Guide pp. 1–2, 5–7. The board, file toolbar, object tools, and sections informed the workspace layout and click-to-place flow.
+Toolbars
+Miro Help Center. Guide pp. 1–2, 4, 7, 16. Documents creation tools, optional grid snapping, collaborator visibility, and the People menu.
+Human Interface Guidelines: Context menus
+Apple Design. Guide pp. 2, 5, 8–9. Informed the contextual actions shown for a selected object, including a visible way to open the menu.
+Web Content Accessibility Guidelines (WCAG) 2.2
+W3C. Guide pp. 2–5, 9, 17. Criteria for contrast, keyboard access, visible focus, pointer target size, and alternatives to dragging.
+Mobile, connectors, and collaboration
+Page numbers refer to the Whiteboard UI Design Guide. Platform touch-target recommendations use their native units.
+UI Design Dos and Don’ts
+Apple Developer. Guide pp. 8–9. Recommends touch targets of at least 44 × 44 points for Apple interfaces.
+Make apps more accessible
+Android Developers. Guide pp. 8–9. Recommends at least 48 × 48 dp for interactive touch targets on Android.
+Mobile app
+Miro Help Center. Guide pp. 8–9. Documents mobile support for sticky notes, comments, connectors, and pen input.
+Create diagrams and flows with connectors in FigJam
+Figma Learn. Guide pp. 6, 10–13. Shows attachment, free endpoints, path adjustment, and connector styling.
+Connection lines
+Miro Help Center. Guide pp. 10–12. Shows how to edit bends, attach endpoints, add a label, and change line endings.
+Apply colors in FigJam
+Figma Learn. Guide pp. 3, 12–14. Documents shape color and opacity and how color choices apply to sticky notes.
+Sticky notes in FigJam
+Figma Learn. Guide pp. 6, 14. Documents note placement, immediate typing, fill choices, and author labels.
+Comments
+Miro Help Center. Guide pp. 7, 15. Shows object-attached threads that travel with their object when it moves.
+Further reading from the research
+These supplementary sources provide more detail on grid controls, shape editing, input modes, and accessible movement.
+Miro for mapping & diagramming
+Miro Help Center. Guide pp. 4, 10–11. Background grid controls and diagramming tools.
+Sticky notes
+Miro Help Center. Guide pp. 6, 14. Author labels, note creation, and contextual alignment controls.
+Visualize information using shapes with text
+Figma Learn. Guide pp. 6, 12–13. Shape outlines, resizing, text, and connector placement.
+Tools
+tldraw Docs. Guide pp. 5–7. How selection, drawing, and panning work as distinct tool modes.
+Understanding SC 2.5.7: Dragging Movements
+W3C Web Accessibility Initiative. Guide pp. 5, 9–11, 17. Explains the single-pointer alternative for actions that use dragging.
+What’s New in WCAG 2.2
+W3C Web Accessibility Initiative. Guide pp. 5, 9, 17. Summarizes the target-size and dragging criteria added in WCAG 2.2.

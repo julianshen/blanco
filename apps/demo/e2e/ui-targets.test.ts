@@ -1,9 +1,10 @@
+import { size } from "@blanco/theme";
 import { expect, test } from "@playwright/test";
 
 for (const { width, hasTouch, target } of [
-  { width: 1100, hasTouch: false, target: 32 },
-  { width: 1023, hasTouch: false, target: 44 },
-  { width: 1100, hasTouch: true, target: 44 },
+  { width: 1100, hasTouch: false, target: size["target.desktop"] },
+  { width: 1023, hasTouch: false, target: size["target.min"] },
+  { width: 1100, hasTouch: true, target: size["target.min"] },
 ]) {
   const pointer = hasTouch ? "coarse" : "fine";
   test.describe(`${String(width)} px with a ${pointer} pointer`, () => {

@@ -66,39 +66,40 @@ Start screen (product p4, D-01, D-04).
 
 ## board.header
 
-**Proposed working layout (R-27 A, owner approved 2026-12-02).** On desktop, the logo,
-product name, in-place board title and role chip share one row with the save-state chip,
-avatar stack, Search and Comments icon buttons, More (⋯), and filled Share button.
+**Proposed working layout under R-28 (guide pp1, 7–9).** The desktop board pill floats at top
+left with Board outline, the board title, role where applicable and one save-state chip. People
+and Share float at top right. At 600–1023 px the avatar stack becomes a People button and one
+panel opens at a time. Below 600 px the header keeps Board outline, title and Share where
+available. Keep mode, save state and member information accessible in the compact board
+identity and its outline surface. A read-only member retains Board outline and Fit (spec,
+product pp7, 10 and Q-03. Proposed entry points, guide pp8–9).
 
-| Desktop action     | Location                  |
-| ------------------ | ------------------------- |
-| Search             | Header icon button        |
-| Comments           | Header icon button        |
-| Versions           | More → Versions           |
-| Activity           | More → Activity           |
-| Sections           | More → Sections           |
-| Board links        | More → Board links        |
-| PNG or SVG export  | More → Export PNG or SVG  |
-| Save editable file | More → Save editable file |
-| Share              | Filled button after More  |
+| Action                                                   | Proposed location                                                                                                                     |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse named sections, objects and readable content      | Board outline. A section row can jump the camera (guide pp1, 7, 9. Q-03 preserves the object list and content views).                 |
+| Search                                                   | Board outline, with the existing Search name and result behaviour.                                                                    |
+| Comment and open threads                                 | Comment in the creation dock where supported. Existing threads remain reachable from numbered pins and the outline (guide pp7–9, 15). |
+| Versions, Activity and Board links                       | Board actions menu from the board pill.                                                                                               |
+| Export PNG or SVG, Save editable file and Import .blanco | Board actions menu where supported.                                                                                                   |
+| Share and role                                           | Share at top right. Retain role visibility and capability gates (guide pp1, 7–8, spec product p10).                                   |
 
-More respects the board’s capabilities, role and export policy. Search and Comments retain
-their accessible names. Save state appears once in the header. “Your access changed” is a
-one-time canvas banner.
+Board actions retain their capability, role and export gates. The desktop action locations are
+working defaults. Phone keeps the same actions reachable through its layout. “Your access
+changed” appears once as a canvas banner (spec, product p10).
 
-| State                    | Save-state chip                                  | Other changes                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Local, saved             | "Saved locally"                                  | "Local document" by the title. More holds export and Save editable file.                                                                                           |
-| Local, write in progress | _"Saving…"_                                      |                                                                                                                                                                    |
-| Local, quota exceeded    | "Local storage full" with danger colour and icon | Banner with "Save editable file". Content stays in memory (product p10).                                                                                           |
-| Local, no persistence    | "This tab only" with warning colour and icon     | Same banner as the start screen                                                                                                                                    |
-| Local, second tab        | _"Open in another tab"_                          | Board is read-only. "Create copy" action. _"Take over editing"_ becomes available when the first tab releases its lease or the lease is found stale (product p22). |
-| Shared, synced           | "Synced" with success dot (measured, p7)         |                                                                                                                                                                    |
-| Shared, pending          | "Syncing"                                        | Tap or click opens the pending list with the count.                                                                                                                |
-| Shared, sending          | "Syncing"                                        | The count is available in the pending list.                                                                                                                        |
-| Shared, offline          | _"Offline"_                                      | The pending list gives the count. See `collab.sync-status`.                                                                                                        |
-| Viewer role              | _"View only"_ chip beside the title              | Editing tools exit (product p7)                                                                                                                                    |
-| Commenter role           | _"Comment only"_ chip beside the title           | Editing tools exit. Comment stays.                                                                                                                                 |
+| State                    | Save-state chip                                         | Other changes                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local, saved             | “Saved locally”                                         | “Local document” by the title. The board actions menu holds export and Save editable file.                                                                         |
+| Local, write in progress | _"Saving…"_                                             |                                                                                                                                                                    |
+| Local, quota exceeded    | "Local storage full" with danger colour and icon        | Banner with "Save editable file". Content stays in memory (product p10).                                                                                           |
+| Local, no persistence    | "This tab only" with warning colour and icon            | Same banner as the start screen                                                                                                                                    |
+| Local, second tab        | _"Open in another tab"_                                 | Board is read-only. "Create copy" action. _"Take over editing"_ becomes available when the first tab releases its lease or the lease is found stale (product p22). |
+| Shared, synced           | "Synced" with success dot (measured, p7)                |                                                                                                                                                                    |
+| Shared, pending          | “Pending sync · 1 change” or “Pending sync · n changes” | Pending count appears once (spec, product p10).                                                                                                                    |
+| Shared, sending          | “Syncing”                                               | Sending with no pending board transactions.                                                                                                                        |
+| Shared, offline          | “Offline · Pending sync · n changes”                    | Use singular “change” at one. See `collab.sync-status` (spec, product p10).                                                                                        |
+| Viewer role              | _"View only"_ chip beside the title                     | Editing tools exit (product p7)                                                                                                                                    |
+| Commenter role           | _"Comment only"_ chip beside the title                  | Editing tools exit. Comment stays.                                                                                                                                 |
 
 - Renaming the board happens in place. Enter commits, Esc cancels.
 - Document tools stay reachable while an object is selected, and using them does not steal text
@@ -120,18 +121,38 @@ one-time canvas banner.
 | Linked object deleted     | Board opens. Banner: _"That object was deleted."_ with a dismiss action (product p4).                                                                                                                                 |
 | Oversized paste           | Dialog previews the object count and that undo covers the whole paste (product p5, arch p9).                                                                                                                          |
 
+### Grid and view
+
+**Proposed (guide pp4, 7–8).** View exposes Dots (default), Lines and None plus a separate
+Snap to grid switch (off by default). Changes affect the current person’s view. Present and
+PNG/SVG omit the grid by default. Include grid is an explicit export option. Exit Present to
+restore the editing view. See the [grid rules](design-system.md#canvas-grid) for coordinates
+and scaling. Keep Fit board and Fit selection available in the zoom menu and keep Fit visible
+while panning.
+
 ## board.toolbar
 
-- Layout is in `design-system.md` (R-16).
-- Read-only: only Select and Pan remain. Comment remains for commenters.
-- Write access lost mid-gesture: the gesture is cancelled, the tool returns to Select, and "Your
-  access changed" is shown (product p7, p10).
-- Host toolbar: when the host removes `Board.Toolbar`, shortcuts and the phone tool bar are the
-  host's responsibility, through the same commands (product p3).
+- **Desktop (proposed, guide pp1, 7):** creation dock at bottom centre in Select, Sticky, Text,
+  Shape, Pen, Connector, Comment, More order. Hand lives in More. Undo and Redo float at
+  bottom left, and −, %, + and Fit float at bottom right.
+- **Phone (proposed, guide pp8–9):** Select, Sticky, Comment and More occupy fixed positions.
+  Fit sits above the dock. More opens one labelled “More tools” sheet with tools and View
+  settings. Pen closes the sheet and exposes Done. Keep dock actions and sheets inside safe
+  areas and preserve the draft when the keyboard or orientation changes.
+- **Selection (proposed, guide pp1, 5, 13):** anchor Fill, Type, Align and More to the selection.
+  Flip below an object at the top edge. More offers Duplicate, Move to frame and Connect to…
+  where eligible. Show mixed style values and keep the inspector available for card and
+  plugin fields (spec, product p7).
+- Read-only keeps Select, Hand and navigation. Comment remains for commenters (spec, product p10).
+- When write access is lost mid-gesture, cancel the gesture, return to Select and show “Your
+  access changed” (spec, product pp7, 10).
+- The host supplies equivalent commands and shortcuts when it replaces `Board.Toolbar`
+  (spec, product p3).
 
 ## board.inspector
 
-- Desktop: right column. Phone: bottom sheet. Same fields, same order.
+- Keep the right inspector for card and plugin fields (spec, product p7). Phone uses a bottom
+  sheet with the same fields and order (proposed, guide pp7–9).
 - A field being edited by someone else shows their colour and "{name} · {device}" (measured, p7).
   It stays editable: text merges (C-03).
 - A command-only field (arch p10) is shown as read-only text with the command as a button beside
@@ -153,7 +174,9 @@ one-time canvas banner.
 
 ## board.connect
 
-- Desktop: drag from a port. Phone: tap source, then tap target (product p8).
+- Click or tap source then target. Dragging from a desktop port is a shortcut. A pending
+  phone connector exposes “Choose destination” and Cancel (proposed, guide p10. Phone
+  tap-to-link and no-drag alternatives are spec, product p8, Q-06).
 - While connecting, valid targets show their ports enlarged and invalid ones dim.
 - Where ports overlap on a phone, tapping the object opens a port list (Q-02).
 - Deleting a part that has edges: dialog lists the affected edges and what happens to each
@@ -161,13 +184,15 @@ one-time canvas banner.
 
 ## board.sections
 
-- Section list and object list share one panel: sections as groups, objects inside them (Q-03).
+- Board outline opens the section and object tree, with objects inside their sections (spec,
+  Q-03. Proposed entry point, guide pp1, 7, 9).
 - Each row announces name, type, a position summary and available actions (Q-03).
 - Present mode steps through sections in list order. Phone has a Next button (arch p9).
 
 ## board.search
 
-- Opens from the header. Searches text, names, sections and object IDs (product p4).
+- Opens from Board outline (proposed, R-28). Searches text, names, sections and object IDs
+  (spec, product p4).
 - Choosing a result moves the camera to the object and names its section. Back returns to the
   previous view (product p4).
 - No results: _"Nothing on this board matches."_
@@ -232,17 +257,22 @@ Opening a shared link:
 
 ## collab.presence
 
-- Avatars in the header. Selecting one offers Follow (product p4).
+- People and Share sit top right on desktop (proposed, guide pp1, 7, 16). Tablet uses one
+  People button. The participant list shows full names and editing status and offers Follow
+  and a personal cursor visibility toggle (guide p16. Explicit Follow is spec, product p4).
 - Following: a border in the member's colour around the canvas and a _"Following {name}"_ chip with
   a Stop action. Any manual camera input also stops it (product p4, arch p7).
-- Remote cursors are throttled and disappear when presence expires (C-07).
+- Remote cursors are throttled and disappear when presence expires (spec, C-07). Proposed
+  guide p16 defaults fade the idle label after 3 seconds and the pointer after 10. Movement
+  restores both. On touch, a deliberate action can pulse a name. Keep People keyboard and
+  screen-reader accessible and avoid announcements on pointer movement (spec, Q-03, Q-04).
 
 ## collab.sync-status
 
 | Event                        | What the user sees                                                                                                                                          |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Connection lost              | _"Offline"_ plus "Pending sync · n changes". Editing continues (C-06).                                                                                      |
-| Reconnecting                 | "Syncing". Count falls as transactions settle.                                                                                                              |
+| Reconnecting                 | “Pending sync · n changes” until no transactions are pending, then “Syncing” if still sending.                                                              |
 | All confirmed                | "Synced" (product p10).                                                                                                                                     |
 | Asset upload failed          | The asset shows its own retry. Other changes still sync (product p23).                                                                                      |
 | Transaction rejected         | Banner names what was rejected and why. The draft is offered for copying (arch p14).                                                                        |
@@ -254,15 +284,16 @@ Opening a shared link:
 ## collab.comments
 
 - A pin on the canvas, anchored to a point, an object or a part. Pins follow their object
-  (product p10).
+  (spec, product p10). Show stable pin numbers, a Resolved filter and personal unread state
+  with a dot and the word “Unread” (proposed, guide pp7, 15).
 - Thread panel: comments, reply box, Resolve or Reopen according to role (product p10).
 - Target deleted: the thread stays in the list, marked _"Object deleted"_, at its last position
   (product p10, arch p19).
 - Commenters can edit or delete their own comments (product p10). Each of the author's own
   comments has an overflow menu with Edit and Delete.
-- Phone: the Comment entry is under More. Tap the canvas or an object to place the pin. The thread
-  opens in the bottom sheet with the reply box above the keyboard. Resolve and Reopen are buttons in
-  the sheet header (product p4, journey 2).
+- On phone, Comment sits in the dock. Tap the canvas or an object to place the pin. Open one
+  thread in a bottom sheet with Reply and Send above the keyboard. Resolve and Reopen sit in
+  the sheet header. Return focus to the originating pin or outline row (proposed, guide pp8–9, 15. Follow the focus and role requirements in Q-04 and product pp4, 10).
 - Pins are not exported (product p6).
 
 ## collab.versions

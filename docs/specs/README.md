@@ -14,6 +14,12 @@ ID the PDFs use and cites its page, so a requirement can be traced back and re-r
 The digests in this directory restate the source. They carry pointers to revisions, not the
 revised text. Findings behind each revision are in `docs/review.md`.
 
+For UI work, read the [Whiteboard UI Design Guide](../design/guide/whiteboard-ui-guide.txt)
+([illustrated PDF](../design/guide/whiteboard-ui-guide.pdf)), the
+[R-28 ruling](revisions.md#r-28-whiteboard-guide-adoption) and the
+[guide backlog](guide-backlog.md). The design system and screen states record the adopted
+defaults. The backlog maps remaining work to existing requirements and records conflicts.
+
 ## Find a requirement by ID
 
 | Prefix             | Meaning                                                     | File                                                 |
@@ -28,7 +34,7 @@ revised text. Findings behind each revision are in `docs/review.md`.
 | `U-01`..`U-08`     | Domain plugins                                              | [domains.md](domains.md)                             |
 | `ADR-01`..`ADR-05` | Architecture decisions                                      | [architecture.md](architecture.md#decisions)         |
 | `T-01`..`T-07`     | Engineering test groups                                     | [sync-and-server.md](sync-and-server.md#test-groups) |
-| `R-01`..`R-23`     | Working-draft revisions to the source                       | [revisions.md](revisions.md)                         |
+| `R-01`..`R-28`     | Working-draft revisions to the source                       | [revisions.md](revisions.md)                         |
 | draft contracts    | Types, schemas, fixtures, command and capability tables     | [contracts.md](contracts.md)                         |
 | test plan          | Level, fixture, steps and assertion for every acceptance ID | [acceptance.md](acceptance.md)                       |
 
