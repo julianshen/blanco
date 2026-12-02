@@ -51,6 +51,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-26 | Close codes and retryability           | proposed    | OC-04                  |
 | R-27 | UI chrome refresh (B–D)                | accepted    | A superseded by R-28   |
 | R-28 | Whiteboard guide adoption              | accepted    | TASK-112               |
+| R-29 | Design guideline v2                    | accepted    | Design review          |
 
 ## Accepted
 
@@ -196,6 +197,30 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   and add the brighter Orange, Pink, Coral, Blue, Teal, Lime, Violet and Grey. Use named circular
   swatches in a compact grid, mark the active swatch and show its name alongside the grid. Accept
   custom hex colours. Hatch and fill-only opacity apply to closed diagram shapes.
+
+### R-29 Design guideline v2
+
+- **Source:** two independent design reviews of the build (2026-12-02) found Blanco's chrome at
+  Miro and FigJam level but its canvas objects and panels behind; a hands-on review scored the
+  build 4/10. The owner asked for two competing guidelines judged blind by other agents.
+- **Process:** a Claude agent and a Codex session each wrote a guideline from one brief
+  (`docs/design/proposals/BRIEF.md`). Four blind judges from three model families (two Claude,
+  one Gemini via Antigravity, one DeepSeek) all chose the Claude entry and all recommended a
+  merge with the Codex entry's behaviour rules (`docs/design/proposals/reviews/`). Antigravity
+  wrote the merge from `docs/design/proposals/MERGE-BRIEF.md`, applying every review comment.
+- **Ruling (owner, 2026-12-03):** `docs/design/proposals/guideline-v2-merged.md` is accepted as
+  Blanco's design guideline for the visual polish round, together with all three of its proposed
+  relaxations:
+  - remote members' presence colours start at `presence.2`, so no remote cursor or selection
+    shares the local selection purple (changes the colour shown for Ian on product p7);
+  - after the person closes the inspector, it stays closed for any card until they choose
+    **Details** (relaxes product p7, where selecting a card opens the sidebar);
+  - desktop menu rows are 36 px with a fine pointer at 1024 px and wider; touch stays 44 px
+    (relaxes guide p5's 40 px).
+- **Precedence:** the R-27 and R-28 owner constraints stand (purple primary, Inter and Noto Sans
+  TC, the R-28 layout, the sticky palette, WCAG 2.2 AA). The guideline's values and tokens enter
+  `docs/design/design-system.md` and `docs/design/tokens.json` in the polish round (TASK-124b,
+  TASK-125), after bug round 1.
 
 ## Proposed
 
