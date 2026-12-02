@@ -4,7 +4,7 @@ import { Board, BoardProvider } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
 import { OUTBOX_OVERFLOW_MESSAGE } from "@blanco/shared-client";
-import { color, size, type as typography } from "@blanco/theme";
+import { color, font, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
@@ -45,7 +45,7 @@ const layout = {
   "--shared-text": color["text.primary"],
   "--shared-danger": color["text.danger"],
   "--shared-warning-panel": color["surface.warningSubtle"],
-  "--shared-font": `${String(typography.body.size)}px / ${String(typography.body.lineHeight)} system-ui, sans-serif`,
+  "--shared-font": `${String(typography.body.size)}px / ${String(typography.body.lineHeight)} ${font.ui}`,
   "--share-action": color["action.primary"],
   "--share-on-action": color["text.onPrimary"],
   "--share-focus": color["focus.ring"],

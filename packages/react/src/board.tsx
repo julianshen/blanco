@@ -14,7 +14,7 @@ import { clientToWorld, worldTransformOf } from "@blanco/geometry";
 import { createSceneIndex, createStage, hitTest } from "@blanco/konva";
 import { textKey } from "@blanco/model";
 import type { NodeTextAddress, Pose, Problem, Scene, SceneNode } from "@blanco/model";
-import { color, size, type as typography } from "@blanco/theme";
+import { color, font, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar } from "./board-chrome";
@@ -107,7 +107,7 @@ function worldStyle(
     height: node.type === "core.section" ? size["header.height"] : node.pose.h,
     boxSizing: "border-box",
     resize: "none",
-    fontFamily: "system-ui, sans-serif",
+    fontFamily: font.ui,
     fontSize: typography.body.size,
     color: color["text.primary"],
     background: color["surface.panel"],

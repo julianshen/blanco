@@ -1,0 +1,8 @@
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/noto-sans-tc/wght.css";
+
+html,
+body,
+#root {
+  font-family: var(--demo-font-ui);
+}

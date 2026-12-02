@@ -1,4 +1,4 @@
-import { color, size, type } from "@blanco/theme";
+import { color, font, size, type } from "@blanco/theme";
 
 const thin = size.space["1"] / 4;
 const focus = size.space["1"] / 2;
@@ -9,7 +9,7 @@ export const chromeCss = `
   width: 100%;
   height: 100%;
   color: ${color["text.primary"]};
-  font: ${String(type.body.size)}px / ${String(type.body.lineHeight)} system-ui, sans-serif;
+  font: ${String(type.body.size)}px / ${String(type.body.lineHeight)} ${font.ui};
 }
 .blanco-header {
   position: relative;

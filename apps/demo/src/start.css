@@ -3,9 +3,7 @@
   overflow: auto;
   background: var(--gallery-bg);
   color: var(--gallery-text);
-  font:
-    var(--gallery-body)/1.45 system-ui,
-    sans-serif;
+  font: var(--gallery-body) / 1.45 var(--demo-font-ui);
 }
 .gallery *,
 .gallery *::before,

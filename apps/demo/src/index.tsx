@@ -15,7 +15,7 @@ import {
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import { color } from "@blanco/theme";
+import { color, font } from "@blanco/theme";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
@@ -36,6 +36,7 @@ import { InsertImage } from "./insert-image";
 import { saveEditableFile } from "./native-download";
 import { OfflineStatus } from "./offline-status";
 import { StartPage } from "./start-page";
+import "./fonts.css";
 import "./style.css";
 import "./phone.css";
 
@@ -65,6 +66,7 @@ function emptyScene(id: Id, title: string): Scene {
 async function mount(): Promise<void> {
   const container = document.querySelector<HTMLElement>("#root");
   if (!container) throw new Error("Missing demo shell");
+  document.documentElement.style.setProperty("--demo-font-ui", font.ui);
   container.style.setProperty("--canvas", color["surface.canvas"]);
   container.style.setProperty("--board-link-color", color["text.link"]);
   const root = createRoot(container);
