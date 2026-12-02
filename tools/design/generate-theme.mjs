@@ -7,7 +7,7 @@ import prettier from "prettier";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const TOKENS_PATH = path.join(root, "docs/design/tokens.json");
 const OUTPUT_PATH = path.join(root, "packages/theme/src/tokens.ts");
-const GROUPS = ["color", "size", "type", "breakpoint", "motion"];
+const GROUPS = ["color", "size", "type", "font", "shadow", "breakpoint", "motion"];
 
 function unwrap(value) {
   if (value === null || typeof value !== "object") return value;

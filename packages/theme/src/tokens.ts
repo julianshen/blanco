@@ -9,6 +9,7 @@ export const color = {
   "text.warning": "#8a5a14",
   "text.danger": "#b3261e",
   "surface.canvas": "#f8f7fb",
+  "canvas.dot": "#d4d2df",
   "surface.panel": "#ffffff",
   "surface.sunken": "#eeeef3",
   "surface.primarySubtle": "#eee9ff",
@@ -20,6 +21,7 @@ export const color = {
   "border.strong": "#78778c",
   "action.primary": "#6650c7",
   "action.primaryHover": "#5843b3",
+  "action.ghostHover": "#eeeef3",
   "focus.ring": "#6650c7",
   "status.success": "#167465",
   "status.warning": "#c47f1d",
@@ -52,8 +54,13 @@ export const size = {
     sm: 4,
     md: 8,
     lg: 12,
+    xl: 16,
     pill: 999,
   },
+  "icon.size": 20,
+  "icon.stroke": 1.75,
+  "canvas.dotSize": 1,
+  "canvas.dotSpacing": 20,
   "target.min": 44,
   "target.desktop": 32,
   "header.height": 48,
@@ -102,6 +109,16 @@ export const type = {
     weight: 400,
     lineHeight: 1.45,
   },
+} as const;
+
+export const font = {
+  ui: '"Inter", "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", sans-serif',
+} as const;
+
+export const shadow = {
+  raised: "0 1px 3px rgba(41,39,53,0.08)",
+  float: "0 4px 16px rgba(41,39,53,0.10)",
+  overlay: "0 12px 32px rgba(41,39,53,0.16)",
 } as const;
 
 export const breakpoint = {

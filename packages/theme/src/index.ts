@@ -1,6 +1,7 @@
 import { breakpoint, color, motion, size, type } from "./tokens";
 
 export { breakpoint, color, motion, size, type };
+export { font, shadow } from "./tokens";
 
 /** Token key for `color`. [draft] */
 export type ColorToken = keyof typeof color;

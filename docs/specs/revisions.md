@@ -49,6 +49,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-24 | Structural apply and its problem codes | proposed    | TASK-03                |
 | R-25 | Shared undo history                    | accepted    | TASK-86b               |
 | R-26 | Close codes and retryability           | proposed    | OC-04                  |
+| R-27 | UI chrome refresh                      | accepted    | TASK-106               |
 
 ## Accepted
 
@@ -146,6 +147,26 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 - **What stays open:** the authority-only deletion restore operation remains deferred under R-25.
   Standalone text undo remains outside this ruling. The [narrowed proposal](../proposals/undo-history.md)
   records the accepted implementation order and the deferred deletion option.
+
+### R-27 UI chrome refresh
+
+- **Source:** the owner reviewed the “Blanco UI direction” design canvas on 2026-12-02.
+  Product p7 shows the shared board shell. Q-01 calls for a neutral dotted workspace.
+- **Ruling (owner, 2026-12-02):** A through D are accepted.
+  - **A. Desktop shell.** The header is a single row with the logo, product name, board
+    title (rename in place) and role chip on the left. The save-state chip, avatar stack,
+    Search and Comments buttons, More (⋯), and filled Share button sit on the right. More
+    holds Versions, Activity, Sections, Board links, Export PNG or SVG, and Save editable
+    file.
+  - **B. Primitives.** Use Radix in `packages/react` for menus, popovers, tooltips and
+    dialogs. Style them from `@blanco/theme` (TASK-107).
+  - **C. UI fonts.** Self-host Inter for Latin and Noto Sans TC for Traditional Chinese.
+    The canvas object font stays as it is for now (TASK-108).
+  - **D. Icons.** Use Lucide (`lucide-react`, ISC licence) in `packages/react` and
+    `apps/demo` at `icon.size` 20 px and `icon.stroke` 1.75 (TASK-107).
+- **Working details:** the proposed values follow [R-14](#r-14-design-tokens) and the
+  existing tool grouping follows [R-16](#r-16-toolbar-grouping). See the
+  [design system](../design/design-system.md) and the [header action locations](../design/screens.md#boardheader).
 
 ## Proposed
 

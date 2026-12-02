@@ -66,17 +66,37 @@ Start screen (product p4, D-01, D-04).
 
 ## board.header
 
+**Proposed working layout (R-27 A, owner approved 2026-12-02).** On desktop, the logo,
+product name, in-place board title and role chip share one row with the save-state chip,
+avatar stack, Search and Comments icon buttons, More (⋯), and filled Share button.
+
+| Desktop action     | Location                  |
+| ------------------ | ------------------------- |
+| Search             | Header icon button        |
+| Comments           | Header icon button        |
+| Versions           | More → Versions           |
+| Activity           | More → Activity           |
+| Sections           | More → Sections           |
+| Board links        | More → Board links        |
+| PNG or SVG export  | More → Export PNG or SVG  |
+| Save editable file | More → Save editable file |
+| Share              | Filled button after More  |
+
+More respects the board’s capabilities, role and export policy. Search and Comments retain
+their accessible names. Save state appears once in the header. “Your access changed” is a
+one-time canvas banner.
+
 | State                    | Save-state chip                                  | Other changes                                                                                                                                                      |
 | ------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Local, saved             | "Local document" · "Saved locally"               | Share offers export only                                                                                                                                           |
+| Local, saved             | "Saved locally"                                  | "Local document" by the title. More holds export and Save editable file.                                                                                           |
 | Local, write in progress | _"Saving…"_                                      |                                                                                                                                                                    |
 | Local, quota exceeded    | "Local storage full" with danger colour and icon | Banner with "Save editable file". Content stays in memory (product p10).                                                                                           |
 | Local, no persistence    | "This tab only" with warning colour and icon     | Same banner as the start screen                                                                                                                                    |
 | Local, second tab        | _"Open in another tab"_                          | Board is read-only. "Create copy" action. _"Take over editing"_ becomes available when the first tab releases its lease or the lease is found stale (product p22). |
 | Shared, synced           | "Synced" with success dot (measured, p7)         |                                                                                                                                                                    |
-| Shared, pending          | "Pending sync · n changes"                       | Tap or click opens the pending list                                                                                                                                |
-| Shared, sending          | "Syncing"                                        |                                                                                                                                                                    |
-| Shared, offline          | _"Offline"_ · "Pending sync · n changes"         | See `collab.sync-status`                                                                                                                                           |
+| Shared, pending          | "Syncing"                                        | Tap or click opens the pending list with the count.                                                                                                                |
+| Shared, sending          | "Syncing"                                        | The count is available in the pending list.                                                                                                                        |
+| Shared, offline          | _"Offline"_                                      | The pending list gives the count. See `collab.sync-status`.                                                                                                        |
 | Viewer role              | _"View only"_ chip beside the title              | Editing tools exit (product p7)                                                                                                                                    |
 | Commenter role           | _"Comment only"_ chip beside the title           | Editing tools exit. Comment stays.                                                                                                                                 |
 
