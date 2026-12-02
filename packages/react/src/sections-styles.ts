@@ -113,6 +113,8 @@ export const sectionsCss = `
 .blanco-sections-panel h2, .blanco-sections-present h2 {
   margin-block: 0;
   font-size: ${String(type.heading.size)}px;
+  font-weight: ${String(type.title.weight)};
+  line-height: ${String(type.title.lineHeight)};
 }
 .blanco-section-list {
   overflow: auto;

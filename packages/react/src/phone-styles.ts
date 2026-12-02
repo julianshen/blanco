@@ -82,10 +82,6 @@ export const phoneCss = `
   padding-block: 0;
   padding-inline: 2px;
 }
-.blanco-phone .blanco-phone-dock > button:not([aria-pressed="true"], [aria-expanded="true"]) {
-  border: 1px solid ${color["border.subtle"]};
-  background: ${color["surface.panel"]};
-}
 .blanco-phone-fit, .blanco-phone-selection, .blanco-phone-tool-hint {
   position: absolute;
   inset-block-end: var(--phone-bar-height);
@@ -235,7 +231,7 @@ export const phoneCss = `
   gap: var(--phone-space);
 }
 .blanco-phone .blanco-ui-button[data-variant="secondary"] {
-  border: 1px solid ${color["border.strong"]};
+  border: 1px solid ${color["border.default"]};
   background: ${color["surface.panel"]};
   color: ${color["text.primary"]};
 }
@@ -245,17 +241,22 @@ export const phoneCss = `
   color: ${color["text.secondary"]};
 }
 .blanco-phone-insert-action {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--phone-space);
+  justify-content: center;
+  gap: 4px;
   box-sizing: border-box;
   min-height: var(--phone-target);
-  padding-inline: var(--phone-space);
-  border: 1px solid ${color["border.strong"]};
-  border-radius: ${String(size.radius.md)}px;
-  background: ${color["surface.panel"]};
+  padding: var(--phone-space);
+  border: 0;
+  border-radius: ${String(size.radius.lg)}px;
+  background: ${color["surface.sunken"]};
   color: ${color["text.primary"]};
+}
+.blanco-phone-insert-action > .blanco-ui-icon {
+  inline-size: ${String(size["icon.sizeLarge"])}px;
+  block-size: ${String(size["icon.sizeLarge"])}px;
 }
 .blanco-phone-insert-action > button {
   min-width: 0;
@@ -265,31 +266,36 @@ export const phoneCss = `
   background: transparent !important;
   color: inherit;
   font: inherit;
-  text-align: start;
+  font-size: ${String(type.caption.size)}px;
+  line-height: ${String(type.caption.lineHeight)};
+  text-align: center;
 }
-.blanco-phone-tool {
+.blanco-phone .blanco-phone-tool {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--phone-space);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
   min-height: var(--phone-target);
   padding: var(--phone-space);
-  border: 1px solid ${color["border.strong"]};
-  border-radius: ${String(size.radius.md)}px;
-  background: ${color["surface.panel"]};
+  border: 0;
+  border-radius: ${String(size.radius.lg)}px;
+  background: ${color["surface.sunken"]};
   color: ${color["text.primary"]};
   font-size: ${String(type.caption.size)}px;
   line-height: ${String(type.caption.lineHeight)};
-  text-align: start;
+  text-align: center;
 }
-.blanco-phone-tool[aria-pressed="true"] {
-  border-color: ${color["action.primary"]};
+.blanco-phone .blanco-phone-tool > .blanco-ui-icon {
+  inline-size: ${String(size["icon.sizeLarge"])}px;
+  block-size: ${String(size["icon.sizeLarge"])}px;
+}
+.blanco-phone .blanco-phone-tool[aria-pressed="true"] {
   background: ${color["surface.primarySubtle"]};
   color: ${color["text.link"]};
 }
 .blanco-phone-tool[aria-disabled="true"] {
-  border-color: ${color["border.subtle"]};
   background: transparent;
   color: ${color["text.secondary"]};
 }
@@ -303,6 +309,9 @@ export const phoneCss = `
   line-height: ${String(type.caption.lineHeight)};
 }
 .blanco-phone-tool-indicator {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
   color: ${color["text.link"]};
   font-size: ${String(type.caption.size)}px;
 }
@@ -446,6 +455,16 @@ export const phoneCss = `
 }
 @media (prefers-reduced-motion: reduce) {
   .blanco-phone-sheet { transition: none; }
+}
+.blanco-phone .blanco-phone-dock > button,
+.blanco-phone .blanco-phone-dock > .blanco-ui-button {
+  border: 0;
+  background: transparent;
+}
+.blanco-phone .blanco-phone-dock > button:is([aria-pressed="true"], [aria-expanded="true"]) {
+  border: 0;
+  background: ${color["surface.primarySubtle"]};
+  color: ${color["text.link"]};
 }
 @media (height < 500px) and (orientation: landscape) {
   [data-blanco-phone] { --phone-bar-height: calc(var(--phone-target) + 18px + env(safe-area-inset-bottom, 0px)); }

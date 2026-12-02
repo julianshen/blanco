@@ -1,11 +1,12 @@
 import { useCallback, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { screenToWorld } from "@blanco/geometry";
-import { color, shadow, size } from "@blanco/theme";
+import { color, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { EDIT_TEXT_ID } from "./canvas-editing";
 import type { EmptyBoardProps } from "./contracts";
 import { usePhoneLayout } from "./phone-layout";
-import { Button } from "./ui/button";
+import { Button, Icon } from "./ui/button";
+import { LayoutGrid, Square, StickyNote } from "lucide-react";
 
 export type { EmptyBoardProps };
 
@@ -21,25 +22,41 @@ const emptyCss = `
   padding-block-start: clamp(5rem, 18vh, 10rem);
   pointer-events: none;
 }
-.blanco-empty-card {
+.blanco-empty-prompt {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: ${String(size.space["2"])}px;
-  box-sizing: border-box;
-  inline-size: min(18rem, 100%);
-  padding: ${String(size.space["3"])}px;
-  border: 1px solid ${color["border.subtle"]};
-  border-radius: ${String(size.radius.lg)}px;
-  background: ${color["surface.panel"]};
-  box-shadow: ${shadow.float};
+  align-items: center;
+  gap: ${String(size.space["3"])}px;
+  max-inline-size: min(32rem, 100%);
   color: ${color["text.primary"]};
   pointer-events: auto;
+  text-align: center;
 }
-.blanco-empty-card .blanco-ui-button {
-  justify-content: flex-start;
+.blanco-empty-hint {
+  margin: 0;
+  color: ${color["text.secondary"]};
+  font-size: ${String(typography.body.size)}px;
+  font-weight: ${String(typography.body.weight)};
+  line-height: ${String(typography.body.lineHeight)};
 }
-.blanco-empty-card .blanco-ui-button[data-empty-primary] {
+.blanco-empty-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: ${String(size.space["2"])}px;
+}
+.blanco-empty-chip {
+  min-block-size: ${String(size["target.chip"])}px;
+  border-radius: ${String(size.radius.pill)}px;
+  padding-inline: ${String(size.space["3"])}px;
+}
+.blanco-empty-chip[data-variant="ghost"] {
+  color: ${color["text.secondary"]};
+}
+.blanco-empty-chip[data-variant="ghost"] .blanco-ui-icon {
+  color: inherit;
+}
+.blanco-empty-chip[data-variant="primary"] {
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
 }
@@ -126,18 +143,34 @@ export function EmptyBoard({
       aria-label="Empty board"
     >
       <style>{emptyCss}</style>
-      <div className="blanco-empty-card" role="group" aria-label="Empty board choices">
-        <Button variant="secondary" disabled={!writable} onClick={addObject}>
-          Add object
-        </Button>
-        <Button variant="primary" data-empty-primary="" disabled={!writable} onClick={addSticky}>
-          Add a sticky
-        </Button>
-        {onChooseExample && (
-          <Button variant="secondary" onClick={onChooseExample}>
-            Choose example
+      <div className="blanco-empty-prompt">
+        <p className="blanco-empty-hint">Start with a sticky, an object or an example.</p>
+        <div className="blanco-empty-choices" role="group" aria-label="Empty board choices">
+          <Button
+            className="blanco-empty-chip"
+            variant="primary"
+            disabled={!writable}
+            onClick={addSticky}
+          >
+            <Icon icon={StickyNote} />
+            Add a sticky
           </Button>
-        )}
+          <Button
+            className="blanco-empty-chip"
+            variant="ghost"
+            disabled={!writable}
+            onClick={addObject}
+          >
+            <Icon icon={Square} />
+            Add object
+          </Button>
+          {onChooseExample && (
+            <Button className="blanco-empty-chip" variant="ghost" onClick={onChooseExample}>
+              <Icon icon={LayoutGrid} />
+              Choose example
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -3,6 +3,8 @@ import type { Editor } from "@blanco/editor";
 import type { Id, Scene } from "@blanco/model";
 import type { Draft, DraftPort } from "@blanco/session";
 import { color, size } from "@blanco/theme";
+import { X } from "lucide-react";
+import { Button, Icon } from "./ui/button";
 import {
   useCallback,
   useEffect,
@@ -395,9 +397,14 @@ export function DraftsReview({
           <h2 ref={heading} tabIndex={-1} id={title}>
             Drafts
           </h2>
-          <button type="button" style={actionStyle} onClick={close}>
-            Close
-          </button>
+          <Button
+            variant="ghost"
+            className="blanco-ui-icon-button"
+            aria-label="Close"
+            onClick={close}
+          >
+            <Icon icon={X} />
+          </Button>
           {message && <p role="status">{message}</p>}
           {drafts.length ? (
             <ul style={{ paddingInlineStart: size.space["4"] }}>

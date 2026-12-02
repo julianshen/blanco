@@ -30,7 +30,7 @@ export const controlsCss = `
   border-radius: ${String(size.radius.md)}px;
   padding-inline: ${String(size.space["3"])}px;
   background: ${color["surface.panel"]};
-  border: ${String(size.space["1"] / 4)}px solid ${color["border.strong"]};
+  border: ${String(size.space["1"] / 4)}px solid ${color["border.default"]};
 }
 .blanco-kanban-fields .blanco-kanban-group { display: grid; gap: ${String(size.space["2"])}px; }
 .blanco-kanban-fields .blanco-kanban-group-label { font-size: ${String(type.label.size)}px; font-weight: ${String(type.label.weight)}; }

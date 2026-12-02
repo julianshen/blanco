@@ -6,7 +6,18 @@ import { CARD, children, stringProp, tagsOf } from "./kanban-data";
 import { useScene } from "./scene-hooks";
 
 export function KanbanBoardView({ node }: ShapeViewProps): ReactNode {
-  return <h2 style={{ margin: 0, fontSize: typography.heading.size }}>{node.texts["title"]}</h2>;
+  return (
+    <h2
+      style={{
+        margin: 0,
+        fontSize: typography.heading.size,
+        fontWeight: typography.heading.weight,
+        lineHeight: typography.heading.lineHeight,
+      }}
+    >
+      {node.texts["title"]}
+    </h2>
+  );
 }
 
 export function ColumnHeader({

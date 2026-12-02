@@ -78,7 +78,7 @@ export const uiCss = `
 }
 [data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button[data-variant="secondary"] {
   background: ${color["surface.panel"]};
-  border: thin solid ${color["border.strong"]};
+  border: thin solid ${color["border.default"]};
 }
 [data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button:active:not([aria-disabled="true"], :disabled) {
   box-shadow: inset 0 0 0 2px ${color["border.strong"]};

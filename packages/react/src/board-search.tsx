@@ -1,3 +1,4 @@
+import { Button, Icon } from "./ui/button";
 import { Popover } from "./ui/popover";
 import {
   searchScene,
@@ -21,6 +22,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { X } from "lucide-react";
 import { boardElements, useHeaderClearance } from "./board-dom";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
@@ -257,9 +259,14 @@ function SearchPanel({
       >
         <header className="blanco-search-heading">
           <h2 id={heading}>Search board</h2>
-          <button type="button" aria-label="Close search" onClick={search.back}>
-            Close
-          </button>
+          <Button
+            variant="ghost"
+            className="blanco-ui-icon-button"
+            aria-label="Close search"
+            onClick={search.back}
+          >
+            <Icon icon={X} />
+          </Button>
         </header>
         <label htmlFor={inputId}>Search board</label>
         <input

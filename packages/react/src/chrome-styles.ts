@@ -139,7 +139,26 @@ export const chromeCss = `
   font-size: ${String(type.caption.size)}px;
 }
 [data-blanco-phone] .blanco-header-actions .blanco-save { min-inline-size: 0; }
-[data-blanco-phone] .blanco-header-actions .blanco-save { max-inline-size: 100px; }
+[data-blanco-phone] .blanco-header-actions .blanco-save {
+  inline-size: var(--blanco-ui-target);
+  min-inline-size: var(--blanco-ui-target);
+  max-inline-size: var(--blanco-ui-target);
+  padding: 0;
+  justify-content: center;
+  background: transparent;
+}
+[data-blanco-phone] .blanco-header-actions .blanco-save > span {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-blanco-phone] .blanco-header-actions .blanco-save::before {
+  inline-size: ${String(size.space["2"])}px;
+  block-size: ${String(size.space["2"])}px;
+}
 .blanco-save > span { overflow: hidden; text-overflow: ellipsis; }
 .blanco-phone-presence {
   position: absolute;
@@ -208,8 +227,9 @@ export const chromeCss = `
 }
 .blanco-header h1 {
   margin: 0;
-  font-size: ${String(type.title.size)}px;
-  font-weight: ${String(type.title.weight)};
+  font-size: ${String(type.boardName.size)}px;
+  font-weight: ${String(type.boardName.weight)};
+  line-height: ${String(type.boardName.lineHeight)};
 }
 .blanco-brand {
   color: ${color["text.link"]};
