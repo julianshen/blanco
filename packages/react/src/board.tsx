@@ -19,6 +19,7 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
+import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
 import { ObjectList } from "./section-list";
 import { SectionsTrigger } from "./board-sections";
@@ -490,6 +491,7 @@ export const Board: Omit<BoardComponents, "Toolbar"> & {
   readonly Search: typeof SearchTrigger;
   readonly Toolbar: typeof Toolbar;
   readonly Phone: typeof PhoneToolbar;
+  readonly Empty: typeof EmptyBoard;
   readonly usePanel: typeof useBoardPanel;
 } = {
   Canvas,
@@ -497,6 +499,7 @@ export const Board: Omit<BoardComponents, "Toolbar"> & {
   Toolbar,
   Inspector,
   ObjectList,
+  Empty: EmptyBoard,
   Phone: PhoneToolbar,
   Search: SearchTrigger,
   Sections: SectionsTrigger,

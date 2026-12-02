@@ -81,6 +81,13 @@ export interface PresentationPlugin extends Plugin {
   present(registry: PresentationRegistry): Result<Cleanup>;
 }
 
+/** Empty-board choices, including the first-sticky shortcut. [R-28 G-34, product p4] */
+export interface EmptyBoardProps {
+  readonly className?: string;
+  readonly onAddObject?: (() => void) | undefined;
+  readonly onChooseExample?: (() => void) | undefined;
+}
+
 /** Composable parts. [product p13] */
 export interface BoardComponents {
   readonly Canvas: ComponentType<{
@@ -92,6 +99,8 @@ export interface BoardComponents {
   readonly Inspector: ComponentType<{ readonly className?: string }>;
   /** Keyboard-navigable object list by section. [product p25 Q-03] */
   readonly ObjectList: ComponentType<{ readonly className?: string }>;
+  /** Empty-board prompts and the first-sticky action. [R-28 G-34] */
+  readonly Empty: ComponentType<EmptyBoardProps>;
 }
 
 /** Hook signatures. [product p13, arch p8] */

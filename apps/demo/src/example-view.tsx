@@ -176,6 +176,11 @@ export function ExampleContents({
         {canvasVisible && (
           <>
             <Board.Canvas />
+            <Board.Empty
+              onChooseExample={() => {
+                window.location.hash = "";
+              }}
+            />
             <CommentCanvasLayer />
           </>
         )}

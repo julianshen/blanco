@@ -57,6 +57,7 @@ import {
   type ShapeType,
 } from "./chrome-actions";
 import { DraftsReview } from "./drafts";
+import { Notifications } from "./notify";
 import { chromeCss } from "./chrome-styles";
 import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
@@ -498,7 +499,7 @@ export function BoardRoot({
         <SearchContext.Provider value={search}>
           <SectionsContext.Provider value={sections}>
             <TooltipProvider>
-              {children}
+              <Notifications>{children}</Notifications>
               {accessChanged && (
                 <aside className="blanco-access-notice" aria-label="Board access">
                   <span role="alert">Your access changed</span>

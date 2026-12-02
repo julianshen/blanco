@@ -24,6 +24,7 @@ import {
 import { AlignLeft, Check, Ellipsis, PaintBucket } from "lucide-react";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
+import { notifyAfterCommand, useNotify } from "./notify";
 import { usePhoneLayout } from "./phone-layout";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { sectionName } from "./section-list";
@@ -205,6 +206,7 @@ function menuItem(
 
 export function SelectionBar(): ReactNode {
   const { editor, role, onProblem } = useBoardContext();
+  const notify = useNotify();
   const phone = usePhoneLayout();
   const view = useView(editor);
   const scene = useScene(editor);
@@ -336,6 +338,11 @@ export function SelectionBar(): ReactNode {
   const connect = editor.availability("core.tool.set", { tool: "blanco.chrome.connector" });
   const target = nodes.length === 1 ? nodes[0] : undefined;
   const sections = target ? frameTargets(scene.nodes, target) : [];
+  const announce = (message: string, result: ReturnType<Editor["execute"]>): void => {
+    if (result.ok) void notifyAfterCommand(editor, notify, result.value, message);
+  };
+  const objects = (count: number): string =>
+    `${String(count)} ${count === 1 ? "object" : "objects"}`;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLElement)) return;
@@ -464,7 +471,10 @@ export function SelectionBar(): ReactNode {
           "Duplicate",
           !duplicate.available,
           () => {
-            editor.execute("core.node.duplicate", { ids }, "menu");
+            announce(
+              `Duplicated ${objects(ids.length)}`,
+              editor.execute("core.node.duplicate", { ids }, "menu"),
+            );
           },
           duplicate.available ? undefined : duplicate.reason,
         )}
@@ -477,7 +487,10 @@ export function SelectionBar(): ReactNode {
               sectionName(section),
               !available.available,
               () => {
-                editor.execute(MOVE_TO_FRAME, input, "menu");
+                announce(
+                  `Moved to ${sectionName(section)}`,
+                  editor.execute(MOVE_TO_FRAME, input, "menu"),
+                );
               },
               available.available ? undefined : available.reason,
             );
@@ -496,7 +509,10 @@ export function SelectionBar(): ReactNode {
           allLocked ? "Unlock" : "Lock",
           !lock.available,
           () => {
-            editor.execute("core.lock.set", { ids, locked: !allLocked }, "menu");
+            announce(
+              `${allLocked ? "Unlocked" : "Locked"} ${objects(ids.length)}`,
+              editor.execute("core.lock.set", { ids, locked: !allLocked }, "menu"),
+            );
           },
           lock.available ? undefined : lock.reason,
         )}
@@ -505,7 +521,10 @@ export function SelectionBar(): ReactNode {
           "Delete",
           !remove.available,
           () => {
-            editor.execute("core.node.delete", { ids }, "menu");
+            announce(
+              `Deleted ${objects(ids.length)}`,
+              editor.execute("core.node.delete", { ids }, "menu"),
+            );
           },
           remove.available ? undefined : remove.reason,
         )}

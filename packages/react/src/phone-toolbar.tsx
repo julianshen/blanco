@@ -58,6 +58,11 @@ import { useSearchState } from "./board-search";
 import { sectionName } from "./section-list";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { editableNode } from "./canvas-editing";
+import { notifyAfterCommand, useNotify } from "./notify";
+
+function objectCount(count: number): string {
+  return `${String(count)} ${count === 1 ? "object" : "objects"}`;
+}
 
 export interface PhoneToolbarProps {
   readonly className?: string;
@@ -269,7 +274,7 @@ function PhoneMenuSheet({
   readonly moreAvailability: MoreAvailability | undefined;
   readonly canvasTools: boolean;
   readonly create: (type: string) => void;
-  readonly run: (id: string, input: JsonValue) => boolean;
+  readonly run: (id: string, input: JsonValue, message?: string) => boolean;
   readonly focusBoard: () => void;
   readonly insertActions: ReactNode;
   readonly moreActions: ReactNode;
@@ -286,8 +291,8 @@ function PhoneMenuSheet({
     phone.mode(mode);
     focusBoard();
   };
-  const finish = (id: string, input: JsonValue) => {
-    if (!run(id, input)) return;
+  const finish = (id: string, input: JsonValue, message?: string) => {
+    if (!run(id, input, message)) return;
     phone.update({ menu: null });
     focusBoard();
   };
@@ -504,7 +509,7 @@ function PhoneMenuSheet({
           <PhoneActionButton
             reason={reasonFor(availability?.duplicate)}
             onClick={() => {
-              finish("core.node.duplicate", { ids });
+              finish("core.node.duplicate", { ids }, `Duplicated ${objectCount(ids.length)}`);
             }}
           >
             Duplicate
@@ -514,7 +519,11 @@ function PhoneMenuSheet({
               editor.availability("core.lock.set", { ids, locked: !selected.locked }),
             )}
             onClick={() => {
-              finish("core.lock.set", { ids, locked: !selected.locked });
+              finish(
+                "core.lock.set",
+                { ids, locked: !selected.locked },
+                `${selected.locked ? "Unlocked" : "Locked"} ${objectCount(ids.length)}`,
+              );
             }}
           >
             {selected.locked ? "Unlock" : "Lock"}
@@ -522,7 +531,7 @@ function PhoneMenuSheet({
           <PhoneActionButton
             reason={reasonFor(availability?.delete)}
             onClick={() => {
-              finish("core.node.delete", { ids });
+              finish("core.node.delete", { ids }, `Deleted ${objectCount(ids.length)}`);
             }}
           >
             Delete
@@ -559,7 +568,7 @@ function PhoneMenuSheet({
               key={frame.id}
               reason={reasonFor(availability)}
               onClick={() => {
-                finish(MOVE_TO_FRAME, input);
+                finish(MOVE_TO_FRAME, input, `Moved to ${sectionName(frame)}`);
               }}
             >
               {sectionName(frame)}
@@ -674,6 +683,7 @@ function PhoneTools({
   followSelection,
 }: PhoneToolbarProps): ReactNode {
   const { editor, phone } = useBoardContext();
+  const notify = useNotify();
   const { state: search } = useSearchState();
   const sections = useSections();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
@@ -712,7 +722,7 @@ function PhoneTools({
     const target = stage() ?? root.current?.querySelector<HTMLElement>(".blanco-phone-bar button");
     target?.focus({ preventScroll: true });
   };
-  const run = (id: string, input: JsonValue): boolean => {
+  const run = (id: string, input: JsonValue, message?: string): boolean => {
     const action =
       id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
     const invocation = action === undefined ? undefined : ++latestHistory.current;
@@ -722,6 +732,7 @@ function PhoneTools({
       phone.report(result.problem);
       return false;
     }
+    if (message) void notifyAfterCommand(editor, notify, result.value, message);
     void result.value.receipt?.settled.then((settled) => {
       if (invocation !== undefined && invocation !== latestHistory.current) return;
       if (!settled.ok) phone.report(settled.problem);
@@ -833,7 +844,7 @@ function PhoneTools({
               <PhoneActionButton
                 reason={reasonFor(availability?.duplicate)}
                 onClick={() => {
-                  run("core.node.duplicate", { ids });
+                  run("core.node.duplicate", { ids }, `Duplicated ${objectCount(ids.length)}`);
                 }}
               >
                 Duplicate
@@ -841,7 +852,7 @@ function PhoneTools({
               <PhoneActionButton
                 reason={reasonFor(availability?.delete)}
                 onClick={() => {
-                  run("core.node.delete", { ids });
+                  run("core.node.delete", { ids }, `Deleted ${objectCount(ids.length)}`);
                 }}
               >
                 Delete
