@@ -7,6 +7,7 @@ import type {
   ThreadAnchor,
   ThreadDescription,
 } from "@blanco/model";
+import { Board } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
 import {
   createContext,
@@ -77,6 +78,7 @@ export function SharedComments({
   readonly actorId: Id;
   readonly children: ReactNode;
 }): ReactNode {
+  const beforePanel = Board.usePanel();
   const enabled = session.capabilities.includes("comments");
   const canWrite = session.role !== "viewer";
   const canModerate = session.role === "owner" || session.role === "editor";
@@ -167,6 +169,12 @@ export function SharedComments({
     [session],
   );
 
+  const openDiscussion = () => {
+    beforePanel("comments", () => {
+      setPicking(false);
+      setPanel(null);
+    });
+  };
   const context: Discussion | null = enabled
     ? {
         actorId,
@@ -187,10 +195,12 @@ export function SharedComments({
         },
         place: (anchor) => {
           if (!canWrite) return;
+          openDiscussion();
           setPicking(false);
           setPanel({ kind: "new", target: anchor });
         },
         open: (id) => {
+          openDiscussion();
           rememberFocus();
           setPicking(false);
           setPanel({ kind: "thread", id });
@@ -199,6 +209,7 @@ export function SharedComments({
         toggleList: () => {
           if (panel) close();
           else {
+            openDiscussion();
             rememberFocus();
             setPicking(false);
             setPanel({ kind: "list" });

@@ -9,9 +9,11 @@ export function TooltipProvider({ children }: { readonly children: ReactNode }):
 export function Tooltip({
   children,
   label,
+  accessibleLabel,
 }: {
   readonly children: ReactElement;
   readonly label: string;
+  readonly accessibleLabel?: string;
 }): ReactNode {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   // Keep tooltips in their board and in the toolbar's accessibility subtree.
@@ -25,7 +27,14 @@ export function Tooltip({
         <Primitive.Portal container={container}>
           <Primitive.Content
             className="blanco-ui-tooltip"
-            side={anchor?.closest("header.blanco-header") ? "bottom" : "right"}
+            aria-label={accessibleLabel}
+            side={
+              anchor?.closest(".blanco-header")
+                ? "bottom"
+                : anchor?.closest(".blanco-dock, .blanco-history-tools, .blanco-zoom-tools")
+                  ? "top"
+                  : "right"
+            }
             sideOffset={size.space["2"]}
           >
             {label}

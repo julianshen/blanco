@@ -3,6 +3,9 @@ import { breakpoint, color, shadow, size, type } from "@blanco/theme";
 export const uiCss = `
 [data-blanco-board] {
   --blanco-ui-target: ${String(size["target.min"])}px;
+  --blanco-button-size: ${String(type.button.size)}px;
+  --blanco-button-line: ${String(type.button.lineHeight)};
+  --blanco-button-weight: ${String(type.button.weight)};
 }
 @media (min-width: ${String(breakpoint.desktop.min)}px) and (pointer: fine) {
   [data-blanco-board] { --blanco-ui-target: ${String(size["target.desktop"])}px; }
@@ -61,7 +64,29 @@ export const uiCss = `
   min-inline-size: var(--blanco-ui-target);
   padding: 0;
 }
-[data-blanco-board] .blanco-rail [role="toolbar"] { width: max-content; }
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button {
+  border-radius: ${String(size.radius.md)}px;
+  font-size: ${String(type.button.size)}px;
+  line-height: ${String(type.button.lineHeight)};
+  font-weight: ${String(type.button.weight)};
+}
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button:not(.blanco-ui-icon-button) {
+  padding-inline: ${String(size.space["3"])}px;
+}
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button[data-variant="secondary"] {
+  background: ${color["surface.panel"]};
+  border: thin solid ${color["border.strong"]};
+}
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button:active:not([aria-disabled="true"], :disabled) {
+  box-shadow: inset 0 0 0 2px ${color["border.strong"]};
+}
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px ${color["action.primary"]};
+}
+[data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button:focus-visible {
+  outline-width: 2px;
+  outline-offset: 1px;
+}
 [data-blanco-board] .blanco-ui-icon { flex: none; color: ${color["border.strong"]}; }
 [data-blanco-board] .blanco-ui-tooltip,
 [data-blanco-board] .blanco-ui-menu {

@@ -43,7 +43,7 @@ async function join(page: Page, service: Service, boardId: string, actor: string
 const activity = (page: Page) => page.getByRole("dialog", { name: "Activity", exact: true });
 const feed = (page: Page) => activity(page).getByRole("list", { name: "Recent activity" });
 async function openActivity(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Activity", exact: true }).click({ timeout: 5_000 });
 }
 const card = (page: Page, text = "TR-46 Walking time") =>
@@ -111,11 +111,11 @@ test("TASK-83: card activity and named versions update live across browsers", as
     await expect(ian.getByRole("region", { name: "Whiteboard" })).toBeFocused();
     await expect(inspector.getByText("Latest author: Yuki")).toBeVisible();
 
-    await ian.getByRole("button", { name: "More", exact: true }).click();
+    await ian.getByRole("button", { name: "Board actions", exact: true }).click();
     await ian.getByRole("menuitem", { name: "Versions", exact: true }).click();
     const ownerPanel = ian.getByRole("dialog", { name: "Versions" });
     await expect(ownerPanel.getByText("No named versions yet.")).toBeVisible();
-    await yuki.getByRole("button", { name: "More", exact: true }).click();
+    await yuki.getByRole("button", { name: "Board actions", exact: true }).click();
     await yuki.getByRole("menuitem", { name: "Versions", exact: true }).click();
     const editorPanel = yuki.getByRole("dialog", { name: "Versions" });
     await editorPanel.getByRole("textbox", { name: "Version name" }).fill("Moved to review");

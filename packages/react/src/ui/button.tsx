@@ -46,6 +46,7 @@ type IconButtonProps = Omit<ButtonProps, "children" | "aria-label" | "variant"> 
   readonly name: string;
   readonly icon: Glyph;
   readonly shortcut?: string | undefined;
+  readonly shortcutStyle?: "parentheses";
   readonly reason?: string | undefined;
 };
 
@@ -53,15 +54,21 @@ export function IconButton({
   icon,
   name,
   shortcut,
+  shortcutStyle,
   reason,
   className,
   onClick,
   ...props
 }: IconButtonProps): ReactNode {
   const hint = useId();
-  const label = [name, shortcut, reason].filter(Boolean).join(" · ");
+  const description = [name, shortcut, reason].filter(Boolean).join(" · ");
+  const title =
+    shortcut && shortcutStyle === "parentheses"
+      ? `${name} (${shortcut})`
+      : [name, shortcut].filter(Boolean).join(" · ");
+  const label = reason ? `${title} · ${reason}` : title;
   return (
-    <Tooltip label={label}>
+    <Tooltip label={label} accessibleLabel={description}>
       <Button
         {...props}
         className={["blanco-ui-icon-button", className].filter(Boolean).join(" ")}
@@ -75,7 +82,7 @@ export function IconButton({
       >
         <Icon icon={icon} />
         <span id={hint} hidden>
-          {label}
+          {description}
         </span>
       </Button>
     </Tooltip>

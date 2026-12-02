@@ -266,8 +266,11 @@ async function openBrowserMember(
     return state?.textContent.includes("Synced") === true;
   });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("button", { name: "Object list", exact: true }).click();
-  await page.getByRole("dialog", { name: "Object list" }).waitFor({ timeout: 10_000 });
+  await page
+    .getByRole("dialog", { name: "More", exact: true })
+    .getByRole("button", { name: "Object list", exact: true })
+    .click();
+  await page.getByRole("dialog", { name: "Sections" }).waitFor({ timeout: 10_000 });
   await installVisibleProbe(page);
   return value;
 }

@@ -518,6 +518,9 @@ function Demo({
         moreEntries={[
           {
             label: "Export PNG or SVG",
+            onDismiss: () => {
+              setFileAction(undefined);
+            },
             onSelect: () => {
               setFileAction("picture");
             },
@@ -525,6 +528,9 @@ function Demo({
           { label: "Save editable file", onSelect: saveNative },
           {
             label: "Import .blanco",
+            onDismiss: () => {
+              setFileAction(undefined);
+            },
             onSelect: () => {
               setFileAction("import");
             },
@@ -542,6 +548,9 @@ function Demo({
             Export
           </button>
         }
+        dismissPrimaryPanel={() => {
+          setFileAction(undefined);
+        }}
       />
       <OfflineStatus />
       {fileIssue && (

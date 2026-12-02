@@ -22,7 +22,7 @@ features:
     name: Board header
     aliases: ["title bar", "save status", "the Saved locally label", "members"]
     route: /
-    expect: Shows local or shared mode, one save state and members. Share stays in the row and Versions opens from More. (product p4, p7)
+    expect: Floating board identity, Board outline and Board actions at top left. Members, Search, Comments and Share at top right. Phone keeps its compact header. (R-28, product p4, p7)
 
   - id: board.canvas
     name: Canvas
@@ -34,7 +34,7 @@ features:
     name: Toolbar
     aliases: ["tools", "tool palette", "select tool", "sticky tool"]
     route: /
-    expect: Select, pan, text, sticky, shapes, ink, image, section, connector. Names on hover and focus. A bottom-left pill holds Undo, Redo and Fit. (E-03)
+    expect: Creation dock at bottom centre, with Hand, Image and Section in More. Undo and Redo at bottom left. Zoom and Fit at bottom right. (R-28, E-03)
 
   - id: board.inspector
     name: Inspector

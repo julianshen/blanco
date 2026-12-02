@@ -58,6 +58,11 @@ const layout = {
   "--share-input-size": `${String(typography["input.phone"].size)}px`,
   "--share-radius": `${String(size.radius.lg)}px`,
   "--share-width": `${String(size["inspector.width"] + size.space["6"] * 4)}px`,
+  "--share-desktop-target": `${String(size["target.desktop"])}px`,
+  "--share-button-pad": `${String(size.space["3"])}px`,
+  "--share-button-size": `${String(typography.button.size)}px`,
+  "--share-button-line": String(typography.button.lineHeight),
+  "--share-button-weight": String(typography.button.weight),
 } as React.CSSProperties;
 
 function describe(problem: Problem): string {
@@ -309,7 +314,9 @@ function SharedHeader({
   pending,
   session,
   openShare,
+  dismissShare,
   openVersions,
+  dismissVersions,
   phoneMore,
   showLinks,
   setShowLinks,
@@ -320,13 +327,15 @@ function SharedHeader({
   readonly pending: number;
   readonly session: SharedClientSession;
   readonly openShare: () => void;
+  readonly dismissShare: () => void;
   readonly openVersions: () => void;
+  readonly dismissVersions: () => void;
   readonly phoneMore: () => HTMLButtonElement | null | undefined;
   readonly showLinks: boolean;
   readonly setShowLinks: (open: boolean) => void;
 }): ReactNode {
   const discussion = useDiscussion();
-  const openActivity = useHeaderActivity();
+  const activity = useHeaderActivity();
   const linkPanel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (showLinks) linkPanel.current?.querySelector("a")?.focus({ preventScroll: true });
@@ -348,7 +357,10 @@ function SharedHeader({
         moreTriggerRef={moreTrigger}
         comments={
           discussion
-            ? { expanded: discussion.panelOpen, onClick: discussion.toggleList }
+            ? {
+                expanded: discussion.panelOpen,
+                onClick: discussion.toggleList,
+              }
             : undefined
         }
         primaryAction={
@@ -356,16 +368,19 @@ function SharedHeader({
             Share
           </button>
         }
+        dismissPrimaryPanel={dismissShare}
         moreEntries={[
-          { label: "Versions", onSelect: openVersions },
-          ...(openActivity ? [{ label: "Activity", onSelect: openActivity }] : []),
-          ...(discussion?.canWrite
-            ? [{ label: "Comment", onSelect: discussion.startPicking }]
+          { label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
+          ...(activity
+            ? [{ label: "Activity", onSelect: activity.open, onDismiss: activity.dismiss }]
             : []),
           {
             label: "Board links",
             onSelect: () => {
               setShowLinks(true);
+            },
+            onDismiss: () => {
+              setShowLinks(false);
             },
           },
           ...(canSaveSessionEditableFile(session)
@@ -489,7 +504,13 @@ function ActiveRoom({
                 openShare={() => {
                   setShowShare(true);
                 }}
+                dismissShare={() => {
+                  setShowShare(false);
+                }}
                 openVersions={openVersions}
+                dismissVersions={() => {
+                  setShowVersions(false);
+                }}
                 phoneMore={phoneMore}
                 showLinks={showLinks}
                 setShowLinks={setShowLinks}

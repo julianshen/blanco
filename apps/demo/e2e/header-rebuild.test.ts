@@ -4,8 +4,9 @@ import { launchSharedServer } from "./shared-server-process.test";
 import { identity, request, watchRoom } from "./shared-server-wire.test";
 
 const header = (page: Page) => page.locator("header.blanco-header");
-const more = (page: Page) => header(page).getByRole("button", { name: "More", exact: true });
-const menu = (page: Page) => page.getByRole("menu", { name: "More", exact: true });
+const more = (page: Page) =>
+  header(page).getByRole("button", { name: "Board actions", exact: true });
+const menu = (page: Page) => page.getByRole("menu", { name: "Board actions", exact: true });
 const save = (page: Page) => header(page).getByRole("status", { name: "Save state" });
 
 async function oneRow(page: Page) {
@@ -46,12 +47,13 @@ for (const width of [1100, 1440]) {
     await page.getByRole("button", { name: "Blank board" }).click();
     await expect(save(page)).toHaveText("Saved locally");
     await expect(save(page)).toHaveCount(1);
-    await oneRow(page);
+    await expect(header(page).getByRole("group", { name: "Board identity" })).toBeVisible();
     await tabThrough(page, [
       header(page).getByRole("link", { name: "Your boards" }),
+      header(page).getByRole("button", { name: "Board outline" }),
       header(page).getByRole("button", { name: "Untitled board" }),
-      header(page).getByRole("button", { name: "Search" }),
       more(page),
+      header(page).getByRole("button", { name: "Search" }),
       header(page).getByRole("button", { name: "Export" }),
     ]);
     await more(page).focus();
@@ -101,13 +103,13 @@ for (const width of [1100, 1440]) {
     await choose(page, "Split view");
     const left = page.getByRole("region", { name: "Left view" });
     const right = page.getByRole("region", { name: "Right view" });
-    await left.getByRole("button", { name: "More", exact: true }).click();
-    await expect(left.getByRole("menu", { name: "More", exact: true })).toBeVisible();
-    await expect(right.getByRole("menu", { name: "More", exact: true })).toHaveCount(0);
+    await left.getByRole("button", { name: "Board actions", exact: true }).click();
+    await expect(left.getByRole("menu", { name: "Board actions", exact: true })).toBeVisible();
+    await expect(right.getByRole("menu", { name: "Board actions", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await right.getByRole("button", { name: "More", exact: true }).click();
-    await expect(right.getByRole("menu", { name: "More", exact: true })).toBeVisible();
-    await expect(left.getByRole("menu", { name: "More", exact: true })).toHaveCount(0);
+    await right.getByRole("button", { name: "Board actions", exact: true }).click();
+    await expect(right.getByRole("menu", { name: "Board actions", exact: true })).toBeVisible();
+    await expect(left.getByRole("menu", { name: "Board actions", exact: true })).toHaveCount(0);
   });
 }
 
@@ -177,7 +179,7 @@ test("R-27, product p7, Q-02, Q-04: shared header actions, save state and access
     await expect(avatar).toBeVisible();
     for (const width of [1100, 1440]) {
       await owner.setViewportSize({ width, height: 760 });
-      await oneRow(owner);
+      await expect(header(owner).getByRole("group", { name: "Board identity" })).toBeVisible();
       await expect(
         header(owner).getByRole("button", { name: "Versions", exact: true }),
       ).toHaveCount(0);
@@ -187,10 +189,11 @@ test("R-27, product p7, Q-02, Q-04: shared header actions, save state and access
         await expect(home).toBeFocused();
       } else await home.focus();
       await tabThrough(owner, [
+        header(owner).getByRole("button", { name: "Board outline" }),
+        more(owner),
         avatar,
         header(owner).getByRole("button", { name: "Search" }),
         header(owner).getByRole("button", { name: "Comments" }),
-        more(owner),
         header(owner).getByRole("button", { name: "Share" }),
       ]);
       await more(owner).click();

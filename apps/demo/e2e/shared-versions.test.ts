@@ -41,7 +41,7 @@ async function join(page: Page, service: Service, boardId: string, actor: string
 
 const panel = (page: Page) => page.getByRole("dialog", { name: "Versions", exact: true });
 async function openVersions(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Versions", exact: true }).click({ timeout: 5_000 });
 }
 const card = (page: Page, title = "Walking time") =>

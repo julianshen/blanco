@@ -21,14 +21,14 @@ test("C-07: real shared sessions show remote overlays and clear them on close wi
     });
   await expect.poll(pixels).toBe(0);
   const source = alice.getByRole("region", { name: "Whiteboard" });
-  await source.click({ position: { x: 40, y: 40 } });
+  await source.click({ position: { x: 40, y: 72 } });
   // This point is beyond the card in the destination view. It proves cursor pixels were painted.
-  await source.hover({ position: { x: 150, y: 40 } });
+  await source.hover({ position: { x: 150, y: 72 } });
   const cursorPixels = () =>
     overlay.evaluate((el: HTMLCanvasElement) =>
       el
         .getContext("2d")
-        ?.getImageData(145, 35, 40, 45)
+        ?.getImageData(145, 67, 40, 45)
         .data.some((value, i) => i % 4 === 3 && value > 0),
     );
   await expect.poll(cursorPixels).toBe(true);

@@ -1,4 +1,5 @@
-import { connectorEndpoint, jsonEndpoint } from "./phone-geometry";
+import { connectorEndpoint, jsonEndpoint, nodeTransform } from "./phone-geometry";
+import { applyTransform, invertTransform } from "@blanco/geometry";
 import type {
   CommandSource,
   Editor,
@@ -7,13 +8,14 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import type { Endpoint, JsonValue, Point } from "@blanco/model";
+import type { Endpoint, JsonValue, Point, SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
 const PAN = "blanco.chrome.pan";
 const CONNECTOR = "blanco.chrome.connector";
+const PEN = "blanco.chrome.pen";
 
 /** [draft] Tool switches use the tool ID as the remapping key. Other shortcuts use command IDs. */
 export const BOARD_SHORTCUT_IDS = {
@@ -25,19 +27,23 @@ export const BOARD_SHORTCUT_IDS = {
   undo: "core.history.undo",
   redo: "core.history.redo",
   connector: CONNECTOR,
+  pen: PEN,
 } as const;
 
 export const tools = {
   select: { name: "Select", icon: "↖", shortcut: "V" },
-  pan: { name: "Pan", icon: "✥", shortcut: "H" },
-  shape: { name: "Shapes", icon: "□", shortcut: "" },
+  pan: { name: "Hand", icon: "✥", shortcut: "H" },
+  shape: { name: "Shapes", icon: "□", shortcut: "R" },
   sticky: { name: "Sticky note", icon: "▤", shortcut: "N" },
   text: { name: "Text", icon: "T", shortcut: "T" },
-  connector: { name: "Connector", icon: "↗", shortcut: "" },
+  connector: { name: "Connector", icon: "↗", shortcut: "C" },
+  pen: { name: "Pen", icon: "✎", shortcut: "D" },
+  section: { name: "Section", icon: "", shortcut: "" },
   escape: { name: "Exit current mode", icon: "↪", shortcut: "Esc" },
   undo: { name: "Undo", icon: "↶", shortcut: "Ctrl/Cmd+Z" },
   redo: { name: "Redo", icon: "↷", shortcut: "Ctrl/Cmd+Shift+Z" },
   fit: { name: "Fit", icon: "⛶", shortcut: "" },
+  fitSelection: { name: "Fit selection", icon: "", shortcut: "" },
 } as const;
 export type Action = keyof typeof tools;
 
@@ -82,6 +88,7 @@ export function actionCommand(
     case "pan":
     case "text":
     case "connector":
+    case "pen":
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
     case "escape":
       return editor.view().groupPath.length
@@ -92,13 +99,17 @@ export function actionCommand(
       return { id: BOARD_SHORTCUT_IDS[action], input: {} };
     case "fit":
       return { id: "core.view.fit", input: { target: "board" } };
+    case "fitSelection":
+      return { id: "core.view.fit", input: { target: "selection" } };
     case "sticky":
+    case "section":
     case "shape": {
       const scene = editor.session.snapshot().scene;
       const activeGroup = editor.view().groupPath.at(-1) ?? null;
       const n = scene.nodes.filter((node) => node.parentId === activeGroup).length;
       const unit = size["header.height"];
-      const type = action === "sticky" ? "core.sticky" : shape;
+      const type =
+        action === "sticky" ? "core.sticky" : action === "section" ? "core.section" : shape;
       return {
         id: "core.node.create",
         input: {
@@ -110,7 +121,69 @@ export function actionCommand(
   }
 }
 
-/** [draft] Camera pan and a connector with port-aware endpoints. */
+function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
+  let stroke: { readonly node: SceneNode; readonly points: Point[] } | null = null;
+  const append = (context: ToolContext, pointer: ToolPointer) => {
+    if (!stroke) return;
+    const { node, points } = stroke;
+    const inverse = invertTransform(
+      nodeTransform(context.session.snapshot().scene.nodes, node.parentId),
+    );
+    const point = inverse.ok ? applyTransform(inverse.value, pointer.world) : pointer.world;
+    const last = points.at(-1);
+    if (last?.x === point.x && last.y === point.y) return;
+    points.push(point);
+    context.setPreview({
+      nodes: [{ ...node, props: { ...node.props, points: points.flatMap(({ x, y }) => [x, y]) } }],
+      edges: [],
+    });
+  };
+  return {
+    id: PEN,
+    onPointerDown(context, pointer) {
+      const definition = context.shape("core.freehand");
+      if (!definition || (pointer.buttons & 1) === 0) return;
+      stroke = {
+        node: {
+          ...definition.defaults(),
+          id: context.newId(),
+          type: definition.type,
+          v: definition.v,
+          order: "a0",
+          parentId: context.view.groupPath.at(-1) ?? null,
+          assetIds: [],
+        },
+        points: [],
+      };
+      append(context, pointer);
+    },
+    onPointerMove: append,
+    onPointerUp(context, pointer) {
+      append(context, pointer);
+      context.setPreview(null);
+      const finished = stroke;
+      stroke = null;
+      const first = finished?.points[0];
+      if (!finished || !first || finished.points.length < 2) return;
+      const { x, y } = first;
+      execute(
+        "core.node.create",
+        {
+          type: finished.node.type,
+          pose: { x, y },
+          props: { points: finished.points.flatMap((point) => [point.x - x, point.y - y]) },
+        },
+        "toolbar",
+      );
+    },
+    cancel(context) {
+      stroke = null;
+      context.setPreview(null);
+    },
+  };
+}
+
+/** [draft] Camera pan, a port-aware connector, and freehand drawing. */
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
   currentEditor: () => Editor,
@@ -193,9 +266,16 @@ export function chromeTools(
         first.value();
         return second;
       }
+      const third = registry.registerTool(penTool(execute));
+      if (!third.ok) {
+        second.value();
+        first.value();
+        return third;
+      }
       return {
         ok: true,
         value: () => {
+          third.value();
           second.value();
           first.value();
         },

@@ -340,7 +340,7 @@ export function ShareDialog({
                     void copy(generated.link);
                   }}
                 >
-                  Copy
+                  Copy link
                 </button>
               </div>
               {copied && <output>Link copied</output>}

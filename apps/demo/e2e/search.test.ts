@@ -58,7 +58,11 @@ test("TASK-84 E-06: desktop search focuses a card and restores the exact prior v
   await page.keyboard.press("Tab");
   await expect(header.getByRole("link", { name: "Your boards" })).toBeFocused();
   await page.keyboard.press("Tab");
+  await expect(header.getByRole("button", { name: "Board outline" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(header.getByRole("heading").getByRole("button")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("button", { name: "Board actions" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(search).toBeFocused();
   const title = await header.getByRole("heading").boundingBox();

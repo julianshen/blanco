@@ -99,7 +99,7 @@ test("D-02, A-01: native import opens a new board, survives reload, and keeps th
   const originalUrl = page.url();
   const original = await page.evaluate(() => window.__blancoTest!.snapshot());
   const download = await downloadAs(page, "Editable file (.blanco)");
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import .blanco", exact: true }).click();
   await page.getByLabel("Import .blanco").setInputFiles(await download.path());
   await expect(page).toHaveURL(/#board\//);
@@ -130,7 +130,7 @@ test("D-02: corrupt import reports the native problem and leaves the open board 
   await createStickies(page);
   const originalUrl = page.url();
   const original = await page.evaluate(() => window.__blancoTest!.snapshot());
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import .blanco", exact: true }).click();
   await page.getByLabel("Import .blanco").setInputFiles({
     name: "corrupt.blanco",
@@ -350,7 +350,7 @@ test("TASK52-01: native copy keeps opaque records and Duplicate explains why it 
   const decoded = readNativeFile(await readDownload(exported));
   if (!decoded.ok) throw new Error(decoded.problem.message);
   expect(canonicalJson(decoded.value.scene)).toBe(canonicalJson(original));
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import .blanco", exact: true }).click();
   await page.getByLabel("Import .blanco").setInputFiles(await exported.path());
   await expect.poll(async () => (await snapshot()).id).not.toBe(original.id);

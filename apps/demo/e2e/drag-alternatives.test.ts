@@ -610,7 +610,7 @@ test("TASK-67: desktop Shift-click and phone Select multiple change only view se
 }) => {
   const desktop = { page, phone: false };
   const initial = await blank(desktop, 2);
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   const right = page.getByRole("region", { name: "Right view" });
   const canvas = right.getByRole("region", { name: "Whiteboard" });
@@ -652,7 +652,13 @@ test("TASK-67: a pan drag, desktop scroll and phone Pan down have the same camer
 }) => {
   const desktop = { page, phone: false };
   const before = await blank(desktop);
-  await press(desktop, page.getByRole("button", { name: "Pan", exact: true }));
+  await press(
+    desktop,
+    page
+      .getByRole("toolbar", { name: "Board tools" })
+      .getByRole("button", { name: "More", exact: true }),
+  );
+  await press(desktop, page.getByRole("menuitem", { name: "Hand (H)", exact: true }));
   const moves = () => page.evaluate(() => window.__blancoTest?.camera());
   await canvasDrag(page, { x: 180, y: 365 }, { x: 180, y: 321 }, async () => {
     expect(await fixtureState(page, "demo")).toEqual(before);

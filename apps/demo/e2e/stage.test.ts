@@ -61,6 +61,7 @@ test("arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchor
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fit board", exact: true }).click();
   await page.screenshot({ path: "test-results/stage-demo.png" });
   expect(errors).toEqual([]);
   await page.evaluate(() => window.__blancoTest!.close());
@@ -163,7 +164,11 @@ test("D-03, TASK-18: reload stays writable via Web Locks; second tab is read-onl
   const readOnlyTools = page2.getByRole("toolbar", { name: "Board tools" }).getByRole("button");
   await expect(readOnlyTools).toHaveCount(2);
   await expect(readOnlyTools.nth(0)).toHaveAccessibleName("Select");
-  await expect(readOnlyTools.nth(1)).toHaveAccessibleName("Pan");
+  await expect(readOnlyTools.nth(1)).toHaveAccessibleName("More");
+  await readOnlyTools.nth(1).click();
+  const menu = page2.getByRole("menu", { name: "More tools" });
+  await expect(menu.getByRole("menuitem")).toHaveCount(1);
+  await expect(menu.getByRole("menuitem", { name: "Hand (H)" })).toBeVisible();
 
   await page.close();
   await page2.reload();
@@ -209,35 +214,32 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
   await openBlank(page);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const toolbar = page.getByRole("toolbar", { name: "Board tools" });
-  const names = [
-    "Select",
-    "Pan",
-    "Shapes",
-    "Sticky note",
-    "Text",
-    "Connector",
-    "Exit current mode",
-  ];
+  const names = ["Select", "Sticky note", "Text", "Shapes", "Pen", "Connector", "More"];
   const tree = await toolbar.ariaSnapshot();
   for (const name of names) expect(tree).toContain(`button "${name}"`);
-  const history = await page.getByRole("toolbar", { name: "History and zoom" }).ariaSnapshot();
-  for (const name of ["Undo", "Redo", "Fit"]) expect(history).toContain(`button "${name}"`);
+  const history = await page.getByRole("toolbar", { name: "History" }).ariaSnapshot();
+  for (const name of ["Undo", "Redo"]) expect(history).toContain(`button "${name}"`);
+  const zoom = await page.getByRole("toolbar", { name: "Zoom" }).ariaSnapshot();
+  for (const name of ["Zoom out", "Zoom in", "Fit"]) expect(zoom).toContain(`button "${name}"`);
 
   for (const control of [
     page.getByRole("link", { name: "Your boards" }),
+    page.getByRole("button", { name: "Board outline" }),
     page.getByRole("heading", { name: "Untitled board" }).getByRole("button"),
+    page.getByRole("button", { name: "Board actions" }),
     page.getByRole("button", { name: "Search", exact: true }),
-    page.getByRole("button", { name: "More", exact: true }),
     page.getByRole("button", { name: "Export", exact: true }),
   ]) {
     await page.keyboard.press("Tab");
     await expect(control).toBeFocused();
   }
-  for (const name of names.slice(0, 4)) {
+  for (const name of names.slice(0, 2)) {
     await page.keyboard.press("Tab");
     await expect(toolbar.getByRole("button", { name, exact: true })).toBeFocused();
   }
-  await expect(toolbar.getByRole("tooltip", { name: "Sticky note · N" })).toBeVisible();
+  await expect(
+    toolbar.locator(".blanco-ui-tooltip").filter({ hasText: "Sticky note (N)" }),
+  ).toBeVisible();
   await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
@@ -267,7 +269,15 @@ test("E-01, E-04: Pan changes the camera only and Connector accepts two clicks",
   await expect(page.getByRole("heading", { name: "Untitled board" })).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("h");
-  await expect(page.getByRole("button", { name: "Pan" })).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("toolbar", { name: "Board tools" })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await expect(page.getByRole("menuitem", { name: "Hand (H)" })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await page.keyboard.press("Escape");
   await page.mouse.move(500, 400);
   await page.mouse.down();
   await page.mouse.move(568, 440);

@@ -8,18 +8,24 @@ export function Menu({
   children,
   buttonGroup = false,
   placement = "rail",
+  onOpenChange,
 }: {
   readonly trigger: ReactElement;
   readonly label: string;
   readonly children: ReactNode;
   readonly buttonGroup?: boolean;
-  readonly placement?: "rail" | "header";
+  readonly placement?: "rail" | "header" | "dock";
+  readonly onOpenChange?: (open: boolean) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  const changeOpen = (value: boolean) => {
+    setOpen(value);
+    onOpenChange?.(value);
+  };
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const container = anchor?.closest("[data-blanco-board]");
   return (
-    <Primitive.Root open={open} onOpenChange={setOpen} modal={false}>
+    <Primitive.Root open={open} onOpenChange={changeOpen} modal={false}>
       <Primitive.Trigger
         asChild
         ref={setAnchor}
@@ -29,16 +35,16 @@ export function Menu({
           event.preventDefault();
         }}
         onClick={() => {
-          setOpen(!open);
+          changeOpen(!open);
         }}
         onContextMenu={(event) => {
           event.preventDefault();
-          setOpen(true);
+          changeOpen(true);
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowRight") {
             event.preventDefault();
-            setOpen(true);
+            changeOpen(true);
           }
         }}
       >
@@ -48,8 +54,8 @@ export function Menu({
         <Primitive.Portal container={container}>
           <Primitive.Content
             className="blanco-ui-menu"
-            side={placement === "header" ? "bottom" : "right"}
-            align={placement === "header" ? "end" : "start"}
+            side={placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"}
+            align={placement === "header" ? "end" : placement === "dock" ? "center" : "start"}
             sideOffset={size.space["2"]}
             role={buttonGroup ? "group" : "menu"}
             aria-label={label}

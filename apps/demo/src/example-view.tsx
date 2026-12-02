@@ -13,6 +13,7 @@ import type { Session } from "@blanco/session";
 import { size } from "@blanco/theme";
 import { useState, type ReactNode } from "react";
 import { ActivityInspector } from "./shared-activity";
+import { useDiscussion } from "./shared-comments";
 import { CommentCanvasLayer, CommentDiagramSurface } from "./comment-surfaces";
 import { demoActorId, examples, type ExampleId } from "./examples";
 
@@ -82,6 +83,7 @@ export function ExampleContents({
   readonly moreActions?: ReactNode;
 }): ReactNode {
   const editor = useEditor();
+  const discussion = useDiscussion();
   const [canvas, setCanvas] = useState(false);
   const custom = diagram(editor, example);
   const searchTarget = useBoardSearchTarget();
@@ -111,6 +113,28 @@ export function ExampleContents({
       {toggle}
     </>
   );
+  const comment = discussion?.canWrite
+    ? {
+        active: discussion.picking,
+        onClick: discussion.startPicking,
+      }
+    : undefined;
+  const placement = exampleSelectTool(example.kind);
+  const insertEntries = placement
+    ? [
+        {
+          label:
+            example.kind === "fab"
+              ? "Fab placement"
+              : example.kind === "rack"
+                ? "Rack placement"
+                : "Sequence timeline",
+          onSelect: () => {
+            editor.execute("core.tool.set", { tool: placement }, "toolbar");
+          },
+        },
+      ]
+    : [];
   const contents = showingDiagram ? (
     <>
       <div className="demo-diagram-toggle">{toggle}</div>
@@ -123,13 +147,19 @@ export function ExampleContents({
         </div>
         <ActivityInspector />
       </main>
-      {primary && <Board.Toolbar insertOnly insertImage={insertImage} />}
+      {primary && <Board.Toolbar insertOnly insertImage={insertImage} comment={comment} />}
       <Board.Phone followSelection moreActions={more} />
     </>
   ) : (
     <>
       {primary ? (
-        <Board.Toolbar insertImage={insertImage} insertActions={insertActions} moreActions={more} />
+        <Board.Toolbar
+          insertImage={insertImage}
+          insertActions={insertActions}
+          moreActions={more}
+          comment={comment}
+          insertEntries={insertEntries}
+        />
       ) : (
         <Board.Phone moreActions={more} />
       )}

@@ -100,6 +100,16 @@
   background: var(--split-panel);
 }
 
+[data-blanco-board]:not([data-blanco-phone]) .demo-host-actions {
+  margin-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
+}
+
+.demo-views[data-layout="split"] [data-blanco-board]:not([data-blanco-phone]) .blanco-dock {
+  inset-block-end: calc(
+    var(--blanco-shell-inset) + var(--blanco-ui-target) + 2 * var(--blanco-shell-gap)
+  );
+}
+
 @media (width < 600px) {
   .demo-views[data-layout="split"] {
     grid-template-columns: minmax(0, 1fr);

@@ -44,6 +44,17 @@
   padding: var(--shared-gap);
 }
 
+[data-blanco-board]:not([data-blanco-phone]) .demo-header-notices,
+[data-blanco-board]:not([data-blanco-phone]) .demo-board-links {
+  position: absolute;
+  inset-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
+}
+
+[data-blanco-board]:not([data-blanco-phone]) .demo-header-notices {
+  inset-inline-start: var(--blanco-shell-inset);
+  max-inline-size: calc(100% - 2 * var(--blanco-shell-inset));
+}
+
 .demo-shared-overflow {
   display: flex;
   flex: 0 0 100%;
@@ -78,8 +89,18 @@
   display: grid;
 }
 
-.demo-shared .demo-diagram {
+[data-blanco-phone] .demo-diagram {
   padding-block-start: var(--shared-gap);
+}
+
+@media (width >= 1024px) and (pointer: fine) {
+  .demo-share-dialog button {
+    min-height: var(--share-desktop-target);
+    padding-inline: var(--share-button-pad);
+    font-size: var(--share-button-size);
+    line-height: var(--share-button-line);
+    font-weight: var(--share-button-weight);
+  }
 }
 
 [data-blanco-phone] .demo-shared-image-notices {

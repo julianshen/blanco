@@ -151,8 +151,9 @@ const headerStyle: CSSProperties = {
 const headerTitleStyle: CSSProperties = {
   minWidth: 0,
   overflowWrap: "anywhere",
-  fontSize: typography.bodyStrong.size,
-  fontWeight: typography.bodyStrong.weight,
+  fontSize: typography.title.size,
+  fontWeight: typography.title.weight,
+  lineHeight: typography.title.lineHeight,
 };
 const disclosureStyle: CSSProperties = { display: "grid", gap: size.space["2"] };
 const disclosureButtonStyle: CSSProperties = {
@@ -310,12 +311,21 @@ function nodeTitle(editor: Editor, node: SceneNode): string {
 function InspectorHeader({
   title,
   onClose,
+  inset = true,
 }: {
   readonly title: string;
   readonly onClose: (() => void) | undefined;
+  readonly inset?: boolean;
 }): ReactNode {
   return (
-    <header className="blanco-inspector-header" style={headerStyle}>
+    <header
+      className="blanco-inspector-header"
+      style={
+        inset
+          ? { ...headerStyle, paddingBlock: size.space["1"], paddingInline: size.space["4"] }
+          : headerStyle
+      }
+    >
       <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <div style={headerTitleStyle}>{title}</div>
       </div>
@@ -729,7 +739,7 @@ function DefaultInspector({
             data-blanco-inspector-node={node.id}
             style={retained ? { ...sectionStyle, outline: rejectedOutline } : sectionStyle}
           >
-            {showHeader && <InspectorHeader title={title} onClose={onClose} />}
+            {showHeader && <InspectorHeader title={title} onClose={onClose} inset={false} />}
             {retained && <p id={deletedLabel}>Deleted</p>}
             {!shape ? (
               <UnknownPlaceholder node={node} />

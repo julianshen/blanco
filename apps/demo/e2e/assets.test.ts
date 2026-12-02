@@ -81,7 +81,11 @@ test("RV30-04, RV30-05: Insert image is keyboard focusable and surfaces file rea
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page).toHaveURL(/#board\//);
 
-  await page.getByRole("button", { name: "Insert", exact: true }).press("Enter");
+  await page
+    .getByRole("toolbar", { name: "Board tools" })
+    .getByRole("button", { name: "More", exact: true })
+    .press("Enter");
+  await page.keyboard.press("ArrowDown");
   const insertImage = page.getByRole("menuitem", { name: "Insert image", exact: true });
   await expect(insertImage).toBeFocused();
   const chooser = page.waitForEvent("filechooser");

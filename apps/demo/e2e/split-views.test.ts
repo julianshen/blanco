@@ -5,7 +5,7 @@ async function split(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
   await expect(page.getByRole("region", { name: "Whiteboard" })).toHaveCount(2);
 }
@@ -47,7 +47,11 @@ test("D-05: split views share edits and isolate selection, camera, shortcuts and
     await page.mouse.move(bounds.x + x + dx, bounds.y + y + dy, { steps: 6 });
     await page.mouse.up();
   };
-  await left.getByRole("button", { name: "Pan", exact: true }).click();
+  await left
+    .getByRole("toolbar", { name: "Board tools" })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await left.getByRole("menuitem", { name: "Hand (H)", exact: true }).click();
   await drag(420, 525, 30, 35);
   const camera = (await state("left"))?.view.camera;
   expect(camera).toMatchObject({ offsetX: 30, offsetY: 35 });
@@ -73,7 +77,7 @@ test("D-05: split views share edits and isolate selection, camera, shortcuts and
 
   const oldLeft = await page.evaluateHandle(() => window.__blancoSplitViews?.get("left"));
   expect(await oldLeft.evaluate((read) => read?.().selectAvailable)).toBe(true);
-  await left.getByRole("button", { name: "More", exact: true }).click();
+  await left.getByRole("button", { name: "Board actions", exact: true }).click();
   await left.getByRole("menuitem", { name: "Close left view", exact: true }).click();
   await expect(left).toHaveCount(0);
   await expect.poll(() => state("left")).toBeUndefined();

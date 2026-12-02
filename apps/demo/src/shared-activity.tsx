@@ -24,6 +24,7 @@ interface ActivityView {
   readonly session: SharedClientSession;
   readonly opened: boolean;
   readonly open: () => void;
+  readonly dismiss: () => void;
   readonly trigger: RefObject<HTMLButtonElement | null>;
 }
 
@@ -88,6 +89,9 @@ export function ActivityHost({
         open: () => {
           setOpened(true);
         },
+        dismiss: () => {
+          setOpened(false);
+        },
       }}
     >
       {children}
@@ -96,8 +100,8 @@ export function ActivityHost({
   );
 }
 
-export function useHeaderActivity(): (() => void) | undefined {
-  return useContext(ActivityContext)?.open;
+export function useHeaderActivity(): ActivityView | null {
+  return useContext(ActivityContext);
 }
 
 export function ActivityAction({ phone = false }: { readonly phone?: boolean }): ReactNode {

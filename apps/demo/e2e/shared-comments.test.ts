@@ -111,8 +111,10 @@ test("TASK-80: Ian and Yuki share a card pin, keep a composing reply, and export
     const yukiWire = await openRoom(yuki, service, boardId, "yuki");
     const before = await frozenExport(service, boardId, token, "Before comments");
 
-    await ian.getByRole("button", { name: "More", exact: true }).click();
-    await ian.getByRole("menuitem", { name: "Comment", exact: true }).click();
+    await ian
+      .getByRole("toolbar", { name: "Board tools" })
+      .getByRole("button", { name: "Comment", exact: true })
+      .click();
     await card(ian).click();
     await writeFirst(ian, "Check the walking-time estimate");
     await pin(yuki).click();

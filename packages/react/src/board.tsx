@@ -17,7 +17,7 @@ import type { NodeTextAddress, Pose, Problem, Scene, SceneNode } from "@blanco/m
 import { color, font, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
-import { Header, Toolbar } from "./board-chrome";
+import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import { Inspector } from "./panels";
 import { ObjectList } from "./section-list";
@@ -482,6 +482,7 @@ export const Board: Omit<BoardComponents, "Toolbar"> & {
   readonly Search: typeof SearchTrigger;
   readonly Toolbar: typeof Toolbar;
   readonly Phone: typeof PhoneToolbar;
+  readonly usePanel: typeof useBoardPanel;
 } = {
   Canvas,
   Header,
@@ -491,4 +492,5 @@ export const Board: Omit<BoardComponents, "Toolbar"> & {
   Phone: PhoneToolbar,
   Search: SearchTrigger,
   Sections: SectionsTrigger,
+  usePanel: useBoardPanel,
 };

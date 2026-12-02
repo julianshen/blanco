@@ -8,6 +8,8 @@ export const chromeCss = `
   --header-action: ${color["action.primary"]};
   --header-on-action: ${color["text.onPrimary"]};
   --header-action-radius: ${String(size.radius.sm)}px;
+  --blanco-shell-inset: ${String(size.space["3"])}px;
+  --blanco-shell-gap: ${String(size.space["2"])}px;
   position: relative;
   width: 100%;
   height: 100%;
@@ -27,8 +29,45 @@ export const chromeCss = `
   background: ${color["surface.panel"]};
   border-bottom: ${String(thin)}px solid ${color["border.default"]};
 }
-@media (min-width: ${String(breakpoint.desktop.min)}px) {
-  .blanco-header { block-size: ${String(size["header.height"])}px; flex-wrap: nowrap; }
+.blanco-header--floating {
+  --header-action-radius: ${String(size.radius.md)}px;
+  position: absolute;
+  inset: var(--blanco-shell-inset) var(--blanco-shell-inset) auto;
+  padding: 0;
+  border: 0;
+  min-height: 0;
+  align-items: flex-start;
+  gap: ${String(size.space["5"])}px;
+  background: transparent;
+  pointer-events: none;
+}
+.blanco-header--floating :is(.blanco-header-identity, .blanco-header-actions) {
+  pointer-events: auto;
+  padding: ${String(size.space["1"])}px;
+}
+.blanco-header--floating .blanco-header-identity { max-inline-size: 67%; }
+.blanco-header--floating .blanco-header-logo { inline-size: var(--blanco-ui-target); block-size: var(--blanco-ui-target); }
+.blanco-header--floating :is(.blanco-brand, .blanco-document-kind) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.blanco-header--floating .blanco-save { min-inline-size: 0; }
+.blanco-header--floating .blanco-role { flex: none; }
+.blanco-tablet-follow {
+  position: absolute;
+  inset-block-start: calc(100% + var(--blanco-shell-gap));
+  inset-inline-end: 0;
+  display: flex;
+  gap: var(--blanco-shell-gap);
+  align-items: center;
+  padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+}
+@media (width < ${String(breakpoint.tablet.min + 100)}px) {
+  .blanco-header--floating { gap: var(--blanco-shell-gap); }
+  .blanco-header--floating .blanco-role { position: absolute; clip-path: inset(50%); }
 }
 .blanco-header-identity, .blanco-header-actions {
   display: flex;
@@ -125,18 +164,42 @@ export const chromeCss = `
   color: ${color["text.warning"]};
   background: ${color["surface.warningSubtle"]};
 }
-.blanco-history-tools {
-  position: absolute;
-  z-index: 2;
-  inset-block-end: ${String(size.space["3"])}px;
-  inset-inline-start: ${String(size.space["3"])}px;
+.blanco-header--floating :is(.blanco-header-identity, .blanco-header-actions),
+.blanco-dock, .blanco-history-tools, .blanco-zoom-tools {
   display: flex;
-  gap: ${String(size.space["1"])}px;
-  padding: ${String(size.space["1"])}px;
-  border: thin solid ${color["border.subtle"]};
-  border-radius: ${String(size.radius.pill)}px;
+  align-items: center;
+  gap: var(--blanco-shell-gap);
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.lg)}px;
   background: ${color["surface.panel"]};
   box-shadow: ${shadow.float};
+}
+.blanco-dock, .blanco-history-tools, .blanco-zoom-tools {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: var(--blanco-shell-inset);
+  padding: ${String(size.space["1"])}px;
+}
+.blanco-history-tools { inset-inline-start: var(--blanco-shell-inset); }
+.blanco-history-tools[hidden] { display: none; }
+.blanco-zoom-tools {
+  inset-inline-end: var(--blanco-shell-inset);
+  font-size: ${String(type.metadata.size)}px;
+  line-height: ${String(type.metadata.lineHeight)};
+  font-variant-numeric: tabular-nums;
+}
+.blanco-zoom-tools [aria-label="Zoom level"] {
+  min-inline-size: ${String(size.space["6"])}px;
+  text-align: center;
+}
+.blanco-dock {
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+@media (${String(breakpoint.tablet.min)}px <= width < ${String(breakpoint.tablet.min + 240)}px) {
+  .blanco-dock {
+    inset-block-end: calc(var(--blanco-shell-inset) + var(--blanco-ui-target) + ${String(size.space["4"])}px);
+  }
 }
 .blanco-header h1 {
   margin: 0;
@@ -171,83 +234,33 @@ export const chromeCss = `
 .blanco-save[data-state="confirmed"] { background: ${color["surface.successSubtle"]}; color: ${color["text.success"]}; }
 .blanco-save[data-state="warning"] { background: ${color["surface.warningSubtle"]}; color: ${color["text.warning"]}; }
 .blanco-save[data-state="error"] { background: ${color["surface.dangerSubtle"]}; color: ${color["text.danger"]}; }
-.blanco-rail {
-  position: absolute;
-  z-index: 1;
-  inset-inline-start: ${String(size.space["3"])}px;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.blanco-rail [role="toolbar"], .blanco-shapes {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: ${String(size.space["1"])}px;
-  box-sizing: border-box;
-  width: ${String(size["toolRail.width"])}px;
-  padding: ${String(size.space["1"])}px;
-  border: thin solid ${color["border.subtle"]};
-  border-radius: ${String(size.radius.lg)}px;
-  box-shadow: ${shadow.float};
-  background: ${color["surface.panel"]};
-}
 .blanco-tool { position: relative; }
-.blanco-rail-divider {
-  align-self: stretch;
-  border-block-start: thin solid ${color["border.subtle"]};
-}
-.blanco-rail button {
-  display: grid;
-  place-items: center;
-  border: ${String(thin)}px solid transparent;
-  border-radius: ${String(size.radius.sm)}px;
-  min-height: ${String(size["target.desktop"])}px;
-  min-width: ${String(size["target.desktop"])}px;
-  background: ${color["surface.panel"]};
-  color: ${color["text.primary"]};
-  font: inherit;
-  cursor: pointer;
-}
-.blanco-tool > button { font-size: ${String(type.title.size)}px; }
-.blanco-rail button:hover { background: ${color["surface.sunken"]}; }
-.blanco-rail button[aria-pressed="true"] {
-  background: ${color["surface.primarySubtle"]};
-  border-color: ${color["action.primary"]};
-  color: ${color["text.link"]};
-}
-.blanco-rail button[aria-disabled="true"] {
-  color: ${color["text.secondary"]};
-  background: ${color["surface.sunken"]};
-  cursor: default;
-}
-.blanco-rail button:focus-visible, .blanco-root [data-blanco-stage]:focus-visible {
+.blanco-root [data-blanco-stage]:focus-visible {
   outline: ${String(focus)}px solid ${color["focus.ring"]};
   outline-offset: ${String(focus)}px;
 }
-.blanco-tooltip, .blanco-shapes, .blanco-feedback {
+.blanco-feedback {
   position: absolute;
-  inset-inline-start: calc(100% + ${String(size.space["2"])}px);
-  top: 0;
+  inset-inline-start: 0;
+  inset-block-end: calc(100% + var(--blanco-shell-gap));
   width: max-content;
+  max-width: ${String(size["inspector.width"])}px;
   border: ${String(thin)}px solid ${color["border.default"]};
-  border-radius: ${String(size.radius.sm)}px;
+  border-radius: ${String(size.radius.md)}px;
   background: ${color["surface.panel"]};
   padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
 }
-.blanco-shapes { align-items: stretch; }
-.blanco-shapes button { width: 100%; font: inherit; }
-.blanco-tooltip { visibility: hidden; pointer-events: none; }
-.blanco-tool > button:not([aria-expanded="true"]):is(:hover,:focus-visible) + .blanco-tooltip {
-  visibility: visible;
-}
-.blanco-feedback {
-  top: auto;
-  bottom: 0;
-  max-width: ${String(size["inspector.width"])}px;
-}
 .blanco-feedback:empty { visibility: hidden; }
-@media (pointer: coarse) {
-  .blanco-rail button { min-height: ${String(size["target.min"])}px; min-width: ${String(size["target.min"])}px; }
-  .blanco-rail [role="toolbar"] { width: max-content; }
+[data-blanco-sections="present"] :is(.blanco-dock, .blanco-history-tools, .blanco-zoom-tools) {
+  visibility: hidden;
+}
+[data-blanco-tablet]:is(:not([data-blanco-sections="closed"]), :has(.blanco-search-panel, .blanco-search-result)) .blanco-desktop-inspector {
+  display: none;
+}
+.blanco-desktop-inspector .blanco-inspector-panel label:has(input[type="checkbox"]) {
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: ${String(type.body.size)}px;
+  font-weight: ${String(type.body.weight)};
 }
 `;

@@ -15,11 +15,13 @@ import {
 import {
   Diamond,
   Ellipsis,
+  ListTree,
   MessageCircle,
+  Minus,
+  Pen,
   Plus,
   Search,
   Hand,
-  LogOut,
   Maximize,
   MousePointer2,
   Redo2,
@@ -29,6 +31,7 @@ import {
   StickyNote,
   Type,
   Undo2,
+  Users,
 } from "lucide-react";
 import { Button, Icon, IconButton, type Glyph } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
@@ -37,7 +40,9 @@ import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Result, Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
+import { breakpoint } from "@blanco/theme";
 import { useAvailabilitySnapshot } from "./availability";
+import { boardElements } from "./board-dom";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import {
   actionCommand,
@@ -80,6 +85,10 @@ interface Chrome {
   readonly shortcuts: Readonly<Record<string, string>> | undefined;
   readonly problem: Problem | null;
   readonly feedback: string;
+  readonly tablet: boolean;
+  readonly presence: ViewPresence | undefined;
+  readonly beforePanel: (key: string, dismiss?: () => void) => void;
+  readonly registerComment: (activate: () => void) => () => void;
   readonly run: (action: Action, source: CommandSource, shape?: ShapeType) => void;
 }
 
@@ -91,18 +100,39 @@ function useChrome(): Chrome {
   return chrome;
 }
 
+/** [draft] Register a host panel before opening it. Tablet boards dismiss the previous panel. */
+export function useBoardPanel(): Chrome["beforePanel"] {
+  return useChrome().beforePanel;
+}
+
 function availability(
   chrome: Pick<Chrome, "editor" | "writable" | "selectTool">,
   action: Action,
   shape: ShapeType,
 ) {
-  if (!chrome.writable && (action === "text" || action === "connector"))
+  if (!chrome.writable && (action === "text" || action === "connector" || action === "pen"))
     return { available: false, reason: "Session is read-only" } as const;
+  if (action === "pen") {
+    const draw = chrome.editor.availability("core.node.create", { type: "core.freehand" });
+    if (!draw.available) return draw;
+  }
   const { id, input } = actionCommand(action, chrome.editor, chrome.selectTool, shape);
   return chrome.editor.availability(id, input);
 }
 
 const actionNames = Object.keys(tools) as Action[];
+const commentKey = "M";
+const tabletQuery = `(${String(breakpoint.tablet.min)}px <= width < ${String(breakpoint.desktop.min)}px)`;
+const tabletMatches = (): boolean =>
+  typeof globalThis.matchMedia === "function" && matchMedia(tabletQuery).matches;
+function subscribeTablet(listener: () => void): () => void {
+  if (typeof globalThis.matchMedia !== "function") return () => undefined;
+  const media = matchMedia(tabletQuery);
+  media.addEventListener("change", listener);
+  return () => {
+    media.removeEventListener("change", listener);
+  };
+}
 
 interface BoardRootProps {
   readonly editor: Editor;
@@ -129,9 +159,52 @@ export function BoardRoot({
   children,
 }: BoardRootProps): ReactNode {
   const phoneLayout = usePhoneLayout();
+  const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
-  const search = useSearchController(editor, root);
-  const sections = useSectionsController(editor, root, presence?.stopFollowing);
+  const comment = useRef<(() => void) | null>(null);
+  const registerComment = useCallback((activate: () => void) => {
+    comment.current = activate;
+    return () => {
+      if (comment.current === activate) comment.current = null;
+    };
+  }, []);
+  const searchController = useSearchController(editor, root);
+  const sectionsController = useSectionsController(editor, root, presence?.stopFollowing);
+  const hostPanels = useRef(new Map<string, () => void>());
+  const lastPanel = useRef<string | null>(null);
+  const wasTablet = useRef(tablet);
+  const dismissOtherPanels = (keep: string | null) => {
+    if (keep !== "search" && searchController.state) searchController.back();
+    if (keep !== "sections" && sectionsController.mode !== "closed") sectionsController.close();
+    for (const [key, dismiss] of hostPanels.current) {
+      if (key === keep) continue;
+      hostPanels.current.delete(key);
+      dismiss();
+    }
+  };
+  const beforePanel = (key: string, dismiss?: () => void) => {
+    if (tablet) dismissOtherPanels(key);
+    if (dismiss) hostPanels.current.set(key, dismiss);
+    lastPanel.current = key;
+  };
+  useEffect(() => {
+    if (tablet && !wasTablet.current) dismissOtherPanels(lastPanel.current);
+    wasTablet.current = tablet;
+  });
+  const search = {
+    ...searchController,
+    open() {
+      beforePanel("search");
+      searchController.open();
+    },
+  };
+  const sections = {
+    ...sectionsController,
+    open() {
+      beforePanel("sections");
+      sectionsController.open();
+    },
+  };
   const session = editor.session;
   useSyncExternalStore(
     useCallback((listener) => session.subscribeStatus(listener), [session]),
@@ -207,13 +280,28 @@ export function BoardRoot({
 
   return (
     <ChromeContext.Provider
-      value={{ editor, status, writable, role, selectTool, shortcuts, feedback, problem, run }}
+      value={{
+        editor,
+        status,
+        writable,
+        role,
+        selectTool,
+        shortcuts,
+        feedback,
+        problem,
+        run,
+        tablet,
+        presence,
+        beforePanel,
+        registerComment,
+      }}
     >
       <div
         ref={root}
         className="blanco-root"
         data-blanco-board=""
         data-blanco-phone={phoneLayout ? "" : undefined}
+        data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
         onCompositionStart={(event) => {
           if (
@@ -283,7 +371,7 @@ export function BoardRoot({
             return;
           }
           if (
-            sections.mode === "closed" &&
+            (tablet || sections.mode === "closed") &&
             event.key === searchKey &&
             !event.ctrlKey &&
             !event.metaKey &&
@@ -318,6 +406,20 @@ export function BoardRoot({
           const action = actionNames.find((action) =>
             activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
           );
+          if (
+            !phoneLayout &&
+            action === undefined &&
+            comment.current &&
+            event.key.toUpperCase() === commentKey &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            event.preventDefault();
+            comment.current();
+            return;
+          }
           if (phoneLayout && action === "escape") {
             event.preventDefault();
             if (!phone.back()) {
@@ -434,6 +536,7 @@ interface HeaderMenuEntry {
   readonly label: string;
   readonly onSelect: () => void;
   readonly disabled?: boolean;
+  readonly onDismiss?: () => void;
 }
 
 /** [draft] Board identity and host actions for the board header. */
@@ -443,10 +546,16 @@ export interface HeaderProps {
   readonly title?: string | undefined;
   readonly onRename?: ((title: string) => Promise<Result<void>>) | undefined;
   readonly actions?: ReactNode;
-  readonly comments?: { readonly expanded: boolean; readonly onClick: () => void } | undefined;
+  readonly comments?:
+    | {
+        readonly expanded: boolean;
+        readonly onClick: () => void;
+      }
+    | undefined;
   readonly moreEntries?: readonly HeaderMenuEntry[];
   readonly moreTriggerRef?: Ref<HTMLButtonElement> | undefined;
   readonly primaryAction?: ReactNode;
+  readonly dismissPrimaryPanel?: () => void;
   readonly pendingTransactions?: number;
 }
 
@@ -551,12 +660,14 @@ export function Header({
   moreEntries = [],
   moreTriggerRef,
   primaryAction,
+  dismissPrimaryPanel,
   pendingTransactions,
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
   const phone = usePhoneLayout();
-  const { editor, status, role, problem, writable } = useChrome();
+  const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
+  const identity = useRef<HTMLDivElement>(null);
   const session = editor.session;
   const sceneTitle = useSyncExternalStore(
     useCallback((listener) => session.subscribe(listener), [session]),
@@ -578,17 +689,53 @@ export function Header({
         : status.kind === "offline" || status.kind === "read-only" || label === "This tab only"
           ? "warning"
           : "pending";
+  const save = (
+    <output aria-label="Save state" className="blanco-save" data-state={state} title={label}>
+      <span>{label}</span>
+    </output>
+  );
+  const primary = dismissPrimaryPanel ? (
+    <div
+      onClickCapture={() => {
+        beforePanel("primary", dismissPrimaryPanel);
+      }}
+    >
+      {primaryAction}
+    </div>
+  ) : (
+    primaryAction
+  );
   return (
     <>
       <header
-        className={["blanco-header", className].filter(Boolean).join(" ")}
+        className={["blanco-header", !phone && "blanco-header--floating", className]
+          .filter(Boolean)
+          .join(" ")}
         data-document={shared ? "shared" : "local"}
       >
-        <div className="blanco-header-identity">
-          {leading ?? (
-            <span className="blanco-header-logo" aria-hidden="true">
-              b
-            </span>
+        <div
+          className="blanco-header-identity"
+          ref={identity}
+          role={phone ? undefined : "group"}
+          aria-label={phone ? undefined : "Board identity"}
+          data-blanco-header-tools={phone ? undefined : ""}
+        >
+          {leading ??
+            (phone && (
+              <span className="blanco-header-logo" aria-hidden="true">
+                b
+              </span>
+            ))}
+          {!phone && (
+            <IconButton
+              name="Board outline"
+              icon={ListTree}
+              data-blanco-sections-trigger=""
+              aria-haspopup="dialog"
+              aria-expanded={sections.mode !== "closed"}
+              disabled={!tablet && search.state !== null}
+              onClick={sections.open}
+            />
           )}
           <span className="blanco-brand">Blanco</span>
           <HeaderTitle
@@ -602,12 +749,46 @@ export function Header({
           {role === "viewer" && label !== "View only" && (
             <span className="blanco-role">View only</span>
           )}
+          {!phone && save}
+          {!phone && moreEntries.length > 0 && (
+            <Menu
+              label="Board actions"
+              placement="header"
+              trigger={<IconButton name="Board actions" icon={Ellipsis} ref={moreTriggerRef} />}
+            >
+              {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
+                <MenuItem
+                  key={label}
+                  disabled={disabled ?? false}
+                  onSelect={() => {
+                    beforePanel(label, onDismiss);
+                    onSelect();
+                  }}
+                >
+                  <Button variant="ghost">{label}</Button>
+                </MenuItem>
+              ))}
+              <MenuItem
+                disabled={!tablet && search.state !== null}
+                onSelect={() => {
+                  identity.current
+                    ?.querySelector<HTMLButtonElement>('button[aria-label="Board actions"]')
+                    ?.focus({ preventScroll: true });
+                  sections.open();
+                }}
+              >
+                <Button variant="ghost">Sections</Button>
+              </MenuItem>
+            </Menu>
+          )}
         </div>
-        <div className="blanco-header-actions">
-          <output aria-label="Save state" className="blanco-save" data-state={state} title={label}>
-            <span>{label}</span>
-          </output>
-          {!phone && <PresenceAvatars />}
+        <div
+          className="blanco-header-actions"
+          role={phone ? undefined : "group"}
+          aria-label={phone ? undefined : "Collaboration"}
+          data-blanco-header-tools={phone ? undefined : ""}
+        >
+          {phone ? save : tablet ? <TabletPeople /> : <PresenceAvatars />}
           {!phone && (
             <IconButton
               name="Search"
@@ -617,7 +798,7 @@ export function Header({
               aria-haspopup="dialog"
               aria-expanded={search.state !== null}
               aria-keyshortcuts={searchKey}
-              disabled={sections.mode !== "closed"}
+              disabled={!tablet && sections.mode !== "closed"}
               onClick={search.open}
             />
           )}
@@ -630,30 +811,7 @@ export function Header({
             />
           )}
           {!phone && actions}
-          {!phone && moreEntries.length > 0 && (
-            <Menu
-              label="More"
-              placement="header"
-              trigger={
-                <IconButton
-                  name="More"
-                  icon={Ellipsis}
-                  ref={moreTriggerRef}
-                  data-blanco-sections-trigger=""
-                />
-              }
-            >
-              {moreEntries.map(({ label, onSelect, disabled }) => (
-                <MenuItem key={label} disabled={disabled ?? false} onSelect={onSelect}>
-                  <Button variant="ghost">{label}</Button>
-                </MenuItem>
-              ))}
-              <MenuItem disabled={search.state !== null} onSelect={sections.open}>
-                <Button variant="ghost">Sections</Button>
-              </MenuItem>
-            </Menu>
-          )}
-          {primaryAction}
+          {primary}
         </div>
       </header>
       {phone && (
@@ -665,18 +823,81 @@ export function Header({
   );
 }
 
+const noMembers: ReturnType<ViewPresence["read"]> = Object.freeze([]);
+const readNoMembers = () => noMembers;
+const noSubscription = () => () => undefined;
+const noFollowing = () => undefined;
+
+function TabletPeople(): ReactNode {
+  const { presence, beforePanel } = useChrome();
+  const members = useSyncExternalStore(
+    presence?.subscribe ?? noSubscription,
+    presence?.read ?? readNoMembers,
+    readNoMembers,
+  );
+  const following = useSyncExternalStore(
+    presence?.subscribeFollow ?? noSubscription,
+    presence?.readFollow ?? noFollowing,
+    noFollowing,
+  );
+  if (!members.length) return null;
+  return (
+    <>
+      <Menu
+        label="People"
+        placement="header"
+        onOpenChange={(open) => {
+          if (open) beforePanel("people");
+        }}
+        trigger={<IconButton name="People" icon={Users} />}
+      >
+        {members.map((member) => (
+          <MenuItem
+            key={member.actorId}
+            disabled={!member.value.view || following?.actorId === member.actorId}
+            onSelect={() => {
+              presence?.follow(member.actorId);
+            }}
+          >
+            <Button
+              variant="ghost"
+              aria-label={
+                member.value.view && following?.actorId !== member.actorId
+                  ? `Follow ${member.name}`
+                  : member.name
+              }
+            >
+              {member.name} · {member.value.device}
+            </Button>
+          </MenuItem>
+        ))}
+      </Menu>
+      {following && (
+        <div className="blanco-tablet-follow">
+          <span>Following {following.name}</span>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              presence?.stopFollowing();
+            }}
+          >
+            Stop
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
 const toolIcons = {
   select: MousePointer2,
-  pan: Hand,
-  shape: Square,
   sticky: StickyNote,
   text: Type,
+  pen: Pen,
   connector: ArrowUpRight,
-  escape: LogOut,
   undo: Undo2,
   redo: Redo2,
-  fit: Maximize,
-} satisfies Record<Action, Glyph>;
+} satisfies Partial<Record<Action, Glyph>>;
 
 const shapeIcons = {
   "core.rect": Square,
@@ -684,135 +905,342 @@ const shapeIcons = {
   "core.diamond": Diamond,
 } satisfies Record<ShapeType, Glyph>;
 
-/** Desktop rail. Every action routes to the same command path as its shortcut. [R-16, Q-02] */
+type ToolButtonAction = keyof typeof toolIcons;
+const creationActions = ["select", "sticky", "text", "shape", "pen", "connector"] as const;
+const historyActions = ["undo", "redo"] as const;
+
+function fitWorkspace(
+  editor: Editor,
+  controls: HTMLDivElement | null,
+  target: "board" | "selection",
+) {
+  const board = controls?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+  const stage = boardElements(board, "[data-blanco-stage]")[0];
+  const actual = stage && { width: stage.clientWidth, height: stage.clientHeight };
+  if (!stage || !actual || !controls || !actual.width || !actual.height) {
+    editor.execute("core.view.fit", { target }, "toolbar");
+    return;
+  }
+  const canvas = stage.getBoundingClientRect();
+  const visible = (selector: string) =>
+    boardElements(board, selector)
+      .filter((element) => element.getClientRects().length)
+      .map((element) => element.getBoundingClientRect());
+  const top = Math.max(
+    0,
+    ...visible(".blanco-header-identity, .blanco-header-actions").map(
+      (rect) => rect.bottom - canvas.top,
+    ),
+  );
+  const right = Math.min(
+    actual.width,
+    ...visible(".blanco-desktop-inspector").map((rect) => rect.left - canvas.left),
+  );
+  const bottom = Math.min(
+    actual.height,
+    ...visible(".blanco-dock, .blanco-zoom-tools, .blanco-history-tools").map(
+      (rect) => rect.top - canvas.top,
+    ),
+  );
+  if (right <= 0 || bottom <= top) {
+    editor.execute("core.view.fit", { target }, "toolbar");
+    return;
+  }
+  // Use the existing fit command and its previous-view history inside the exposed canvas.
+  editor.setViewport({ width: right, height: bottom - top });
+  try {
+    const result = editor.execute("core.view.fit", { target }, "toolbar");
+    if (result.ok && top) {
+      const { camera, selection } = editor.view();
+      editor.execute(
+        "core.view.set",
+        {
+          camera: { ...camera, offsetY: camera.offsetY + top },
+          selection: [...selection],
+        },
+        "toolbar",
+      );
+    }
+  } finally {
+    editor.setViewport(actual);
+  }
+}
+
+/** [draft] Desktop dock and navigation. The phone retains its own bar and sheets. */
 type ToolbarProps = PhoneToolbarProps & {
   readonly insertImage?: (() => void) | undefined;
   readonly insertOnly?: boolean;
+  readonly comment?:
+    | {
+        readonly active: boolean;
+        readonly onClick: () => void;
+      }
+    | undefined;
+  readonly insertEntries?: readonly HeaderMenuEntry[];
 };
 
-export function Toolbar({ insertImage, insertOnly = false, ...props }: ToolbarProps): ReactNode {
+export function Toolbar({
+  insertImage,
+  insertOnly = false,
+  comment,
+  insertEntries,
+  ...props
+}: ToolbarProps): ReactNode {
   return usePhoneLayout() ? (
     insertOnly ? null : (
       <PhoneToolbar {...props} />
     )
   ) : (
-    <DesktopToolbar {...props} insertImage={insertImage} insertOnly={insertOnly} />
+    <DesktopToolbar
+      {...props}
+      insertImage={insertImage}
+      insertOnly={insertOnly}
+      comment={comment}
+      {...(insertEntries ? { insertEntries } : {})}
+    />
   );
 }
 
-function DesktopToolbar({ className, insertImage, insertOnly }: ToolbarProps): ReactNode {
-  const chrome = useChrome();
-  const { editor, writable, selectTool, shortcuts, run, problem, feedback } = chrome;
+function DesktopToolbar({
+  className,
+  insertImage,
+  insertOnly,
+  comment,
+  insertEntries = [],
+}: ToolbarProps): ReactNode {
+  const { editor, writable, selectTool, shortcuts, run, problem, feedback, registerComment } =
+    useChrome();
+  const commentAction = comment?.onClick;
+  useEffect(
+    () => (commentAction ? registerComment(commentAction) : undefined),
+    [commentAction, registerComment],
+  );
+  const zoomControls = useRef<HTMLDivElement>(null);
   const selected = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     useCallback(() => editor.view().tool, [editor]),
   );
+  const zoom = useSyncExternalStore(
+    useCallback((listener) => editor.subscribeView(listener), [editor]),
+    useCallback(() => editor.view().camera.zoom, [editor]),
+  );
   const readAvailability = useCallback(() => {
     const context = { editor, writable, selectTool };
-    const actions = writable ? actionNames : (["select", "pan"] as const);
+    const check = (action: Action) => availability(context, action, "core.rect");
     return {
-      actions: actions.map((action) => ({
-        action,
-        current: action === "shape" ? undefined : availability(context, action, "core.rect"),
+      select: check("select"),
+      sticky: check("sticky"),
+      text: check("text"),
+      pen: check("pen"),
+      connector: check("connector"),
+      undo: check("undo"),
+      redo: check("redo"),
+      pan: check("pan"),
+      section: check("section"),
+      fit: check("fit"),
+      fitSelection: check("fitSelection"),
+      shapes: shapes.map(([type, name]) => ({
+        type,
+        name,
+        available: availability(context, "shape", type),
       })),
-      shapes: writable
-        ? shapes.map(([type, name]) => ({
-            type,
-            name,
-            available: availability(context, "shape", type),
-          }))
-        : [],
     };
   }, [editor, selectTool, writable]);
   const snapshot = useAvailabilitySnapshot(editor, readAvailability);
-  const insert = writable && insertImage;
-  if (insertOnly && !insert) return null;
-  const history = (action: Action): boolean =>
-    action === "undo" || action === "redo" || action === "fit";
-  const controls = (inHistory: boolean) =>
-    snapshot?.actions
-      .filter(({ action }) => history(action) === inHistory)
-      .map(({ action, current }) => {
-        const tool = tools[action];
-        const reason = current?.available === false ? current.reason : undefined;
-        if (action === "shape")
-          return (
-            <div className="blanco-tool" key={action}>
-              <Menu
-                label="Shape choices"
-                buttonGroup
-                trigger={<IconButton name={tool.name} icon={toolIcons.shape} />}
-              >
-                {snapshot.shapes.map(({ type, name, available }) => (
-                  <MenuItem
-                    key={type}
-                    button
-                    disabled={!available.available}
-                    onSelect={() => {
-                      run("shape", "toolbar", type);
-                    }}
-                  >
-                    <Button
-                      variant="ghost"
-                      title={available.available ? undefined : available.reason}
-                    >
-                      <Icon icon={shapeIcons[type]} />
-                      {name}
-                    </Button>
-                  </MenuItem>
-                ))}
-              </Menu>
-            </div>
-          );
-        const pressed =
-          action === "select"
-            ? selected === selectTool
-            : action === "pan" || action === "text" || action === "connector"
-              ? selected === BOARD_SHORTCUT_IDS[action]
-              : undefined;
-        const shortcut = activeShortcut(action, shortcuts);
-        return (
-          <div className="blanco-tool" key={action}>
-            <IconButton
-              name={tool.name}
-              icon={toolIcons[action]}
-              reason={reason}
-              shortcut={shortcut?.text}
-              aria-keyshortcuts={shortcut?.aria}
-              aria-pressed={pressed}
-              onClick={() => {
-                run(action, "toolbar");
-              }}
-            />
-          </div>
-        );
-      });
+  if (!snapshot || (insertOnly && !writable && !comment)) return null;
+
+  const toolButton = (action: ToolButtonAction): ReactNode => {
+    const tool = tools[action];
+    const current = snapshot[action];
+    const reason = current.available ? undefined : current.reason;
+    const shortcut = activeShortcut(action, shortcuts);
+    const pressed =
+      action === "select"
+        ? selected === selectTool
+        : action === "text" || action === "connector" || action === "pen"
+          ? selected === BOARD_SHORTCUT_IDS[action]
+          : undefined;
+    return (
+      <div className="blanco-tool" key={action}>
+        <IconButton
+          name={tool.name}
+          icon={toolIcons[action]}
+          reason={reason}
+          shortcut={shortcut?.text}
+          shortcutStyle="parentheses"
+          aria-keyshortcuts={shortcut?.aria}
+          aria-pressed={pressed}
+          onClick={() => {
+            run(action, "toolbar");
+          }}
+        />
+      </div>
+    );
+  };
+  const shapeShortcut = activeShortcut("shape", shortcuts);
+  const handShortcut = activeShortcut("pan", shortcuts);
+  const hasCommentShortcut = !actionNames.some(
+    (action) => activeShortcut(action, shortcuts)?.aria === commentKey,
+  );
+  const shapeControl = (
+    <div className="blanco-tool" key="shape">
+      <Menu
+        label="Shape choices"
+        placement="dock"
+        buttonGroup
+        trigger={
+          <IconButton
+            name={tools.shape.name}
+            icon={Square}
+            shortcut={shapeShortcut?.text}
+            shortcutStyle="parentheses"
+            aria-keyshortcuts={shapeShortcut?.aria}
+          />
+        }
+      >
+        {snapshot.shapes.map(({ type, name, available }) => (
+          <MenuItem
+            key={type}
+            button
+            disabled={!available.available}
+            onSelect={() => {
+              run("shape", "toolbar", type);
+            }}
+          >
+            <Button variant="ghost" title={available.available ? undefined : available.reason}>
+              <Icon icon={shapeIcons[type]} />
+              {name}
+            </Button>
+          </MenuItem>
+        ))}
+      </Menu>
+    </div>
+  );
   return (
     <>
-      <div className={["blanco-rail", className].filter(Boolean).join(" ")}>
-        <div role="toolbar" aria-label="Board tools" aria-orientation="vertical">
-          {!insertOnly && controls(false)}
-          {insert && (
-            <>
-              {!insertOnly && <div className="blanco-rail-divider" role="separator" />}
-              <div className="blanco-tool">
-                <Menu label="Insert" trigger={<IconButton name="Insert" icon={Plus} />}>
-                  <MenuItem onSelect={insert}>
-                    <Button variant="ghost">Insert image</Button>
-                  </MenuItem>
-                </Menu>
-              </div>
-            </>
+      <div
+        className={["blanco-dock", className].filter(Boolean).join(" ")}
+        role="toolbar"
+        aria-label="Board tools"
+      >
+        {!insertOnly &&
+          (writable ? creationActions : (["select"] as const)).map((action) =>
+            action === "shape" ? shapeControl : toolButton(action),
           )}
-        </div>
-        <div className="blanco-feedback" aria-live="polite">
-          {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
-        </div>
+        {comment && (
+          <div className="blanco-tool">
+            <IconButton
+              name="Comment"
+              icon={MessageCircle}
+              shortcut={hasCommentShortcut ? commentKey : undefined}
+              shortcutStyle="parentheses"
+              aria-keyshortcuts={hasCommentShortcut ? commentKey : undefined}
+              aria-pressed={comment.active}
+              onClick={comment.onClick}
+            />
+          </div>
+        )}
+        {(!insertOnly || writable) && (
+          <div className="blanco-tool">
+            <Menu
+              label="More tools"
+              placement="dock"
+              trigger={<IconButton name="More" icon={Ellipsis} />}
+            >
+              {!insertOnly && (
+                <MenuItem
+                  disabled={!snapshot.pan.available}
+                  onSelect={() => {
+                    run("pan", "toolbar");
+                  }}
+                >
+                  <Button variant="ghost" aria-current={selected === BOARD_SHORTCUT_IDS.pan}>
+                    <Icon icon={Hand} />
+                    {handShortcut ? `Hand (${handShortcut.text})` : "Hand"}
+                  </Button>
+                </MenuItem>
+              )}
+              {writable && (
+                <>
+                  {insertImage && (
+                    <MenuItem onSelect={insertImage}>
+                      <Button variant="ghost">Insert image</Button>
+                    </MenuItem>
+                  )}
+                  {!insertOnly && (
+                    <MenuItem
+                      disabled={!snapshot.section.available}
+                      onSelect={() => {
+                        run("section", "toolbar");
+                      }}
+                    >
+                      <Button variant="ghost">Section</Button>
+                    </MenuItem>
+                  )}
+                  {insertEntries.map(({ label, onSelect, disabled }) => (
+                    <MenuItem key={label} disabled={disabled ?? false} onSelect={onSelect}>
+                      <Button variant="ghost">{label}</Button>
+                    </MenuItem>
+                  ))}
+                </>
+              )}
+            </Menu>
+          </div>
+        )}
       </div>
-      {writable && !insertOnly && (
-        <div className="blanco-history-tools" role="toolbar" aria-label="History and zoom">
-          {controls(true)}
-        </div>
+      {!insertOnly && (
+        <>
+          <div
+            className="blanco-history-tools"
+            role="toolbar"
+            aria-label="History"
+            hidden={!writable}
+          >
+            {writable && historyActions.map(toolButton)}
+            <div className="blanco-feedback" aria-live="polite">
+              {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
+            </div>
+          </div>
+          <div ref={zoomControls} className="blanco-zoom-tools" role="toolbar" aria-label="Zoom">
+            <IconButton
+              name="Zoom out"
+              icon={Minus}
+              shortcut="−"
+              shortcutStyle="parentheses"
+              onClick={() => {
+                editor.execute("core.view.zoom", { factor: 1 / zoomInFactor }, "toolbar");
+              }}
+            />
+            <span aria-label="Zoom level">{Math.round(zoom * 100)}%</span>
+            <IconButton
+              name="Zoom in"
+              icon={Plus}
+              shortcut="+"
+              shortcutStyle="parentheses"
+              onClick={() => {
+                editor.execute("core.view.zoom", { factor: zoomInFactor }, "toolbar");
+              }}
+            />
+            <Menu label="Fit" placement="dock" trigger={<IconButton name="Fit" icon={Maximize} />}>
+              <MenuItem
+                disabled={!snapshot.fit.available}
+                onSelect={() => {
+                  fitWorkspace(editor, zoomControls.current, "board");
+                }}
+              >
+                <Button variant="ghost">Fit board</Button>
+              </MenuItem>
+              <MenuItem
+                disabled={!snapshot.fitSelection.available}
+                onSelect={() => {
+                  fitWorkspace(editor, zoomControls.current, "selection");
+                }}
+              >
+                <Button variant="ghost">Fit selection</Button>
+              </MenuItem>
+            </Menu>
+          </div>
+        </>
       )}
     </>
   );

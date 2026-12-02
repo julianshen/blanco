@@ -42,7 +42,7 @@ test("B-01: the start page creates and opens a real shared board", async ({ page
   await expect(page.getByRole("heading", { name: "Shared planning" })).toBeVisible();
   await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
   await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Board links", exact: true }).click();
   await expect(page.getByRole("link", { name: "Open as Yuki" })).toHaveAttribute(
     "href",
@@ -770,7 +770,7 @@ test("B-01, hard rule 10: viewer and commenter links are read only and the servi
   const ian = await browser.newPage();
   try {
     await join(ian, service, room, "ian");
-    await ian.getByRole("button", { name: "More", exact: true }).click();
+    await ian.getByRole("button", { name: "Board actions", exact: true }).click();
     await ian.getByRole("menuitem", { name: "Board links", exact: true }).click();
     for (const [actor, label] of [
       ["viewer", "View only"],
@@ -1054,7 +1054,7 @@ test("B-01 Q-02 Q-04 TASK-71: Share fits a phone, copies its link and passes axe
   await join(page, service, room, "ian");
   const dialog = await openShare(page);
   const link = await createInvite(page, "editor");
-  const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+  const copy = dialog.getByRole("button", { name: "Copy link", exact: true });
   await copy.click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   const controls = await dialog.locator("button, select, input").all();
@@ -1357,7 +1357,10 @@ test("TASK76-C01: Ian inserts an image and Yuki draws it live", async ({ browser
     for (const page of [ian, yuki]) {
       await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
     }
-    await ian.getByRole("button", { name: "Insert", exact: true }).click();
+    await ian
+      .getByRole("toolbar", { name: "Board tools" })
+      .getByRole("button", { name: "More", exact: true })
+      .click();
     await expect(ian.getByRole("menuitem", { name: "Insert image", exact: true })).toBeVisible();
     await ian.keyboard.press("Escape");
     await selectSharedImage(ian);
@@ -1588,7 +1591,10 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
     const wire = await watchRoom(page);
     await page.goto(url.href);
     await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
-    await page.getByRole("button", { name: "Insert", exact: true }).click();
+    await page
+      .getByRole("toolbar", { name: "Board tools" })
+      .getByRole("button", { name: "More", exact: true })
+      .click();
     await expect(page.getByRole("menuitem", { name: "Insert image", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     const isUpload = (response: Response): boolean =>
