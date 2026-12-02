@@ -319,7 +319,6 @@ function CardFields({
       }
     >
       <style>{controlsCss}</style>
-      <h3 style={{ margin: 0, fontSize: typography.heading.size }}>Card properties</h3>
       {column && <div>Column · {column.texts["title"]}</div>}
       {writable && (
         <MoveTo
@@ -374,7 +373,16 @@ function CardFields({
       <fieldset>
         <legend>Checklist</legend>
         {checklist(card).map((item) => (
-          <label key={item.id} className="blanco-kanban-checklist">
+          <label
+            key={item.id}
+            className="blanco-kanban-checklist"
+            style={{
+              textTransform: "none",
+              letterSpacing: "normal",
+              fontWeight: 400,
+              fontSize: typography.body.size,
+            }}
+          >
             <input
               type="checkbox"
               checked={item.done}

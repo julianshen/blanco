@@ -264,10 +264,10 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
 
   // RV43-01: open More while Undo and Fit board are disabled, then update history & viewport
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  const undoBtn = screen.getByRole<HTMLButtonElement>("button", { name: "Undo" });
-  const fitBtn = screen.getByRole<HTMLButtonElement>("button", { name: "Fit board" });
-  expect(undoBtn.disabled).toBe(true);
-  expect(fitBtn.disabled).toBe(true);
+  const undoBtn = screen.getByRole<HTMLButtonElement>("button", { name: /^Undo/ });
+  const fitBtn = screen.getByRole<HTMLButtonElement>("button", { name: /^Fit board/ });
+  expect(undoBtn.getAttribute("aria-disabled")).toBe("true");
+  expect(fitBtn.getAttribute("aria-disabled")).toBe("true");
   expect(undoBtn.title).toBeTruthy();
   expect(undoBtn.getAttribute("aria-describedby")).toBeTruthy();
 
@@ -277,8 +277,12 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
     capturedEditor.setViewport({ width: 800, height: 600 });
     await Promise.resolve();
   });
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(false);
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Fit board" }).disabled).toBe(false);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: /^Undo/ }).getAttribute("aria-disabled"),
+  ).toBeNull();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Fit board/ }).disabled).toBe(
+    false,
+  );
 
   // RV43-06: live lease loss disables Undo with editor reason (title + aria-describedby), and recovery restores
   await act(async () => {
@@ -287,8 +291,8 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
     await Promise.resolve();
   });
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  const disabledUndo = screen.getByRole<HTMLButtonElement>("button", { name: "Undo" });
-  expect(disabledUndo.disabled).toBe(true);
+  const disabledUndo = screen.getByRole<HTMLButtonElement>("button", { name: /^Undo/ });
+  expect(disabledUndo.getAttribute("aria-disabled")).toBe("true");
   expect(disabledUndo.title).toBe("Session is read-only");
   const descId = disabledUndo.getAttribute("aria-describedby");
   expect(descId).toBeTruthy();
@@ -299,7 +303,9 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
     for (const l of [...statusListeners]) l(currentStatus);
     await Promise.resolve();
   });
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Undo" }).disabled).toBe(false);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: /^Undo/ }).getAttribute("aria-disabled"),
+  ).toBeNull();
 });
 
 function renderMultiplePhone() {

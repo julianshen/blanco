@@ -308,9 +308,6 @@ export function SelectionBar(): ReactNode {
   const swatches = fillable && specs[0]?.kind === "sticky" ? STICKY_SWATCHES : SHAPE_SWATCHES;
   const current = specs.map((spec) => spec?.current);
   const mixed = new Set(current.map((value) => JSON.stringify(value))).size > 1;
-  const currentSwatch = mixed
-    ? undefined
-    : swatches.find((swatch) => JSON.stringify(swatch.value) === JSON.stringify(current[0]));
 
   const applyFill = (value: JsonValue): void => {
     const ops: Op[] = specs.flatMap((spec) =>
@@ -396,11 +393,7 @@ export function SelectionBar(): ReactNode {
             </Button>
           }
         >
-          {mixed ? (
-            <p className="blanco-selection-mixed">Mixed</p>
-          ) : (
-            <p className="blanco-selection-mixed">{currentSwatch?.label ?? "None"}</p>
-          )}
+          {mixed && <p className="blanco-selection-mixed">Mixed</p>}
           {swatches.map((swatch) => {
             const checked = !mixed && JSON.stringify(swatch.value) === JSON.stringify(current[0]);
             return (

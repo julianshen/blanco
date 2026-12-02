@@ -480,8 +480,8 @@ test("R-25 C-04 T-03 T-06 TR-46 T4: shared Undo survives reload and tabs and ski
     hasTouch: true,
     isMobile: true,
   });
-  const undo = (page: Page) => page.getByRole("button", { name: "Undo", exact: true });
-  const redo = (page: Page) => page.getByRole("button", { name: "Redo", exact: true });
+  const undo = (page: Page) => page.getByRole("button", { name: /^Undo/ });
+  const redo = (page: Page) => page.getByRole("button", { name: /^Redo/ });
   const canvas = (page: Page) => page.getByRole("button", { name: "Show canvas", exact: true });
   const diagram = (page: Page) => page.getByRole("button", { name: "Show diagram", exact: true });
   const more = (page: Page) => page.getByRole("button", { name: "More", exact: true });

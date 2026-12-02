@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, X } from "lucide-react";
 import { AttributionLine } from "./change-attribution";
 import {
   createElement,
@@ -578,6 +578,122 @@ function UnknownPlaceholder({ node }: { node: SceneNode }) {
   );
 }
 
+interface Swatch {
+  readonly label: string;
+  readonly value: string;
+  readonly token: keyof typeof color;
+}
+
+const COLOR_SWATCHES: readonly Swatch[] = [
+  { label: "Yellow", value: "yellow", token: "sticky.yellow" },
+  { label: "Purple", value: "purple", token: "sticky.purple" },
+  { label: "Green", value: "green", token: "sticky.green" },
+];
+
+const FILL_SWATCHES: readonly Swatch[] = [
+  { label: "Yellow", value: "sticky.yellow", token: "sticky.yellow" },
+  { label: "Purple", value: "sticky.purple", token: "sticky.purple" },
+  { label: "Green", value: "sticky.green", token: "sticky.green" },
+  { label: "Accent purple", value: "accent.purple", token: "accent.purple" },
+  { label: "Accent blue", value: "accent.blue", token: "accent.blue" },
+  { label: "Accent green", value: "accent.green", token: "accent.green" },
+];
+
+function ColorField({
+  editor,
+  node,
+  propKey,
+  value,
+  writable,
+  deletedLabel,
+}: {
+  editor: Editor;
+  node: SceneNode;
+  propKey: "color" | "fill";
+  value: string | null;
+  writable: boolean;
+  deletedLabel: string | undefined;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const deleted = deletedLabel !== undefined;
+  const swatches = propKey === "color" ? COLOR_SWATCHES : FILL_SWATCHES;
+  if (!writable && !deleted)
+    return (
+      <div style={labelStyle}>
+        <span>{propKey}</span>
+        <div>{value ?? "None"}</div>
+      </div>
+    );
+  return (
+    <div style={labelStyle}>
+      <span>{propKey}</span>
+      <div role="group" aria-label={`${propKey} colour`} style={{ display: "grid", gap: 4 }}>
+        {swatches.map((swatch) => {
+          const checked = value === swatch.value;
+          return (
+            <button
+              key={swatch.label}
+              type="button"
+              aria-label={swatch.label}
+              aria-pressed={checked}
+              disabled={deleted}
+              onClick={() => {
+                const result = editor.execute(
+                  "core.field.set",
+                  { target: "node", id: node.id, path: [propKey], value: swatch.value },
+                  "host",
+                );
+                if (!result.ok) {
+                  setError(problemMessage(result.problem));
+                  return;
+                }
+                setError(null);
+                const receipt = result.value.receipt;
+                if (receipt)
+                  void receipt.settled.then((settled) => {
+                    if (!settled.ok) setError(problemMessage(settled.problem));
+                  });
+              }}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: size.space["2"],
+                minHeight: size["target.desktop"],
+                paddingInline: size.space["2"],
+                border: `1px solid ${color["border.subtle"]}`,
+                borderRadius: size.radius.sm,
+                background: checked ? color["surface.primarySubtle"] : color["surface.sunken"],
+                color: checked ? color["text.link"] : color["text.primary"],
+                font: "inherit",
+                textAlign: "start",
+              }}
+            >
+              <span
+                aria-hidden="true"
+                style={{
+                  width: size.space["4"],
+                  height: size.space["4"],
+                  flex: "none",
+                  border: `1px solid ${color["border.strong"]}`,
+                  borderRadius: size.radius.pill,
+                  background: color[swatch.token],
+                }}
+              />
+              {swatch.label}
+              {checked && <Icon icon={Check} />}
+            </button>
+          );
+        })}
+      </div>
+      {error ? (
+        <span role="status" style={{ color: color["text.danger"] }}>
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function ScalarPropField({
   editor,
   node,
@@ -764,6 +880,18 @@ function DefaultInspector({
                     typeof v === "boolean" ||
                     v === null;
                   if (scalar) {
+                    if ((k === "color" || k === "fill") && (v === null || typeof v === "string"))
+                      return (
+                        <ColorField
+                          key={k}
+                          editor={editor}
+                          node={node}
+                          propKey={k}
+                          value={v}
+                          writable={nodeWritable && access === "writable"}
+                          deletedLabel={retained?.field === `prop:${k}` ? deletedLabel : undefined}
+                        />
+                      );
                     return (
                       <ScalarPropField
                         key={k}

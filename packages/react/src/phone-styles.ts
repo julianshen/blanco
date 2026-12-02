@@ -137,9 +137,13 @@ export const phoneCss = `
   color: ${color["text.link"]};
   background: ${color["surface.primarySubtle"]};
 }
-.blanco-phone button:disabled {
+.blanco-phone button:is(:disabled, [aria-disabled="true"]) {
   color: ${color["text.secondary"]};
-  background: ${color["surface.sunken"]};
+  background: transparent;
+  border-color: ${color["border.subtle"]};
+}
+.blanco-phone button:is(:disabled, [aria-disabled="true"]) .blanco-ui-icon {
+  color: ${color["text.secondary"]};
 }
 .blanco-phone :focus-visible {
   outline: 2px solid ${color["focus.ring"]};
@@ -183,6 +187,10 @@ export const phoneCss = `
   gap: var(--phone-space);
   padding: 0 var(--phone-pad) var(--phone-space);
 }
+.blanco-phone-back {
+  inline-size: var(--phone-target);
+  padding: 0;
+}
 .blanco-phone-sheet h2 {
   min-width: 0;
   margin: 0;
@@ -218,25 +226,163 @@ export const phoneCss = `
 }
 .blanco-phone-menu-group {
   display: grid;
+  gap: var(--phone-space);
+}
+.blanco-phone-tool-grid {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: var(--phone-space);
 }
-.blanco-phone-shapes > summary {
+.blanco-phone .blanco-ui-button[data-variant="secondary"] {
+  border: 1px solid ${color["border.strong"]};
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+}
+.blanco-phone .blanco-ui-button:is(:disabled, [aria-disabled="true"]) {
+  border-color: ${color["border.subtle"]};
+  background: transparent;
+  color: ${color["text.secondary"]};
+}
+.blanco-phone-tool {
+  position: relative;
   display: grid;
-  place-items: center;
-  border: 1px solid ${color["border.default"]};
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--phone-space);
+  min-height: var(--phone-target);
+  padding: var(--phone-space);
+  border: 1px solid ${color["border.strong"]};
   border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+  font-size: ${String(type.caption.size)}px;
+  line-height: ${String(type.caption.lineHeight)};
+  text-align: start;
+}
+.blanco-phone-tool[aria-pressed="true"] {
+  border-color: ${color["action.primary"]};
+  background: ${color["surface.primarySubtle"]};
+  color: ${color["text.link"]};
+}
+.blanco-phone-tool[aria-disabled="true"] {
+  border-color: ${color["border.subtle"]};
+  background: transparent;
+  color: ${color["text.secondary"]};
+}
+.blanco-phone-tool[aria-disabled="true"] .blanco-ui-icon {
+  color: ${color["text.secondary"]};
+}
+.blanco-phone-tool-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: ${String(type.caption.size)}px;
+  line-height: ${String(type.caption.lineHeight)};
+}
+.blanco-phone-tool-indicator {
+  color: ${color["text.link"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-tool-reason {
+  grid-column: 1 / -1;
+  color: ${color["text.secondary"]};
+  font-size: ${String(type.metadata.size)}px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.blanco-phone-segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.sunken"]};
+}
+.blanco-phone-segment {
+  min-height: var(--phone-target);
+  border: 0;
+  border-radius: ${String(size.radius.sm)}px;
+  background: transparent;
+  color: ${color["text.primary"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-segment[aria-pressed="true"] {
+  background: ${color["surface.primarySubtle"]};
+  color: ${color["text.link"]};
+}
+.blanco-phone-segment[aria-disabled="true"] {
+  color: ${color["text.secondary"]};
+  background: transparent;
+}
+.blanco-phone-switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: var(--phone-target);
+  padding-inline: var(--phone-space);
+  border: 1px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-switch[aria-disabled="true"] {
+  background: transparent;
+  color: ${color["text.secondary"]};
+}
+.blanco-phone .blanco-phone-dock > button {
+  font-size: ${String(type.caption.size)}px;
+  line-height: ${String(type.caption.lineHeight)};
+}
+.blanco-phone-shapes > summary {
   cursor: pointer;
 }
-.blanco-phone-shapes[open] > button { display: block; width: 100%; }
+.blanco-phone-shapes { display: grid; gap: var(--phone-space); }
+.blanco-phone-shapes[open] > .blanco-phone-tool-grid { grid-column: 1 / -1; }
 .blanco-phone-view h3 { font-size: ${String(type.bodyStrong.size)}px; margin: 0; }
-.blanco-phone-view [role="group"] { display: flex; gap: var(--phone-space); margin-block: 4px; }
+.blanco-phone-view [role="group"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin-block: 4px;
+  padding: 2px;
+  border: 1px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.sunken"]};
+}
+.blanco-phone-view [role="group"] > button {
+  min-height: var(--phone-target);
+  border: 0;
+  border-radius: ${String(size.radius.sm)}px;
+  background: transparent;
+  color: ${color["text.primary"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-view [role="switch"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--phone-target);
+  padding-inline: var(--phone-space);
+  border: 1px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.md)}px;
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+  font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-view [role="switch"][aria-checked="true"] {
+  border-color: ${color["action.primary"]};
+  background: ${color["surface.primarySubtle"]};
+  color: ${color["text.link"]};
+}
 .blanco-phone-grid-current {
   display: inline-grid;
   place-items: center;
   padding-inline: var(--phone-space);
-  border-radius: ${String(size.radius.md)}px;
+  border-radius: ${String(size.radius.sm)}px;
   color: ${color["text.link"]};
   background: ${color["surface.primarySubtle"]};
 }

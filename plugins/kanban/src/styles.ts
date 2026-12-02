@@ -28,5 +28,5 @@ export const controlsCss = `
   outline: ${String(size.space["1"] / 2)}px solid ${color["focus.ring"]};
   outline-offset: ${String(size.space["1"] / 2)}px;
 }
-.blanco-kanban-fields :disabled { color: ${color["text.secondary"]}; background: ${color["surface.sunken"]}; }
+.blanco-kanban-fields :disabled { color: ${color["text.secondary"]}; background: transparent; }
 `;

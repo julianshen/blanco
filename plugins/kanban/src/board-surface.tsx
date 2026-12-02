@@ -130,7 +130,17 @@ export function KanbanBoardSurface({
         onClick={() => {
           setListView(!listView);
         }}
-        style={{ justifySelf: "start" }}
+        style={{
+          justifySelf: "start",
+          minHeight: size["target.desktop"],
+          paddingInline: size.space["3"],
+          border: `1px solid ${color["border.strong"]}`,
+          borderRadius: size.radius.md,
+          background: color["surface.panel"],
+          color: color["text.primary"],
+          font: "inherit",
+          cursor: "pointer",
+        }}
       >
         {listView ? "Board view" : "List view"}
       </button>

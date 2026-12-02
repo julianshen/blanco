@@ -42,7 +42,7 @@ export const uiCss = `
   background: transparent;
   color: ${color["text.primary"]};
 }
-[data-blanco-board] .blanco-ui-button[data-variant="ghost"]:is(:hover, :active, [data-state="open"], [data-highlighted]) {
+[data-blanco-board] .blanco-ui-button[data-variant="ghost"]:not([aria-disabled="true"], :disabled):is(:hover, :active, [data-state="open"], [data-highlighted]) {
   background: ${color["action.ghostHover"]};
 }
 [data-blanco-board] .blanco-ui-button[aria-pressed="true"] {
@@ -51,8 +51,11 @@ export const uiCss = `
 }
 [data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"]) {
   color: ${color["text.secondary"]};
-  background: ${color["surface.sunken"]};
+  background: transparent;
   cursor: default;
+}
+[data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"]) .blanco-ui-icon {
+  color: ${color["text.secondary"]};
 }
 [data-blanco-board] .blanco-ui-button:focus-visible {
   outline: thin solid ${color["focus.ring"]};

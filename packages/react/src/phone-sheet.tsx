@@ -1,4 +1,5 @@
-import { Button } from "./ui/button";
+import { ChevronLeft } from "lucide-react";
+import { Button, Icon } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
@@ -173,9 +174,9 @@ export function PhoneSheet({
           <span aria-hidden="true" />
         </button>
         <header className="blanco-phone-sheet-title">
-          <button type="button" onClick={back}>
-            Back
-          </button>
+          <Button variant="ghost" className="blanco-phone-back" aria-label="Back" onClick={back}>
+            <Icon icon={ChevronLeft} />
+          </Button>
           <DialogTitle>
             <h2 ref={title} tabIndex={-1}>
               {name}

@@ -1,5 +1,34 @@
-import { Ellipsis, Hand, Maximize, MessageCircle, MousePointer2, StickyNote } from "lucide-react";
-import { Button, Icon } from "./ui/button";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  BoxSelect,
+  ChevronLeft,
+  Circle,
+  CornerUpLeft,
+  Diamond,
+  Ellipsis,
+  Frame,
+  Hand,
+  List,
+  Maximize,
+  MessageCircle,
+  MousePointer2,
+  PenLine,
+  Puzzle,
+  Redo2,
+  Search,
+  Shapes,
+  Spline,
+  Square,
+  StickyNote,
+  Type as TypeIcon,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { Button, Icon, type Glyph } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import type { Availability, Editor } from "@blanco/editor";
 import type { Id, JsonValue, Scene, SceneNode } from "@blanco/model";
@@ -99,6 +128,51 @@ function PhoneActionButton({
         </span>
       )}
     </>
+  );
+}
+
+function PhoneToolButton({
+  icon,
+  label,
+  reason,
+  active,
+  className,
+  onClick,
+}: {
+  readonly icon: Glyph;
+  readonly label: string;
+  readonly reason?: string | undefined;
+  readonly active?: boolean;
+  readonly className?: string;
+  readonly onClick: () => void;
+}): ReactNode {
+  const reasonId = useId();
+  return (
+    <button
+      type="button"
+      className={["blanco-phone-tool", className].filter(Boolean).join(" ")}
+      aria-label={reason === undefined ? label : ` `}
+      aria-disabled={reason === undefined ? undefined : true}
+      aria-pressed={active}
+      aria-describedby={reason === undefined ? undefined : reasonId}
+      title={reason}
+      onClick={() => {
+        if (reason === undefined) onClick();
+      }}
+    >
+      <Icon icon={icon} />
+      <span className="blanco-phone-tool-label">{label}</span>
+      {active && (
+        <span className="blanco-phone-tool-indicator" aria-hidden="true">
+          ✓
+        </span>
+      )}
+      {reason !== undefined && (
+        <span className="blanco-phone-tool-reason" id={reasonId}>
+          {reason}
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -203,6 +277,7 @@ function PhoneMenuSheet({
 }): ReactNode {
   const search = useSearchState();
   const sections = useSections();
+  const mode = phone.read().mode;
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const escaped = useRef(false);
@@ -222,180 +297,201 @@ function PhoneMenuSheet({
         <>
           {(canvasTools || insertActions) && (
             <section className="blanco-phone-menu-group" aria-label="Creation tools">
-              {canvasTools && (
-                <>
-                  <PhoneActionButton
-                    reason={writeReason}
-                    onClick={() => {
-                      create("core.text");
-                    }}
-                  >
-                    Text
-                  </PhoneActionButton>
-                  <details className="blanco-phone-shapes">
-                    <summary>Shape</summary>
-                    {(["Rectangle", "Ellipse", "Diamond"] as const).map((label, index) => (
-                      <PhoneActionButton
-                        key={label}
+              <div className="blanco-phone-tool-grid">
+                {canvasTools && (
+                  <>
+                    <PhoneToolButton
+                      icon={TypeIcon}
+                      label="Text"
+                      reason={writeReason}
+                      onClick={() => {
+                        create("core.text");
+                      }}
+                    />
+                    {writeReason ? (
+                      <PhoneToolButton
+                        icon={Shapes}
+                        label="Shape"
                         reason={writeReason}
-                        onClick={() => {
-                          const type = ["core.rect", "core.ellipse", "core.diamond"][index];
-                          if (type) create(type);
-                        }}
-                      >
-                        {label}
-                      </PhoneActionButton>
-                    ))}
-                  </details>
-                  <PhoneActionButton
-                    reason={writeReason}
-                    onClick={() => {
-                      changeMode("connect");
-                    }}
-                  >
-                    Connector
-                  </PhoneActionButton>
-                  <PhoneActionButton
-                    reason={writeReason}
-                    onClick={() => {
-                      changeMode("pen");
-                    }}
-                  >
-                    Pen
-                  </PhoneActionButton>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      changeMode("pan");
-                    }}
-                  >
-                    Hand
-                  </button>
-                  <PhoneActionButton
-                    reason={writeReason}
-                    onClick={() => {
-                      create("core.section");
-                    }}
-                  >
-                    Section
-                  </PhoneActionButton>
-                </>
-              )}
-              {!writeReason && insertActions}
-              {!writeReason &&
-                pluginTools.map(({ tool, label }) => (
-                  <PhoneActionButton
-                    key={tool}
-                    reason={reasonFor(editor.availability("core.tool.set", { tool }))}
-                    onClick={() => {
-                      phone.activatePlugin(tool, label);
-                      focusBoard();
-                    }}
-                  >
-                    {label}
-                  </PhoneActionButton>
-                ))}
+                        onClick={() => undefined}
+                      />
+                    ) : (
+                      <details className="blanco-phone-shapes">
+                        <summary className="blanco-phone-tool">
+                          <Icon icon={Shapes} />
+                          <span className="blanco-phone-tool-label">Shape</span>
+                        </summary>
+                        <div className="blanco-phone-tool-grid">
+                          {(
+                            [
+                              ["Rectangle", "core.rect", Square],
+                              ["Ellipse", "core.ellipse", Circle],
+                              ["Diamond", "core.diamond", Diamond],
+                            ] as const
+                          ).map(([label, type, icon]) => (
+                            <PhoneToolButton
+                              key={label}
+                              icon={icon}
+                              label={label}
+                              onClick={() => {
+                                create(type);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                    <PhoneToolButton
+                      icon={Spline}
+                      label="Connector"
+                      reason={writeReason}
+                      active={mode === "connect"}
+                      onClick={() => {
+                        changeMode("connect");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={PenLine}
+                      label="Pen"
+                      reason={writeReason}
+                      active={mode === "pen"}
+                      onClick={() => {
+                        changeMode("pen");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Hand}
+                      label="Hand"
+                      active={mode === "pan"}
+                      onClick={() => {
+                        changeMode("pan");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Frame}
+                      label="Section"
+                      reason={writeReason}
+                      onClick={() => {
+                        create("core.section");
+                      }}
+                    />
+                  </>
+                )}
+                {!writeReason && insertActions}
+                {!writeReason &&
+                  pluginTools.map(({ tool, label }) => (
+                    <PhoneToolButton
+                      key={tool}
+                      icon={Puzzle}
+                      label={label}
+                      reason={reasonFor(editor.availability("core.tool.set", { tool }))}
+                      onClick={() => {
+                        phone.activatePlugin(tool, label);
+                        focusBoard();
+                      }}
+                    />
+                  ))}
+              </div>
             </section>
           )}
           {canvasTools && <PhoneGridView />}
-          {(["Undo", "Redo"] as const).map((label) => {
-            const id = `core.history.${label.toLowerCase()}`;
-            const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
-            return (
-              <PhoneActionButton
-                key={id}
-                reason={reasonFor(status)}
+          <section className="blanco-phone-tool-grid" aria-label="History">
+            {(["Undo", "Redo"] as const).map((label) => {
+              const id = `core.history.${label.toLowerCase()}`;
+              const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
+              return (
+                <PhoneToolButton
+                  key={id}
+                  icon={label === "Undo" ? Undo2 : Redo2}
+                  label={label}
+                  reason={reasonFor(status)}
+                  onClick={() => {
+                    if (run(id, {})) phone.update({ menu: null });
+                  }}
+                />
+              );
+            })}
+            {canvasTools && (
+              <PhoneToolButton
+                icon={BoxSelect}
+                label="Select multiple"
                 onClick={() => {
-                  if (run(id, {})) phone.update({ menu: null });
+                  phone.mode("multiple");
+                  focusBoard();
                 }}
-              >
-                {label}
-              </PhoneActionButton>
-            );
-          })}
-          {canvasTools && (
-            <button
-              type="button"
+              />
+            )}
+            <PhoneToolButton
+              icon={Search}
+              label="Search"
               onClick={() => {
-                phone.mode("multiple");
-                focusBoard();
+                phone.update({ menu: null });
+                search.open();
               }}
-            >
-              Select multiple
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              phone.update({ menu: null });
-              search.open();
-            }}
-          >
-            Search
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              phone.update({ menu: null });
-              sections.open();
-            }}
-          >
-            Object list
-          </button>
+            />
+            <PhoneToolButton
+              icon={List}
+              label="Object list"
+              onClick={() => {
+                phone.update({ menu: null });
+                sections.open();
+              }}
+            />
+          </section>
           {canvasTools && (
-            <div className="blanco-phone-camera" role="group" aria-label="Camera">
-              <PhoneActionButton
+            <section className="blanco-phone-tool-grid" aria-label="Camera">
+              <PhoneToolButton
+                icon={Maximize}
+                label="Fit board"
                 reason={reasonFor(moreAvailability?.fit)}
                 onClick={() => {
                   if (run("core.view.fit", { target: "board" })) phone.update({ menu: null });
                 }}
-              >
-                Fit board
-              </PhoneActionButton>
-              <button
-                type="button"
+              />
+              <PhoneToolButton
+                icon={ZoomIn}
+                label="Zoom in"
                 onClick={() => {
                   run("core.view.zoom", { factor: zoomInFactor });
                 }}
-              >
-                Zoom in
-              </button>
-              <button
-                type="button"
+              />
+              <PhoneToolButton
+                icon={ZoomOut}
+                label="Zoom out"
                 onClick={() => {
                   run("core.view.zoom", { factor: 1 / zoomInFactor });
                 }}
-              >
-                Zoom out
-              </button>
-              {[
-                { label: "Pan left", dx: size["target.min"], dy: 0 },
-                { label: "Pan right", dx: -size["target.min"], dy: 0 },
-                { label: "Pan up", dx: 0, dy: size["target.min"] },
-                { label: "Pan down", dx: 0, dy: -size["target.min"] },
-              ].map(({ label, dx, dy }) => (
-                <button
+              />
+              {(
+                [
+                  ["Pan left", ArrowLeft, size["target.min"], 0],
+                  ["Pan right", ArrowRight, -size["target.min"], 0],
+                  ["Pan up", ArrowUp, 0, size["target.min"]],
+                  ["Pan down", ArrowDown, 0, -size["target.min"]],
+                ] as const
+              ).map(([label, icon, dx, dy]) => (
+                <PhoneToolButton
                   key={label}
-                  type="button"
+                  icon={icon}
+                  label={label}
                   onClick={() => {
                     run("core.view.pan", { dx, dy });
                   }}
-                >
-                  {label}
-                </button>
+                />
               ))}
-            </div>
+            </section>
           )}
           {editor.view().groupPath.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                run("core.group.exit", {});
-                phone.update({ menu: null });
-              }}
-            >
-              Exit group
-            </button>
+            <section className="blanco-phone-tool-grid" aria-label="Group">
+              <PhoneToolButton
+                icon={CornerUpLeft}
+                label="Exit group"
+                onClick={() => {
+                  run("core.group.exit", {});
+                  phone.update({ menu: null });
+                }}
+              />
+            </section>
           )}
           {moreActions}
         </>
@@ -553,15 +649,17 @@ function PhoneMenuSheet({
     >
       <section className="blanco-phone-sheet" data-height="half">
         <header className="blanco-phone-sheet-title">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            className="blanco-phone-back"
+            aria-label="Back"
             onClick={() => {
               phone.back();
               if (!phone.read().menu) focusBoard();
             }}
           >
-            Back
-          </button>
+            <Icon icon={ChevronLeft} />
+          </Button>
           <DialogTitle>
             <h2 ref={heading} tabIndex={-1}>
               {titles[menu]}
