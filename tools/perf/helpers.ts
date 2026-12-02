@@ -295,11 +295,8 @@ export interface ClickTarget {
   readonly y: number;
 }
 
-export async function chooseClickTargets(
-  page: Page,
-  limit: number,
-): Promise<readonly ClickTarget[]> {
-  return page.evaluate((maximum) => {
+export async function chooseClickTargets(page: Page): Promise<readonly ClickTarget[]> {
+  return page.evaluate(() => {
     const win = window as unknown as PerfWindow;
     const hook = win.__blancoTest;
     const stage = document.querySelector<HTMLElement>("[data-blanco-stage]");
@@ -318,10 +315,17 @@ export async function chooseClickTargets(
         screenY < rect.bottom - 220
       )
         targets.push({ id: node.id, x: screenX, y: screenY });
-      if (targets.length === maximum) break;
     }
     return targets;
-  }, limit);
+  });
+}
+
+export async function clickTargetIsUnobstructed(page: Page, target: ClickTarget): Promise<boolean> {
+  return page.evaluate(({ x, y }) => {
+    const stage = document.querySelector("[data-blanco-stage]");
+    if (!stage) throw new Error("The board is not ready");
+    return stage.contains(document.elementFromPoint(x, y));
+  }, target);
 }
 
 export async function installClickProbe(page: Page, id: string): Promise<void> {
@@ -331,9 +335,11 @@ export async function installClickProbe(page: Page, id: string): Promise<void> {
     if (!stage) throw new Error("The board is not ready");
     win.__perfInput = undefined;
     const onDown = (event: PointerEvent): void => {
-      if (!(event.target instanceof Element) || !stage.contains(event.target)) return;
-      stage.removeEventListener("pointerdown", onDown, true);
       const start = performance.now();
+      if (!(event.target instanceof Element) || !stage.contains(event.target)) {
+        win.__perfInput = { start, end: start, matched: false };
+        return;
+      }
       let attempts = 0;
       const check = (): void => {
         attempts++;
@@ -350,7 +356,7 @@ export async function installClickProbe(page: Page, id: string): Promise<void> {
       };
       requestAnimationFrame(check);
     };
-    stage.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerdown", onDown, { capture: true, once: true });
   }, id);
 }
 

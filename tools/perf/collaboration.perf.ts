@@ -9,10 +9,10 @@ import type {
   ClientFrame,
   CommitFrame,
   HttpBodies,
-  Op,
   Scene,
   ServerFrame,
-  Txn,
+  SubmitOp,
+  SubmitTxn,
 } from "@blanco/model";
 import { launchSharedServer } from "../../apps/demo/e2e/shared-server-process.test";
 import { statistics, writeResult } from "./helpers";
@@ -267,7 +267,7 @@ async function openBrowserMember(
   });
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page
-    .getByRole("dialog", { name: "More", exact: true })
+    .getByRole("dialog", { name: "More tools", exact: true })
     .getByRole("button", { name: "Object list", exact: true })
     .click();
   await page.getByRole("dialog", { name: "Sections" }).waitFor({ timeout: 10_000 });
@@ -318,7 +318,7 @@ async function openHeadlessMember(
     JSON.stringify({
       t: "hello",
       ticket: issued.ticket,
-      protocol: 1,
+      protocol: 2,
       epoch: issued.epoch,
       since: issued.head,
     } satisfies ClientFrame),
@@ -348,9 +348,9 @@ function transaction(
   memberIndex: number,
   tick: number,
   previous: string | undefined,
-): Txn {
+): SubmitTxn {
   const order = `${String(memberIndex).padStart(2, "0")}${String(tick).padStart(4, "0")}h`;
-  const ops: Op[] = previous === undefined ? [] : [{ op: "node.remove", id: previous }];
+  const ops: SubmitOp[] = previous === undefined ? [] : [{ op: "node.remove", id: previous }];
   ops.push({
     op: "node.add",
     node: {

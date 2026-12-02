@@ -2,6 +2,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import {
   chooseClickTargets,
+  clickTargetIsUnobstructed,
   fixture,
   importBoard,
   installClickProbe,
@@ -17,12 +18,14 @@ const TARGET_CLICKS = 40;
 
 async function measureClicks(
   page: Page,
-  limit: number,
+  minimum = 5,
 ): Promise<{ readonly samples: readonly number[]; readonly sample: Sample }> {
-  const targets = await chooseClickTargets(page, limit);
-  if (targets.length < 5) throw new Error(`Only ${String(targets.length)} click targets found`);
+  const targets = await chooseClickTargets(page);
+  const required = Math.max(minimum, Math.min(TARGET_CLICKS, targets.length));
   const samples: number[] = [];
   for (const target of targets) {
+    // The inspector and selection bar can move after every selection.
+    if (!(await clickTargetIsUnobstructed(page, target))) continue;
     await installClickProbe(page, target.id);
     await page.mouse.click(target.x, target.y);
     await page.waitForFunction(() => {
@@ -34,8 +37,11 @@ async function measureClicks(
       throw new Error(`Click on ${target.id} did not select the object`);
     }
     samples.push(sample);
+    if (samples.length === required) return { samples, sample: statistics(samples) };
   }
-  return { samples, sample: statistics(samples) };
+  throw new Error(
+    `Expected ${String(required)} unobstructed click targets, found ${String(samples.length)} among ${String(targets.length)} candidates`,
+  );
 }
 
 test.describe.configure({ mode: "serial" });
@@ -50,7 +56,7 @@ test("A-09 input: click-to-visible selection on the 2 MB board at 20 Mbps and 80
     await throttleNetwork(page);
     await importBoard(page, path);
     await waitForCanvas(page);
-    const result = await measureClicks(page, TARGET_CLICKS);
+    const result = await measureClicks(page);
     writeResult("input-open.json", {
       metric: "input",
       fixture: "open-39.blanco",
