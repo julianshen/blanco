@@ -43,6 +43,10 @@ a package, and do not present any of this as the original.
 
 Package manager is npm workspaces. Node version is in `.nvmrc`.
 
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and every pull request. It runs the same gate as `npm run check` (`check` job) followed by the three browser suites (`npm run e2e -w apps/demo`, `npm run e2e:shared -w apps/demo`, and `npm run e2e:offline -w apps/demo` in the `browser` job).
+
 ## Layout
 
 ```
