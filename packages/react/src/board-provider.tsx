@@ -165,9 +165,20 @@ function createInstance(
   };
   const phone = createPhoneInteraction(() => editor, writable);
   const connector = createConnectorGesture(() => editor, selectTool);
-  const editing = createCanvasEditing(writable, (id) => {
-    editor.execute(EDIT_TEXT_ID, id, "host");
-  });
+  const editing = createCanvasEditing(
+    writable,
+    (id) => {
+      editor.execute(EDIT_TEXT_ID, id, "host");
+    },
+    {
+      createText: (pose) => {
+        const created = editor.execute("core.node.create", { type: "core.text", pose }, "toolbar");
+        if (!created.ok) return null;
+        const [id] = editor.view().selection;
+        return id ?? null;
+      },
+    },
+  );
   const editor = createEditor(session, {
     plugins: [
       phone.plugin,

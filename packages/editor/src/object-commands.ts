@@ -418,7 +418,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         scene,
         ids.filter((id) => scene.nodes.some((n) => n.id === id)),
         ids.filter((id) => scene.edges.some((e) => e.id === id)),
-        { x: 16, y: 16 },
+        { x: 24, y: 24 },
         scene,
         false,
       );

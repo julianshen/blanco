@@ -44,47 +44,75 @@ test("D-02: PNG is 2× the document bounds and paints the two sticky notes with 
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest!.selection()))
     .toEqual([selected]);
+  // The dock inserts land at the view centre and step aside (G-17), so the document bounds
+  // and the painted pixels are derived from the scene instead of fixed positions.
+  const doc = await page.evaluate(() => {
+    const poses = window.__blancoTest!.snapshot().nodes.map((node) => node.pose);
+    const minX = Math.min(...poses.map((pose) => pose.x)) - 16;
+    const minY = Math.min(...poses.map((pose) => pose.y)) - 16;
+    const maxX = Math.max(...poses.map((pose) => pose.x + pose.w)) + 16;
+    const maxY = Math.max(...poses.map((pose) => pose.y + pose.h)) + 16;
+    return {
+      x: minX,
+      y: minY,
+      width: maxX - minX,
+      height: maxY - minY,
+      centres: poses.map((pose) => ({
+        x: pose.x + pose.w / 2,
+        y: pose.y + pose.h / 2,
+      })),
+      corners:
+        poses[0]!.w > 0
+          ? [
+              { x: poses[0]!.x, y: poses[0]!.y },
+              { x: poses[0]!.x + poses[0]!.w, y: poses[0]!.y },
+              { x: poses[0]!.x + poses[0]!.w, y: poses[0]!.y + poses[0]!.h },
+              { x: poses[0]!.x, y: poses[0]!.y + poses[0]!.h },
+            ]
+          : [],
+    };
+  });
 
   const download = await downloadAs(page, "PNG");
   const data = (await readDownload(download)).toString("base64");
-  const image = await page.evaluate(async (base64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${base64}`;
-    await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Cannot inspect exported PNG");
-    ctx.drawImage(img, 0, 0);
-    const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
-    const handleBlue = (rgba: readonly number[]): boolean =>
-      (rgba[3] ?? 0) > 0 &&
-      (rgba[2] ?? 0) > 170 &&
-      (rgba[0] ?? 255) < 140 &&
-      (rgba[1] ?? 255) < 170;
-    const samples = [
-      pixel(0, 0),
-      pixel(20, 20),
-      pixel(80, 80),
-      pixel(560, 80),
-      pixel(140, 20),
-      pixel(20, 140),
-      pixel(140, 140),
-      pixel(940, 460),
-    ];
-    return {
-      width: canvas.width,
-      height: canvas.height,
-      first: pixel(80, 80),
-      second: pixel(560, 80),
-      margin: pixel(0, 0),
-      hasHandleBlue: samples.some((rgba) => handleBlue(rgba)),
-    };
-  }, data);
+  const image = await page.evaluate(
+    async ([base64, doc]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${base64}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Cannot inspect exported PNG");
+      ctx.drawImage(img, 0, 0);
+      const at = (world: { x: number; y: number }): [number, number] => [
+        Math.round((world.x - doc.x) * 2),
+        Math.round((world.y - doc.y) * 2),
+      ];
+      const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data];
+      const handleBlue = (rgba: readonly number[]): boolean =>
+        (rgba[3] ?? 0) > 0 &&
+        (rgba[2] ?? 0) > 170 &&
+        (rgba[0] ?? 255) < 140 &&
+        (rgba[1] ?? 255) < 170;
+      const samples = [at({ x: doc.x + 10, y: doc.y + 10 }), ...doc.corners.map(at)].map(([x, y]) =>
+        pixel(x, y),
+      );
+      return {
+        width: canvas.width,
+        height: canvas.height,
+        first: pixel(...at(doc.centres[0]!)),
+        second: pixel(...at(doc.centres[1]!)),
+        margin: pixel(0, 0),
+        hasHandleBlue: samples.some((rgba) => handleBlue(rgba)),
+      };
+    },
+    [data, doc] as const,
+  );
   expect(image).toEqual({
-    width: 864,
-    height: 384,
+    width: doc.width * 2,
+    height: doc.height * 2,
     first: [255, 240, 179, 255],
     second: [255, 240, 179, 255],
     margin: [0, 0, 0, 0],

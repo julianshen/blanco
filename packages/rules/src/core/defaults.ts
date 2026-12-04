@@ -38,7 +38,7 @@ export const CORE_SHAPE_DEFAULTS = {
     texts: { alt: "" },
   }),
   "core.section": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
-    pose: { x: 0, y: 0, w: 800, h: 600, r: 0 },
+    pose: { x: 0, y: 0, w: 480, h: 320, r: 0 },
     props: {},
     texts: { title: "" },
   }),

@@ -159,6 +159,11 @@ export interface ToolContext extends CommandContext {
 /** idle, pointing, then dragging, connecting or selecting, then commit or cancel. [arch p7] */
 export interface ToolDefinition {
   readonly id: string;
+  /**
+   * This tool owns the selection's transform handles: the renderer draws them and the tool
+   * resolves corner, edge and rotate gestures against them. [draft, G-17]
+   */
+  readonly transform?: boolean;
   onPointerDown(context: ToolContext, pointer: ToolPointer): void;
   onPointerMove(context: ToolContext, pointer: ToolPointer): void;
   onPointerUp(context: ToolContext, pointer: ToolPointer): void;
@@ -200,11 +205,18 @@ export interface Editor {
   pluginStatus(): readonly PluginStatus[];
   /** The host reports the canvas size in CSS pixels. [draft] */
   setViewport(size: { readonly width: number; readonly height: number }): void;
+  /** The canvas size last reported via `setViewport`, or null before the first report. [draft] */
+  viewport(): { readonly width: number; readonly height: number } | null;
   /** The active tool's preview, or null. [draft] */
   preview(): Preview | null;
   subscribePreview(listener: (preview: Preview | null) => void): Cleanup;
   /** Routes pointer input to the active tool. The host converts screen to world first. [draft] */
   pointer(phase: "down" | "move" | "up" | "cancel", pointer: ToolPointer): void;
+  /**
+   * Whether the active tool owns the selection's transform handles, so the renderer draws them.
+   * [draft, G-17]
+   */
+  toolTransforms(): boolean;
   availability(commandId: string, input: JsonValue): Availability;
   /**
    * Called when anything that can change command availability changes: the view, the scene,

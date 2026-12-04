@@ -1,7 +1,13 @@
 import Konva from "konva";
-import type { Editor, ToolPointer } from "@blanco/editor";
-import { clientToWorld } from "@blanco/geometry";
-import type { SceneNode } from "@blanco/model";
+import {
+  lockedNode,
+  transformHandles,
+  type Editor,
+  type ToolPointer,
+  type TransformMetrics,
+} from "@blanco/editor";
+import { applyTransform, clientToWorld, poseCorners } from "@blanco/geometry";
+import type { Point, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
@@ -13,6 +19,14 @@ import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
+/** Handle metrics for the transform overlay; same values the host's transform tool uses. */
+export const handleMetrics: TransformMetrics = {
+  handle: size["handle.size"],
+  mouseHit: size["handle.hit"],
+  touchHit: size["target.min"],
+  rotateGap: size["handle.rotateGap"],
+};
+
 export interface StageOptions {
   /** The host's custom Select tool can focus connectors without implementing node drag for them. */
   readonly connectorSelectTool?: string;
@@ -417,6 +431,79 @@ export function createStage(
         continue;
       }
       const b = rec.worldBounds;
+      const showHandles =
+        rec.kind === "node" &&
+        view.selection.length === 1 &&
+        editor.toolTransforms() &&
+        rec.node.type !== "core.freehand" &&
+        !lockedNode(model.scene, rec.node);
+      if (showHandles) {
+        const zoom = view.camera.zoom;
+        // Handle positions live in the node's local frame; `rec.world` maps local to world.
+        const localPose = { ...rec.node.pose, x: 0, y: 0 };
+        const toWorld = (at: { readonly x: number; readonly y: number }): Point =>
+          applyTransform(rec.world, at);
+        const corners = poseCorners(localPose).map(toWorld);
+        overlay.add(
+          new Konva.Line({
+            points: corners.flatMap(({ x, y }) => [x, y]),
+            closed: true,
+            stroke: color["focus.ring"],
+            strokeWidth: size.space["1"] / 2,
+            strokeScaleEnabled: false,
+            listening: false,
+          }),
+        );
+        const side = handleMetrics.handle / zoom;
+        const handles = transformHandles(localPose, zoom, handleMetrics);
+        const rotate = handles.find((handle) => handle.id === "rotate");
+        const bottomMid = handles.find((handle) => handle.id === "s");
+        if (rotate && bottomMid) {
+          const stemFrom = toWorld(bottomMid.at);
+          const stemTo = toWorld(rotate.at);
+          overlay.add(
+            new Konva.Line({
+              points: [stemFrom.x, stemFrom.y, stemTo.x, stemTo.y],
+              stroke: color["focus.ring"],
+              strokeWidth: 1,
+              strokeScaleEnabled: false,
+              listening: false,
+            }),
+          );
+        }
+        for (const handle of handles) {
+          const at = toWorld(handle.at);
+          if (handle.id === "rotate") {
+            overlay.add(
+              new Konva.Circle({
+                x: at.x,
+                y: at.y,
+                radius: side / 2 + 1 / zoom,
+                fill: color["surface.panel"],
+                stroke: color["focus.ring"],
+                strokeWidth: 1,
+                strokeScaleEnabled: false,
+                listening: false,
+              }),
+            );
+            continue;
+          }
+          overlay.add(
+            new Konva.Rect({
+              x: at.x - side / 2,
+              y: at.y - side / 2,
+              width: side,
+              height: side,
+              fill: color["surface.panel"],
+              stroke: color["focus.ring"],
+              strokeWidth: 1,
+              strokeScaleEnabled: false,
+              listening: false,
+            }),
+          );
+        }
+        continue;
+      }
       overlay.add(
         new Konva.Rect({
           x: b.minX,

@@ -1,5 +1,6 @@
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
+import { freeInsertPose } from "@blanco/editor";
 import { applyTransform, invertTransform } from "@blanco/geometry";
 import type {
   CommandSource,
@@ -11,7 +12,6 @@ import type {
 } from "@blanco/editor";
 import type { JsonValue, Point, SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
-import { size } from "@blanco/theme";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
 const PAN = "blanco.chrome.pan";
@@ -106,16 +106,23 @@ export function actionCommand(
     case "shape": {
       const scene = editor.session.snapshot().scene;
       const activeGroup = editor.view().groupPath.at(-1) ?? null;
-      const n = scene.nodes.filter((node) => node.parentId === activeGroup).length;
-      const unit = size["header.height"];
       const type =
         action === "sticky" ? "core.sticky" : action === "section" ? "core.section" : shape;
+      const pose = editor.shape(type)?.defaults().pose ?? { w: 160, h: 160 };
+      const view = editor.view();
+      const viewport = editor.viewport() ?? { width: 0, height: 0 };
+      const centre = {
+        x: (viewport.width / 2 - view.camera.offsetX) / view.camera.zoom,
+        y: (viewport.height / 2 - view.camera.offsetY) / view.camera.zoom,
+      };
+      const placed = freeInsertPose(scene, {
+        parentId: activeGroup,
+        centre,
+        size: { w: pose.w, h: pose.h },
+      });
       return {
         id: "core.node.create",
-        input: {
-          type,
-          pose: { x: unit * (3 + (n % 3) * 5), y: unit * (3 + Math.floor(n / 3) * 4) },
-        },
+        input: { type, pose: { x: placed.x, y: placed.y } },
       };
     }
   }

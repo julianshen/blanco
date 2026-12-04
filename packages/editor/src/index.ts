@@ -1,5 +1,20 @@
 export * from "./contracts";
 export * from "./create-editor";
+export {
+  createSelectTransformTool,
+  hitTransformHandle,
+  lockedNode,
+  poseFromAnchor,
+  resizePose,
+  rotatePose,
+  transformHandles,
+  worldTransformOfNode,
+  type HandleId,
+  type HandleLayout,
+  type ResizableHandle,
+  type TransformMetrics,
+} from "./select-transform";
+export { freeInsertPose, type InsertSpot } from "./insert-placement";
 export { collectRuleSet } from "./registry";
 export { VIEW_COMMAND_IDS } from "./commands";
 export { searchScene, searchTargetCenter, type SearchMatch } from "./search";

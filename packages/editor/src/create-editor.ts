@@ -455,6 +455,8 @@ export const createEditor: CreateEditor = (
       }
     },
     preview: () => currentPreview,
+    toolTransforms: () => registry.tools.get(viewState.tool)?.transform === true,
+    viewport: () => viewport,
     subscribePreview(listener): Cleanup {
       if (disposed) return () => undefined;
       previewListeners.add(listener);

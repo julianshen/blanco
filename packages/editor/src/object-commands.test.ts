@@ -286,8 +286,8 @@ describe("core object commands", () => {
     expect(edges).toHaveLength(2);
     expect(edges[0]?.a).toMatchObject({ kind: "bound", target: "new-1" });
     expect(edges[0]?.b).toMatchObject({ kind: "bound", target: "new-2" });
-    expect(edges[1]?.b).toEqual({ kind: "point", x: 116, y: 46 });
-    expect(s.scene().nodes.find((n) => n.id === "new-1")?.pose.x).toBe(16);
+    expect(edges[1]?.b).toEqual({ kind: "point", x: 124, y: 54 });
+    expect(s.scene().nodes.find((n) => n.id === "new-1")?.pose.x).toBe(24);
   });
   it("hard rule 5: input id permutation preserves resulting scene", () => {
     const scene = makeScene([

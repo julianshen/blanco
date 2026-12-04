@@ -81,12 +81,16 @@ test("arch p7: offset coordinates, coalescing, cancellation, resize and disposal
   await expect
     .poll(async () => (await page.locator("canvas").first().boundingBox())?.width)
     .toBe(1050);
-  await page.mouse.move(210, 250);
+  // The dock insert lands at the view centre (G-17); the client point maps to its centre
+  // through the CSS offset (the camera is identity on a fresh board).
+  const created = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.pose);
+  const centre = { x: created.x + created.w / 2, y: created.y + created.h / 2 };
+  await page.mouse.move(centre.x + 50, centre.y + 60);
   await page.mouse.down();
   const down = await page.evaluate(() =>
     window.__blancoTest!.pointers().find((p) => p.phase === "down"),
   );
-  expect(down?.pointer.world).toEqual({ x: 160, y: 190 });
+  expect(down?.pointer.world).toEqual(centre);
   expect(down?.pointer.targets).toHaveLength(1);
   const coalesced = await page.evaluate(async () => {
     await new Promise<void>((resolve) =>
@@ -119,9 +123,9 @@ test("arch p7: offset coordinates, coalescing, cancellation, resize and disposal
   expect(await page.evaluate(() => window.__blancoTest!.preview())).toBeNull();
   await page.mouse.up();
   expect(await page.evaluate(() => window.__blancoTest!.writes())).toBe(1);
-  await page.mouse.move(210, 250);
+  await page.mouse.move(centre.x + 50, centre.y + 60);
   await page.mouse.down();
-  await page.mouse.move(260, 270);
+  await page.mouse.move(centre.x + 100, centre.y + 80);
   await page.locator("[data-blanco-stage]").dispatchEvent("lostpointercapture", { pointerId: 1 });
   await page.mouse.up();
   expect(

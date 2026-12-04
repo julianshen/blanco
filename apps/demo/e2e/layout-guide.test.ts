@@ -25,7 +25,11 @@ function intersects(a: Awaited<ReturnType<typeof bounds>>, b: typeof a): boolean
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-async function checkWorkspace(page: Page, width: number) {
+async function checkWorkspace(
+  page: Page,
+  width: number,
+  selected: { x: number; y: number; width: number; height: number },
+) {
   const header = page.locator("header.blanco-header");
   const top = await bounds(header);
   expect(top.width).toBeLessThan(width);
@@ -44,7 +48,6 @@ async function checkWorkspace(page: Page, width: number) {
   expect(history.x).toBeLessThan(creation.x);
   expect(zoom.x).toBeGreaterThan(creation.x + creation.width);
   const inspector = await bounds(page.getByRole("complementary", { name: "Inspector" }));
-  const selected = { x: 144, y: 144, width: 200, height: 200 };
   const boxes = [identity, people, creation, history, zoom, inspector, selected];
   for (const [index, item] of boxes.entries()) {
     for (const other of boxes.slice(index + 1)) expect(intersects(item, other)).toBe(false);
@@ -57,9 +60,26 @@ for (const width of [1100, 1440]) {
   }, info) => {
     await openLocal(page, width);
     await dock(page).getByRole("button", { name: "Sticky note" }).click();
-    await page.mouse.click(192, 192);
+    // G-17: the dock insert lands at the view centre; select it where it was created.
+    const created = await page.evaluate(() => {
+      const hook = window.__blancoTest!;
+      const node = hook.snapshot().nodes.at(-1)!;
+      const camera = hook.camera();
+      return {
+        x: node.pose.x * camera.zoom + camera.offsetX,
+        y: node.pose.y * camera.zoom + camera.offsetY,
+        w: node.pose.w * camera.zoom,
+        h: node.pose.h * camera.zoom,
+      };
+    });
+    await page.mouse.click(created.x + created.w / 2, created.y + created.h / 2);
     await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible();
-    await checkWorkspace(page, width);
+    await checkWorkspace(page, width, {
+      x: created.x - 20,
+      y: created.y - 20,
+      width: created.w + 40,
+      height: created.h + 40,
+    });
     if (width === 1100) {
       await page.mouse.click(460, 440);
       await boardActions(page).click();
@@ -278,8 +298,9 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
         await dock(owner).getByRole("button", { name: "Sticky note" }).click();
         await expect(owner.getByRole("status", { name: "Save state" })).toHaveText("Synced");
       }
-      await owner.mouse.click(190, 190);
-      await checkWorkspace(owner, width);
+      // The sticky was inserted at the 1100 px view centre (G-17); select it there.
+      await owner.mouse.click(550, 380);
+      await checkWorkspace(owner, width, { x: 450, y: 280, width: 200, height: 200 });
       if (width === 1100) {
         await owner.mouse.click(460, 440);
         await boardActions(owner).click();
