@@ -18,6 +18,10 @@ test("R-27, product p7: the desktop inspector floats, closes, and hides with no 
   await expect(inspector).toHaveCount(0);
 
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   await expect(inspector).toBeVisible();
   const box = await inspector.boundingBox();
   expect(box?.width).toBe(320);
@@ -60,6 +64,10 @@ test("R-27, product p7: Position and size is collapsed and commits after opening
   await page.setViewportSize({ width: 1100, height: 760 });
   await blankBoard(page);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const toggle = inspector.getByRole("button", { name: "Position and size" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -154,6 +162,10 @@ test("R-27, product p7: a Chinese object name still renders in the inspector", a
   await page.setViewportSize({ width: 1100, height: 760 });
   await blankBoard(page);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByLabel("body").fill(chinese);
   await expect

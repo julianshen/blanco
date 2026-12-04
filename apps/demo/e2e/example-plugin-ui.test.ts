@@ -174,6 +174,10 @@ test("P-05: the real demo inspector still opens core fields and unknown raw data
   await page.evaluate(() => {
     window.__blancoTest?.execute("core.select.set", { ids: ["future"] });
   });
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   await expect(inspector.getByText(/Unknown object type: future.unknown/)).toBeVisible();
   await expect(inspector.getByLabel("Raw data")).toContainText("preserve");
   await page.evaluate(() => {

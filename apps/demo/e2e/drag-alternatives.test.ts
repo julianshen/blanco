@@ -74,6 +74,12 @@ function panel({ page, phone }: View): Locator {
 }
 
 async function openPosition(view: View): Promise<void> {
+  if (!view.phone && !(await panel(view).isVisible())) {
+    await view.page
+      .getByRole("toolbar", { name: "Selection style" })
+      .getByRole("button", { name: "Details" })
+      .click();
+  }
   const toggle = panel(view).getByRole("button", { name: "Position and size" });
   if ((await toggle.count()) === 0) return;
   if ((await toggle.getAttribute("aria-expanded")) === "true") return;
@@ -1200,7 +1206,11 @@ test("TASK69-08: edge inspector reattaches a port and a free point without repla
     if (view.phone) await onCanvas(view, 195, 300);
     else {
       const midpoint = await offset(page.locator("canvas").first(), 195, 300);
-      await page.mouse.dblclick(midpoint.x, midpoint.y);
+      await page.mouse.click(midpoint.x, midpoint.y);
+      await page
+        .getByRole("toolbar", { name: "Selection style" })
+        .getByRole("button", { name: "Details" })
+        .click();
     }
     const inspector = panel(view);
     const start = inspector.getByRole("group", { name: "Start endpoint" });

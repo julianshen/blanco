@@ -228,6 +228,10 @@ test("A-06: uninstall, edit another object, save and reinstall without changing 
 
   await open(page, "?plugin=off");
   await select(page, "customers");
+  await pane(page)
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   const inspector = pane(page).getByRole("complementary", { name: "Inspector" });
   await expect(inspector.getByText(/Unknown object type: table.entity/)).toBeVisible();
   await expect(inspector.getByLabel("Raw data")).toContainText("customer-email");

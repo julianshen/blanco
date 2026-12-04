@@ -1,3 +1,6 @@
+import { InspectorContext } from "./inspector-state";
+import { useCanvasKeyboard } from "./canvas-keyboard";
+import { ShortcutSheet } from "./shortcut-sheet";
 import type { ChangeAttributionStore } from "./change-attribution";
 import type { ViewPresence } from "./presence";
 import { PresenceAvatars } from "./presence-ui";
@@ -80,6 +83,7 @@ import { searchCss } from "./search-styles";
 import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
 interface Chrome {
+  readonly openShortcuts: () => void;
   readonly editor: Editor;
   readonly status: SessionStatus;
   readonly writable: boolean;
@@ -165,6 +169,16 @@ export function BoardRoot({
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
   const comment = useRef<(() => void) | null>(null);
+  const keyboard = useCanvasKeyboard(editor, selectTool);
+  const [inspectorMode, setInspectorMode] = useState<"auto" | "manual" | "closed">("auto");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const helpOpener = useRef<HTMLElement | null>(null);
+  const openShortcuts = (): void => {
+    const active = root.current?.ownerDocument.activeElement;
+    helpOpener.current = active instanceof HTMLElement ? active : null;
+    setHelpOpen(true);
+  };
+
   const registerComment = useCallback((activate: () => void) => {
     comment.current = activate;
     return () => {
@@ -177,8 +191,8 @@ export function BoardRoot({
   const lastPanel = useRef<string | null>(null);
   const wasTablet = useRef(tablet);
   const dismissOtherPanels = (keep: string | null) => {
-    if (keep !== "search" && searchController.state) searchController.back();
-    if (keep !== "sections" && sectionsController.mode !== "closed") sectionsController.close();
+    if (keep !== "search" && searchController.state) searchController.dismiss?.();
+    if (keep !== "sections" && sectionsController.mode !== "closed") sectionsController.dismiss?.();
     for (const [key, dismiss] of hostPanels.current) {
       if (key === keep) continue;
       hostPanels.current.delete(key);
@@ -197,6 +211,7 @@ export function BoardRoot({
   const search = {
     ...searchController,
     open() {
+      if (sectionsController.mode !== "closed") sectionsController.dismiss?.();
       beforePanel("search");
       searchController.open();
     },
@@ -204,10 +219,20 @@ export function BoardRoot({
   const sections = {
     ...sectionsController,
     open(trigger?: HTMLElement) {
+      if (sectionsController.mode !== "closed") {
+        sectionsController.close();
+        return;
+      }
+      if (searchController.state) searchController.dismiss?.();
       beforePanel("sections");
       sectionsController.open(trigger);
     },
     openObjectList(trigger?: HTMLElement) {
+      if (sectionsController.mode !== "closed") {
+        sectionsController.close();
+        return;
+      }
+      if (searchController.state) searchController.dismiss?.();
       beforePanel("sections");
       sectionsController.openObjectList(trigger);
     },
@@ -288,6 +313,7 @@ export function BoardRoot({
   return (
     <ChromeContext.Provider
       value={{
+        openShortcuts,
         editor,
         status,
         writable,
@@ -310,6 +336,9 @@ export function BoardRoot({
         data-blanco-phone={phoneLayout ? "" : undefined}
         data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
+        onPointerDownCapture={() => {
+          keyboard.clear();
+        }}
         onCompositionStart={(event) => {
           if (
             event.target instanceof Element &&
@@ -377,6 +406,12 @@ export function BoardRoot({
             sections.list();
             return;
           }
+          if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === "?") {
+            event.preventDefault();
+            openShortcuts();
+            return;
+          }
+          if (!phoneLayout && keyboard.handle(event, target, writable)) return;
           if (
             writable &&
             target.matches("[data-blanco-stage]") &&
@@ -409,7 +444,6 @@ export function BoardRoot({
             }
           }
           if (
-            (tablet || sections.mode === "closed") &&
             event.key === searchKey &&
             !event.ctrlKey &&
             !event.metaKey &&
@@ -489,7 +523,7 @@ export function BoardRoot({
           run(action, "keyboard");
         }}
       >
-        <style>
+        <style aria-hidden="true">
           {chromeCss}
           {phoneCss}
           {searchCss}
@@ -499,7 +533,30 @@ export function BoardRoot({
         <SearchContext.Provider value={search}>
           <SectionsContext.Provider value={sections}>
             <TooltipProvider>
-              <Notifications>{children}</Notifications>
+              <InspectorContext.Provider
+                value={{
+                  mode: inspectorMode,
+                  show: () => {
+                    setInspectorMode("manual");
+                  },
+                  close: () => {
+                    setInspectorMode("closed");
+                  },
+                }}
+              >
+                <Notifications>{children}</Notifications>
+              </InspectorContext.Provider>
+              {keyboard.ring}
+              <ShortcutSheet
+                root={root}
+                open={helpOpen}
+                close={() => {
+                  setHelpOpen(false);
+                }}
+                opener={helpOpener}
+                shortcuts={shortcuts}
+                comments={comment.current !== null}
+              />
               {accessChanged && (
                 <aside className="blanco-access-notice" aria-label="Board access">
                   <span role="alert">Your access changed</span>
@@ -703,6 +760,7 @@ export function Header({
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
+  const { openShortcuts } = useChrome();
   const phone = usePhoneLayout();
   const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
   const session = editor.session;
@@ -763,7 +821,6 @@ export function Header({
             data-blanco-sections-trigger=""
             aria-haspopup="dialog"
             aria-expanded={sections.mode !== "closed"}
-            disabled={!tablet && search.state !== null}
             onClick={(event) => {
               sections.open(event.currentTarget);
             }}
@@ -781,26 +838,29 @@ export function Header({
             <span className="blanco-role">View only</span>
           )}
           {!phone && save}
-          {moreEntries.length > 0 && (
-            <Menu
-              label="Board actions"
-              placement="header"
-              trigger={<IconButton name="Board actions" icon={Ellipsis} ref={moreTriggerRef} />}
-            >
-              {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
-                <MenuItem
-                  key={label}
-                  disabled={disabled ?? false}
-                  onSelect={() => {
-                    beforePanel(label, onDismiss);
-                    onSelect();
-                  }}
-                >
-                  <Button variant="ghost">{label}</Button>
-                </MenuItem>
-              ))}
-            </Menu>
-          )}
+          <Menu
+            label="Board actions"
+            placement="header"
+            trigger={<IconButton name="Board actions" icon={Ellipsis} ref={moreTriggerRef} />}
+          >
+            {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
+              <MenuItem
+                key={label}
+                disabled={disabled ?? false}
+                onSelect={() => {
+                  beforePanel(label, onDismiss);
+                  onSelect();
+                }}
+              >
+                <Button variant="ghost">{label}</Button>
+              </MenuItem>
+            ))}
+            <MenuItem onSelect={openShortcuts}>
+              <Button variant="ghost" title="Keyboard shortcuts (?)">
+                Keyboard shortcuts
+              </Button>
+            </MenuItem>
+          </Menu>
         </div>
         <div
           className="blanco-header-actions"
@@ -818,7 +878,6 @@ export function Header({
               aria-haspopup="dialog"
               aria-expanded={search.state !== null}
               aria-keyshortcuts={searchKey}
-              disabled={!tablet && sections.mode !== "closed"}
               onClick={search.open}
             />
           )}

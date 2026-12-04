@@ -4,6 +4,11 @@ const thin = size.space["1"] / 4;
 const focus = size.space["1"] / 2;
 
 export const chromeCss = `
+[data-blanco-board] style { display: none !important; }
+[data-blanco-keyboard-object]:not(:focus) { border-color: transparent !important; }
+[data-blanco-board]:has([data-blanco-stage]) .blanco-host-details { display: none; }
+.blanco-host-details { justify-self: end; align-self: start; padding: var(--blanco-shell-inset); }
+
 .blanco-root {
   --header-action: ${color["action.primary"]};
   --header-on-action: ${color["text.onPrimary"]};

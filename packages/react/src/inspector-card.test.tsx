@@ -81,6 +81,7 @@ it("R-27, product p7: the inspector is absent with no selection and closes on it
   );
   expect(screen.queryByRole("complementary", { name: "Inspector" })).toBeNull();
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const inspector = screen.getByRole("complementary", { name: "Inspector" });
   expect(inspector).toBeTruthy();
   expect(inspector.textContent).toContain("Rectangle");
@@ -111,6 +112,7 @@ it("R-27, product p7: a sticky without a display id shows only its name", () => 
   });
   renderInspector(sticky);
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const inspector = screen.getByRole("complementary", { name: "Inspector" });
   expect(inspector.textContent).toContain("Walk to station");
   expect(inspector.textContent).not.toContain(internal);
@@ -123,6 +125,7 @@ it("R-27, product p7: Position and size is collapsed and opens with Enter and Sp
   });
   const { submitSpy } = renderInspector(node);
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const toggle = screen.getByRole("button", { name: "Position and size" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(toggle.querySelector("svg.lucide-chevron-right")?.getAttribute("aria-hidden")).toBe(
@@ -159,6 +162,7 @@ it("hard rule 7: an inspector composition survives a remote update", () => {
   const node = makeNode("s1", { type: "core.sticky", texts: { body: "hello" } });
   const { fake } = renderInspector(node);
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const input = screen.getByLabelText<HTMLTextAreaElement>("body");
   input.focus();
   fireEvent.compositionStart(input);

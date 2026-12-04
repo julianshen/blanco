@@ -1,5 +1,6 @@
 import { coreShapes, coreRules } from "@blanco/rules";
 import { createObjectCommands } from "./object-commands";
+import { moveToFrameCommand } from "./frame-placement";
 import { createAssetInsertCommand } from "./asset-commands";
 import {
   GEOMETRY_MAX_ZOOM,
@@ -614,6 +615,7 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
 
   commands.push(
     ...createObjectCommands(),
+    moveToFrameCommand,
     createAssetInsertCommand(),
     createHistoryCommand("undo"),
     createHistoryCommand("redo"),

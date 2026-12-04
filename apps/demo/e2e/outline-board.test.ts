@@ -199,9 +199,10 @@ test("R-28 G-19 hard rule 12: moving a frame carries its contents once", async (
   await expect.poll(() => parent(page, planning)).toBe(feedback);
   await expect.poll(() => parent(page, upper)).toBe(planning);
   await expect(row(page, "Section: Planning")).toHaveAccessibleDescription(/Frame: Feedback/u);
-  await expect(row(page, "Sticky note: Upper note")).toHaveAccessibleDescription(/X 670, Y 150/u);
+  await expect(row(page, "Sticky note: Upper note")).toHaveAccessibleDescription(/X 740, Y 432/u);
   await expect.poll(() => writes(page)).toBe(before + 3);
   await undo.click();
   await expect(row(page, "Section: Planning")).toHaveAccessibleDescription(/No frame/u);
+  await expect(row(page, "Sticky note: Upper note")).toHaveAccessibleDescription(/X 670, Y 150/u);
   await expect.poll(() => writes(page)).toBe(before + 4);
 });

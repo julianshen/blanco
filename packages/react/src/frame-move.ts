@@ -1,7 +1,7 @@
 import type { Availability, Editor } from "@blanco/editor";
 import type { Id, SceneNode } from "@blanco/model";
 
-export const MOVE_TO_FRAME = "core.node.reparent";
+export const MOVE_TO_FRAME = "core.node.moveToFrame";
 
 export function frameTargets(
   nodes: readonly SceneNode[],

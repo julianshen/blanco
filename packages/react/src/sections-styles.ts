@@ -184,6 +184,10 @@ export const sectionsCss = `
 [data-blanco-phone] .blanco-outline-search input {
   font-size: ${String(type["input.phone"].size)}px;
 }
+[data-blanco-board]:not([data-blanco-phone]) .blanco-sections-focused {
+  inset-block-start: calc(var(--blanco-outline-clearance) + ${String(gap)}px);
+  inset-block-end: auto;
+}
 [data-blanco-phone] .blanco-sections-focused {
   inset-block-end: calc(${String(gap)}px + var(--phone-bar-height, ${String(target)}px));
 }

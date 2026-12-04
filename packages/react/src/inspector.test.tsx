@@ -39,6 +39,7 @@ function renderInspector(nodes: SceneNode[], role?: "viewer" | "editor" | "owner
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   return { fake, submitSpy };
 }
 
@@ -123,6 +124,7 @@ it("registered plugin panel replaces form; cleanup removes it", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   expect(screen.getByText("Custom Panel")).toBeTruthy();
   expect(screen.queryByLabelText("X")).toBeNull();
   act(() => {
@@ -191,6 +193,7 @@ it("RV25-04 ruling: locked ancestor makes pose read-only", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   openPosition();
   expect(screen.queryByLabelText("X")).toBeNull();
   expect(screen.getByText("1")).toBeTruthy();
@@ -228,6 +231,7 @@ it("RV25-06: viewer does not get editable custom panel", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   expect(screen.queryByLabelText("Custom Input")).toBeNull();
   expect(screen.queryByLabelText("X")).toBeNull();
 });
@@ -267,6 +271,7 @@ it("RV25-03: pose submit rejection is surfaced", () => {
     </BoardProvider>,
   );
   fireEvent.click(screen.getByText("select"));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   openPosition();
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });

@@ -17,6 +17,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -27,7 +28,6 @@ import {
 } from "react";
 import { boardElements, useHeaderClearance } from "./board-dom";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
-import { useSearchState } from "./board-search";
 import { useFocusTargets } from "./focus-targets";
 import { SectionList, sectionName, useSectionScene } from "./section-list";
 import { Button, Icon } from "./ui/button";
@@ -41,6 +41,7 @@ interface SectionsController {
   readonly focus: (id: Id) => void;
   readonly list: () => void;
   readonly close: () => void;
+  readonly dismiss?: () => void;
   readonly present: () => void;
 }
 
@@ -160,6 +161,24 @@ export function useSectionsController(
     setLocation({ target: null });
     if (next === "outline" && !phone) revealOutline(editor, root);
   };
+  const close = (focus: boolean): void => {
+    if (cursor) {
+      editor.execute("core.sections.present", { action: "exit" }, "menu");
+    }
+    restore();
+    const camera = outlineCamera.current;
+    outlineCamera.current = null;
+    returningFocus.current = focus;
+    if (!focus) opener.current = null;
+    setLocation(null);
+    if (camera) {
+      editor.execute(
+        "core.view.set",
+        { camera: { ...camera }, selection: [...editor.view().selection] },
+        "menu",
+      );
+    }
+  };
   return {
     mode: cursor ? "present" : location === null ? "closed" : location.target ? "focused" : "list",
     panel,
@@ -180,22 +199,11 @@ export function useSectionsController(
       restore();
       setLocation({ target: null });
     },
-    close() {
-      if (cursor) {
-        editor.execute("core.sections.present", { action: "exit" }, "menu");
-      }
-      restore();
-      const camera = outlineCamera.current;
-      outlineCamera.current = null;
-      returningFocus.current = true;
-      setLocation(null);
-      if (camera) {
-        editor.execute(
-          "core.view.set",
-          { camera: { ...camera }, selection: [...editor.view().selection] },
-          "menu",
-        );
-      }
+    close: () => {
+      close(true);
+    },
+    dismiss: () => {
+      close(false);
     },
     present() {
       stopFollowing?.();
@@ -206,7 +214,6 @@ export function useSectionsController(
 
 export function SectionsTrigger(): ReactNode {
   const sections = useSections();
-  const search = useSearchState();
   return (
     <button
       type="button"
@@ -214,7 +221,6 @@ export function SectionsTrigger(): ReactNode {
       data-blanco-sections-trigger=""
       aria-haspopup="dialog"
       aria-expanded={sections.mode !== "closed"}
-      disabled={search.state !== null}
       onClick={(event) => {
         sections.openObjectList(event.currentTarget);
       }}
@@ -243,6 +249,7 @@ export function SectionsOverlay({
   const back = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const panelTitle = useId();
   const isOutline = sections.panel === "outline";
   const focused = sections.mode === "focused" ? sections.target : null;
 
@@ -263,9 +270,17 @@ export function SectionsOverlay({
     }
   }, [editor, focusTargets, focused, root]);
 
+  useLayoutEffect(() => {
+    if (!phone && sections.mode === "list")
+      (isOutline ? input.current : heading.current)?.focus({ preventScroll: true });
+  }, [isOutline, phone, sections.mode]);
+
   if (sections.mode === "focused") {
     return (
-      <div className="blanco-sections-focused">
+      <div
+        className="blanco-sections-focused"
+        style={{ "--blanco-outline-clearance": `${String(clearance)}px` } as CSSProperties}
+      >
         <button type="button" ref={back} onClick={sections.list}>
           {isOutline ? "Back to outline" : "Back to sections"}
         </button>
@@ -312,77 +327,80 @@ export function SectionsOverlay({
       </section>
     );
   }
+  const title = (
+    <h2 {...(!phone ? { id: panelTitle } : {})} ref={heading} tabIndex={-1}>
+      {isOutline ? "Board outline" : "Sections"}
+    </h2>
+  );
+  const panel = (
+    <section
+      {...(!phone ? { role: "dialog", "aria-labelledby": panelTitle } : {})}
+      className={isOutline ? "blanco-sections-panel blanco-board-outline" : "blanco-sections-panel"}
+      style={
+        isOutline
+          ? ({
+              "--blanco-outline-clearance": `${String(clearance)}px`,
+              "--blanco-outline-viewport-height": `${String(visualArea.height)}px`,
+              "--blanco-outline-keyboard": `${String(visualArea.bottom)}px`,
+            } as CSSProperties)
+          : undefined
+      }
+      onKeyDown={(event) => {
+        if (
+          !phone &&
+          event.key === "Escape" &&
+          !event.nativeEvent.isComposing &&
+          !event.defaultPrevented
+        ) {
+          event.preventDefault();
+          sections.close();
+        }
+      }}
+    >
+      <header>
+        {phone ? <DialogTitle>{title}</DialogTitle> : title}
+        <Button
+          variant="secondary"
+          disabled={!groups.some(({ section }) => section)}
+          onClick={sections.present}
+        >
+          Present
+        </Button>
+        <Button
+          variant="ghost"
+          className="blanco-ui-icon-button"
+          aria-label="Close"
+          onClick={sections.close}
+        >
+          <Icon icon={X} />
+        </Button>
+      </header>
+      <SectionList
+        onFocusObject={sections.focus}
+        {...(isOutline ? { outline: { input, query, setQuery } } : {})}
+      />
+    </section>
+  );
+  if (!phone) return panel;
   return (
     <Dialog
       container={root}
       open
-      modal={phone}
       onOpenChange={(open) => {
         if (!open) sections.close();
       }}
       onEscapeKeyDown={(event) => {
-        if (event.isComposing || !phone) event.preventDefault();
+        if (event.isComposing) event.preventDefault();
       }}
       onOpenAutoFocus={(event) => {
         event.preventDefault();
-        (isOutline && !phone ? input.current : heading.current)?.focus({ preventScroll: true });
+        heading.current?.focus({ preventScroll: true });
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
       }}
     >
-      <section
-        className={
-          isOutline ? "blanco-sections-panel blanco-board-outline" : "blanco-sections-panel"
-        }
-        style={
-          isOutline
-            ? ({
-                "--blanco-outline-clearance": `${String(clearance)}px`,
-                "--blanco-outline-viewport-height": `${String(visualArea.height)}px`,
-                "--blanco-outline-keyboard": `${String(visualArea.bottom)}px`,
-              } as CSSProperties)
-            : undefined
-        }
-        onKeyDown={(event) => {
-          if (
-            !phone &&
-            event.key === "Escape" &&
-            !event.nativeEvent.isComposing &&
-            !event.defaultPrevented
-          ) {
-            event.preventDefault();
-            sections.close();
-          }
-        }}
-      >
-        <header>
-          <DialogTitle>
-            <h2 ref={heading} tabIndex={-1}>
-              {isOutline ? "Board outline" : "Sections"}
-            </h2>
-          </DialogTitle>
-          <Button
-            variant="secondary"
-            disabled={!groups.some(({ section }) => section)}
-            onClick={sections.present}
-          >
-            Present
-          </Button>
-          <Button
-            variant="ghost"
-            className="blanco-ui-icon-button"
-            aria-label="Close"
-            onClick={sections.close}
-          >
-            <Icon icon={X} />
-          </Button>
-        </header>
-        <SectionList
-          onFocusObject={sections.focus}
-          {...(isOutline ? { outline: { input, query, setQuery } } : {})}
-        />
-      </section>
+      {panel}
     </Dialog>
   );
 }

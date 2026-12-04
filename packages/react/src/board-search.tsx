@@ -36,6 +36,7 @@ interface SearchController {
   readonly open: () => void;
   readonly choose: (match: SearchMatch) => void;
   readonly back: () => void;
+  readonly dismiss?: () => void;
 }
 
 export const SearchContext = createContext<SearchController | null>(null);
@@ -62,6 +63,24 @@ export function useSearchController(
     readonly selection: readonly Id[];
     readonly opener: HTMLElement | null;
   }>(null);
+  const close = (focus: boolean): void => {
+    const saved = previous.current;
+    previous.current = null;
+    if (state?.kind === "result" && saved) {
+      editor.execute(
+        "core.view.set",
+        { camera: { ...saved.camera }, selection: [...saved.selection] },
+        "menu",
+      );
+    }
+    setState(null);
+    if (!focus) return;
+    const opener =
+      saved?.opener?.isConnected && saved.opener.getClientRects().length
+        ? saved.opener
+        : boardElements(root.current, ".blanco-search-trigger")[0];
+    opener?.focus({ preventScroll: true });
+  };
   return {
     state,
     open() {
@@ -78,22 +97,11 @@ export function useSearchController(
     choose(match) {
       setState({ kind: "result", match });
     },
-    back() {
-      const saved = previous.current;
-      previous.current = null;
-      if (state?.kind === "result" && saved) {
-        editor.execute(
-          "core.view.set",
-          { camera: { ...saved.camera }, selection: [...saved.selection] },
-          "menu",
-        );
-      }
-      setState(null);
-      const opener =
-        saved?.opener?.isConnected && saved.opener.getClientRects().length
-          ? saved.opener
-          : boardElements(root.current, ".blanco-search-trigger")[0];
-      opener?.focus({ preventScroll: true });
+    back: () => {
+      close(true);
+    },
+    dismiss: () => {
+      close(false);
     },
   };
 }

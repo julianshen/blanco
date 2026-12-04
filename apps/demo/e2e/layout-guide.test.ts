@@ -73,6 +73,10 @@ for (const width of [1100, 1440]) {
       };
     });
     await page.mouse.click(created.x + created.w / 2, created.y + created.h / 2);
+    await page
+      .getByRole("toolbar", { name: "Selection style" })
+      .getByRole("button", { name: "Details" })
+      .click();
     await expect(page.getByRole("complementary", { name: "Inspector" })).toBeVisible();
     await checkWorkspace(page, width, {
       x: created.x - 20,
@@ -161,6 +165,10 @@ test("R-28 G-03 Q-04: zoom fits the board or selection and returns focus", async
     if (!id) throw new Error("Missing sticky");
     test.execute("core.select.set", { ids: [id] });
   });
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   await fit.click();
   await expect(selection).toBeEnabled();
   await selection.click();
@@ -300,6 +308,10 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
       }
       // The sticky was inserted at the 1100 px view centre (G-17); select it there.
       await owner.mouse.click(550, 380);
+      await owner
+        .getByRole("toolbar", { name: "Selection style" })
+        .getByRole("button", { name: "Details" })
+        .click();
       await checkWorkspace(owner, width, { x: 450, y: 280, width: 200, height: 200 });
       if (width === 1100) {
         await owner.mouse.click(460, 440);

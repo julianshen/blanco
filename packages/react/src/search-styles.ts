@@ -48,6 +48,12 @@ export const searchCss = `
   max-block-size: min(80dvh, calc(100% - var(--search-top) - ${String(gap)}px));
   overflow: auto;
 }
+[data-blanco-board]:not([data-blanco-phone]) .blanco-search-result {
+  inset-inline-start: 50%;
+  inset-inline-end: auto;
+  translate: -50% 0;
+  max-inline-size: min(48%, calc(100% - ${String(gap * 2)}px));
+}
 .blanco-search-heading, .blanco-search-result {
   display: flex;
   align-items: center;

@@ -338,6 +338,10 @@ test("G-21 hard rule 6: Connect to preselects the source and accepts a click on 
   expect((await state(page)).writes).toBe(before + 1);
 
   await click(page, centre(rectangle.pose));
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details", exact: true })
+    .click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("button", { name: "Position and size" }).click();
   const height = inspector.getByLabel("H", { exact: true });

@@ -1,3 +1,4 @@
+import { useInspectorState } from "./inspector-state";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { AttributionLine } from "./change-attribution";
 import {
@@ -30,7 +31,7 @@ import { CopyDraftText, rejectedOutline } from "./drafts";
 import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
-import { Icon, IconButton } from "./ui/button";
+import { Button, Icon, IconButton } from "./ui/button";
 import { ColorPicker, closedShape, styleValue, type FillProperty } from "./color-picker";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
@@ -1011,8 +1012,28 @@ export function InspectorContent({
 export function Inspector({ className }: { readonly className?: string }): ReactNode {
   const { editor } = useBoardContext();
   const { selection } = useView(editor);
+  const visibility = useInspectorState();
+  const scene = useScene(editor);
   const [retained, setRetained] = useState(false);
-  if (usePhoneLayout() || (selection.length === 0 && !retained)) return null;
+  const phone = usePhoneLayout();
+  const pluginSelection = scene.nodes.some(
+    (node) =>
+      selection.includes(node.id) &&
+      !node.type.startsWith("core.") &&
+      editor.shape(node.type)?.v === node.v,
+  );
+  if (phone || (!selection.length && !retained)) return null;
+  if (
+    visibility?.mode === "closed" ||
+    (visibility?.mode === "auto" && !pluginSelection && !retained)
+  )
+    return selection.length > 0 ? (
+      <div className="blanco-host-details" role="toolbar" aria-label="Selection style">
+        <Button variant="ghost" aria-label="Details" onClick={visibility.show}>
+          Details
+        </Button>
+      </div>
+    ) : null;
   return (
     <aside
       className={["blanco-desktop-inspector", className].filter(Boolean).join(" ")}
@@ -1024,7 +1045,10 @@ export function Inspector({ className }: { readonly className?: string }): React
         surface="sidebar"
         onRetainChange={setRetained}
         onClose={() => {
-          editor.execute("core.select.clear", {}, "host");
+          if (visibility) {
+            setRetained(false);
+            visibility.close();
+          } else editor.execute("core.select.clear", {}, "host");
         }}
       />
     </aside>

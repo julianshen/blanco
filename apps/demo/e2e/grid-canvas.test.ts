@@ -158,6 +158,10 @@ test("R-28 G-07 hard rules 6 and 12: drag preview, inspector coordinates and nud
   await expect.poll(() => note(page)).toMatchObject({ pose: { x: 192, y: 176 } });
   await expect.poll(() => writes(page)).toBe(base + 1);
 
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Details" })
+    .click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("button", { name: "Position and size" }).click();
   await inspector.getByLabel("X", { exact: true }).fill("235");
@@ -166,7 +170,8 @@ test("R-28 G-07 hard rules 6 and 12: drag preview, inspector coordinates and nud
   await expect.poll(() => note(page)).toMatchObject({ pose: { x: 240, y: 112 } });
   await expect.poll(() => writes(page)).toBe(base + 2);
 
-  await stage(page).focus();
+  await page.mouse.click(area.x + 270, area.y + 147);
+  await expect(stage(page)).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect.poll(() => note(page)).toMatchObject({ pose: { x: 240, y: 128 } });
   await expect.poll(() => writes(page)).toBe(base + 3);

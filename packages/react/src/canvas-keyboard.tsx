@@ -1,0 +1,171 @@
+import { searchTargetCenter, type Editor } from "@blanco/editor";
+import type { Id } from "@blanco/model";
+import { color, size } from "@blanco/theme";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { revealPoint } from "./floating-placement";
+import { EDIT_TEXT_ID } from "./canvas-editing";
+
+interface ObjectFocus {
+  readonly id: Id;
+  readonly name: string;
+  readonly stage: HTMLElement;
+  readonly x: number;
+  readonly y: number;
+}
+
+function FocusRing({ focus }: { readonly focus: ObjectFocus }): ReactNode {
+  const element = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    element.current?.focus({ preventScroll: true });
+  }, [focus]);
+  return createPortal(
+    <button
+      type="button"
+      tabIndex={-1}
+      ref={element}
+      data-blanco-keyboard-object={focus.id}
+      aria-label={focus.name}
+      style={{
+        position: "absolute",
+        left: focus.x,
+        top: focus.y,
+        translate: "-50% -50%",
+        width: size["target.min"],
+        height: size["target.min"],
+        padding: 0,
+        pointerEvents: "none",
+        background: "transparent",
+        border: `2px solid ${color["focus.ring"]}`,
+        borderRadius: size.radius.sm,
+      }}
+      onClick={() => {
+        focus.stage.focus({ preventScroll: true });
+      }}
+    />,
+    focus.stage,
+  );
+}
+
+function readingOrder(editor: Editor) {
+  const { scene } = editor.session.snapshot();
+  return [...scene.nodes, ...scene.edges]
+    .flatMap((item) => {
+      const point = searchTargetCenter(scene, item.id, (type) => editor.shape(type));
+      if (!point) return [];
+      const name =
+        "pose" in item
+          ? (editor.shape(item.type)?.accessibleName(item) ?? "Board object")
+          : item.texts["label"]
+            ? `Connector: ${item.texts["label"]}`
+            : "Connector";
+      return [{ id: item.id, name, point }];
+    })
+    .sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x || a.id.localeCompare(b.id));
+}
+
+interface CanvasKeyboard {
+  readonly ring: ReactNode;
+  clear(): void;
+  handle(event: KeyboardEvent<HTMLElement>, target: Element, writable: boolean): boolean;
+}
+
+export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKeyboard {
+  const [focus, setFocus] = useState<ObjectFocus>();
+  const pointerSelection = useRef(false);
+  return {
+    ring: focus ? <FocusRing focus={focus} /> : null,
+    clear() {
+      pointerSelection.current = true;
+      if (focus) setFocus(undefined);
+    },
+    handle(event, target, writable) {
+      if (event.key === "Tab") pointerSelection.current = false;
+      const stage = target.closest<HTMLElement>("[data-blanco-stage]");
+      if (!stage) return false;
+      const object = target.getAttribute("data-blanco-keyboard-object");
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "a"
+      ) {
+        const { scene } = editor.session.snapshot();
+        event.preventDefault();
+        setFocus(undefined);
+        stage.focus({ preventScroll: true });
+        editor.execute(
+          "core.select.set",
+          { ids: [...scene.nodes, ...scene.edges].map(({ id }) => id) },
+          "keyboard",
+        );
+        return true;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return false;
+      if (object && event.key === "Escape") {
+        event.preventDefault();
+        stage.focus({ preventScroll: true });
+        setFocus(undefined);
+        return true;
+      }
+      if (object && event.key === "Enter") {
+        event.preventDefault();
+        if (writable) {
+          const result = editor.execute(EDIT_TEXT_ID, object, "keyboard");
+          if (result.ok) setFocus(undefined);
+        }
+        return true;
+      }
+      const tab = event.key === "Tab";
+      const arrow = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(event.key);
+      if (
+        !tab &&
+        (!arrow ||
+          event.shiftKey ||
+          editor.view().tool !== selectTool ||
+          (!object && pointerSelection.current && editor.view().selection.length > 0))
+      )
+        return false;
+      if (tab && event.shiftKey && !object) return false;
+      const choices = readingOrder(editor);
+      if (!choices.length) return false;
+      const reverse = event.shiftKey || event.key === "ArrowUp" || event.key === "ArrowLeft";
+      const index = object
+        ? choices.findIndex(({ id }) => id === object)
+        : reverse
+          ? choices.length
+          : -1;
+      const chosen = choices[index + (reverse ? -1 : 1)];
+      if (!chosen) {
+        if (tab && reverse && object) {
+          event.preventDefault();
+          stage.focus({ preventScroll: true });
+          setFocus(undefined);
+          return true;
+        }
+        return false;
+      }
+      event.preventDefault();
+      const { camera } = editor.view();
+      const point = {
+        x: chosen.point.x * camera.zoom + camera.offsetX,
+        y: chosen.point.y * camera.zoom + camera.offsetY,
+      };
+      const safe = revealPoint(stage, point.x, point.y, size["target.min"] / 2);
+      const result = editor.execute(
+        "core.view.set",
+        {
+          camera: {
+            ...camera,
+            offsetX: camera.offsetX + safe.x - point.x,
+            offsetY: camera.offsetY + safe.y - point.y,
+          },
+          selection: [chosen.id],
+        },
+        "keyboard",
+      );
+      if (result.ok) setFocus({ id: chosen.id, name: chosen.name, stage, ...safe });
+      return true;
+    },
+  };
+}
