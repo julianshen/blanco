@@ -325,7 +325,7 @@ function renderBuiltInNode(node: SceneNode, local: Pose): string | undefined {
     const body = node.texts["body"] ?? "";
     if (!body) return "";
     const padding = size.space["3"];
-    return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
+    return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
   }
   if (node.type === "core.section") {
     const title = node.texts["title"] ?? "";
@@ -337,7 +337,7 @@ function renderBuiltInNode(node: SceneNode, local: Pose): string | undefined {
       title === "" ? colorValue("text.secondary") : colorValue("text.primary"),
     );
     const rect = `<rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="none" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" />`;
-    const textEl = `<text x="${fmt(padding)}" y="${fmt(headerHeight / 2)}" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${titleFill}">${escapeXml(displayTitle)}</text>`;
+    const textEl = `<text x="${fmt(padding)}" y="${fmt(headerHeight / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${titleFill}">${escapeXml(displayTitle)}</text>`;
     return `${rect}${textEl}`;
   }
   return undefined;
@@ -419,7 +419,7 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     )
     .replace(
       /<text(?=[\s>])/u,
-      `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="system-ui, sans-serif" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
+      `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
     );
 }
 
@@ -482,6 +482,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
           /<rect(?=[\s>])/u,
           `<rect fill="${fill}" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" rx="${fmt(size.radius.sm)}" ry="${fmt(size.radius.sm)}"`,
         )
+        .replace('font-family="system-ui, sans-serif"', `font-family="${escapeXml(font.ui)}"`)
         .replace(/<text(?=[\s>])/u, `<text style="fill:${readableInk(fill)}"`);
     } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
       styled = paintClosedShape(content, node, local, nodeElements.length);

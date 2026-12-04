@@ -45,7 +45,8 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   const initial = (await state()).camera;
   await drag(185, 360, 14, 24);
   await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 24);
-  await toolbar.getByRole("button", { name: "More", exact: true }).tap();
+  // Use click() after raw CDP touch events because Linux headless Chromium does not reliably synthesize click from tap() after a 1-finger CDP drag.
+  await toolbar.getByRole("button", { name: "More", exact: true }).click();
   await page
     .getByRole("dialog", { name: "More tools" })
     .getByRole("button", { name: "Hand", exact: true })
@@ -54,7 +55,7 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   await drag(115, 177, 9, 15);
   await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 39);
   expect((await state()).scene?.nodes[0]?.pose).toEqual(first.pose);
-  await toolbar.getByRole("button", { name: "Pan", exact: true }).tap();
+  await toolbar.getByRole("button", { name: "Pan", exact: true }).click();
 
   const camera = (await state()).camera;
   if (!camera) throw new Error("Missing camera");

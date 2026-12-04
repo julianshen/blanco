@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { SceneNode } from "@blanco/model";
-import { color, type as typography } from "@blanco/theme";
+import { color, font, type as typography } from "@blanco/theme";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 const node: SceneNode = {
   id: "n",
@@ -88,4 +88,30 @@ it("TASK-35: paintItemToPaint resolves theme tokens and falls back to text.prima
     fontSize: typography.body.size,
     fill: color["text.primary"],
   });
+});
+
+it("TASK-135: Text paints for core.text, core.section, core.rect, core.sticky, and paintItemToPaint use font.ui", () => {
+  const nodes: SceneNode[] = [
+    { ...node, id: "t1", type: "core.text", props: {}, texts: { body: "Text" } },
+    { ...node, id: "s1", type: "core.section", props: {}, texts: { title: "Section" } },
+    { ...node, id: "r1", type: "core.rect", props: {}, texts: { label: "Rect" } },
+    { ...node, id: "k1", type: "core.sticky", props: { color: "yellow" }, texts: { body: "Note" } },
+  ];
+  for (const n of nodes) {
+    const texts = nodePaint(n, "full").filter((p) => p.kind === "Text");
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) {
+      expect(t.attrs["fontFamily"]).toBe(font.ui);
+    }
+  }
+  const itemText = paintItemToPaint({
+    kind: "text",
+    x: 0,
+    y: 0,
+    w: 100,
+    h: 24,
+    text: "Item",
+  });
+  expect(itemText.kind).toBe("Text");
+  expect(itemText.attrs["fontFamily"]).toBe(font.ui);
 });

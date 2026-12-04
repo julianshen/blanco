@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeDefinition } from "@blanco/editor";
 import type { Scene, SceneEdge, SceneNode } from "@blanco/model";
+import { font } from "@blanco/theme";
 import { exportSvg } from "./svg";
 
 function escapeXml(text: string): string {
@@ -561,5 +562,49 @@ describe("exportSvg (TASK-14)", () => {
     expect(() => {
       assertWellFormedXml("<svg><text>\u0000</text></svg>");
     }).toThrow();
+  });
+
+  it("TASK-135: SVG for core.text, core.section, core.rect, and core.sticky uses escaped font.ui and never system-ui", () => {
+    const stickyShape: ShapeDefinition = {
+      ...makeShape("core.sticky", false),
+      exportSvg: (n) =>
+        `<g><rect width="${String(n.pose.w)}" height="${String(n.pose.h)}" /><text font-family="system-ui, sans-serif">${escapeXml(n.texts["body"] ?? "")}</text></g>`,
+    };
+    const rectShape: ShapeDefinition = {
+      ...makeShape("core.rect", false),
+      exportSvg: (n) =>
+        `<g><rect width="${String(n.pose.w)}" height="${String(n.pose.h)}" /><text>${escapeXml(n.texts["label"] ?? "")}</text></g>`,
+    };
+    const shape = (type: string): ShapeDefinition | undefined => {
+      if (type === "core.sticky") return stickyShape;
+      if (type === "core.rect") return rectShape;
+      if (type === "core.text" || type === "core.section") return makeShape(type, false);
+      return undefined;
+    };
+    const res = exportSvg({
+      scene: makeScene([
+        makeNode("t1", { type: "core.text", texts: { body: "Text" } }),
+        makeNode("s1", { type: "core.section", texts: { title: "Section" } }),
+        makeNode("r1", { type: "core.rect", texts: { label: "Rect" } }),
+        makeNode("k1", {
+          type: "core.sticky",
+          props: { color: "yellow" },
+          texts: { body: "Note" },
+        }),
+      ]),
+      shape,
+      scope: { kind: "board" },
+      fallback: "placeholder",
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    assertWellFormedXml(res.value.svg);
+    expect(res.value.svg).not.toContain("system-ui");
+    const textTags = res.value.svg.match(/<text\b[^>]*>/gu) ?? [];
+    expect(textTags.length).toBeGreaterThanOrEqual(4);
+    const expectedFont = `font-family="${escapeXml(font.ui)}"`;
+    for (const tag of textTags) {
+      expect(tag).toContain(expectedFont);
+    }
   });
 });

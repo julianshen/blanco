@@ -95,6 +95,9 @@ test("D-04: clear respects an active board's writer lease", async ({ context, pa
   expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(1);
 
   await page.close();
+  await expect
+    .poll(() => gallery.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0))
+    .toBe(0);
   await dialog.getByRole("button", { name: "Clear board" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row).toHaveCount(0);

@@ -116,7 +116,8 @@ test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
   expect(await nodes()).toHaveLength(0);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(nodes).toMatchObject([{ type: "core.freehand" }]);
-  await pen.getByRole("button", { name: "Done" }).tap();
+  // Use click() after raw CDP touch events because Linux headless Chromium does not synthesize click from tap() after a 1-finger CDP stroke.
+  await pen.getByRole("button", { name: "Done" }).click();
   await expect(tools(page).getByRole("button", { name: "Select" })).toHaveAttribute(
     "aria-pressed",
     "true",

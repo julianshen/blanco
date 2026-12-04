@@ -101,7 +101,7 @@ export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "imag
           height: item.h,
           text: item.text,
           fontSize: ts.size,
-          fontFamily: "system-ui, sans-serif",
+          fontFamily: font.ui,
           fontStyle: bold ? "bold" : "normal",
           fill: token(item.color, "text.primary"),
           align: item.align ?? "left",
@@ -123,7 +123,7 @@ function text(value: string, w: number, h: number, wrap = true): Paint {
       height: h,
       padding,
       fontSize: typography.body.size,
-      fontFamily: "system-ui, sans-serif",
+      fontFamily: font.ui,
       fill: color["text.primary"],
       verticalAlign: "middle",
       wrap: "word",
@@ -169,7 +169,7 @@ export function nodePaint(
         y: padding,
         width,
         fontSize: note.size,
-        fontFamily: "system-ui, sans-serif",
+        fontFamily: font.ui,
         lineHeight: note.lineHeight,
         fill: ink,
         wrap: "none",
@@ -295,13 +295,24 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
           },
         ];
       }
-      case "core.section":
+      case "core.section": {
+        const title = node.texts["title"] ?? "";
+        const painted = text(title === "" ? "Untitled section" : title, w, size["header.height"]);
         return [
           { kind: "Rect", attrs: { ...base, fillEnabled: false, stroke: color["border.default"] } },
           ...(detail === "full"
-            ? [{ ...text(node.texts["title"] ?? "", w, size["header.height"]) }]
+            ? [
+                {
+                  ...painted,
+                  attrs: {
+                    ...painted.attrs,
+                    fill: title === "" ? color["text.secondary"] : color["text.primary"],
+                  },
+                },
+              ]
             : []),
         ];
+      }
       case "core.group":
         return [];
     }

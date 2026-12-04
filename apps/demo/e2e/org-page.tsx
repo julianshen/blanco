@@ -1,4 +1,5 @@
 import { collectRuleSet } from "@blanco/editor";
+import "../src/fonts.css";
 import { createLocalAdapter, createMemoryBackend } from "@blanco/local";
 import type { Id, Op, Scene, SceneEdge, SceneNode } from "@blanco/model";
 import { OrgChartSurface, createOrgPlugin } from "@blanco/plugin-org";
