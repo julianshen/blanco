@@ -18,6 +18,7 @@ test("R-27, product p7: the desktop inspector floats, closes, and hides with no 
   await expect(inspector).toHaveCount(0);
 
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page
     .getByRole("toolbar", { name: "Selection style" })
     .getByRole("button", { name: "Details" })
@@ -64,6 +65,7 @@ test("R-27, product p7: Position and size is collapsed and commits after opening
   await page.setViewportSize({ width: 1100, height: 760 });
   await blankBoard(page);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page
     .getByRole("toolbar", { name: "Selection style" })
     .getByRole("button", { name: "Details" })
@@ -162,6 +164,7 @@ test("R-27, product p7: a Chinese object name still renders in the inspector", a
   await page.setViewportSize({ width: 1100, height: 760 });
   await blankBoard(page);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Escape");
   await page
     .getByRole("toolbar", { name: "Selection style" })
     .getByRole("button", { name: "Details" })

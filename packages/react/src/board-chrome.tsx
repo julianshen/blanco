@@ -48,7 +48,9 @@ import { gridStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
 import { GridViewMenu } from "./board-grid";
 import { boardElements } from "./board-dom";
+import { copySelectionToClipboard, deleteSelection, pasteFromClipboard } from "./board-clipboard";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
+import { EDIT_TEXT_ID } from "./canvas-editing";
 import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
@@ -251,9 +253,29 @@ export function BoardRoot({
   const wasWritable = useRef(writable);
   const [accessChanged, setAccessChanged] = useState(false);
   const composing = useRef(false);
+  const spacePreviousTool = useRef<string | null>(null);
+  const clipboardFallback = useRef<string | null>(null);
   const latest = useRef(0);
   const [feedback, setFeedback] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
+
+  useEffect(() => {
+    const restore = (): void => {
+      const prev = spacePreviousTool.current;
+      if (prev === null) return;
+      spacePreviousTool.current = null;
+      editor.execute("core.tool.set", { tool: prev }, "keyboard");
+    };
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (event.key === " ") restore();
+    };
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", restore);
+    return () => {
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", restore);
+    };
+  }, [editor]);
 
   useEffect(() => {
     if (!phoneLayout) return;
@@ -290,6 +312,10 @@ export function BoardRoot({
       setFeedback("");
       fail(result.problem);
       return;
+    }
+    if (action === "sticky" && !phoneLayout) {
+      const createdId = result.value.affected[0];
+      if (createdId !== undefined) editor.execute(EDIT_TEXT_ID, createdId, source);
     }
     const receipt = result.value.receipt;
     if (!receipt) return;
@@ -412,6 +438,80 @@ export function BoardRoot({
             return;
           }
           if (!phoneLayout && keyboard.handle(event, target, writable)) return;
+          const onStage = target.closest("[data-blanco-stage]") !== null;
+          if (
+            !phoneLayout &&
+            onStage &&
+            event.key === " " &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+          ) {
+            event.preventDefault();
+            if (spacePreviousTool.current === null) {
+              const currentTool = editor.view().tool;
+              if (currentTool !== BOARD_SHORTCUT_IDS.pan) {
+                spacePreviousTool.current = currentTool;
+                editor.execute("core.tool.set", { tool: BOARD_SHORTCUT_IDS.pan }, "keyboard");
+              }
+            }
+            return;
+          }
+          if (
+            writable &&
+            onStage &&
+            (event.key === "Delete" || event.key === "Backspace") &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey
+          ) {
+            const result = deleteSelection(editor);
+            if (!result) return;
+            event.preventDefault();
+            if (!result.ok) {
+              setProblem(result.problem);
+              onProblem?.(result.problem);
+            } else if (target.hasAttribute("data-blanco-keyboard-object")) {
+              keyboard.clear();
+              target.closest<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+            }
+            return;
+          }
+          if (onStage && event.ctrlKey !== event.metaKey && !event.altKey && !event.shiftKey) {
+            const lower = event.key.toLowerCase();
+            const reportFailure = (failure: Problem): void => {
+              setProblem(failure);
+              onProblem?.(failure);
+            };
+            if (writable && lower === "d") {
+              event.preventDefault();
+              const ids = [...editor.view().selection];
+              if (ids.length > 0 && editor.availability("core.node.duplicate", { ids }).available) {
+                const dup = editor.execute("core.node.duplicate", { ids }, "keyboard");
+                if (!dup.ok) reportFailure(dup.problem);
+              }
+              return;
+            }
+            if (lower === "c") {
+              event.preventDefault();
+              void copySelectionToClipboard(editor, clipboardFallback);
+              return;
+            }
+            if (writable && lower === "x") {
+              event.preventDefault();
+              void copySelectionToClipboard(editor, clipboardFallback).then((copied) => {
+                if (!copied) return;
+                const deleted = deleteSelection(editor);
+                if (deleted && !deleted.ok) reportFailure(deleted.problem);
+              });
+              return;
+            }
+            if (writable && lower === "v") {
+              event.preventDefault();
+              void pasteFromClipboard(editor, clipboardFallback, reportFailure);
+              return;
+            }
+          }
           if (
             writable &&
             target.matches("[data-blanco-stage]") &&

@@ -60,6 +60,7 @@ for (const width of [1100, 1440]) {
   }, info) => {
     await openLocal(page, width);
     await dock(page).getByRole("button", { name: "Sticky note" }).click();
+    await page.keyboard.press("Escape");
     // G-17: the dock insert lands at the view centre; select it where it was created.
     const created = await page.evaluate(() => {
       const hook = window.__blancoTest!;
@@ -304,6 +305,7 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
       await owner.setViewportSize({ width, height: 760 });
       if (width === 1100) {
         await dock(owner).getByRole("button", { name: "Sticky note" }).click();
+        await owner.keyboard.press("Escape");
         await expect(owner.getByRole("status", { name: "Save state" })).toHaveText("Synced");
       }
       // The sticky was inserted at the 1100 px view centre (G-17); select it there.

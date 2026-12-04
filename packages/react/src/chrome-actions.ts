@@ -90,10 +90,14 @@ export function actionCommand(
     case "connector":
     case "pen":
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
-    case "escape":
-      return editor.view().tool !== CONNECTOR && editor.view().groupPath.length
+    case "escape": {
+      const view = editor.view();
+      if (view.tool !== selectTool) return { id: "core.tool.set", input: { tool: selectTool } };
+      if (view.selection.length > 0) return { id: "core.select.set", input: { ids: [] } };
+      return view.groupPath.length
         ? { id: "core.group.exit", input: {} }
         : { id: "core.tool.set", input: { tool: selectTool } };
+    }
     case "undo":
     case "redo":
       return { id: BOARD_SHORTCUT_IDS[action], input: {} };

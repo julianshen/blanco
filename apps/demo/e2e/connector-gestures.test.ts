@@ -43,6 +43,7 @@ async function node(page: Page, type: string): Promise<SceneNode> {
 async function objects(page: Page) {
   await blank(page);
   await toolbar(page).getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Escape");
   await saved(page);
   const sticky = await node(page, "core.sticky");
   await drag(page, centre(sticky.pose), { x: 340, y: 420 });

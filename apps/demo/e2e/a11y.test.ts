@@ -134,9 +134,8 @@ test("TASK-38 Q-04, Q-06, RV38-03: keyboard-only walk via real Tab with visible 
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);
-
-  // Tab to Whiteboard, open inline editor with Enter, commit initial text, then edit again and Undo
-  await tabTo(page, page.getByRole("region", { name: "Whiteboard" }));
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Whiteboard" })).toBeFocused();
   await page.keyboard.press("Enter");
   const editorBox = page.getByRole("textbox", { name: "Edit text", exact: true });
   await expect(editorBox).toBeFocused();
