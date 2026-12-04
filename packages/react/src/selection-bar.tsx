@@ -319,7 +319,7 @@ export function SelectionBar(): ReactNode {
     });
   };
 
-  const ids = nodes.map((node) => node.id);
+  const ids = edge ? [...view.selection] : nodes.map((node) => node.id);
   const allLocked = nodes.every((node) => node.locked);
   const duplicate = editor.availability("core.node.duplicate", { ids });
   const remove = editor.availability("core.node.delete", { ids });
@@ -654,6 +654,19 @@ export function SelectionBar(): ReactNode {
             remove.available ? undefined : remove.reason,
           )}
         </Menu>
+      )}
+      {edge && (
+        <Button
+          variant="ghost"
+          aria-label="Delete"
+          disabled={!writable || !remove.available}
+          title={remove.available ? "Delete connector" : remove.reason}
+          onClick={() => {
+            announce("Deleted connector", editor.execute("core.node.delete", { ids }, "menu"));
+          }}
+        >
+          Delete
+        </Button>
       )}
       {inspector && (
         <Button variant="ghost" aria-label="Details" onClick={inspector.show}>

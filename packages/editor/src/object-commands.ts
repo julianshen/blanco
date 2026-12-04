@@ -395,16 +395,23 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       break;
     }
     case "core.node.delete": {
-      const nodes = selected(scene, input);
-      plan.ops = [
-        ...removalOps(
-          scene,
-          nodes.map((n) => n.id),
-        ),
-      ];
-      const removed = plan.ops.flatMap((o) => (o.op === "node.remove" ? [o.id] : []));
+      const ids = strings(input["ids"]);
+      if (!ids.length) throw new CommandError("Choose at least one object", "RULE_VIOLATION");
+      const edges = new Set(scene.edges.map(({ id }) => id));
+      const edgeIds = [...new Set(ids.filter((id) => edges.has(id)))];
+      const nodes = nodesFor(
+        scene,
+        ids.filter((id) => !edges.has(id)),
+      );
+      const nodeOps = removalOps(
+        scene,
+        nodes.map(({ id }) => id),
+      );
+      const removed = nodeOps.flatMap((op) => (op.op === "node.remove" ? [op.id] : []));
       requireUnlocked(scene, nodesFor(scene, removed));
-      plan.selection = context.view.selection.filter((id) => !removed.includes(id));
+      plan.ops = [...edgeIds.map((id): Op => ({ op: "edge.remove", id })), ...nodeOps];
+      const deleted = new Set([...edgeIds, ...removed]);
+      plan.selection = context.view.selection.filter((id) => !deleted.has(id));
       break;
     }
     case "core.node.duplicate": {
@@ -685,6 +692,11 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       if (!edge) throw new CommandError(`Missing edge ${id}`, "NOT_FOUND");
       const a = endpoint(input["a"]);
       const b = endpoint(input["b"]);
+      const props = { ...edge.props };
+      if (edge.type === "core.connector") {
+        if (input["pinStart"] === true || a.kind === "point") delete props["autoStart"];
+        if (input["pinEnd"] === true || b.kind === "point") delete props["autoEnd"];
+      }
       plan.ops = [
         {
           op: "edge.put",
@@ -694,7 +706,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           a,
           b,
           order: edge.order,
-          props: edge.props,
+          props,
           texts: edge.texts,
         },
       ];

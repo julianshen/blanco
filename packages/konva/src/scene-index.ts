@@ -15,7 +15,7 @@ import {
   type SceneEdge,
   type SceneNode,
 } from "@blanco/model";
-import type { ShapeDefinition } from "@blanco/editor";
+import { endpointPosition, resolveConnectorEndpoints, type ShapeDefinition } from "@blanco/editor";
 
 export interface IndexedItem {
   readonly id: Id;
@@ -65,22 +65,19 @@ function toBounds(pose: Pose, world: Transform): GBounds {
   );
 }
 
-function endpointPoint(
-  end: SceneEdge["a"],
+function edgePoints(
+  edge: SceneEdge,
   nodesById: ReadonlyMap<Id, SceneNode>,
   worldById: ReadonlyMap<Id, Transform>,
   lookup: (type: string) => ShapeDefinition | undefined,
-): Point {
-  if (end.kind === "point") return { x: end.x, y: end.y };
-  const target = nodesById.get(end.target);
-  const world = worldById.get(end.target);
-  if (target && world) {
-    const port = lookup(target.type)
-      ?.geometry.ports(target)
-      .find((p) => p.id === end.portId);
-    if (port) return applyTransform(world, port.at);
-  }
-  return { x: end.fallback.x, y: end.fallback.y };
+): readonly [Point, Point] {
+  const [a, b] = resolveConnectorEndpoints(edge, (id) => {
+    const node = nodesById.get(id);
+    const world = worldById.get(id);
+    const shape = node && lookup(node.type);
+    return node && world && shape?.v === node.v ? { node, world, shape } : undefined;
+  });
+  return [endpointPosition(a), endpointPosition(b)];
 }
 
 function edgeBounds(a: Point, b: Point): GBounds {
@@ -180,8 +177,7 @@ export function createSceneIndex(
     for (const node of scene.nodes)
       insert(node.id, computeNodeRecord(node, nodesById, worldById, stack));
     for (const edge of scene.edges) {
-      const a = endpointPoint(edge.a, nodesById, worldById, lookup);
-      const b = endpointPoint(edge.b, nodesById, worldById, lookup);
+      const [a, b] = edgePoints(edge, nodesById, worldById, lookup);
       insert(edge.id, { kind: "edge", edge, worldBounds: edgeBounds(a, b), a, b });
     }
   };
@@ -250,8 +246,7 @@ export function createSceneIndex(
           prev?.kind !== "edge" ||
           (edge.a.kind === "bound" && dirty.has(edge.a.target)) ||
           (edge.b.kind === "bound" && dirty.has(edge.b.target));
-        const a = endpointPoint(edge.a, nodesById, worldById, lookup);
-        const b = endpointPoint(edge.b, nodesById, worldById, lookup);
+        const [a, b] = edgePoints(edge, nodesById, worldById, lookup);
         const moved =
           prev?.kind === "edge" &&
           (prev.a.x !== a.x || prev.a.y !== a.y || prev.b.x !== b.x || prev.b.y !== b.y);

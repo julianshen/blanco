@@ -17,6 +17,7 @@ import type { Paint } from "./painters";
 import { createFrameLoop } from "./frame-loop";
 import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
+import { connectorEndpointDrag } from "./connector-endpoint-drag";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 /** Handle metrics for the transform overlay; same values the host's transform tool uses. */
@@ -30,6 +31,7 @@ export const handleMetrics: TransformMetrics = {
 export interface StageOptions {
   /** The host's custom Select tool can focus connectors without implementing node drag for them. */
   readonly connectorSelectTool?: string;
+  readonly connectorHandlesEnabled?: () => boolean;
   readonly onFrame?: () => void;
   /** Fires once per rebuild of the scene-derived index, order and transforms. [TASK-41] */
   readonly onIndexBuild?: () => void;
@@ -100,6 +102,8 @@ export function createStage(
   };
   let disposed = false,
     activePointer: number | undefined,
+    draggingEndpoint = false,
+    endpointCancelled = false,
     pendingMove: ToolPointer | null = null,
     lastPointer: ToolPointer | null = null;
   let viewport = {
@@ -154,6 +158,7 @@ export function createStage(
     ...(options.onIndexBuild ? { onBuild: options.onIndexBuild } : {}),
   });
   const index = renderCache.index;
+  const endpointDrag = connectorEndpointDrag(editor, index);
   const redrawPresence = (): void => {
     if (!disposed && presence)
       drawPresence(presence.layer, presence.source.read(), index, editor.view().camera);
@@ -280,13 +285,16 @@ export function createStage(
     if (pendingMove) {
       const pointer = pendingMove;
       pendingMove = null;
-      editor.pointer("move", pointer);
+      if (draggingEndpoint) {
+        if (!endpointCancelled) endpointDrag.move(pointer);
+      } else editor.pointer("move", pointer);
     }
     const view = editor.view();
     grid.update(view);
     const model = updateIndex();
     const preview = model.preview;
     const connector = editor.preview()?.connector;
+    const endpointPreview = endpointDrag.preview();
     const captured = new Set(activePointer === undefined ? [] : view.selection);
     const editing = new Set(
       view.focus ? ("nodeId" in view.focus ? [view.focus.nodeId] : [view.focus.edgeId]) : [],
@@ -405,16 +413,20 @@ export function createStage(
           );
         }
         layer.add(group);
-      } else paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
+      } else if (record.edge.id !== endpointPreview?.edge.id)
+        paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
     }
+    if (endpointPreview)
+      paint(overlay, edgePaint(endpointPreview.edge, endpointPreview.a, endpointPreview.b, "full"));
     for (const id of view.selection) {
       const rec = index.get(id);
       if (!rec) continue;
       if (rec.kind === "edge" && rec.edge.type === "core.connector" && !connector) {
         const handle = size.space["2"] / view.camera.zoom;
+        const preview = endpointPreview?.edge.id === id ? endpointPreview : undefined;
         for (const [point, endpoint] of [
-          [rec.a, rec.edge.a],
-          [rec.b, rec.edge.b],
+          [preview?.a ?? rec.a, preview?.edge.a ?? rec.edge.a],
+          [preview?.b ?? rec.b, preview?.edge.b ?? rec.edge.b],
         ] as const) {
           overlay.add(
             new Konva.Circle({
@@ -628,7 +640,15 @@ export function createStage(
     };
   };
   const down = (event: PointerEvent): void => {
-    if (activePointer !== undefined || event.button !== 0) return;
+    if (activePointer !== undefined) {
+      if (draggingEndpoint && event.pointerType === "touch") {
+        endpointDrag.cancel();
+        endpointCancelled = true;
+        frames.request();
+      }
+      return;
+    }
+    if (event.button !== 0) return;
     const p = pointer(event);
     if (!p) return;
     event.preventDefault();
@@ -636,6 +656,16 @@ export function createStage(
     lastPointer = p;
     container.setPointerCapture(event.pointerId);
     const view = editor.view();
+    if (
+      (view.tool === "core.select" ||
+        view.tool === options.connectorSelectTool ||
+        options.connectorHandlesEnabled?.() === true) &&
+      endpointDrag.begin(p)
+    ) {
+      draggingEndpoint = true;
+      frames.request();
+      return;
+    }
     const target = p.targets[0];
     const record = target && index.get(target);
     editor.pointer("down", p);
@@ -667,6 +697,8 @@ export function createStage(
   const release = (): void => {
     const id = activePointer;
     activePointer = undefined;
+    draggingEndpoint = false;
+    endpointCancelled = false;
     if (id !== undefined && container.hasPointerCapture(id)) container.releasePointerCapture(id);
   };
   const up = (event: PointerEvent): void => {
@@ -675,15 +707,19 @@ export function createStage(
     pendingMove = null;
     if (p) {
       lastPointer = p;
-      editor.pointer("up", p);
+      if (draggingEndpoint) {
+        if (!endpointCancelled) endpointDrag.end(p);
+      } else editor.pointer("up", p);
     }
+    endpointDrag.cancel();
     release();
     frames.request();
   };
   const cancel = (event?: PointerEvent): void => {
     if (activePointer === undefined || (event && event.pointerId !== activePointer)) return;
     pendingMove = null;
-    if (lastPointer) editor.pointer("cancel", lastPointer);
+    if (draggingEndpoint) endpointDrag.cancel();
+    else if (lastPointer) editor.pointer("cancel", lastPointer);
     release();
     frames.request();
   };

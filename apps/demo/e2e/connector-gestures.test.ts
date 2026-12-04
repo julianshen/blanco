@@ -214,9 +214,9 @@ test("G-21 hard rule 12: Connect to opens a named, keyboard-operable list", asyn
   expect((await state(page)).writes).toBe(before + 1);
 });
 
-test("G-22 hard rule 6: deleting a moved target frees its last port and Undo reattaches", async ({
+test("N12 G-22 C-04: deleting a node removes its connector and Undo restores both", async ({
   page,
-}) => {
+}, info) => {
   const { sticky, rectangle } = await objects(page);
   await connector(page);
   const start = east(sticky.pose);
@@ -234,27 +234,26 @@ test("G-22 hard rule 6: deleting a moved target frees its last port and Undo rea
   await saved(page);
   const moved = await node(page, "core.rect");
   expect(moved.pose.y).toBe(rectangle.pose.y + 160);
+  const beforeDelete = await state(page);
   await page
     .getByRole("toolbar", { name: "Selection style" })
     .getByRole("button", { name: "More", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect.poll(async () => (await state(page)).scene.edges).toEqual([]);
   await expect
-    .poll(() => edge(page))
-    .toMatchObject({
-      a: { kind: "bound", target: sticky.id },
-      b: { kind: "point", ...west(moved.pose) },
-    });
+    .poll(async () => (await state(page)).scene.nodes.map(({ id }) => id))
+    .toEqual([sticky.id]);
   await saved(page);
+  expect((await state(page)).writes).toBe(beforeDelete.writes + 1);
+  await page.screenshot({ path: info.outputPath("N12-deleted-node-and-connector.png") });
   await click(page, { x: 600, y: 720 });
-  await page.keyboard.press("Control+z");
-  await expect
-    .poll(() => edge(page))
-    .toMatchObject({
-      a: { kind: "bound", target: sticky.id },
-      b: { kind: "bound", target: rectangle.id, portId: "w" },
-    });
+  await page.keyboard.press("ControlOrMeta+z");
   await saved(page);
+  await expect.poll(async () => (await state(page)).scene.edges).toEqual(beforeDelete.scene.edges);
+  expect((await state(page)).scene.nodes).toEqual(beforeDelete.scene.nodes);
+  expect((await state(page)).writes).toBe(beforeDelete.writes + 2);
+  await page.screenshot({ path: info.outputPath("N12-undo-restored-node-and-connector.png") });
 });
 
 test("G-21 and G-22 hard rule 12: phone opens the target list and taps beside a connector", async ({
@@ -357,4 +356,168 @@ test("G-21 hard rule 6: Connect to preselects the source and accepts a click on 
   const resizedMid = middle(east(sticky.pose), west(resized.pose));
   await expect.poll(() => canvasAlpha(page, resizedMid, 0)).toBeGreaterThan(0);
   await expect.poll(() => canvasAlpha(page, oldMid, 0)).toBe(0);
+});
+
+test("N4: Delete in the connector selection bar removes one connector and Undo restores it", async ({
+  page,
+}, info) => {
+  await blank(page);
+  await connector(page);
+  await click(page, { x: 320, y: 440 });
+  await click(page, { x: 800, y: 440 });
+  await saved(page);
+  const before = await state(page);
+  await click(page, { x: 590, y: 445 });
+  const remove = page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Delete", exact: true });
+  await expect(remove).toBeVisible();
+  await page.screenshot({ path: info.outputPath("N4-connector-delete-action.png") });
+  await remove.click();
+  await expect.poll(async () => (await state(page)).scene.edges).toEqual([]);
+  await saved(page);
+  expect((await state(page)).writes).toBe(before.writes + 1);
+  await click(page, { x: 600, y: 720 });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await state(page)).scene.edges).toEqual(before.scene.edges);
+});
+
+test("N11 hard rule 6: a selected endpoint moves, binds to a port, and detaches in single writes", async ({
+  page,
+}, info) => {
+  const { rectangle } = await objects(page);
+  await connector(page);
+  const start = { x: 340, y: 620 };
+  const end = { x: 740, y: 620 };
+  const free = { x: 740, y: 510 };
+  const port = west(rectangle.pose);
+  await click(page, start);
+  await click(page, end);
+  await saved(page);
+  const before = await state(page);
+  const id = before.scene.edges[0]?.id;
+  const whole = () => state(page);
+  await click(page, middle(start, end));
+  await drag(page, end, free, async () => {
+    expect((await whole()).scene.edges).toEqual(before.scene.edges);
+    expect((await whole()).writes).toBe(before.writes);
+  });
+  await expect.poll(() => edge(page)).toMatchObject({ id, b: { kind: "point", ...free } });
+  await saved(page);
+  expect((await whole()).writes).toBe(before.writes + 1);
+
+  await drag(page, free, port);
+  await expect
+    .poll(() => edge(page))
+    .toMatchObject({
+      id,
+      b: { kind: "bound", target: rectangle.id, portId: "w" },
+    });
+  await saved(page);
+  expect((await whole()).writes).toBe(before.writes + 2);
+  await page.screenshot({ path: info.outputPath("N11-endpoint-reattached.png") });
+
+  await drag(page, port, end);
+  await expect.poll(() => edge(page)).toMatchObject({ id, b: { kind: "point", ...end } });
+  await saved(page);
+  expect((await whole()).writes).toBe(before.writes + 3);
+  await page.screenshot({ path: info.outputPath("N11-endpoint-free.png") });
+});
+
+test("N15: automatic ports reroute after a move and exact port input stays pinned", async ({
+  page,
+}, info) => {
+  const { sticky, rectangle } = await objects(page);
+  await connector(page);
+  await drag(page, centre(sticky.pose), centre(rectangle.pose));
+  await saved(page);
+  const attached = await edge(page);
+  expect(attached).toMatchObject({
+    a: { kind: "bound", portId: "e" },
+    b: { kind: "bound", portId: "w" },
+  });
+
+  await drag(page, centre(rectangle.pose), { x: 110, y: centre(rectangle.pose).y });
+  await saved(page);
+  const moved = await node(page, "core.rect");
+  const shortest = middle(west(sticky.pose), east(moved.pose));
+  await expect.poll(() => canvasAlpha(page, shortest, 0)).toBeGreaterThan(0);
+  // Far-side endpoints would draw through the sticky. The line now ends at its west boundary.
+  await click(page, shortest);
+  await expect.poll(async () => (await state(page)).selection).toEqual([attached?.id]);
+  await expect
+    .poll(() => canvasAlpha(page, { x: west(sticky.pose).x - 3, y: shortest.y }, 1))
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath("N15-shortest-ports-after-move.png") });
+
+  await connector(page);
+  await drag(page, east(sticky.pose), west(moved.pose));
+  await saved(page);
+  const pinned = (await state(page)).scene.edges.at(-1);
+  expect(pinned).toMatchObject({
+    a: { kind: "bound", portId: "e" },
+    b: { kind: "bound", portId: "w" },
+  });
+  const pinnedStart = east(sticky.pose);
+  await expect
+    .poll(() => canvasAlpha(page, { x: pinnedStart.x + 3, y: pinnedStart.y }, 1))
+    .toBeGreaterThan(0);
+});
+
+test("TASK-138 N4: Select all and Delete removes stickies and free-ended connectors in one undoable write", async ({
+  page,
+}, info) => {
+  await blank(page);
+  for (const x of [340, 900]) {
+    await toolbar(page).getByRole("button", { name: "Sticky note", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await saved(page);
+    const sticky = (await state(page)).scene.nodes.at(-1);
+    if (!sticky) throw new Error("Missing inserted sticky");
+    await drag(page, centre(sticky.pose), { x, y: 390 });
+    await saved(page);
+  }
+
+  const [first, second] = (await state(page)).scene.nodes;
+  if (!first || !second) throw new Error("Missing stickies");
+  await connector(page);
+  await drag(page, centre(first.pose), centre(second.pose));
+  await saved(page);
+  await connector(page);
+  await drag(page, { x: 350, y: 620 }, { x: 830, y: 620 });
+  await saved(page);
+
+  const before = await state(page);
+  expect(before.scene.edges.map(({ a, b }) => [a.kind, b.kind])).toEqual([
+    ["bound", "bound"],
+    ["point", "point"],
+  ]);
+  await click(page, { x: 620, y: 740 });
+  await page.keyboard.press("ControlOrMeta+a");
+  const allIds = [...before.scene.nodes, ...before.scene.edges].map(({ id }) => id).sort();
+  await expect.poll(async () => [...(await state(page)).selection].sort()).toEqual(allIds);
+
+  await page.keyboard.press("Delete");
+  await saved(page);
+  await expect
+    .poll(async () => {
+      const { scene, writes } = await state(page);
+      return { nodes: scene.nodes, edges: scene.edges, writes };
+    })
+    .toEqual({ nodes: [], edges: [], writes: before.writes + 1 });
+  await page.screenshot({ path: info.outputPath("N4-select-all-deleted.png") });
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await saved(page);
+  await expect
+    .poll(async () => {
+      const { scene, writes } = await state(page);
+      return {
+        ids: [...scene.nodes, ...scene.edges].map(({ id }) => id).sort(),
+        writes,
+      };
+    })
+    .toEqual({ ids: allIds, writes: before.writes + 2 });
+  await page.screenshot({ path: info.outputPath("N4-select-all-undo.png") });
 });

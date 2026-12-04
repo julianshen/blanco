@@ -1,3 +1,4 @@
+import { endpointPosition, resolveConnectorEndpoints } from "@blanco/editor";
 import type { ShapeDefinition } from "@blanco/editor";
 import {
   applyTransform,
@@ -233,24 +234,6 @@ function orderNodes(nodes: readonly SceneNode[]): readonly SceneNode[] {
   };
   walk(null);
   return ordered;
-}
-
-function resolveEndpoint(
-  end: SceneEdge["a"],
-  nodesById: ReadonlyMap<Id, SceneNode>,
-  worldById: ReadonlyMap<Id, Transform>,
-  shapeLookup: SvgExportRequest["shape"],
-): Point {
-  if (end.kind === "point") return { x: end.x, y: end.y };
-  const target = nodesById.get(end.target);
-  const world = worldById.get(end.target);
-  if (target && world) {
-    const port = shapeLookup(target.type)
-      ?.geometry.ports(target)
-      .find((p) => p.id === end.portId);
-    if (port) return applyTransform(world, port.at);
-  }
-  return { x: end.fallback.x, y: end.fallback.y };
 }
 
 function nodeLocalBounds(node: SceneNode, shapeDef: ShapeDefinition | undefined): Pose {
@@ -501,8 +484,14 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
   const edgeElements: string[] = [];
   let needsArrowDefs = false;
   for (const edge of orderedEdges) {
-    const a = resolveEndpoint(edge.a, allNodesById, worldById, request.shape);
-    const b = resolveEndpoint(edge.b, allNodesById, worldById, request.shape);
+    const [start, end] = resolveConnectorEndpoints(edge, (id) => {
+      const node = allNodesById.get(id);
+      const world = worldById.get(id);
+      const shape = node && request.shape(node.type);
+      return node && world && shape?.v === node.v ? { node, world, shape } : undefined;
+    });
+    const a = endpointPosition(start);
+    const b = endpointPosition(end);
     boundsList.push({
       minX: Math.min(a.x, b.x),
       minY: Math.min(a.y, b.y),

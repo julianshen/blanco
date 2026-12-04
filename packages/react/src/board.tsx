@@ -349,7 +349,9 @@ function Canvas({
     if (!element) return;
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
-      ...(phoneLayout ? {} : { connectorSelectTool: selectTool }),
+      ...(phoneLayout
+        ? { connectorHandlesEnabled: () => phone.read().mode === "select" }
+        : { connectorSelectTool: selectTool }),
       ...(editor.session.creatorName ? { creatorName: editor.session.creatorName } : {}),
       stickyBodyForLayout: (id) =>
         editor.session.snapshot().scene.nodes.find((node) => node.id === id)?.texts["body"],

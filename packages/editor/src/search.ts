@@ -1,6 +1,7 @@
 import { applyTransform } from "@blanco/geometry";
-import type { Endpoint, Id, Point, Scene, SceneNode } from "@blanco/model";
+import type { Id, Point, Scene, SceneNode } from "@blanco/model";
 import type { ShapeDefinition } from "./contracts";
+import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 import { CommandError, world } from "./object-command-data";
 
 export interface SearchMatch {
@@ -115,22 +116,18 @@ export function searchTargetCenter(
   id: Id,
   lookup: (type: string) => ShapeDefinition | undefined,
 ): Point | undefined {
-  const endpoint = (end: Endpoint): Point => {
-    if (end.kind === "point") return { x: end.x, y: end.y };
-    const target = scene.nodes.find((node) => node.id === end.target);
-    if (!target) return end.fallback;
-    const shape = lookup(target.type);
-    if (shape?.v !== target.v) return end.fallback;
-    const port = shape.geometry.ports(target).find(({ id: portId }) => portId === end.portId);
-    return port ? applyTransform(world(scene, target.id), port.at) : end.fallback;
-  };
   try {
     const node = scene.nodes.find((item) => item.id === id);
     if (node) return applyTransform(world(scene, id), { x: node.pose.w / 2, y: node.pose.h / 2 });
     const edge = scene.edges.find((item) => item.id === id);
     if (!edge) return undefined;
-    const a = endpoint(edge.a);
-    const b = endpoint(edge.b);
+    const endpoints = resolveConnectorEndpoints(edge, (id) => {
+      const node = scene.nodes.find((node) => node.id === id);
+      const shape = node && lookup(node.type);
+      return node && shape?.v === node.v ? { node, shape, world: world(scene, id) } : undefined;
+    });
+    const a = endpointPosition(endpoints[0]);
+    const b = endpointPosition(endpoints[1]);
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   } catch (error) {
     if (error instanceof CommandError) return undefined;

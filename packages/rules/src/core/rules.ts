@@ -2,7 +2,7 @@ import type { DomainRules, FieldIssue } from "../contracts";
 
 const CONNECTOR_ROUTES = new Set<string>(["straight", "elbow"]);
 const CONNECTOR_ARROWS = new Set<string>(["none", "arrow"]);
-const CONNECTOR_KEYS = new Set<string>(["route", "startArrow", "endArrow"]);
+const CONNECTOR_KEYS = new Set<string>(["route", "startArrow", "endArrow", "autoStart", "autoEnd"]);
 
 /** Built-in `core` domain rules owning `core.connector` and empty-group checks. [arch p9; E-04; draft] */
 export const coreRules: DomainRules = {
@@ -52,6 +52,15 @@ export const coreRules: DomainRules = {
           message: "route must be straight or elbow",
         });
       }
+      for (const key of ["autoStart", "autoEnd"] as const) {
+        const automatic = edge.props[key];
+        if (automatic !== undefined && typeof automatic !== "boolean") {
+          issues.push({
+            path: ["edges", edge.id, "props", key],
+            message: `${key} must be a boolean`,
+          });
+        }
+      }
       for (const arrowKey of ["startArrow", "endArrow"] as const) {
         const arrow = edge.props[arrowKey];
         if (arrow !== undefined && (typeof arrow !== "string" || !CONNECTOR_ARROWS.has(arrow))) {
@@ -66,5 +75,6 @@ export const coreRules: DomainRules = {
     return issues;
   },
 
-  onTargetRemoved: () => "free-endpoint",
+  onTargetRemoved: (edge) =>
+    edge.type === "core.connector" && edge.v === 1 ? "remove-edge" : "free-endpoint",
 };

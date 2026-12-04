@@ -1,4 +1,4 @@
-import type { Editor } from "@blanco/editor";
+import { resolveConnectorEndpoints, type Editor } from "@blanco/editor";
 import { applyTransform } from "@blanco/geometry";
 import type { Endpoint, Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
 import { color, size, type as typography } from "@blanco/theme";
@@ -190,6 +190,14 @@ export function ConnectionInspector({
   if (!writable)
     return <div style={{ padding: size.space["3"] }}>{connectionName(edge)} · View only</div>;
 
+  const [displayStart, displayEnd] = resolveConnectorEndpoints(edge, (id) => {
+    const node = scene.nodes.find((node) => node.id === id);
+    const shape = node && editor.shape(node.type);
+    return node && shape?.v === node.v
+      ? { node, shape, world: nodeTransform(scene.nodes, id) }
+      : undefined;
+  });
+
   function apply(): void {
     const current = editor.session.snapshot().scene;
     const latest = current.edges.find(({ id }) => id === edge.id);
@@ -202,7 +210,13 @@ export function ConnectionInspector({
     }
     const result = editor.execute(
       "core.edge.reattach",
-      { id: edge.id, a: jsonEndpoint(a), b: jsonEndpoint(b) },
+      {
+        id: edge.id,
+        a: jsonEndpoint(a),
+        b: jsonEndpoint(b),
+        pinStart: start !== undefined,
+        pinEnd: end !== undefined,
+      },
       "host",
     );
     if (!result.ok) {
@@ -233,7 +247,7 @@ export function ConnectionInspector({
         editor={editor}
         scene={scene}
         side="out"
-        draft={start ?? fromEndpoint(edge.a)}
+        draft={start ?? fromEndpoint(displayStart)}
         edit={setStart}
       />
       <EndpointFields
@@ -241,7 +255,7 @@ export function ConnectionInspector({
         editor={editor}
         scene={scene}
         side="in"
-        draft={end ?? fromEndpoint(edge.b)}
+        draft={end ?? fromEndpoint(displayEnd)}
         edit={setEnd}
       />
       {message && (

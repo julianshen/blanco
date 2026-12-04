@@ -1,3 +1,4 @@
+import { endpointPosition, resolveConnectorEndpoints } from "@blanco/editor";
 import type {
   CommandOutcome,
   CommandSource,
@@ -14,6 +15,7 @@ import {
   connectorPick,
   connectorSourcePorts,
   jsonEndpoint,
+  nodeTransform,
   resolveConnectorPick,
   type ConnectorPick,
 } from "./phone-geometry";
@@ -24,17 +26,44 @@ export function connectorNodeName(editor: Editor, node: SceneNode): string {
   return editor.shape(node.type)?.accessibleName(node) ?? "Object";
 }
 
+function route(editor: Editor, start: ConnectorPick, end: ConnectorPick) {
+  const props = {
+    ...(start.node && !start.fixed ? { autoStart: true } : {}),
+    ...(end.node && !end.fixed ? { autoEnd: true } : {}),
+  };
+  const { nodes } = editor.session.snapshot().scene;
+  const [a, b] = resolveConnectorEndpoints(
+    {
+      type: "core.connector",
+      v: 1,
+      a: resolveConnectorPick(editor, start, end.point, "out"),
+      b: resolveConnectorPick(editor, end, start.point, "in"),
+      props,
+    },
+    (id) => {
+      const node = nodes.find((node) => node.id === id);
+      const shape = node && editor.shape(node.type);
+      return node && shape?.v === node.v
+        ? { node, shape, world: nodeTransform(nodes, id) }
+        : undefined;
+    },
+  );
+  return { a, b, props };
+}
+
 export function connectNodes(
   editor: Editor,
   start: ConnectorPick,
   end: ConnectorPick,
   source: CommandSource,
 ): ReturnType<Editor["execute"]> {
+  const { a, b, props } = route(editor, start, end);
   return editor.execute(
     "core.edge.connect",
     {
-      a: jsonEndpoint(resolveConnectorPick(editor, start, end.point, "out")),
-      b: jsonEndpoint(resolveConnectorPick(editor, end, start.point, "in")),
+      a: jsonEndpoint(a),
+      b: jsonEndpoint(b),
+      props,
       select: true,
     },
     source,
@@ -47,13 +76,11 @@ interface PendingChoice {
 }
 
 function pointOf(endpoint: Endpoint, snap: boolean): Point {
-  if (endpoint.kind === "bound") return endpoint.fallback;
-  return snap ? snapGridPoint(endpoint) : endpoint;
+  return endpoint.kind === "point" && snap ? snapGridPoint(endpoint) : endpointPosition(endpoint);
 }
 
 export function connectorAim(editor: Editor, start: ConnectorPick, end: ConnectorPick): Preview {
-  const a = resolveConnectorPick(editor, start, end.point, "out");
-  const b = resolveConnectorPick(editor, end, start.point, "in");
+  const { a, b } = route(editor, start, end);
   const snap = editor.view().grid?.snap === true;
   return {
     nodes: [],

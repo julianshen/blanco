@@ -121,20 +121,10 @@ function parseClipboardFragment(raw: string): ClipboardFragment | null {
   }
 }
 
-/** Delete all currently selected nodes (and edges if no nodes are selected) in one command. */
+/** Delete the selected nodes and edges in one command. */
 export function deleteSelection(editor: Editor): Result<CommandOutcome> | null {
-  const selection = editor.view().selection;
-  if (!selection.length) return null;
-  const { scene } = editor.session.snapshot();
-  const nodeIds = scene.nodes.filter((n) => selection.includes(n.id)).map((n) => n.id);
-  if (nodeIds.length > 0) {
-    return editor.execute("core.node.delete", { ids: nodeIds }, "keyboard");
-  }
-  const edgeIds = scene.edges.filter((e) => selection.includes(e.id)).map((e) => e.id);
-  if (edgeIds.length > 0) {
-    return editor.execute("core.edge.delete", { ids: edgeIds }, "keyboard");
-  }
-  return null;
+  const ids = [...editor.view().selection];
+  return ids.length ? editor.execute("core.node.delete", { ids }, "keyboard") : null;
 }
 
 /** Serialize the current selection as a Blanco fragment and write it to the system clipboard. */
