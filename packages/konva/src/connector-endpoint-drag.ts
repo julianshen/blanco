@@ -1,5 +1,6 @@
 import {
   connectorPorts,
+  lockedNode,
   endpointPosition,
   resolveConnectorEndpoints,
   type Editor,
@@ -38,28 +39,35 @@ function dropEndpoint(
   index: SceneIndex,
   pointer: ToolPointer,
   side: Drag["side"],
-): Endpoint {
+): { end: Endpoint; automatic: boolean } {
   const { x, y } = pointer.world;
   const radius = tolerance(pointer, editor.view().camera.zoom);
-  let best: Endpoint | undefined;
-  let nearest = radius;
-  for (const item of index.query({
-    minX: x - radius,
-    minY: y - radius,
-    maxX: x + radius,
-    maxY: y + radius,
-  })) {
-    const target = targetFor(editor, index, item.id);
-    if (!target) continue;
-    for (const port of connectorPorts(target, side === "a" ? "out" : "in")) {
-      const offset = distance(pointer.world, port.fallback);
-      if (offset > nearest) continue;
-      best = port;
-      nearest = offset;
-    }
-  }
   const point = editor.view().grid?.snap ? snapGridPoint(pointer.world) : pointer.world;
-  return best ?? { kind: "point", ...point };
+
+  // Hit testing already orders overlapping bodies by paint order. A body that
+  // cannot receive this side must not expose a port on a shape underneath it.
+  const body = pointer.targets.find((id) => index.get(id)?.kind === "node");
+  const ids = body
+    ? [body]
+    : index
+        .query({ minX: x - radius, minY: y - radius, maxX: x + radius, maxY: y + radius })
+        .map((item) => item.id);
+  let nearest = radius;
+  let best: Endpoint = { kind: "point", ...point };
+  for (const id of ids) {
+    const target = targetFor(editor, index, id);
+    if (!target || lockedNode(editor.session.snapshot().scene, target.node)) continue;
+    const ports = connectorPorts(target, side === "a" ? "out" : "in");
+    for (const port of ports) {
+      const d = distance(pointer.world, port.fallback);
+      if (d <= nearest) {
+        best = port;
+        nearest = d;
+      }
+    }
+    if (body && best.kind === "point" && ports[0]) return { end: ports[0], automatic: true };
+  }
+  return { end: best, automatic: false };
 }
 
 function json(end: Endpoint): JsonValue {
@@ -76,7 +84,13 @@ export function connectorEndpointDrag(
   readonly end: (pointer: ToolPointer) => void;
   readonly cancel: () => void;
   readonly preview: () =>
-    { readonly edge: SceneEdge; readonly a: Point; readonly b: Point } | undefined;
+    | {
+        readonly edge: SceneEdge;
+        readonly a: Point;
+        readonly b: Point;
+        readonly receivingNode?: Id;
+      }
+    | undefined;
 } {
   let drag: Drag | undefined;
   let current: ToolPointer | undefined;
@@ -94,16 +108,22 @@ export function connectorEndpointDrag(
     if (latest?.type !== "core.connector" || latest.v !== 1) return undefined;
     const moved = dropEndpoint(editor, index, pointer, side);
     const props = { ...latest.props };
-    if (side === "a") delete props["autoStart"];
+    const flag = side === "a" ? "autoStart" : "autoEnd";
+    if (moved.automatic) props[flag] = true;
+    else if (side === "a") delete props["autoStart"];
     else delete props["autoEnd"];
+    const edge = {
+      ...latest,
+      a: side === "a" ? moved.end : latest.a,
+      b: side === "b" ? moved.end : latest.b,
+      props,
+    };
+    const [a, b] = resolveConnectorEndpoints(edge, (id) => targetFor(editor, index, id));
     return {
       side,
-      edge: {
-        ...latest,
-        a: side === "a" ? moved : latest.a,
-        b: side === "b" ? moved : latest.b,
-        props,
-      },
+      automatic: moved.automatic,
+      edge: { ...edge, a, b },
+      ...(moved.end.kind === "bound" ? { receivingNode: moved.end.target } : {}),
     };
   }
 
@@ -143,8 +163,9 @@ export function connectorEndpointDrag(
           id: edge.id,
           a: json(edge.a),
           b: json(edge.b),
-          pinStart: side === "a",
-          pinEnd: side === "b",
+          ...(side === "a"
+            ? { pinStart: !next.automatic, autoStart: next.automatic }
+            : { pinEnd: !next.automatic, autoEnd: next.automatic }),
         },
         pointer.pointerType === "touch" ? "touch" : "host",
       );
@@ -153,8 +174,7 @@ export function connectorEndpointDrag(
     preview() {
       const next = current && change(current);
       if (!next) return undefined;
-      const [a, b] = resolveConnectorEndpoints(next.edge, (id) => targetFor(editor, index, id));
-      return { edge: next.edge, a: endpointPosition(a), b: endpointPosition(b) };
+      return { ...next, a: endpointPosition(next.edge.a), b: endpointPosition(next.edge.b) };
     },
   };
 }

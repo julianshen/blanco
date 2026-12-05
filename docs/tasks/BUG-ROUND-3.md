@@ -11,13 +11,13 @@ for the redraw (`expect.poll`, the TASK-139 pattern); mutation-test each fix; ru
 with no `--retries`; deliver a patch against current `main` plus a report in
 `docs/tasks/reports/`. No commits.
 
-| Task     | Bugs                                                              | Agent    |
-| -------- | ----------------------------------------------------------------- | -------- |
-| TASK-140 | Copying and connector ends: M1, M2                                | Codex    |
-| TASK-141 | Placement and camera: M3, M4, M5, M6, M8, M10, N19 (camera part)  | OpenCode |
-| TASK-142 | Chrome: M7, M9, N16, N19 (empty toolbar slot)                     | Codex    |
-| Later    | N15 obstacle routing, N17 and N18 colour picker → polish TASK-132 | —        |
-| Later    | The review's polish list → polish round 1                         | —        |
+| Task     | Bugs                                                              | Agent                     |
+| -------- | ----------------------------------------------------------------- | ------------------------- |
+| TASK-140 | Copying and connector ends: M1, M2                                | Codex                     |
+| TASK-141 | Placement and camera: M3, M4, M5, M6, M8, M10, N19 (camera part)  | Codex (from OpenCode WIP) |
+| TASK-142 | Chrome: M7, M9, N16, N19 (empty toolbar slot)                     | Antigravity               |
+| Later    | N15 obstacle routing, N17 and N18 colour picker → polish TASK-132 | —                         |
+| Later    | The review's polish list → polish round 1                         | —                         |
 
 ## TASK-140: copying and connector ends (Codex)
 
@@ -44,7 +44,7 @@ with no `--retries`; deliver a patch against current `main` plus a report in
   rule 6). Locked shapes and shapes that reject the edge (`edge.put` validity, arch p10) do
   not highlight and leave the end free.
 
-## TASK-141: placement and camera (OpenCode)
+## TASK-141: placement and camera (Codex, after TASK-140)
 
 - **M4.** Move to frame places the object inside the frame's content area: below the title
   band, inset from the frame edges, with a gap from existing members, and aligned with the row
@@ -66,7 +66,7 @@ with no `--retries`; deliver a patch against current `main` plus a report in
   as text, not placeholder bars (check the level-of-detail threshold against the screen size
   of the text).
 
-## TASK-142: chrome (Codex, after TASK-140)
+## TASK-142: chrome (Antigravity)
 
 - **M7.** After choosing an item from the selection bar's More menu (or any selection-bar
   popover), focus returns to the canvas so Escape exits one level and then deselects

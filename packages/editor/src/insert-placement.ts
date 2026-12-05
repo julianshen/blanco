@@ -4,7 +4,7 @@
  * never lands on top of existing content. Source: bug round 1 (G-17, guide p6).
  */
 
-import { poseBounds, boundsIntersects } from "@blanco/geometry";
+import { poseBounds, boundsIntersects, type Bounds } from "@blanco/geometry";
 import type { Pose, Scene } from "@blanco/model";
 
 export interface InsertSpot {
@@ -16,6 +16,9 @@ export interface InsertSpot {
   readonly parentId: string | null;
   /** Step between candidate spots, in parent units. */
   readonly step?: number;
+  /** Copy placement can supply world-space obstacles and a preferred visible area. */
+  readonly occupied?: readonly Bounds[];
+  readonly visible?: Bounds;
 }
 
 const DEFAULT_STEP = 24;
@@ -35,10 +38,24 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
     h: spot.size.h,
     r: 0,
   };
-  const siblings = scene.nodes.filter((node) => node.parentId === spot.parentId);
-  if (siblings.length === 0) return base;
-  const target = poseBounds(base);
-  if (!siblings.some((sibling) => boundsIntersects(target, poseBounds(sibling.pose)))) return base;
+  const occupied =
+    spot.occupied ??
+    scene.nodes.filter((n) => n.parentId === spot.parentId).map((n) => poseBounds(n.pose));
+  const clear = (pose: Pose): boolean => {
+    const bounds = poseBounds(pose);
+    return !occupied.some((b) => boundsIntersects(bounds, b));
+  };
+  const visible = (p: Pose): boolean =>
+    !spot.visible ||
+    (p.x >= spot.visible.minX &&
+      p.y >= spot.visible.minY &&
+      p.x + p.w <= spot.visible.maxX &&
+      p.y + p.h <= spot.visible.maxY);
+  let firstClear: Pose | undefined;
+  if (clear(base)) {
+    if (visible(base)) return base;
+    firstClear = base;
+  }
   for (let ring = 1; ring <= MAX_RINGS; ring += 1) {
     const offsets: readonly (readonly [number, number])[] = [
       [ring * step, 0],
@@ -52,10 +69,16 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
     ];
     for (const [dx, dy] of offsets) {
       const pose: Pose = { ...base, x: base.x + dx, y: base.y + dy };
-      const bounds = poseBounds(pose);
-      if (!siblings.some((sibling) => boundsIntersects(bounds, poseBounds(sibling.pose))))
-        return pose;
+      if (clear(pose)) {
+        if (visible(pose)) return pose;
+        firstClear ??= pose;
+      }
     }
+  }
+  if (firstClear) return firstClear;
+  if (spot.occupied) {
+    const right = spot.occupied.reduce((max, b) => Math.max(max, b.maxX), base.x);
+    return { ...base, x: right + step };
   }
   return base;
 }

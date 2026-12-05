@@ -1,9 +1,28 @@
 import { compareOrder, LIMITS, validateScene } from "@blanco/model";
-import type { Endpoint, JsonValue, Op, Point, Result, Scene, SceneNode } from "@blanco/model";
-import { unionBounds, poseToTransform, snapGridEndpoint, snapGridPoint } from "@blanco/geometry";
+import type {
+  Endpoint,
+  JsonValue,
+  Op,
+  Point,
+  Result,
+  Scene,
+  SceneEdge,
+  SceneNode,
+} from "@blanco/model";
+import {
+  gridStep,
+  pointsBounds,
+  unionBounds,
+  poseToTransform,
+  snapGridEndpoint,
+  snapGridPoint,
+} from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
-import type { CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
+import { copiedNodeIds, copiedEdges } from "./copy-selection";
+import { freeInsertPose } from "./insert-placement";
+import { fitCamera } from "./camera-fit";
+import type { Camera, CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
 import {
   CommandError,
   failed,
@@ -36,6 +55,7 @@ interface Plan {
   affected: string[];
   skipped: string[];
   selection?: string[];
+  camera?: Camera;
   copySeals?: ReadonlySet<string>;
 }
 const DESCRIPTIONS = {
@@ -160,25 +180,71 @@ function parseFragment(value: JsonValue | undefined, scene: Scene): Scene {
 function freeOutside(e: Endpoint, ids: ReadonlySet<string>): Endpoint {
   return e.kind === "bound" && !ids.has(e.target) ? { kind: "point", ...e.fallback } : e;
 }
+function copyPlacement(
+  context: CommandContext,
+  source: Scene,
+  nodes: readonly SceneNode[],
+  edges: readonly SceneEdge[],
+  parents: ReadonlySet<string | null>,
+): { delta: Point; camera?: Camera } {
+  const ends = pointsBounds(
+    edges.flatMap(({ a, b }) => [a, b].map((e) => (e.kind === "bound" ? e.fallback : e))),
+  );
+  const bounds = unionBounds([
+    ...nodes.map((n) => box(context, source, n)),
+    ...(ends ? [ends] : []),
+  ]);
+  if (!bounds) throw new CommandError("Empty selection");
+  const { zoom, offsetX, offsetY } = context.view.camera;
+  const viewport = context.viewport;
+  const visible = viewport && {
+    minX: -offsetX / zoom,
+    minY: -offsetY / zoom,
+    maxX: (viewport.width - offsetX) / zoom,
+    maxY: (viewport.height - offsetY) / zoom,
+  };
+  const w = Math.max(1, bounds.maxX - bounds.minX),
+    h = Math.max(1, bounds.maxY - bounds.minY);
+  const scene = context.session.snapshot().scene;
+  const occupied = scene.nodes
+    .filter((n) => parents.has(n.parentId))
+    .map((n) => box(context, scene, n));
+  occupied.push(bounds);
+  // Prefer the source's neighbourhood, clamped into this view when pasting across boards.
+  const x = visible ? Math.max(visible.minX, Math.min(bounds.minX, visible.maxX - w)) : bounds.minX;
+  const y = visible ? Math.max(visible.minY, Math.min(bounds.minY, visible.maxY - h)) : bounds.minY;
+  const origin = context.view.grid?.snap ? snapGridPoint({ x, y }) : { x, y };
+  const p = freeInsertPose(scene, {
+    parentId: null,
+    ...(context.view.grid?.snap ? { step: gridStep } : {}),
+    centre: { x: origin.x + w / 2, y: origin.y + h / 2 },
+    size: { w, h },
+    occupied,
+    ...(visible ? { visible } : {}),
+  });
+  const delta = { x: p.x - bounds.minX, y: p.y - bounds.minY };
+  if (
+    visible &&
+    (p.x < visible.minX || p.y < visible.minY || p.x + w > visible.maxX || p.y + h > visible.maxY)
+  ) {
+    return {
+      delta,
+      camera: fitCamera({ minX: p.x, minY: p.y, maxX: p.x + w, maxY: p.y + h }, viewport, zoom),
+    };
+  }
+  return { delta };
+}
+
 function copyPlan(
   context: CommandContext,
   source: Scene,
   ids: readonly string[],
   edgeIds: readonly string[],
-  delta: Point,
+  offset: Point | null,
   destination: Scene,
   template: boolean,
 ): Plan {
-  const chosen = new Set(ids);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const n of source.nodes)
-      if (n.parentId !== null && chosen.has(n.parentId) && !chosen.has(n.id)) {
-        chosen.add(n.id);
-        changed = true;
-      }
-  }
+  const chosen = copiedNodeIds(source, ids);
   const remaining = nodesFor(source, [...chosen]);
   const ordered: SceneNode[] = [];
   const emitted = new Set<string>();
@@ -196,17 +262,25 @@ function copyPlan(
   const placeholder = ordered.find((node) => !context.shape(node.type));
   if (placeholder) throw new CommandError(`${placeholder.type} is not installed`, "RULE_VIOLATION");
 
-  const edges = source.edges
-    .filter(
-      (e) =>
-        edgeIds.includes(e.id) ||
-        (e.a.kind === "bound" && chosen.has(e.a.target)) ||
-        (e.b.kind === "bound" && chosen.has(e.b.target)),
-    )
-    .sort(compareOrder);
+  const edges = copiedEdges(source, chosen, edgeIds, (type) => context.shape(type)).sort(
+    compareOrder,
+  );
+  const currentGroup = context.view.groupPath.at(-1) ?? null;
+  const parents = new Set(
+    ordered.filter((n) => n.parentId === null || !chosen.has(n.parentId)).map((n) => n.parentId),
+  );
+  const placement = offset
+    ? { delta: offset }
+    : copyPlacement(
+        context,
+        source,
+        ordered,
+        edges,
+        template || !parents.size ? new Set([currentGroup]) : parents,
+      );
+  const { delta } = placement;
   const remap = new Map(ordered.map((n) => [n.id, context.newId()]));
   for (const e of edges) remap.set(e.id, context.newId());
-  const currentGroup = context.view.groupPath.at(-1) ?? null;
   const tails = new Map<string | null, string>();
   const lastDescendant = new Map<string, number>();
   for (const [index, n] of [...ordered.entries()].reverse()) {
@@ -289,7 +363,14 @@ function copyPlan(
     });
   }
   const affected = [...remap.values()];
-  return { ops, affected, skipped: [], selection: affected, copySeals };
+  return {
+    ops,
+    affected,
+    skipped: [],
+    selection: affected,
+    copySeals,
+    ...(placement.camera ? { camera: placement.camera } : {}),
+  };
 }
 function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const input = record(value),
@@ -425,15 +506,15 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         scene,
         ids.filter((id) => scene.nodes.some((n) => n.id === id)),
         ids.filter((id) => scene.edges.some((e) => e.id === id)),
-        { x: 24, y: 24 },
+        null,
         scene,
         false,
       );
     }
     case "core.template.insert": {
       const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene);
-      const anchor = point(input["position"]);
-      const position = context.view.grid?.snap ? snapGridPoint(anchor) : anchor;
+      const anchor = input["placeNearOriginal"] === true ? null : point(input["position"]);
+      const position = anchor && (context.view.grid?.snap ? snapGridPoint(anchor) : anchor);
       if (!fragment.nodes.length && !fragment.edges.length)
         throw new CommandError("Empty template", "RULE_VIOLATION");
       const bounds = unionBounds(fragment.nodes.map((n) => box(context, fragment, n)));
@@ -447,7 +528,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         fragment,
         fragment.nodes.map((n) => n.id),
         fragment.edges.map((e) => e.id),
-        { x: position.x - minX, y: position.y - minY },
+        position && { x: position.x - minX, y: position.y - minY },
         scene,
         true,
       );
@@ -694,6 +775,8 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const b = endpoint(input["b"]);
       const props = { ...edge.props };
       if (edge.type === "core.connector") {
+        if (input["autoStart"] === true) props["autoStart"] = true;
+        if (input["autoEnd"] === true) props["autoEnd"] = true;
         if (input["pinStart"] === true || a.kind === "point") delete props["autoStart"];
         if (input["pinEnd"] === true || b.kind === "point") delete props["autoEnd"];
       }
@@ -922,7 +1005,11 @@ export function createObjectCommands(): CommandDefinition[] {
           for (const affected of result.value.affected) acceptedIds.add(affected);
           receipts.push(result.value);
         }
-        if (plan.selection) context.setView({ selection: plan.selection });
+        if (plan.selection)
+          context.setView({
+            selection: plan.selection,
+            ...(plan.camera ? { camera: plan.camera } : {}),
+          });
         const receipt = receipts.at(-1);
         return {
           ok: true,

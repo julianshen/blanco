@@ -52,6 +52,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-27 | UI chrome refresh (B–D)                | accepted    | A superseded by R-28   |
 | R-28 | Whiteboard guide adoption              | accepted    | TASK-112               |
 | R-29 | Design guideline v2                    | accepted    | Design review          |
+| R-30 | Connector inclusion when copying       | accepted    | E-06, M1               |
 
 ## Accepted
 
@@ -221,6 +222,15 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   TC, the R-28 layout, the sticky palette, WCAG 2.2 AA). The guideline's values and tokens enter
   `docs/design/design-system.md` and `docs/design/tokens.json` in the polish round (TASK-124b,
   TASK-125), after bug round 1.
+
+### R-30 Connector inclusion when copying
+
+- **Status:** accepted by owner decision, 2026-12-05.
+- **Source:** product p5 E-06 and arch pp5, 10.
+- **Ruling:** Duplicate, copy and paste include a connector when the connector itself is selected
+  or both endpoints are being copied. An unselected connector with just one copied endpoint
+  stays behind. On an included connector, an endpoint outside the copied range becomes free at
+  its current position. Plugin edges follow the same rule subject to their endpoint rules.
 
 ## Proposed
 

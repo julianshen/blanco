@@ -1,4 +1,10 @@
-import { freeInsertPose, type CommandOutcome, type Editor } from "@blanco/editor";
+import {
+  copiedNodeIds,
+  copiedEdges,
+  freeInsertPose,
+  type CommandOutcome,
+  type Editor,
+} from "@blanco/editor";
 import { reparentPose, worldTransformOf } from "@blanco/geometry";
 import type {
   Id,
@@ -32,23 +38,11 @@ function poseChain(nodes: readonly SceneNode[], id: Id): Pose[] {
 }
 
 function collectSubgraph(
+  editor: Editor,
   scene: Scene,
   selection: readonly Id[],
 ): { readonly nodes: SceneNode[]; readonly edges: SceneEdge[] } {
-  const chosen = new Set<Id>();
-  for (const node of scene.nodes) {
-    if (selection.includes(node.id)) chosen.add(node.id);
-  }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const node of scene.nodes) {
-      if (node.parentId !== null && chosen.has(node.parentId) && !chosen.has(node.id)) {
-        chosen.add(node.id);
-        changed = true;
-      }
-    }
-  }
+  const chosen = copiedNodeIds(scene, selection);
   const nodes = scene.nodes
     .filter((node) => chosen.has(node.id))
     .map((node) => {
@@ -61,47 +55,7 @@ function collectSubgraph(
         pose: worldPose.ok ? worldPose.value : node.pose,
       };
     });
-  const edges = scene.edges.filter(
-    (edge) =>
-      selection.includes(edge.id) ||
-      (edge.a.kind === "bound" && chosen.has(edge.a.target)) ||
-      (edge.b.kind === "bound" && chosen.has(edge.b.target)),
-  );
-  return { nodes, edges };
-}
-
-function fragmentBounds(
-  nodes: readonly SceneNode[],
-  edges: readonly SceneEdge[],
-): {
-  readonly minX: number;
-  readonly minY: number;
-  readonly maxX: number;
-  readonly maxY: number;
-} | null {
-  let minX = Number.POSITIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const node of nodes) {
-    if (node.parentId !== null) continue;
-    minX = Math.min(minX, node.pose.x);
-    minY = Math.min(minY, node.pose.y);
-    maxX = Math.max(maxX, node.pose.x + node.pose.w);
-    maxY = Math.max(maxY, node.pose.y + node.pose.h);
-  }
-  if (!Number.isFinite(minX)) {
-    for (const edge of edges) {
-      for (const end of [edge.a, edge.b]) {
-        const pt = end.kind === "bound" ? end.fallback : end;
-        minX = Math.min(minX, pt.x);
-        minY = Math.min(minY, pt.y);
-        maxX = Math.max(maxX, pt.x);
-        maxY = Math.max(maxY, pt.y);
-      }
-    }
-  }
-  return Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+  return { nodes, edges: copiedEdges(scene, chosen, selection, (type) => editor.shape(type)) };
 }
 
 function parseClipboardFragment(raw: string): ClipboardFragment | null {
@@ -134,7 +88,7 @@ export async function copySelectionToClipboard(
 ): Promise<boolean> {
   const selection = editor.view().selection;
   if (!selection.length) return false;
-  const { nodes, edges } = collectSubgraph(editor.session.snapshot().scene, selection);
+  const { nodes, edges } = collectSubgraph(editor, editor.session.snapshot().scene, selection);
   if (!nodes.length && !edges.length) return false;
   const payload = JSON.stringify({
     format: FRAGMENT_FORMAT,
@@ -169,20 +123,11 @@ export async function pasteFromClipboard(
   const activeGroup = editor.view().groupPath.at(-1) ?? null;
   const fragment = parseClipboardFragment(raw);
   if (fragment) {
-    const bounds = fragmentBounds(fragment.nodes, fragment.edges);
-    if (!bounds) return;
-    const width = Math.max(1, bounds.maxX - bounds.minX);
-    const height = Math.max(1, bounds.maxY - bounds.minY);
-    const placed = freeInsertPose(scene, {
-      parentId: activeGroup,
-      centre: { x: bounds.minX + width / 2, y: bounds.minY + height / 2 },
-      size: { w: width, h: height },
-    });
     const result = editor.execute(
       "core.template.insert",
       {
         fragment: { nodes: fragment.nodes, edges: fragment.edges } as unknown as JsonValue,
-        position: { x: placed.x, y: placed.y },
+        placeNearOriginal: true,
       },
       "keyboard",
     );

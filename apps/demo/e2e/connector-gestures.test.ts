@@ -521,3 +521,163 @@ test("TASK-138 N4: Select all and Delete removes stickies and free-ended connect
     .toEqual({ ids: allIds, writes: before.writes + 2 });
   await page.screenshot({ path: info.outputPath("N4-select-all-undo.png") });
 });
+
+for (const action of ["shortcut", "paste", "menu"] as const) {
+  test(`M1 R-30: ${action} copies a connected sticky alone into visible free space`, async ({
+    page,
+    context,
+  }, info) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const { sticky, rectangle } = await objects(page);
+    await connector(page);
+    await drag(page, centre(sticky.pose), centre(rectangle.pose));
+    await saved(page);
+    await click(page, centre(sticky.pose));
+    if (action === "paste") {
+      await page.keyboard.press("ControlOrMeta+c");
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toContain("blanco-fragment");
+      await page.keyboard.press("ControlOrMeta+v");
+    } else if (action === "menu") {
+      await page
+        .getByRole("toolbar", { name: "Selection style" })
+        .getByRole("button", { name: "More", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    } else await page.keyboard.press("ControlOrMeta+d");
+    await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(3);
+    const { scene } = await state(page);
+    expect(scene.edges).toHaveLength(1);
+    const copy = scene.nodes.find((n) => n.id !== sticky.id && n.id !== rectangle.id);
+    if (!copy) throw new Error("Missing sticky copy");
+    const p = copy.pose;
+    expect(
+      p.x >= sticky.pose.x + sticky.pose.w ||
+        p.x + p.w <= sticky.pose.x ||
+        p.y >= sticky.pose.y + sticky.pose.h ||
+        p.y + p.h <= sticky.pose.y,
+    ).toBe(true);
+    expect(p.x).toBeGreaterThanOrEqual(0);
+    expect(p.y).toBeGreaterThanOrEqual(0);
+    expect(p.x + p.w).toBeLessThanOrEqual(1440);
+    expect(p.y + p.h).toBeLessThanOrEqual(900);
+    await page.screenshot({ path: info.outputPath(`M1-${action}.png`) });
+    if (action === "menu") {
+      await expect(page.getByText("Duplicated 1 object", { exact: true })).toBeVisible();
+      await click(page, centre(sticky.pose));
+      await page.keyboard.down("Shift");
+      await click(page, centre(rectangle.pose));
+      await page.keyboard.up("Shift");
+      await page
+        .getByRole("toolbar", { name: "Selection style" })
+        .getByRole("button", { name: "More", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+      await expect(page.getByText("Duplicated 3 objects", { exact: true })).toBeVisible();
+      expect((await state(page)).scene.edges).toHaveLength(2);
+    }
+  });
+}
+
+test("M2: dragging over the body highlights the receiver and commits its best port once", async ({
+  page,
+}, info) => {
+  const { rectangle } = await objects(page);
+  const start = { x: 460, y: 420 },
+    end = { x: 640, y: 550 };
+  await connector(page);
+  await click(page, start);
+  await click(page, end);
+  await saved(page);
+  await click(page, middle(start, end));
+  const before = await state(page);
+  const outline = { x: rectangle.pose.x + 20, y: rectangle.pose.y };
+  await drag(page, end, centre(rectangle.pose), async () => {
+    await expect.poll(() => canvasAlpha(page, outline, 1)).toBeGreaterThan(0);
+    expect((await state(page)).writes).toBe(before.writes);
+    await page.screenshot({ path: info.outputPath("M2-body-hover.png") });
+  });
+  await expect
+    .poll(() => edge(page))
+    .toMatchObject({
+      b: { kind: "bound", target: rectangle.id, portId: "w" },
+      props: { autoEnd: true },
+    });
+  await saved(page);
+  expect((await state(page)).writes).toBe(before.writes + 1);
+  await expect.poll(() => canvasAlpha(page, outline, 1)).toBe(0);
+});
+
+test("M2: a locked receiver leaves the end free even over its explicit port", async ({ page }) => {
+  const { rectangle } = await objects(page);
+  const noPort = { x: 850, y: 650 };
+  await toolbar(page).getByRole("button", { name: "Text", exact: true }).click();
+  await click(page, noPort);
+  await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+  await page.keyboard.type("No connector ports");
+  await page.keyboard.press("Escape");
+  const text = await node(page, "core.text");
+  await click(page, centre(rectangle.pose));
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Lock", exact: true }).click();
+  await expect.poll(async () => (await node(page, "core.rect")).locked).toBe(true);
+  await connector(page);
+  const start = { x: 460, y: 420 },
+    end = { x: 640, y: 550 };
+  await click(page, start);
+  await click(page, end);
+  await saved(page);
+  await click(page, middle(start, end));
+  const port = west(rectangle.pose);
+  await drag(page, end, port, async () => {
+    await expect
+      .poll(() => canvasAlpha(page, { x: rectangle.pose.x + 20, y: rectangle.pose.y }, 1))
+      .toBe(0);
+  });
+  await expect.poll(() => edge(page)).toMatchObject({ b: { kind: "point", ...port } });
+  await drag(page, port, noPort, async () => {
+    // Wait for the moving handle before inspecting the portless target.
+    await expect.poll(() => canvasAlpha(page, noPort, 1)).toBeGreaterThan(0);
+    await expect.poll(() => canvasAlpha(page, { x: text.pose.x + 10, y: text.pose.y }, 1)).toBe(0);
+  });
+  await expect.poll(() => edge(page)).toMatchObject({ b: { kind: "point", ...noPort } });
+});
+
+test("M1 R-30: copying an explicitly selected edge freezes its current endpoints after a target moves", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { sticky, rectangle } = await objects(page);
+  await connector(page);
+  await drag(page, centre(sticky.pose), centre(rectangle.pose));
+  await saved(page);
+  const target = { x: centre(rectangle.pose).x, y: centre(rectangle.pose).y + 80 };
+  await drag(page, centre(rectangle.pose), target);
+  await saved(page);
+  const start = east(sticky.pose),
+    end = west((await node(page, "core.rect")).pose);
+  await click(page, middle(start, end));
+  await expect.poll(async () => (await state(page)).selection).toEqual([(await edge(page))?.id]);
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("blanco-fragment");
+  const raw = await page.evaluate(() => navigator.clipboard.readText());
+  expect(JSON.parse(raw)).toMatchObject({
+    nodes: [],
+    edges: [{ a: { kind: "point", ...start }, b: { kind: "point", ...end } }],
+  });
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await state(page)).scene.edges).toHaveLength(2);
+  const pasted = (await state(page)).scene.edges[1];
+  if (pasted?.a.kind !== "point" || pasted.b.kind !== "point")
+    throw new Error("Expected free endpoints");
+  expect(pasted.b.x - pasted.a.x).toBe(end.x - start.x);
+  expect(pasted.b.y - pasted.a.y).toBe(end.y - start.y);
+  expect(pasted.a).not.toEqual({ kind: "point", ...start });
+});

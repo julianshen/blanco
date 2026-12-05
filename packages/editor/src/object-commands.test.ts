@@ -249,7 +249,7 @@ describe("core object commands", () => {
     viewer.dispose();
   });
 
-  it("E-06: duplicate remaps internal edges and frees outside endpoints", () => {
+  it("E-06 R-30: duplicate remaps internal edges and frees only explicitly copied outside ends", () => {
     const bound = (id: string) => ({
       kind: "bound" as const,
       target: id,
@@ -283,11 +283,15 @@ describe("core object commands", () => {
     });
     s.execute("node.duplicate", { ids: ["b", "a"] });
     const edges = s.scene().edges.filter((e) => e.id !== "ab" && e.id !== "ac");
-    expect(edges).toHaveLength(2);
+    expect(edges).toHaveLength(1);
     expect(edges[0]?.a).toMatchObject({ kind: "bound", target: "new-1" });
     expect(edges[0]?.b).toMatchObject({ kind: "bound", target: "new-2" });
-    expect(edges[1]?.b).toEqual({ kind: "point", x: 124, y: 54 });
-    expect(s.scene().nodes.find((n) => n.id === "new-1")?.pose.x).toBe(24);
+    s.execute("node.duplicate", { ids: ["a", "ac"] });
+    const last = s.scene().edges.at(-1);
+    const copy = s.scene().nodes.at(-1);
+    if (!copy) throw new Error("Expected a copied rectangle");
+    expect(last?.a).toMatchObject({ kind: "bound", target: copy.id });
+    expect(last?.b).toEqual({ kind: "point", x: copy.pose.x + 100, y: copy.pose.y + 30 });
   });
   it("hard rule 5: input id permutation preserves resulting scene", () => {
     const scene = makeScene([

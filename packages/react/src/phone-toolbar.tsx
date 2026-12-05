@@ -517,7 +517,7 @@ function PhoneMenuSheet({
           <PhoneActionButton
             reason={reasonFor(availability?.duplicate)}
             onClick={() => {
-              finish("core.node.duplicate", { ids }, `Duplicated ${objectCount(ids.length)}`);
+              finish("core.node.duplicate", { ids });
             }}
           >
             Duplicate
@@ -755,6 +755,8 @@ function PhoneTools({
       phone.report(result.problem);
       return false;
     }
+    if (id === "core.node.duplicate")
+      message = `Duplicated ${objectCount(result.value.affected.length)}`;
     if (message) void notifyAfterCommand(editor, notify, result.value, message);
     void result.value.receipt?.settled.then((settled) => {
       if (invocation !== undefined && invocation !== latestHistory.current) return;
@@ -879,7 +881,7 @@ function PhoneTools({
               <PhoneActionButton
                 reason={reasonFor(availability?.duplicate)}
                 onClick={() => {
-                  run("core.node.duplicate", { ids }, `Duplicated ${objectCount(ids.length)}`);
+                  run("core.node.duplicate", { ids });
                 }}
               >
                 Duplicate

@@ -30,7 +30,7 @@ const intersects = (a: Pose, b: Pose): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /* G-17: dock inserts land at the view centre and step aside to the first free spot, so a new
-   object never fully covers an existing one, and duplicates offset by 24. Fails on 5245901:
+   object never fully covers an existing one. Fails on 5245901:
    the dock uses a fixed cascade position that overlaps objects at the view centre. */
 test("G-17: a dock insert steps aside from an object at the view centre", async ({ page }) => {
   await openBlank(page);
@@ -76,24 +76,31 @@ test("G-17: an insert on an empty board is centred on the view", async ({ page }
   expect(sticky.pose.y + sticky.pose.h / 2).toBeCloseTo(centre.y, 6);
 });
 
-test("G-17: a duplicate offsets by 24 units", async ({ page }) => {
+test("G-17 M1: duplicate at the right edge finds a visible spot beside the original", async ({
+  page,
+}) => {
   await openBlank(page);
-  await page.evaluate(() => {
-    window.__blancoTest!.execute("core.node.create", {
-      type: "core.sticky",
-      pose: { x: 300, y: 300, w: 160, h: 160, r: 0 },
-    });
-  });
-  await expect.poll(async () => (await nodes(page)).length).toBe(1);
-  await page.evaluate(() => {
-    const id = window.__blancoTest!.selection()[0];
-    if (id === undefined) throw new Error("Missing selection");
-    window.__blancoTest!.execute("core.node.duplicate", { ids: [id] });
-  });
+  await page
+    .getByRole("toolbar", { name: "Board tools" })
+    .getByRole("button", { name: "Sticky note", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  const [sticky] = await nodes(page);
+  if (!sticky) throw new Error("Missing sticky");
+  await page.mouse.move(sticky.pose.x + sticky.pose.w / 2, sticky.pose.y + sticky.pose.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(1340, 450, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await nodes(page))[0]?.pose.x).toBe(1340 - sticky.pose.w / 2);
+  await page.keyboard.press("ControlOrMeta+d");
   await expect.poll(async () => (await nodes(page)).length).toBe(2);
   const [first, copy] = await nodes(page);
-  expect(copy!.pose.x).toBe(first!.pose.x + 24);
-  expect(copy!.pose.y).toBe(first!.pose.y + 24);
+  if (!first || !copy) throw new Error("Missing duplicate");
+  expect(intersects(first.pose, copy.pose)).toBe(false);
+  expect(copy.pose.x).toBeGreaterThanOrEqual(0);
+  expect(copy.pose.x + copy.pose.w).toBeLessThanOrEqual(1440);
+  expect(copy.pose.y).toBeGreaterThanOrEqual(0);
+  expect(copy.pose.y + copy.pose.h).toBeLessThanOrEqual(900);
 });
 
 /* G-17: a new section defaults to 480 × 320 and shows its title on the canvas. Fails on

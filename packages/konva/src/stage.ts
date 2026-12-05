@@ -543,23 +543,33 @@ export function createStage(
           }),
         );
     }
-    if (connector?.kind === "path") {
-      const target = connector.receivingNode && index.get(connector.receivingNode);
-      if (target && target.kind === "node") {
-        const { minX, minY, maxX, maxY } = target.worldBounds;
+    const receivingNode =
+      endpointPreview?.receivingNode ??
+      (connector?.kind === "path" ? connector.receivingNode : undefined);
+    if (receivingNode) {
+      const target = index.get(receivingNode);
+      if (target?.kind === "node") {
+        const shape = editor.shape(target.node.type);
+        const bounds = shape?.geometry.bounds(target.node) ?? {
+          ...target.node.pose,
+          x: 0,
+          y: 0,
+          r: 0,
+        };
+        const corners = poseCorners(bounds).map((p) => applyTransform(target.world, p));
         overlay.add(
-          new Konva.Rect({
-            x: minX,
-            y: minY,
-            width: maxX - minX,
-            height: maxY - minY,
-            stroke: color["focus.ring"],
+          new Konva.Line({
+            points: corners.flatMap((p) => [p.x, p.y]),
+            closed: true,
+            stroke: color["action.primary"],
             strokeWidth: 2,
             strokeScaleEnabled: false,
             listening: false,
           }),
         );
       }
+    }
+    if (connector?.kind === "path") {
       overlay.add(
         new Konva.Line({
           points: [connector.a.x, connector.a.y, connector.b.x, connector.b.y],

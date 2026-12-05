@@ -573,9 +573,10 @@ export function SelectionBar(): ReactNode {
             "Duplicate",
             !duplicate.available,
             () => {
+              const result = editor.execute("core.node.duplicate", { ids }, "menu");
               announce(
-                `Duplicated ${objects(ids.length)}`,
-                editor.execute("core.node.duplicate", { ids }, "menu"),
+                result.ok ? `Duplicated ${objects(result.value.affected.length)}` : "",
+                result,
               );
             },
             duplicate.available ? undefined : duplicate.reason,

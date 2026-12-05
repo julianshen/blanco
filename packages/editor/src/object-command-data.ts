@@ -141,7 +141,7 @@ export function box(context: CommandContext, scene: Scene, n: SceneNode): Bounds
     h: n.pose.h,
     r: 0,
   };
-  const t = world(scene, n.id);
+  const t = n.parentId === null ? poseToTransform(n.pose) : world(scene, n.id);
   const result = pointsBounds(poseCorners(local).map((p) => applyTransform(t, p)));
   if (!result) throw new CommandError("Object has no bounds");
   return result;
