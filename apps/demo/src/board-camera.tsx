@@ -56,8 +56,8 @@ export function BoardCamera({
       } catch {
         /* Browser storage can be unavailable. */
       }
-      if (!restored && !editor.view().selection.length && !editor.view().presentation)
-        revealWorkspace(editor, marker.current);
+      if (!editor.view().selection.length && !editor.view().presentation)
+        revealWorkspace(editor, marker.current, undefined, restored);
       save();
     }
     const frame = requestAnimationFrame(initialize);

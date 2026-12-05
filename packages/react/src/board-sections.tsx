@@ -26,6 +26,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { frameWorkspace } from "./workspace-camera";
 import { boardElements, useHeaderClearance } from "./board-dom";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { useFocusTargets } from "./focus-targets";
@@ -262,12 +263,9 @@ export function SectionsOverlay({
   useEffect(() => {
     if (!focused) return;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
-    if (editor.execute("core.view.frame", { id: focused }, "menu").ok && stage) {
-      stage.focus({ preventScroll: true });
-    } else {
-      editor.execute("core.select.set", { ids: [focused] }, "menu");
-      if (!focusTargets?.focus(editor, focused)) back.current?.focus();
-    }
+    if (stage) return frameWorkspace(editor, stage, focused);
+    editor.execute("core.select.set", { ids: [focused] }, "menu");
+    if (!focusTargets?.focus(editor, focused)) back.current?.focus();
   }, [editor, focusTargets, focused, root]);
 
   useLayoutEffect(() => {

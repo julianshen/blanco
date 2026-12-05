@@ -6,7 +6,11 @@
 
 [data-blanco-phone] .demo-header-file-panel {
   inset-block-start: calc(var(--split-header) + env(safe-area-inset-top, 0px));
-  inset-block-end: var(--phone-bar-height);
+  inset-block-end: auto;
+  max-block-size: calc(
+    100% - var(--split-header) - var(--phone-bar-height) - env(safe-area-inset-top, 0px)
+  );
+  box-sizing: border-box;
   inset-inline: max(var(--phone-space), env(safe-area-inset-left, 0px))
     max(var(--phone-space), env(safe-area-inset-right, 0px));
   overflow: auto;

@@ -2,6 +2,7 @@ import { endpointPosition, resolveConnectorEndpoints } from "@blanco/editor";
 import type { ShapeDefinition } from "@blanco/editor";
 import {
   applyTransform,
+  connectorPath,
   pointsBounds,
   poseCorners,
   poseToTransform,
@@ -33,7 +34,11 @@ import {
 } from "./fill-style";
 import { wrapText } from "./text-wrap";
 
-const VIEWBOX_MARGIN = 16;
+const VIEWBOX_MARGIN = size.space["4"];
+const arrowLength = size.space["3"];
+const wingX = arrowLength * Math.cos(Math.PI / 6);
+const wingY = arrowLength * Math.sin(Math.PI / 6);
+const halfStroke = size.space["1"] / 4;
 
 export interface SvgExportRequest {
   readonly scene: Scene;
@@ -341,14 +346,41 @@ function renderPlaceholder(node: SceneNode, local: Pose): string {
   return `<rect x="${fmt(local.x)}" y="${fmt(local.y)}" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="${fill}" stroke="${stroke}" stroke-dasharray="4 4" /><text x="${fmt(cx)}" y="${fmt(cy)}" text-anchor="middle" dominant-baseline="central" fill="${textFill}">${escapeXml(node.type)}</text>`;
 }
 
-function renderEdge(edge: SceneEdge, a: Point, b: Point): { svg: string; usesArrow: boolean } {
+function renderEdge(
+  edge: SceneEdge,
+  a: Point,
+  b: Point,
+): { svg: string; usesArrow: boolean; bounds: Bounds } {
   const stroke = escapeXml(colorValue("border.strong"));
   const textFill = escapeXml(colorValue("text.primary"));
   const hasStart = edge.props["startArrow"] === "arrow";
   const hasEnd = edge.props["endArrow"] === "arrow";
   const markerStart = hasStart ? ' marker-start="url(#blanco-arrow)"' : "";
   const markerEnd = hasEnd ? ' marker-end="url(#blanco-arrow)"' : "";
-  const path = `<path d="M ${fmt(a.x)} ${fmt(a.y)} L ${fmt(b.x)} ${fmt(b.y)}" fill="none" stroke="${stroke}" stroke-width="2"${markerStart}${markerEnd} />`;
+  const route = connectorPath(a, b, edge.props["route"] === "elbow");
+  const extent = [...route];
+  const addWings = (tip: Point, next: Point | undefined) => {
+    if (!next) return;
+    const theta = Math.atan2(next.y - tip.y, next.x - tip.x);
+    for (const angle of [theta - Math.PI / 6, theta + Math.PI / 6])
+      extent.push({
+        x: tip.x + arrowLength * Math.cos(angle),
+        y: tip.y + arrowLength * Math.sin(angle),
+      });
+  };
+  if (hasStart)
+    addWings(
+      a,
+      route.find((p) => p.x !== a.x || p.y !== a.y),
+    );
+  if (hasEnd)
+    addWings(
+      b,
+      route.findLast((p) => p.x !== b.x || p.y !== b.y),
+    );
+  const bounds = pointsBounds(extent) ?? { minX: a.x, maxX: a.x, minY: a.y, maxY: a.y };
+  const pathData = route.map((p, i) => `${i === 0 ? "M" : "L"} ${fmt(p.x)} ${fmt(p.y)}`).join(" ");
+  const path = `<path d="${pathData}" fill="none" stroke="${stroke}" stroke-width="2"${markerStart}${markerEnd} />`;
   const rawLabel = edge.texts["label"] ?? edge.texts["text"] ?? "";
   const label =
     rawLabel.length > 0
@@ -357,6 +389,12 @@ function renderEdge(edge: SceneEdge, a: Point, b: Point): { svg: string; usesArr
   return {
     svg: `<g data-id="${escapeXml(edge.id)}">${path}${label}</g>`,
     usesArrow: hasStart || hasEnd,
+    bounds: {
+      minX: bounds.minX - halfStroke,
+      minY: bounds.minY - halfStroke,
+      maxX: bounds.maxX + halfStroke,
+      maxY: bounds.maxY + halfStroke,
+    },
   };
 }
 
@@ -492,13 +530,8 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     });
     const a = endpointPosition(start);
     const b = endpointPosition(end);
-    boundsList.push({
-      minX: Math.min(a.x, b.x),
-      minY: Math.min(a.y, b.y),
-      maxX: Math.max(a.x, b.x),
-      maxY: Math.max(a.y, b.y),
-    });
     const rendered = renderEdge(edge, a, b);
+    boundsList.push(rendered.bounds);
     if (rendered.usesArrow) needsArrowDefs = true;
     edgeElements.push(rendered.svg);
   }
@@ -511,7 +544,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
 
   const arrowColor = escapeXml(colorValue("border.strong"));
   const defs = needsArrowDefs
-    ? `<defs><marker id="blanco-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${arrowColor}" /></marker></defs>`
+    ? `<defs><marker id="blanco-arrow" markerUnits="userSpaceOnUse" refX="0" refY="0" markerWidth="${fmt(arrowLength)}" markerHeight="${fmt(arrowLength)}" overflow="visible" orient="auto-start-reverse"><path d="M ${fmt(-wingX)} ${fmt(-wingY)} L 0 0 L ${fmt(-wingX)} ${fmt(wingY)}" fill="none" stroke="${arrowColor}" stroke-width="${fmt(halfStroke * 2)}" stroke-linecap="round" stroke-linejoin="round" /></marker></defs>`
     : "";
 
   const stickyStyle = hasSticky

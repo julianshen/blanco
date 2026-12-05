@@ -32,7 +32,13 @@ import { bindTextInput } from "./text-input";
 import { bindRemoteField } from "./remote-field";
 import { usePhoneLayout } from "./phone-layout";
 import { Button, Icon, IconButton } from "./ui/button";
-import { ColorPicker, closedShape, styleValue, type FillProperty } from "./color-picker";
+import {
+  colorChoice,
+  ColorPicker,
+  closedShape,
+  styleValue,
+  type FillProperty,
+} from "./color-picker";
 import type { PanelProps, PresentationRegistry } from "./contracts";
 
 interface PanelDef {
@@ -593,7 +599,7 @@ function ColorField({
 }: {
   editor: Editor;
   node: SceneNode;
-  propKey: "color" | "fill";
+  propKey: "stroke" | "color" | "fill";
   value: string | null;
   writable: boolean;
   deletedLabel: string | undefined;
@@ -604,15 +610,27 @@ function ColorField({
   if (!writable && !deleted)
     return (
       <div style={labelStyle}>
-        <span>{propKey}</span>
-        <div>{value ?? "None"}</div>
+        <span>{propKey === "stroke" ? "Stroke" : propKey}</span>
+        <div>
+          <span
+            aria-hidden="true"
+            style={{
+              display: "inline-block",
+              width: size.space["4"],
+              height: size.space["4"],
+              background: colorChoice(value).sample,
+              borderRadius: "50%",
+            }}
+          />{" "}
+          {colorChoice(value).name}
+        </div>
       </div>
     );
   return (
     <div style={labelStyle}>
-      <span>{propKey}</span>
+      <span>{propKey === "stroke" ? "Stroke" : propKey}</span>
       <ColorPicker
-        kind={propKey === "color" ? "sticky" : "shape"}
+        kind={propKey === "color" ? "sticky" : propKey === "stroke" ? "stroke" : "shape"}
         current={value}
         pattern={styleValue(node, "fillPattern")}
         opacity={styleValue(node, "fillOpacity")}
@@ -832,7 +850,10 @@ function DefaultInspector({
                     typeof v === "boolean" ||
                     v === null;
                   if (scalar) {
-                    if ((k === "color" || k === "fill") && (v === null || typeof v === "string"))
+                    if (
+                      (k === "color" || k === "fill" || k === "stroke") &&
+                      (v === null || typeof v === "string")
+                    )
                       return (
                         <ColorField
                           key={k}

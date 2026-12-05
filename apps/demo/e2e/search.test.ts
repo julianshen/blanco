@@ -1,3 +1,4 @@
+import { navigationWorkspace } from "./navigation-workspace.config";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
@@ -16,29 +17,33 @@ async function view(page: Page) {
 
 async function centred(page: Page) {
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.selection())).toEqual(["TR-46"]);
-  const position = await page.evaluate(() => {
-    const hook = window.__blancoTest;
-    const stage = document.querySelector("[data-blanco-stage]");
-    const nodes = hook?.snapshot().nodes;
-    const card = nodes?.find(({ id }) => id === "TR-46");
-    const column = nodes?.find(({ id }) => id === card?.parentId);
-    const board = nodes?.find(({ id }) => id === column?.parentId);
-    if (!hook || !stage || !card || !column || !board) return undefined;
-    const camera = hook.camera();
-    const bounds = stage.getBoundingClientRect();
-    return {
-      x:
-        (card.pose.x + column.pose.x + board.pose.x + card.pose.w / 2) * camera.zoom +
-        camera.offsetX -
-        bounds.width / 2,
-      y:
-        (card.pose.y + column.pose.y + board.pose.y + card.pose.h / 2) * camera.zoom +
-        camera.offsetY -
-        bounds.height / 2,
-    };
-  });
-  expect(position?.x).toBeCloseTo(0, 3);
-  expect(position?.y).toBeCloseTo(0, 3);
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        ({ centerX, centerY }) => {
+          const hook = window.__blancoTest;
+          const stage = document.querySelector("[data-blanco-stage]");
+          const nodes = hook?.snapshot().nodes;
+          const card = nodes?.find(({ id }) => id === "TR-46");
+          const column = nodes?.find(({ id }) => id === card?.parentId);
+          const board = nodes?.find(({ id }) => id === column?.parentId);
+          if (!hook || !stage || !card || !column || !board) return undefined;
+          const camera = hook.camera();
+          return {
+            x:
+              (card.pose.x + column.pose.x + board.pose.x + card.pose.w / 2) * camera.zoom +
+              camera.offsetX -
+              centerX,
+            y:
+              (card.pose.y + column.pose.y + board.pose.y + card.pose.h / 2) * camera.zoom +
+              camera.offsetY -
+              centerY,
+          };
+        },
+        await navigationWorkspace(page),
+      ),
+    )
+    .toEqual({ x: expect.closeTo(0, 3), y: expect.closeTo(0, 3) });
 }
 
 async function axe(page: Page) {

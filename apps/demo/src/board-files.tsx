@@ -213,6 +213,7 @@ export function BoardFiles({
             }
       }
     >
+      {desktop?.action === "picture" && <h2 className="demo-file-heading">Export</h2>}
       {!desktop && (
         <>
           <Button
@@ -399,7 +400,7 @@ export function BoardFiles({
         </div>
       )}
       {desktop && (
-        <Button variant="ghost" onClick={close}>
+        <Button variant="secondary" onClick={close}>
           Close board files
         </Button>
       )}

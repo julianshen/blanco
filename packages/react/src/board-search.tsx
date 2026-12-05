@@ -1,12 +1,7 @@
+import { frameWorkspace } from "./workspace-camera";
 import { Button, Icon } from "./ui/button";
 import { Popover } from "./ui/popover";
-import {
-  searchScene,
-  searchTargetCenter,
-  type Camera,
-  type Editor,
-  type SearchMatch,
-} from "@blanco/editor";
+import { searchScene, type Camera, type Editor, type SearchMatch } from "@blanco/editor";
 import type { Id } from "@blanco/model";
 import {
   createContext,
@@ -159,32 +154,7 @@ export function SearchOverlay({
       if (!focusTargets?.focus(editor, match.id)) back.current?.focus();
       return;
     }
-    const center = searchTargetCenter(editor.session.snapshot().scene, match.id, (type) =>
-      editor.shape(type),
-    );
-    if (!center) {
-      back.current?.focus();
-      return;
-    }
-    const { zoom } = editor.view().camera;
-    const { width, height } = canvas.getBoundingClientRect();
-    const result = editor.execute(
-      "core.view.set",
-      {
-        camera: {
-          zoom,
-          offsetX: width / 2 - center.x * zoom,
-          offsetY: height / 2 - center.y * zoom,
-        },
-        selection: [match.id],
-      },
-      "menu",
-    );
-    if (!result.ok) {
-      editor.execute("core.select.set", { ids: [match.id] }, "menu");
-      editor.execute("core.view.fit", { target: "selection" }, "menu");
-    }
-    canvas.focus({ preventScroll: true });
+    return frameWorkspace(editor, canvas, match.id);
   }, [editor, focusTargets, match, root, stopFollowing]);
 
   if (match) {

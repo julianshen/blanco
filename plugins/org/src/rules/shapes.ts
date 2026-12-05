@@ -12,7 +12,7 @@ function issue(path: readonly string[], message: string): FieldIssue {
 }
 
 const rectGeometry = {
-  bounds: (node: SceneNode): SceneNode["pose"] => node.pose,
+  bounds: (node: SceneNode): SceneNode["pose"] => ({ ...node.pose, x: 0, y: 0, r: 0 }),
   hitTest: (node: SceneNode, local: { x: number; y: number }, tolerance: number): boolean =>
     local.x >= -tolerance &&
     local.x <= node.pose.w + tolerance &&

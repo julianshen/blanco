@@ -112,6 +112,15 @@ body,
   }
 }
 
+.demo-file-heading {
+  display: none;
+}
+[data-blanco-phone] .demo-file-heading {
+  display: block;
+  margin: 0 0 var(--phone-space);
+  font-size: var(--blanco-button-size);
+}
+
 .demo-header-file-panel {
   position: absolute;
   z-index: 6;

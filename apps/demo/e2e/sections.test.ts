@@ -1,3 +1,4 @@
+import { navigationWorkspace } from "./navigation-workspace.config";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
@@ -48,7 +49,30 @@ async function view(page: Page) {
   }));
 }
 
-async function frame(page: Page, x: number, y: number, width: number, height: number) {
+async function frame(
+  page: Page,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  navigation = false,
+) {
+  if (navigation) {
+    await expect
+      .poll(async () => {
+        const area = await navigationWorkspace(page),
+          c = (await view(page)).camera;
+        return (
+          Math.abs((x + width / 2) * c.zoom + c.offsetX - area.centerX) < 1 &&
+          Math.abs((y + height / 2) * c.zoom + c.offsetY - area.centerY) < 1 &&
+          c.zoom === 1 &&
+          width <= area.width &&
+          height <= area.height
+        );
+      })
+      .toBe(true);
+    return;
+  }
   await expect
     .poll(async () => {
       return page.evaluate(
@@ -104,7 +128,7 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
   await page.keyboard.press("ArrowDown");
   await expect(row).toBeFocused();
   await page.keyboard.press("Enter");
-  await frame(page, 920, 254, 120, 96);
+  await frame(page, 920, 254, 120, 96, true);
   const note = before.scene.nodes.find((node) => node.texts["body"] === "Review notes");
   if (!note) throw new Error("Missing Review notes");
   await expect.poll(async () => (await view(page)).selection).toEqual([note.id]);
@@ -121,7 +145,7 @@ test("TASK-85 E-06 Q-03: desktop grouped list, keyboard focus, jump and section 
     .getByRole("group", { name: "Review", exact: true })
     .getByRole("button", { name: "Section: Review", exact: true })
     .press("Enter");
-  await frame(page, 900, 660, 280, 180);
+  await frame(page, 900, 660, 280, 180, true);
   await page.getByRole("button", { name: "Back to outline" }).click();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   expect(await view(page)).toEqual(before);

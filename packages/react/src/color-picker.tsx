@@ -5,7 +5,7 @@ import { color, size } from "@blanco/theme";
 import { Button, Icon } from "./ui/button";
 import { MenuItem } from "./ui/menu";
 
-export type FillProperty = "color" | "fill" | "fillPattern" | "fillOpacity";
+export type FillProperty = "stroke" | "color" | "fill" | "fillPattern" | "fillOpacity";
 export type PickerValue = JsonValue | undefined;
 
 export function closedShape(node: SceneNode): boolean {
@@ -63,6 +63,33 @@ const shapePalette = [
   { name: "Accent blue", value: "accent.blue", sample: color["accent.blue"] },
   { name: "Accent green", value: "accent.green", sample: color["accent.green"] },
 ];
+const strokePalette = [
+  { name: "None", value: null, sample: "transparent" },
+  { name: "Outline grey", value: "border.strong", sample: color["border.strong"] },
+  ...shapePalette,
+];
+
+export function colorChoice(value: string | null): { name: string; sample: string } {
+  const known =
+    strokePalette.find((entry) => entry.value === value) ??
+    stickyPalette.find((entry) => entry.value === value);
+  if (known) return known;
+  const name = value
+    ? title(
+        value
+          .replace(/[._-]/gu, " ")
+          .replace(/([a-z])([A-Z])/gu, "$1 $2")
+          .toLowerCase(),
+      )
+    : "None";
+  const sample =
+    value && Object.hasOwn(color, value)
+      ? color[value as keyof typeof color]
+      : validHex(value)
+        ? value
+        : "transparent";
+  return { name, sample };
+}
 const patterns = [
   { name: "None", value: "none" },
   { name: "Solid", value: "solid" },
@@ -211,7 +238,7 @@ export function ColorPicker({
   menu = false,
   openCustom,
 }: {
-  readonly kind: "sticky" | "shape";
+  readonly kind: "sticky" | "shape" | "stroke";
   readonly current: PickerValue;
   readonly pattern?: PickerValue;
   readonly opacity?: PickerValue;
@@ -224,7 +251,8 @@ export function ColorPicker({
 }): ReactNode {
   const [editing, setEditing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const palette = kind === "sticky" ? stickyPalette : shapePalette;
+  const palette =
+    kind === "sticky" ? stickyPalette : kind === "stroke" ? strokePalette : shapePalette;
   const recents = supportsCustom ? recentColors() : [];
   const selected =
     palette.find(({ value }) => value === current)?.name ??
@@ -233,9 +261,9 @@ export function ColorPicker({
       : current === null
         ? "None"
         : typeof current === "string"
-          ? current
+          ? colorChoice(current).name
           : "Mixed");
-  const colourField = kind === "sticky" ? "color" : "fill";
+  const colourField = kind === "sticky" ? "color" : kind === "stroke" ? "stroke" : "fill";
   const action = (key: string, control: React.JSX.Element, choose: () => void) =>
     menu ? (
       <MenuItem key={key} disabled={disabled} onSelect={choose}>
@@ -245,15 +273,23 @@ export function ColorPicker({
       control
     );
 
-  const swatch = ({ name, value, sample }: { name: string; value: string; sample: string }) => {
+  const swatch = ({
+    name,
+    value,
+    sample,
+  }: {
+    name: string;
+    value: string | null;
+    sample: string;
+  }) => {
     const active = current === value;
     const choose = () => {
       apply(colourField, value);
     };
     return action(
-      value,
+      value ?? "none",
       <button
-        key={value}
+        key={value ?? "none"}
         type="button"
         aria-label={name}
         title={name}
@@ -319,6 +355,13 @@ export function ColorPicker({
         <div className="blanco-color-grid" onKeyDown={navigateGrid}>
           {palette.map(swatch)}
         </div>
+        {kind === "stroke" && typeof current === "string" && (
+          <span
+            aria-hidden="true"
+            className="blanco-color-circle"
+            style={{ background: colorChoice(current).sample }}
+          />
+        )}
         <p className={current === undefined ? "blanco-selection-mixed" : undefined}>{selected}</p>
       </div>
       {recents.length > 0 && (
