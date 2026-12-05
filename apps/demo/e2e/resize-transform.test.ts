@@ -248,29 +248,35 @@ test("G-17: drawn handles keep their size.handle.size screen width across zoom",
     // Three pixels above the bottom edge: clear of the selection outline stroke.
     const y = Math.round(corner.y) - 3;
     const x = Math.round(corner.x);
-    return page.evaluate(
-      ({ x, y }) => {
-        // The grid layer is prepended and the overlay is added last in the stage container.
-        const overlay = document.querySelector<HTMLCanvasElement>(
-          "[data-blanco-stage] canvas:last-of-type",
+    let width = 0;
+    await expect
+      .poll(async () => {
+        width = await page.evaluate(
+          ({ x, y }) => {
+            // The grid layer is prepended and the overlay is added last in the stage container.
+            const overlay = document.querySelector<HTMLCanvasElement>(
+              "[data-blanco-stage] canvas:last-of-type",
+            );
+            if (!overlay) throw new Error("Overlay canvas not found");
+            const context = overlay.getContext("2d");
+            if (!context) throw new Error("No 2d context");
+            const row = context.getImageData(x - 40, y, 80, 1).data;
+            let start = -1;
+            let end = -1;
+            for (let i = 0; i < 80; i += 1) {
+              if (row[i * 4 + 3]! > 80) {
+                if (start === -1) start = i;
+                end = i;
+              }
+            }
+            return start === -1 ? 0 : end - start + 1;
+          },
+          { x, y },
         );
-        if (!overlay) throw new Error("Overlay canvas not found");
-        const context = overlay.getContext("2d");
-        if (!context) throw new Error("No 2d context");
-        const row = context.getImageData(x - 40, y, 80, 1).data;
-        let start = -1;
-        let end = -1;
-        for (let i = 0; i < 80; i += 1) {
-          if (row[i * 4 + 3]! > 80) {
-            if (start === -1) start = i;
-            end = i;
-          }
-        }
-        if (start === -1) throw new Error("No handle pixels on the overlay");
-        return end - start + 1;
-      },
-      { x, y },
-    );
+        return width;
+      })
+      .toBeGreaterThan(0);
+    return width;
   };
 
   const at = async (deltaY: number): Promise<number> => {

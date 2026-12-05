@@ -115,26 +115,30 @@ test("G-17: a new section is 480 × 320 with a visible canvas title", async ({ p
   expect(section.pose.h).toBe(320);
 
   // The title strip paints text: sample the canvas just inside the top edge.
-  const painted = await page.evaluate(
-    ({ x, y, w }) => {
-      const canvas = document.querySelector("canvas");
-      if (!canvas) return -1;
-      const context = canvas.getContext("2d");
-      if (!context) return -1;
-      const dark = (data: Uint8ClampedArray): number => {
-        let count = 0;
-        for (let i = 0; i < data.length; i += 4)
-          if (data[i]! < 120 && data[i + 1]! < 120 && data[i + 2]! < 120) count++;
-        return count;
-      };
-      let total = 0;
-      for (const row of [6, 12, 18])
-        total += dark(
-          context.getImageData(Math.round(x + 8), Math.round(y + row), Math.round(w - 16), 2).data,
-        );
-      return total;
-    },
-    { x: section.pose.x, y: section.pose.y, w: section.pose.w },
-  );
-  expect(painted).toBeGreaterThan(20);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ x, y, w }) => {
+          const canvas = document.querySelector("canvas");
+          if (!canvas) return -1;
+          const context = canvas.getContext("2d");
+          if (!context) return -1;
+          const dark = (data: Uint8ClampedArray): number => {
+            let count = 0;
+            for (let i = 0; i < data.length; i += 4)
+              if (data[i]! < 120 && data[i + 1]! < 120 && data[i + 2]! < 120) count++;
+            return count;
+          };
+          let total = 0;
+          for (const row of [6, 12, 18])
+            total += dark(
+              context.getImageData(Math.round(x + 8), Math.round(y + row), Math.round(w - 16), 2)
+                .data,
+            );
+          return total;
+        },
+        { x: section.pose.x, y: section.pose.y, w: section.pose.w },
+      ),
+    )
+    .toBeGreaterThan(20);
 });
