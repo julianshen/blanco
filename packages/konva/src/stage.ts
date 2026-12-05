@@ -528,6 +528,47 @@ export function createStage(
           listening: false,
         }),
       );
+      if (rec.kind === "node" && lockedNode(model.scene, rec.node)) {
+        const zoom = view.camera.zoom;
+        const corner = applyTransform(rec.world, { x: rec.node.pose.w, y: 0 });
+        const badge = new Konva.Group({
+          x: corner.x,
+          y: corner.y,
+          scaleX: 1 / zoom,
+          scaleY: 1 / zoom,
+          listening: false,
+        });
+        badge.add(
+          new Konva.Rect({
+            x: -10,
+            y: -10,
+            width: 20,
+            height: 20,
+            cornerRadius: size.radius.sm,
+            fill: color["surface.panel"],
+            stroke: color["border.strong"],
+            strokeWidth: 1,
+          }),
+          new Konva.Arc({
+            x: 0,
+            y: -2,
+            innerRadius: 3,
+            outerRadius: 4.5,
+            angle: 180,
+            rotation: 180,
+            fill: color["text.secondary"],
+          }),
+          new Konva.Rect({
+            x: -5,
+            y: -2,
+            width: 10,
+            height: 7,
+            cornerRadius: 1.5,
+            fill: color["text.secondary"],
+          }),
+        );
+        overlay.add(badge);
+      }
     }
     if (connector?.kind === "ports") {
       for (const point of connector.points)

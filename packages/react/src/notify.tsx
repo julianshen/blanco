@@ -15,9 +15,14 @@ import { Button } from "./ui/button";
 export interface Notice {
   readonly message: string;
   readonly undo?: (() => boolean) | undefined;
+  readonly valid?: (() => boolean) | undefined;
+  readonly subscribe?: ((onChange: () => void) => () => void) | undefined;
 }
 
-export type Notify = (message: string, options?: Pick<Notice, "undo">) => void;
+export type Notify = (
+  message: string,
+  options?: Pick<Notice, "undo" | "valid" | "subscribe">,
+) => void;
 
 interface StoredNotice extends Notice {
   readonly id: number;
@@ -74,13 +79,28 @@ const notificationCss = `
 `;
 
 /** [draft] One polite live region and one dismissible notice per board. [R-28 G-12, guide p5] */
-export function Notifications({ children }: { readonly children: ReactNode }): ReactNode {
+export function Notifications({
+  children,
+  onNotifyReady,
+}: {
+  readonly children: ReactNode;
+  readonly onNotifyReady?: ((notify: Notify) => void) | undefined;
+}): ReactNode {
   const [notice, setNotice] = useState<StoredNotice | null>(null);
   const sequence = useRef(0);
   const notify = useCallback<Notify>((message, options) => {
     sequence.current += 1;
-    setNotice({ id: sequence.current, message, ...(options?.undo ? { undo: options.undo } : {}) });
+    setNotice({
+      id: sequence.current,
+      message,
+      ...(options?.undo ? { undo: options.undo } : {}),
+      ...(options?.valid ? { valid: options.valid } : {}),
+      ...(options?.subscribe ? { subscribe: options.subscribe } : {}),
+    });
   }, []);
+  useEffect(() => {
+    onNotifyReady?.(notify);
+  }, [notify, onNotifyReady]);
   useEffect(() => {
     if (!notice) return;
     const current = notice.id;
@@ -90,6 +110,16 @@ export function Notifications({ children }: { readonly children: ReactNode }): R
     return () => {
       clearTimeout(timer);
     };
+  }, [notice]);
+  useEffect(() => {
+    if (!notice?.subscribe || !notice.valid) return;
+    const current = notice.id;
+    const isValid = notice.valid;
+    return notice.subscribe(() => {
+      if (!isValid()) {
+        setNotice((value) => (value?.id === current ? null : value));
+      }
+    });
   }, [notice]);
   useEffect(() => {
     if (!notice) return;
@@ -130,7 +160,8 @@ function NotificationView({
         <Button
           variant="ghost"
           onClick={() => {
-            if (notice.undo?.()) dismiss();
+            notice.undo?.();
+            dismiss();
           }}
         >
           Undo
@@ -169,5 +200,14 @@ export async function notifyAfterCommand(
           return editor.execute("core.history.undo", {}, "menu").ok;
         }
       : undefined;
-  notify(message, undo ? { undo } : {});
+  notify(
+    message,
+    undo
+      ? {
+          undo,
+          valid: () => editor.session.history?.undoTarget() === txnId,
+          subscribe: (onChange) => history?.subscribe(onChange) ?? (() => undefined),
+        }
+      : {},
+  );
 }

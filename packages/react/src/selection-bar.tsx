@@ -20,7 +20,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AlignLeft, Ellipsis, PaintBucket } from "lucide-react";
+import { AlignLeft, Ellipsis, Lock, PaintBucket } from "lucide-react";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
 import { notifyAfterCommand, useNotify } from "./notify";
@@ -393,6 +393,22 @@ export function SelectionBar(): ReactNode {
     >
       <style aria-hidden="true">{selectionBarCss}</style>
       {connectionFocus}
+      {nodes.length > 0 && allLocked && (
+        <span
+          data-blanco-lock-indicator=""
+          role="img"
+          aria-label="Locked"
+          title="Locked"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            paddingInline: size.space["2"],
+            color: color["text.secondary"],
+          }}
+        >
+          <Icon icon={Lock} />
+        </span>
+      )}
       {fillable && (
         <Menu
           label="Fill"

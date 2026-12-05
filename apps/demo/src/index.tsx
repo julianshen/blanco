@@ -17,7 +17,7 @@ import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor, type GridPreferenceStore } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, font } from "@blanco/theme";
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
 import { BoardFiles } from "./board-files";
@@ -499,6 +499,13 @@ function Demo({
   const [canvasVisible, setCanvasVisible] = useState(true);
   const [title, setTitle] = useState(initialTitle);
   const [fileAction, setFileAction] = useState<"picture" | "import">();
+  const exportTrigger = useRef<HTMLButtonElement>(null);
+  const fileOpener = useRef<HTMLElement | null>(null);
+  const openFileAction = (action: "picture" | "import"): void => {
+    fileOpener.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setFileAction(action);
+  };
   const [fileIssue, setFileIssue] = useState("");
   const saveNative = (): void => {
     setFileIssue("");
@@ -544,7 +551,7 @@ function Demo({
               setFileAction(undefined);
             },
             onSelect: () => {
-              setFileAction("picture");
+              openFileAction("picture");
             },
           },
           { label: "Save editable file", onSelect: saveNative },
@@ -554,17 +561,19 @@ function Demo({
               setFileAction(undefined);
             },
             onSelect: () => {
-              setFileAction("import");
+              openFileAction("import");
             },
           },
           viewControl,
         ]}
         primaryAction={
           <button
+            ref={exportTrigger}
             className="demo-header-primary"
             type="button"
             onClick={() => {
-              setFileAction((action) => (action === "picture" ? undefined : "picture"));
+              if (fileAction === "picture") setFileAction(undefined);
+              else openFileAction("picture");
             }}
           >
             Export
@@ -591,6 +600,10 @@ function Demo({
               action: fileAction,
               close: () => {
                 setFileAction(undefined);
+                const opener = fileOpener.current?.isConnected
+                  ? fileOpener.current
+                  : exportTrigger.current;
+                opener?.focus({ preventScroll: true });
               },
             }}
           />

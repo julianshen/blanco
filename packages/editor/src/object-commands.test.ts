@@ -213,7 +213,7 @@ describe("core object commands", () => {
       const input = { id, pose: { ...free.pose } };
       expect(s.editor.availability("core.node.setPose", input)).toEqual({
         available: false,
-        reason: `Locked objects: ${id}`,
+        reason: "Locked objects: Rectangle",
       });
       expect(s.editor.execute("core.node.setPose", input, "host")).toMatchObject({
         ok: false,

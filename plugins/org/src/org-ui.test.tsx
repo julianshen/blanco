@@ -451,7 +451,7 @@ it.each(["sidebar", "sheet"] as const)(
       });
       fireEvent.change(assign, { target: { value: "pos-gm" } });
       expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain(
-        "Locked objects: pos-gm",
+        "Locked objects: Position: General manager",
       );
       expect(submitted).toHaveLength(4);
       expect(

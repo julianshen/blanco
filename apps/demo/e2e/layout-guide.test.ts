@@ -157,7 +157,7 @@ test("R-28 G-03 Q-04: zoom fits the board or selection and returns focus", async
   await expect(zoom.getByLabel("Zoom level")).toHaveText("125%");
   await fit.click();
   await page.getByRole("menuitem", { name: "Fit board" }).click();
-  await expect(fit).toBeFocused();
+  await expect(page.getByRole("region", { name: "Whiteboard", exact: true })).toBeFocused();
   const whole = await camera();
   expect(whole).not.toEqual(original);
   await page.evaluate(() => {
@@ -173,7 +173,7 @@ test("R-28 G-03 Q-04: zoom fits the board or selection and returns focus", async
   await fit.click();
   await expect(selection).toBeEnabled();
   await selection.click();
-  await expect(fit).toBeFocused();
+  await expect(page.getByRole("region", { name: "Whiteboard", exact: true })).toBeFocused();
   expect(await camera()).not.toEqual(whole);
   const note = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]?.pose);
   if (!note) throw new Error("Missing fitted sticky");

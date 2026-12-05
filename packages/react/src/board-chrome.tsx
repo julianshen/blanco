@@ -62,7 +62,7 @@ import {
   type ShapeType,
 } from "./chrome-actions";
 import { DraftsReview } from "./drafts";
-import { Notifications } from "./notify";
+import { Notifications, type Notify } from "./notify";
 import { chromeCss } from "./chrome-styles";
 import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
@@ -254,29 +254,47 @@ export function BoardRoot({
   const wasWritable = useRef(writable);
   const [accessChanged, setAccessChanged] = useState(false);
   const composing = useRef(false);
+  const spaceHeld = useRef(false);
   const spacePreviousTool = useRef<string | null>(null);
   const clipboardFallback = useRef<string | null>(null);
+  const notifyRef = useRef<Notify>(() => undefined);
   const latest = useRef(0);
   const [feedback, setFeedback] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
 
   useEffect(() => {
     const restore = (): void => {
+      spaceHeld.current = false;
       const prev = spacePreviousTool.current;
       if (prev === null) return;
       spacePreviousTool.current = null;
       editor.execute("core.tool.set", { tool: prev }, "keyboard");
     };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (
+        !phoneLayout &&
+        event.key === " " &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !(document.activeElement instanceof Element && isTextInput(document.activeElement))
+      ) {
+        spaceHeld.current = true;
+      }
+    };
     const onKeyUp = (event: KeyboardEvent): void => {
       if (event.key === " ") restore();
     };
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", restore);
     return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", restore);
     };
-  }, [editor]);
+  }, [editor, phoneLayout]);
 
   useEffect(() => {
     if (!phoneLayout) return;
@@ -319,6 +337,10 @@ export function BoardRoot({
     if (action === "sticky" && !phoneLayout) {
       const createdId = result.value.affected[0];
       if (createdId !== undefined) editor.execute(EDIT_TEXT_ID, createdId, source);
+    } else if (!phoneLayout && source === "toolbar") {
+      root.current
+        ?.querySelector<HTMLElement>("[data-blanco-stage]")
+        ?.focus({ preventScroll: true });
     }
     const receipt = result.value.receipt;
     if (!receipt) return;
@@ -365,8 +387,21 @@ export function BoardRoot({
         data-blanco-phone={phoneLayout ? "" : undefined}
         data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
-        onPointerDownCapture={() => {
+        onPointerDownCapture={(event) => {
           keyboard.clear();
+          if (
+            !phoneLayout &&
+            spaceHeld.current &&
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-stage]") !== null &&
+            spacePreviousTool.current === null
+          ) {
+            const currentTool = editor.view().tool;
+            if (currentTool !== BOARD_SHORTCUT_IDS.pan) {
+              spacePreviousTool.current = currentTool;
+              editor.execute("core.tool.set", { tool: BOARD_SHORTCUT_IDS.pan }, "keyboard");
+            }
+          }
         }}
         onCompositionStart={(event) => {
           if (
@@ -472,7 +507,17 @@ export function BoardRoot({
             if (!result) return;
             event.preventDefault();
             if (!result.ok) {
-              setProblem(result.problem);
+              notifyRef.current(result.problem.message, {
+                valid: () => false,
+                subscribe: (onChange) => {
+                  const stopView = editor.subscribeView(onChange);
+                  const stopScene = editor.session.subscribe(onChange);
+                  return () => {
+                    stopView();
+                    stopScene();
+                  };
+                },
+              });
               onProblem?.(result.problem);
             } else if (target.hasAttribute("data-blanco-keyboard-object")) {
               keyboard.clear();
@@ -648,7 +693,13 @@ export function BoardRoot({
                   },
                 }}
               >
-                <Notifications>{children}</Notifications>
+                <Notifications
+                  onNotifyReady={(notify) => {
+                    notifyRef.current = notify;
+                  }}
+                >
+                  {children}
+                </Notifications>
               </InspectorContext.Provider>
               {keyboard.ring}
               <ShortcutSheet
@@ -1142,6 +1193,19 @@ function DesktopToolbar({
     [commentAction, registerComment],
   );
   const zoomControls = useRef<HTMLDivElement>(null);
+  const returnToStage = useRef(false);
+  const focusStage = (): void => {
+    zoomControls.current
+      ?.closest("[data-blanco-board]")
+      ?.querySelector<HTMLElement>("[data-blanco-stage]")
+      ?.focus({ preventScroll: true });
+  };
+  const closeMenuToStage = (event: Event): void => {
+    if (!returnToStage.current) return;
+    returnToStage.current = false;
+    event.preventDefault();
+    focusStage();
+  };
   const selected = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     useCallback(() => editor.view().tool, [editor]),
@@ -1214,6 +1278,7 @@ function DesktopToolbar({
         label="Shape choices"
         placement="dock"
         buttonGroup
+        onCloseAutoFocus={closeMenuToStage}
         trigger={
           <IconButton
             name={tools.shape.name}
@@ -1230,6 +1295,7 @@ function DesktopToolbar({
             button
             disabled={!available.available}
             onSelect={() => {
+              returnToStage.current = true;
               run("shape", "toolbar", type);
             }}
           >
@@ -1271,12 +1337,14 @@ function DesktopToolbar({
             <Menu
               label="More tools"
               placement="dock"
+              onCloseAutoFocus={closeMenuToStage}
               trigger={<IconButton name="More" icon={Ellipsis} />}
             >
               {!insertOnly && (
                 <MenuItem
                   disabled={!snapshot.pan.available}
                   onSelect={() => {
+                    returnToStage.current = true;
                     run("pan", "toolbar");
                   }}
                 >
@@ -1289,7 +1357,12 @@ function DesktopToolbar({
               {writable && (
                 <>
                   {insertImage && (
-                    <MenuItem onSelect={insertImage}>
+                    <MenuItem
+                      onSelect={() => {
+                        returnToStage.current = true;
+                        insertImage();
+                      }}
+                    >
                       <Button variant="ghost">Insert image</Button>
                     </MenuItem>
                   )}
@@ -1297,6 +1370,7 @@ function DesktopToolbar({
                     <MenuItem
                       disabled={!snapshot.section.available}
                       onSelect={() => {
+                        returnToStage.current = true;
                         run("section", "toolbar");
                       }}
                     >
@@ -1304,7 +1378,14 @@ function DesktopToolbar({
                     </MenuItem>
                   )}
                   {insertEntries.map(({ label, onSelect, disabled }) => (
-                    <MenuItem key={label} disabled={disabled ?? false} onSelect={onSelect}>
+                    <MenuItem
+                      key={label}
+                      disabled={disabled ?? false}
+                      onSelect={() => {
+                        returnToStage.current = true;
+                        onSelect();
+                      }}
+                    >
                       <Button variant="ghost">{label}</Button>
                     </MenuItem>
                   ))}
@@ -1335,6 +1416,7 @@ function DesktopToolbar({
               shortcutStyle="parentheses"
               onClick={() => {
                 editor.execute("core.view.zoom", { factor: 1 / zoomInFactor }, "toolbar");
+                focusStage();
               }}
             />
             <span aria-label="Zoom level">{Math.round(zoom * 100)}%</span>
@@ -1345,12 +1427,19 @@ function DesktopToolbar({
               shortcutStyle="parentheses"
               onClick={() => {
                 editor.execute("core.view.zoom", { factor: zoomInFactor }, "toolbar");
+                focusStage();
               }}
             />
-            <Menu label="Fit" placement="dock" trigger={<IconButton name="Fit" icon={Maximize} />}>
+            <Menu
+              label="Fit"
+              placement="dock"
+              onCloseAutoFocus={closeMenuToStage}
+              trigger={<IconButton name="Fit" icon={Maximize} />}
+            >
               <MenuItem
                 disabled={!snapshot.fit.available}
                 onSelect={() => {
+                  returnToStage.current = true;
                   fitWorkspace(editor, zoomControls.current, "board");
                 }}
               >
@@ -1359,6 +1448,7 @@ function DesktopToolbar({
               <MenuItem
                 disabled={!snapshot.fitSelection.available}
                 onSelect={() => {
+                  returnToStage.current = true;
                   fitWorkspace(editor, zoomControls.current, "selection");
                 }}
               >

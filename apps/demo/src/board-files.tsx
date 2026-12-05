@@ -6,7 +6,7 @@ import { layoutSequence } from "@blanco/plugin-sequence";
 import { Button, useEditor } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, shadow, size, type as typography } from "@blanco/theme";
-import { useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { canSaveSessionEditableFile, download, saveSessionEditableFile } from "./native-download";
 
 type Picture = "PNG" | "SVG";
@@ -85,11 +85,24 @@ export function BoardFiles({
   const [menu, setMenu] = useState(false);
   const [includeGrid, setIncludeGrid] = useState(false);
   const pictureOpen = desktop ? desktop.action === "picture" : menu;
-  const close = () => {
+  const close = useCallback(() => {
     setIncludeGrid(false);
     if (desktop) desktop.close();
     else setMenu(false);
-  };
+  }, [desktop]);
+  useEffect(() => {
+    if (!desktop && !menu) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [close, desktop, menu]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [scale, setScale] = useState(2);

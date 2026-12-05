@@ -372,10 +372,10 @@ it("RV43-06: Arrange explains unavailable writes and updates them when locks cha
   );
   for (const button of buttons) {
     expect(button.disabled).toBe(true);
-    expect(button.title).toBe("Locked objects: a, b");
+    expect(button.title).toBe("Locked objects: Sticky note, Sticky note");
     expect(
       document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
-    ).toBe("Locked objects: a, b");
+    ).toBe("Locked objects: Sticky note, Sticky note");
   }
   await act(async () => {
     fake.emitScene(

@@ -91,9 +91,18 @@ function writable(context: CommandContext): void {
   )
     throw new CommandError("Session is read-only", "RULE_VIOLATION");
 }
-function requireUnlocked(scene: Scene, nodes: readonly SceneNode[]): void {
-  const ids = nodes.filter((n) => locked(scene, n)).map((n) => n.id);
-  if (ids.length) throw new CommandError(`Locked objects: ${ids.join(", ")}`, "RULE_VIOLATION");
+function nodeLabel(context: CommandContext | undefined, node: SceneNode): string {
+  const shape = context?.shape(node.type);
+  return shape?.v === node.v ? shape.accessibleName(node) : node.id;
+}
+function requireUnlocked(
+  scene: Scene,
+  nodes: readonly SceneNode[],
+  context?: CommandContext,
+): void {
+  const labels = nodes.filter((n) => locked(scene, n)).map((n) => nodeLabel(context, n));
+  if (labels.length)
+    throw new CommandError(`Locked objects: ${labels.join(", ")}`, "RULE_VIOLATION");
 }
 function makeNode(
   context: CommandContext,
@@ -309,7 +318,7 @@ function copyPlan(
         ? currentGroup
         : n.parentId;
     if (parentId !== null && !internal)
-      requireUnlocked(destination, nodesFor(destination, [parentId]));
+      requireUnlocked(destination, nodesFor(destination, [parentId]), context);
     const order = internal
       ? n.order
       : key(tails.get(parentId) ?? siblings(destination, parentId).at(-1)?.order ?? null);
@@ -379,7 +388,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const parentId = context.view.groupPath.at(-1) ?? null;
   switch (id) {
     case "core.node.create": {
-      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]));
+      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]), context);
       const node = makeNode(
         context,
         string(input["type"]),
@@ -405,7 +414,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         (s) => s.trim().length > 0,
       );
       if (!lines.length) throw new CommandError("No non-empty lines", "RULE_VIOLATION");
-      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]));
+      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]), context);
       const position = input["position"] === undefined ? { x: 0, y: 0 } : point(input["position"]);
       let order = siblings(scene, parentId).at(-1)?.order ?? null;
       const shape = context.shape("core.sticky");
@@ -465,7 +474,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const target = pose(input["pose"]);
       const [node] = nodesFor(scene, [string(input["id"])]);
       if (!node) throw new CommandError("Missing node", "NOT_FOUND");
-      requireUnlocked(scene, [node]);
+      requireUnlocked(scene, [node], context);
       const moved = target.x !== node.pose.x || target.y !== node.pose.y;
       plan.ops = [
         placed(
@@ -489,7 +498,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         nodes.map(({ id }) => id),
       );
       const removed = nodeOps.flatMap((op) => (op.op === "node.remove" ? [op.id] : []));
-      requireUnlocked(scene, nodesFor(scene, removed));
+      requireUnlocked(scene, nodesFor(scene, removed), context);
       plan.ops = [...edgeIds.map((id): Op => ({ op: "edge.remove", id })), ...nodeOps];
       const deleted = new Set([...edgeIds, ...removed]);
       plan.selection = context.view.selection.filter((id) => !deleted.has(id));
@@ -537,7 +546,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const n = nodesFor(scene, [string(input["id"])])[0];
       if (!n) throw new CommandError("Missing node");
       const parent = input["parent"] === null ? null : string(input["parent"]);
-      requireUnlocked(scene, [n, ...(parent === null ? [] : nodesFor(scene, [parent]))]);
+      requireUnlocked(scene, [n, ...(parent === null ? [] : nodesFor(scene, [parent]))], context);
       let ancestor = parent;
       while (ancestor !== null) {
         if (ancestor === n.id) throw new CommandError("Parent cycle", "RULE_VIOLATION");
@@ -574,7 +583,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const nodes = selected(scene, input);
       if (nodes.length < 2 || nodes.some((n) => n.parentId !== nodes[0]?.parentId))
         throw new CommandError("Grouping requires at least two siblings", "RULE_VIOLATION");
-      requireUnlocked(scene, nodes);
+      requireUnlocked(scene, nodes, context);
       const bounds = unionBounds(nodes.map((n) => box(context, scene, n)));
       if (!bounds) throw new CommandError("No bounds");
       const worldPose = {
@@ -608,7 +617,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const group = nodesFor(scene, [string(input["id"])])[0];
       if (group?.type !== "core.group") throw new CommandError("Choose a group", "RULE_VIOLATION");
       const children = siblings(scene, group.id);
-      requireUnlocked(scene, [group, ...children]);
+      requireUnlocked(scene, [group, ...children], context);
       const peers = siblings(scene, group.parentId);
       const index = peers.findIndex((n) => n.id === group.id);
       let lo = peers[index - 1]?.order ?? null;
@@ -637,7 +646,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           : ["horizontal", "vertical"];
       if (!modes.includes(mode)) throw new CommandError("Invalid arrangement mode");
       const nodes = selected(scene, input);
-      requireUnlocked(scene, nodes);
+      requireUnlocked(scene, nodes, context);
       if (nodes.length < (id === "core.arrange.align" ? 2 : 3))
         throw new CommandError("Choose more objects", "RULE_VIOLATION");
       if (roots(scene, nodes).length !== nodes.length)
@@ -689,7 +698,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       if (!["front", "back", "forward", "backward"].includes(direction))
         throw new CommandError("Invalid order direction");
       const nodes = selected(scene, input);
-      requireUnlocked(scene, nodes);
+      requireUnlocked(scene, nodes, context);
       const ids = new Set(nodes.map((n) => n.id));
       for (const parent of new Set(nodes.map((n) => n.parentId))) {
         const peers = siblings(scene, parent);
@@ -822,7 +831,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       if (target === "node") {
         const n = nodesFor(scene, [objectId])[0];
         if (n) {
-          requireUnlocked(scene, [n]);
+          requireUnlocked(scene, [n], context);
           if (context.shape(n.type)?.fieldAccess(path) !== "writable")
             throw new CommandError("Property is not writable", "RULE_VIOLATION");
         }
