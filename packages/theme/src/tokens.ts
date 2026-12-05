@@ -48,6 +48,15 @@ export const color = {
   "presence.4": "#1f5fa8",
   "presence.5": "#8a2f7a",
   "presence.6": "#5c6417",
+  "surface.inverse": "#292735",
+  "text.onInverse": "#ffffff",
+  "text.linkOnInverse": "#c4b8ff",
+  "text.onCustomLight": "#000000",
+  "border.control": "#858398",
+  "selection.halo": "#ffffff",
+  "selection.marqueeFill": "#6650c7",
+  scrim: "#292735",
+  "canvas.grid.lineMinor": "#ecebf2",
 } as const;
 
 export const size = {
@@ -65,6 +74,9 @@ export const size = {
     lg: 12,
     xl: 16,
     pill: 999,
+    sticky: 4,
+    frame: 8,
+    shape: 8,
   },
   "icon.size": 20,
   "icon.stroke": 1.75,
@@ -88,6 +100,22 @@ export const size = {
   "hitTolerance.touch": 12,
   "hitTolerance.mouse": 4,
   "overlayInspector.width": 320,
+  "chrome.inset": 12,
+  "chrome.gap": 8,
+  "dock.height": 48,
+  "dock.heightTouch": 52,
+  "dock.heightPhone": 64,
+  "selection.outline": 2,
+  "selection.outlineMember": 1,
+  "selection.handle": 8,
+  "selection.handleHit": 24,
+  "selection.handleHitTouch": 44,
+  "selectionBar.offset": 12,
+  "presence.outline": 1.5,
+  port: 8,
+  "port.hit": 24,
+  "port.hitTouch": 44,
+  "sheet.shortHeight": 480,
 } as const;
 
 export const type = {
@@ -148,6 +176,46 @@ export const type = {
     weight: 400,
     lineHeight: 1.45,
   },
+  tooltip: {
+    size: 12,
+    weight: 500,
+    lineHeight: 1.3333333333333333,
+  },
+  kbd: {
+    size: 11,
+    weight: 500,
+    lineHeight: 1.4545454545454546,
+  },
+  frameTitle: {
+    size: 13,
+    weight: 500,
+    lineHeight: 1.3846153846153846,
+  },
+  dockLabel: {
+    size: 11,
+    weight: 500,
+    lineHeight: 1.2727272727272727,
+  },
+  "canvas.s": {
+    size: 14,
+    weight: 400,
+    lineHeight: 1.4285714285714286,
+  },
+  "canvas.m": {
+    size: 16,
+    weight: 400,
+    lineHeight: 1.5,
+  },
+  "canvas.l": {
+    size: 24,
+    weight: 400,
+    lineHeight: 1.3333333333333333,
+  },
+  "canvas.xl": {
+    size: 36,
+    weight: 400,
+    lineHeight: 1.2222222222222223,
+  },
 } as const;
 
 export const font = {
@@ -158,6 +226,19 @@ export const shadow = {
   raised: "0 1px 3px rgba(41,39,53,0.08)",
   float: "0 4px 16px rgba(41,39,53,0.10)",
   overlay: "0 12px 32px rgba(41,39,53,0.16)",
+  sticky: "0 1px 2px rgba(41,39,53,0.08), 0 4px 10px rgba(41,39,53,0.08)",
+  "canvas.sticky": {
+    color: "#292735",
+    opacity: 0.14,
+    blur: 8,
+    offsetY: 3,
+  },
+  "canvas.stickyLift": {
+    color: "#292735",
+    opacity: 0.2,
+    blur: 20,
+    offsetY: 10,
+  },
 } as const;
 
 export const breakpoint = {
@@ -183,4 +264,10 @@ export const motion = {
   fast: 120,
   standard: 200,
   sheet: 240,
+  "easing.standard": "cubic-bezier(0.2,0,0,1)",
+  "easing.enter": "cubic-bezier(0,0,0.2,1)",
+  "easing.exit": "cubic-bezier(0.4,0,1,1)",
+  camera: 280,
+  toastHold: 5000,
+  toastHoldAction: 8000,
 } as const;

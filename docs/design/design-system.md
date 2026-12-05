@@ -60,21 +60,29 @@ token (spec, product p13), and an override must still pass the contrast pairs in
 | `action.primaryHover`                           | `#5843b3`            | Hover and pressed state                                                                       |
 | `action.ghostHover`                             | `#eeeef3`            | Ghost and icon button hover and pressed fill (R-27 working value, owner approval 2026-12-02). |
 | `canvas.dot`                                    | `#d4d2df`            | Decorative Q-01 workspace texture (R-27 working value, owner approval 2026-12-02).            |
-| `canvas.grid.line`                              | `#e0dee9`            | Decorative line grid in Blanco’s `border.subtle` neutral (proposed, guide p4).                |
+| `canvas.grid.line`                              | `#e0dee9`            | Major grid line every fourth interval (64 canvas units at 100% zoom).                         |
 | `presence.3` to `presence.6`                    | see tokens           | The mockups show two collaborators. C-07 needs more.                                          |
+
+| R-29 colour             | Value     | Use                                                                        |
+| ----------------------- | --------- | -------------------------------------------------------------------------- |
+| `surface.inverse`       | `#292735` | Dark backing for toasts, tooltips and keyboard shortcut chips.             |
+| `text.onInverse`        | `#ffffff` | Ordinary text on inverse surfaces.                                         |
+| `text.linkOnInverse`    | `#c4b8ff` | Toast actions such as Undo and focus rings on inverse surfaces.            |
+| `text.onCustomLight`    | `#000000` | Fallback ink on custom fills.                                              |
+| `border.control`        | `#858398` | Identifies empty inputs, checkboxes, radios and the custom swatch.         |
+| `selection.halo`        | `#ffffff` | White flanks around local selection and an inner halo on remote selection. |
+| `selection.marqueeFill` | `#6650c7` | Decorative shading inside the marquee at 8% opacity.                       |
+| `scrim`                 | `#292735` | Decorative modal backdrop at 32% opacity.                                  |
+| `canvas.grid.lineMinor` | `#ecebf2` | Minor grid lines at 16-canvas-unit intervals at 100% zoom.                 |
 
 Rules:
 
 - `#78778c` (`border.strong`) is 4.4:1 on white. Use it for lines and icons, never for text.
 - `border.default` is 1.4:1 on white. A card edge may use it. A control whose boundary is the only
-  thing identifying it (an empty input, an unchecked box) uses `border.strong`.
-- Presence colours are assigned in join order and always shown with the member's name or initial
-  (spec, product p7 "pair colors with labels, icons or shapes"). After six members the colours
-  repeat and the names disambiguate.
-- The first presence colour is measured as the same purple as `action.primary` (Ian, p7). A remote
-  member's selection can therefore match the local selection colour. Presence never relies on
-  colour: the remote outline is thinner, has no handles and always carries a name tag. Whether
-  the presence palette should avoid the action colour is a design owner's call.
+  thing identifying it (an empty input, an unchecked box) uses `border.control`.
+- Assign remote presence colours from `presence.2` in join order (R-29). Use names or initials
+  to distinguish members when colours repeat. A remote selection has a thinner outline, a name
+  tag and no handles.
 - The measured amber `status.warning` is 3.1:1 on the canvas and below 3:1 on `surface.sunken`
   (2.8) and on a yellow sticky (2.9). Use it for icons and fills on `surface.panel`. Outlines
   drawn over board content use the proposed darker `outline.warning`. On p21 the dash pattern, not
@@ -94,8 +102,8 @@ mockups draw selection only. The rest is proposed.
 
 | State                          | Visual                                                                                              | Non-colour cue                                                |
 | ------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Selected by me                 | 2 px solid `action.primary` outline (measured, p7)                                                  | Resize handles, inspector opens                               |
-| Selected by someone else       | 1 px solid outline in their presence colour, no handles                                             | Name tag at the top-left corner, always visible               |
+| Selected by me                 | 2 px solid `action.primary` outline with 1 px `selection.halo` flanks                               | Resize handles on editable objects                            |
+| Selected by someone else       | 1.5 px presence outline with an inner halo and no handles                                           | Name tag at the top-left corner, always visible               |
 | Keyboard focus                 | 2 px `focus.ring` offset 2 px outside the element                                                   | Offset gap distinguishes it from selection                    |
 | Hover (desktop only)           | 1 px `border.strong` outline                                                                        | Cursor change. Never the only cue (A-08).                     |
 | Locked                         | Lock icon at the top-right corner whether or not it is selected. When selected, handles are dimmed. | Lock icon                                                     |
@@ -112,19 +120,27 @@ mockups draw selection only. The rest is proposed.
 
 Type roles are proposed at 100% zoom. The existing roles remain available.
 
-| Role          | Size / line height · weight | Use and basis                                                   |
-| ------------- | --------------------------- | --------------------------------------------------------------- |
-| `title`       | 18 / 24 · 600               | Panel titles (proposed, guide p3).                              |
-| `boardName`   | 16 / 24 · 500               | Board name in the floating identity (TASK-124a).                |
-| `button`      | 14 / 20 · 500               | Button labels (proposed, guide p3. TASK-124a).                  |
-| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6).    |
-| `metadata`    | 12 / 16 · 400               | Creator footers and timestamps in `text.secondary` (TASK-124a). |
-| `label`       | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a). |
-| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                            |
-| `body`        | 14 px · 400                 | Existing default UI text.                                       |
-| `bodyStrong`  | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).          |
-| `heading`     | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).    |
-| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                   |
+| Role          | Size / line height · weight | Use and basis                                                                                  |
+| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `title`       | 18 / 24 · 600               | Panel titles (proposed, guide p3).                                                             |
+| `boardName`   | 16 / 24 · 500               | Board name in the floating identity (TASK-124a).                                               |
+| `button`      | 14 / 20 · 500               | Button labels (proposed, guide p3. TASK-124a).                                                 |
+| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6).                                   |
+| `metadata`    | 12 / 16 · 400               | Creator footers on stickies use `text.primary`; timestamps on panels can use `text.secondary`. |
+| `label`       | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a).                                |
+| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                                                           |
+| `body`        | 14 px · 400                 | Existing default UI text.                                                                      |
+| `bodyStrong`  | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).                                         |
+| `heading`     | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).                                   |
+| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                                                  |
+
+| R-29 type role                                  | Size / line height · weight              | Use                                          |
+| ----------------------------------------------- | ---------------------------------------- | -------------------------------------------- |
+| `tooltip`                                       | 12 / 16 · 500                            | Tooltip label                                |
+| `kbd`                                           | 11 / 16 · 500                            | Keyboard shortcut chip with tabular numerals |
+| `frameTitle`                                    | 13 / 18 · 500                            | Outside frame title in screen pixels         |
+| `dockLabel`                                     | 11 / 14 · 500                            | Phone dock and tile labels                   |
+| `canvas.s`, `canvas.m`, `canvas.l`, `canvas.xl` | 14 / 20, 16 / 24, 24 / 32, 36 / 44 · 400 | Canvas text sizes. Medium matches `note`.    |
 
 Most UI text is 400, emphasis is 500, and 600 is reserved for panel headings.
 
@@ -253,6 +269,18 @@ Use 4 px increments, 8 px between related controls, 16 px inside panels and 24 p
 (proposed, guide p3). Use 16 canvas units of padding inside the 160 × 160 sticky default. Wrap
 text and grow the note downward as needed (proposed, guide pp6, 14).
 
+| R-29 size token                                                       | Value                | Use                                                                                                    |
+| --------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------ |
+| `chrome.inset`, `chrome.gap`                                          | 12, 8 px             | Viewport inset and gap between floating surfaces                                                       |
+| `dock.height`, `dock.heightTouch`, `dock.heightPhone`                 | 48, 52, 64 px        | Desktop, tablet and phone creation docks                                                               |
+| `selection.outline`, `selection.outlineMember`                        | 2, 1 px              | Local selection and multi-select member strokes                                                        |
+| `selection.handle`, `selection.handleHit`, `selection.handleHitTouch` | 8, 24, 44 px         | Handle square, fine-pointer and touch hit areas                                                        |
+| `selectionBar.offset`                                                 | 12 px                | Space from selection bounds to the bar, with an 8 px minimum fallback                                  |
+| `presence.outline`                                                    | 1.5 px               | Remote selection stroke                                                                                |
+| `port`, `port.hit`, `port.hitTouch`                                   | 8, 24, 44 px         | Port dot and its fine-pointer and touch hit areas. Connector and pen hit bands use the same hit sizes. |
+| `sheet.shortHeight`                                                   | 480 px               | Visual viewport height threshold for full-height editing sheets                                        |
+| `radius.sticky`, `radius.frame`, `radius.shape`                       | 4, 8, 8 canvas units | Canvas corner radii                                                                                    |
+
 ## Shape and elevation
 
 Use `radius.md` (8 px) on controls and `radius.lg` (12 px) on panels. Give floating controls a
@@ -264,6 +292,22 @@ thin `border.subtle` ring and a soft shadow. Keep canvas frames flat (proposed, 
 | `shadow.float`   | `0 4px 16px rgba(41,39,53,0.10)`       |
 | `shadow.overlay` | `0 12px 32px rgba(41,39,53,0.16)`      |
 
+| R-29 object shadow         | Value                                                           | Use                                                                                 |
+| -------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `shadow.sticky`            | `0 1px 2px rgba(41,39,53,0.08), 0 4px 10px rgba(41,39,53,0.08)` | DOM previews and SVG                                                                |
+| `shadow.canvas.sticky`     | `#292735`, opacity 0.14, blur 8, offset Y 3                     | Full-detail stickies and images at rest, including PNG. Distances are canvas units. |
+| `shadow.canvas.stickyLift` | `#292735`, opacity 0.20, blur 20, offset Y 10                   | Sticky drag preview in canvas units                                                 |
+
+## Motion
+
+| R-29 motion token              | Value                     | Use                                                                                                           |
+| ------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `easing.standard`              | `cubic-bezier(0.2,0,0,1)` | Moving or resizing chrome                                                                                     |
+| `easing.enter`                 | `cubic-bezier(0,0,0.2,1)` | Appearing surfaces                                                                                            |
+| `easing.exit`                  | `cubic-bezier(0.4,0,1,1)` | Disappearing surfaces                                                                                         |
+| `camera`                       | 280 ms                    | Camera glide                                                                                                  |
+| `toastHold`, `toastHoldAction` | 5000, 8000 ms             | Toast reading time without and with an action. Hover pauses the timer. Reduced motion preserves reading time. |
+
 ## Screen versus canvas
 
 Board objects and their text scale with zoom. Toolbars, focus rings, handles and hit areas use
@@ -274,7 +318,7 @@ World coordinates are independent of view width and zoom (spec, arch p7).
 
 **Proposed (guide p4).** Default to Dots on the neutral canvas (spec, Q-01). Offer Dots, Lines
 and None in View. At 100% use a 16-canvas-unit interval, 1.5 CSS px dots in Blanco’s
-`canvas.dot` (`#d4d2df`) and 1 CSS px lines in `canvas.grid.line` (`#e0dee9`) on
+`canvas.dot` (`#d4d2df`) and 1 CSS px lines in `canvas.grid.lineMinor`, using `canvas.grid.line` every fourth line, on
 `surface.canvas`. Draw behind all content. Anchor the grid to the board origin. Keep marks
 at fixed screen sizes and double the display interval as needed when the screen gap falls
 below 12 px. At 50%, draw every second point.
@@ -294,8 +338,8 @@ patch behind hatch labels. Existing shapes infer None for a null fill and Solid 
 colour when the pattern is absent. Stickies stay solid and opaque.
 
 For a custom colour, compare `text.primary` and `text.onPrimary` with the effective fill after
-compositing its opacity over `surface.canvas`. Use the candidate that meets 4.5:1 (Q-05), choosing
-the higher ratio when both or neither meet it. Use the same rule on the canvas and in picture
+compositing its opacity over `surface.canvas`. Use the higher-contrast candidate when it meets 4.5:1 (Q-05).
+If both fall below that threshold, use `text.onCustomLight`. Use the same rule on the canvas and in picture
 exports. Recent custom colours are a browser preference and are omitted from scene files.
 
 ## Components

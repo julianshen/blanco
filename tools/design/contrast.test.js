@@ -40,6 +40,18 @@ describe("design tokens", () => {
     expect(ratio(value(fg), value(bg))).toBeGreaterThanOrEqual(3);
   });
 
+  it("every colour has a contrast pair or a decorative reason", () => {
+    const { text, graphic, decorative } = tokens.contrast;
+    const covered = new Set([...text.flat(), ...graphic.flat()]);
+    for (const [name, reason] of Object.entries(decorative)) {
+      expect(tokens.color, name).toHaveProperty([name]);
+      expect(typeof reason, name).toBe("string");
+      expect(reason.trim(), name).not.toBe("");
+      covered.add(name);
+    }
+    expect(Object.keys(tokens.color).filter((name) => !covered.has(name))).toEqual([]);
+  });
+
   it("Q-02: the minimum touch target is 44 CSS px", () => {
     expect(tokens.size["target.min"].value).toBe(44);
   });
