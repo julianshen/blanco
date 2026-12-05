@@ -452,7 +452,7 @@ export function createStage(
       if (showHandles) {
         const zoom = view.camera.zoom;
         // Handle positions live in the node's local frame; `rec.world` maps local to world.
-        const localPose = { ...rec.node.pose, x: 0, y: 0 };
+        const localPose = { ...rec.node.pose, x: 0, y: 0, r: 0 };
         const toWorld = (at: { readonly x: number; readonly y: number }): Point =>
           applyTransform(rec.world, at);
         const corners = poseCorners(localPose).map(toWorld);

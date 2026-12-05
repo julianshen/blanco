@@ -23,6 +23,41 @@ function setup(x: number, y: number) {
   return { editor, submitted: control.submitted };
 }
 
+it("N7: a converted position that covers a member is re-placed in free space", () => {
+  // The move node's converted frame position overlaps the occupied member, so the placement
+  // must scan instead of keeping it.
+  const control = createFakeSession({
+    scene: makeScene([
+      makeNode("frame", { type: "core.section", pose: { x: 400, y: 200, w: 350, h: 250, r: 0 } }),
+      makeNode("occupied", {
+        type: "core.rect",
+        parentId: "frame",
+        pose: { x: 0, y: 32, w: 100, h: 60, r: 0 },
+        props: { fill: null, stroke: "border.strong" },
+      }),
+      makeNode("move", {
+        type: "core.rect",
+        pose: { x: 410, y: 232, w: 90, h: 60, r: 0 },
+        props: { fill: null, stroke: "border.strong" },
+      }),
+    ]),
+  });
+  const editor = createEditor(control.session, { plugins: [], newId: () => "unused" });
+  const { submitted } = control;
+  const result = editor.execute("core.node.moveToFrame", { id: "move", parent: "frame" }, "menu");
+  expect(result.ok).toBe(true);
+  const op = submitted[0]?.ops.find((candidate) => candidate.op === "node.place");
+  expect(op).toMatchObject({ op: "node.place", id: "move", parentId: "frame" });
+  const pose = (op as { pose: { x: number; y: number; w: number; h: number } }).pose;
+  expect(pose.x).toBeGreaterThanOrEqual(0);
+  expect(pose.y).toBeGreaterThanOrEqual(32);
+  expect(pose.x + pose.w).toBeLessThanOrEqual(350);
+  expect(pose.y + pose.h).toBeLessThanOrEqual(250);
+  const overlaps = pose.x < 100 && 0 < pose.x + pose.w && pose.y < 92 && 32 < pose.y + pose.h;
+  expect(overlaps).toBe(false);
+  editor.dispose();
+});
+
 it("G-19: reparenting preserves a position already inside the frame", () => {
   const { editor, submitted } = setup(550, 250);
   expect(editor.execute("core.node.moveToFrame", { id: "move", parent: "frame" }, "menu").ok).toBe(

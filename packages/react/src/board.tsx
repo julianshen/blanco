@@ -183,6 +183,7 @@ function FieldEditor({
       },
       {
         ...(presence ? { presence, decoratePresence: false } : {}),
+        enterCommits: field === "title",
         isDeleted: () =>
           !!editor.session.drafts &&
           !editor.session.snapshot().scene.nodes.some((node) => node.id === nodeId),

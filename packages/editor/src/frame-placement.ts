@@ -36,7 +36,21 @@ function place(
 ): { x: number; y: number } {
   const width = subject.maxX - subject.minX;
   const height = subject.maxY - subject.minY;
-  if (subject.minX >= 0 && subject.minY >= 0 && subject.maxX <= frame.w && subject.maxY <= frame.h)
+  // A converted position that already fits the frame is kept only when it covers no member,
+  // otherwise the object would land on top of existing content. [N7]
+  if (
+    subject.minX >= 0 &&
+    subject.minY >= 0 &&
+    subject.maxX <= frame.w &&
+    subject.maxY <= frame.h &&
+    !occupied.some(
+      (other) =>
+        subject.minX < other.maxX &&
+        other.minX < subject.maxX &&
+        subject.minY < other.maxY &&
+        other.minY < subject.maxY,
+    )
+  )
     return { x: 0, y: 0 };
 
   // Scan the earliest viable row, using object edges as candidate starts.

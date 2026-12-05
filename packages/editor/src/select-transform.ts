@@ -7,14 +7,28 @@
 
 import {
   applyTransform,
+  composeTransforms,
   invertTransform,
+  poseBounds,
+  pointsBounds,
   poseCorners,
+  poseToTransform,
+  reparentPose,
   snapGridPose,
   worldTransformOf,
+  type Bounds,
   type Transform,
 } from "@blanco/geometry";
-import type { Id, Point, Pose, Scene, SceneNode } from "@blanco/model";
+import {
+  comparePaintOrder,
+  type Id,
+  type Point,
+  type Pose,
+  type Scene,
+  type SceneNode,
+} from "@blanco/model";
 import type { ToolContext, ToolDefinition, ToolPointer } from "./contracts";
+import { key, siblings } from "./object-command-data";
 
 export type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "rotate";
 
@@ -121,6 +135,81 @@ export function lockedNode(scene: Scene, node: SceneNode): boolean {
     current = current.parentId === null ? undefined : byId.get(current.parentId);
   }
   return false;
+}
+
+/** World transform of the parent chain ending at `parentId` (identity for the board space). */
+export function worldTransformOfParent(scene: Scene, parentId: Id | null): Transform {
+  if (parentId === null) return worldTransformOf([]);
+  const byId = new Map(scene.nodes.map((item) => [item.id, item]));
+  const chain: Pose[] = [];
+  const seen = new Set<Id>();
+  let current = byId.get(parentId);
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    chain.unshift(current.pose);
+    current = current.parentId === null ? undefined : byId.get(current.parentId);
+  }
+  return worldTransformOf(chain);
+}
+
+/**
+ * Marquee hit rule: non-section objects are selected when the marquee touches them; a section
+ * joins only when the marquee fully encloses it, so grazing a frame does not grab it. [N2]
+ */
+export function marqueeSelection(
+  scene: Scene,
+  rect: Bounds,
+  boundsOf: (node: SceneNode) => Bounds,
+): readonly Id[] {
+  const hits: Id[] = [];
+  for (const node of scene.nodes) {
+    const b = boundsOf(node);
+    const touches =
+      b.minX < rect.maxX && rect.minX < b.maxX && b.minY < rect.maxY && rect.minY < b.maxY;
+    if (!touches) continue;
+    if (node.type === "core.section") {
+      const enclosed =
+        b.minX >= rect.minX && b.minY >= rect.minY && b.maxX <= rect.maxX && b.maxY <= rect.maxY;
+      if (enclosed) hits.push(node.id);
+      continue;
+    }
+    hits.push(node.id);
+  }
+  return hits;
+}
+
+/**
+ * Adoption rule for a drop (G-19): the topmost unlocked section whose bounds contain the point,
+ * never a section inside the dragged subtree. [N6]
+ */
+export function adoptionTarget(
+  scene: Scene,
+  point: Point,
+  excludeId: Id,
+  boundsOf: (node: SceneNode) => Bounds,
+): SceneNode | undefined {
+  const excluded = new Set<Id>([excludeId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const node of scene.nodes)
+      if (node.parentId !== null && excluded.has(node.parentId) && !excluded.has(node.id)) {
+        excluded.add(node.id);
+        grew = true;
+      }
+  }
+  const candidates = scene.nodes.filter(
+    (node) =>
+      node.type === "core.section" &&
+      node.v === 1 &&
+      !lockedNode(scene, node) &&
+      !excluded.has(node.id) &&
+      (() => {
+        const b = boundsOf(node);
+        return b.minX <= point.x && point.x <= b.maxX && b.minY <= point.y && point.y <= b.maxY;
+      })(),
+  );
+  return [...candidates].sort((a, b) => comparePaintOrder(a, b)).at(-1);
 }
 
 /**
@@ -232,10 +321,20 @@ interface GestureBase {
   readonly start: Point;
 }
 
-type Gesture =
-  | (GestureBase & { readonly kind: "move" })
+/** One dragged node of a multi-selection move: the pose it started with. */
+interface MoveItem {
+  readonly id: Id;
+  readonly startPose: Pose;
+}
+
+type TransformGesture =
   | (GestureBase & { readonly kind: "rotate" })
   | (GestureBase & { readonly kind: "resize"; readonly handle: ResizableHandle });
+
+type Gesture =
+  | { readonly kind: "move"; readonly items: readonly MoveItem[]; readonly start: Point }
+  | TransformGesture
+  | { readonly kind: "marquee"; readonly start: Point; readonly base: readonly Id[] };
 
 const applySnap = (pose: Pose, snap: boolean, type: string): Pose =>
   snap && type !== "core.freehand" ? snapGridPose(pose) : pose;
@@ -259,7 +358,7 @@ export function createSelectTransformTool(options: {
     return inverse.ok ? applyTransform(inverse.value, world) : world;
   };
 
-  const poseFor = (context: ToolContext, current: Gesture, pointer: ToolPointer): Pose => {
+  const poseFor = (context: ToolContext, current: TransformGesture, pointer: ToolPointer): Pose => {
     const local = parentLocal(context, current.node, pointer.world);
     const snap = context.view.grid?.snap ?? false;
     if (current.kind === "resize")
@@ -268,17 +367,51 @@ export function createSelectTransformTool(options: {
         snap,
         current.node.type,
       );
-    if (current.kind === "rotate") return rotatePose(current.startPose, current.start, local);
-    return applySnap(
+    return rotatePose(current.startPose, current.start, local);
+  };
+
+  /** The moved pose of one item of a multi-selection: each node in its own parent space. */
+  const movedItem = (
+    context: ToolContext,
+    item: MoveItem,
+    gesture: Extract<Gesture, { kind: "move" }>,
+    pointer: ToolPointer,
+  ): { readonly node: SceneNode; readonly pose: Pose } | null => {
+    const scene = context.session.snapshot().scene;
+    const node = scene.nodes.find((candidate) => candidate.id === item.id);
+    if (!node) return null;
+    const snap = context.view.grid?.snap ?? false;
+    const local = parentLocal(context, node, pointer.world);
+    const origin = parentLocal(context, node, gesture.start);
+    const pose = applySnap(
       {
-        ...current.startPose,
-        x: current.startPose.x + (local.x - current.start.x),
-        y: current.startPose.y + (local.y - current.start.y),
+        ...item.startPose,
+        x: item.startPose.x + (local.x - origin.x),
+        y: item.startPose.y + (local.y - origin.y),
       },
       snap,
-      current.node.type,
+      node.type,
     );
+    return { node, pose };
   };
+
+  const boundsLookup =
+    (context: ToolContext, scene: Scene) =>
+    (node: SceneNode): Bounds => {
+      const shape = context.shape(node.type);
+      const local =
+        shape?.v === node.v
+          ? shape.geometry.bounds(node)
+          : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+      const world = composeTransforms(
+        worldTransformOfNode(scene, node),
+        poseToTransform(node.pose),
+      );
+      return (
+        pointsBounds(poseCorners(local).map((point) => applyTransform(world, point))) ??
+        poseBounds(node.pose)
+      );
+    };
 
   return {
     id: options.id,
@@ -319,20 +452,70 @@ export function createSelectTransformTool(options: {
       }
       const id = pointer.targets[0];
       const node = id === undefined ? undefined : scene.nodes.find((item) => item.id === id);
-      context.setView({ selection: node ? [node.id] : [] });
-      if (!node) return;
-      if (node.parentId === null && !node.locked)
+      // Shift+click toggles the object in the selection without starting a gesture. [N2]
+      if (pointer.modifiers.shift) {
+        if (node) {
+          const selection = context.view.selection;
+          context.setView({
+            selection: selection.includes(node.id)
+              ? selection.filter((selected) => selected !== node.id)
+              : [...selection, node.id],
+          });
+          return;
+        }
+        // Shift on empty canvas extends the current selection with the marquee.
+        gesture = { kind: "marquee", start: pointer.world, base: [...context.view.selection] };
+        return;
+      }
+      if (!node) {
+        context.setView({ selection: [] });
+        gesture = { kind: "marquee", start: pointer.world, base: [] };
+        return;
+      }
+      // Clicking an object inside the multi-selection keeps it and moves the selection;
+      // clicking a fresh object selects it alone.
+      const moving =
+        context.view.selection.includes(node.id) && context.view.selection.length > 1
+          ? context.view.selection
+              .map((selected) => scene.nodes.find((item) => item.id === selected))
+              .filter((item): item is SceneNode => item !== undefined && !lockedNode(scene, item))
+          : [node];
+      context.setView({
+        selection: moving.length > 0 ? moving.map((item) => item.id) : [node.id],
+      });
+      if (moving.length > 0)
         gesture = {
           kind: "move",
-          node,
-          startPose: node.pose,
-          start: parentLocal(context, node, pointer.world),
+          items: moving.map((item) => ({ id: item.id, startPose: item.pose })),
+          start: pointer.world,
         };
     },
     onPointerMove(context, pointer) {
       lastPointer = pointer;
       options.observe?.("move", pointer);
       if (!gesture) return;
+      if (gesture.kind === "move") {
+        const previewNodes: SceneNode[] = [];
+        for (const item of gesture.items) {
+          const movedPair = movedItem(context, item, gesture, pointer);
+          if (movedPair) previewNodes.push({ ...movedPair.node, pose: movedPair.pose });
+        }
+        context.setPreview({ nodes: previewNodes, edges: [] });
+        return;
+      }
+      if (gesture.kind === "marquee") {
+        context.setPreview({
+          nodes: [],
+          edges: [],
+          marquee: {
+            x: Math.min(gesture.start.x, pointer.world.x),
+            y: Math.min(gesture.start.y, pointer.world.y),
+            w: Math.abs(pointer.world.x - gesture.start.x),
+            h: Math.abs(pointer.world.y - gesture.start.y),
+          },
+        });
+        return;
+      }
       context.setPreview({
         nodes: [{ ...gesture.node, pose: poseFor(context, gesture, pointer) }],
         edges: [],
@@ -346,14 +529,92 @@ export function createSelectTransformTool(options: {
       context.setPreview(null);
       if (!current) return;
       const scene = context.session.snapshot().scene;
-      const live = scene.nodes.find((item) => item.id === current.node.id);
-      if (
-        live === undefined ||
-        lockedNode(scene, live) ||
-        (current.kind === "move" &&
-          (live.parentId !== current.node.parentId || live.parentId !== null))
-      )
+      const boundsOf = boundsLookup(context, scene);
+      if (current.kind === "marquee") {
+        // A click-sized marquee keeps the selection the press already set.
+        const width = Math.abs(pointer.world.x - current.start.x) * context.view.camera.zoom;
+        const height = Math.abs(pointer.world.y - current.start.y) * context.view.camera.zoom;
+        if (width < 4 && height < 4) return;
+        const rect: Bounds = {
+          minX: Math.min(current.start.x, pointer.world.x),
+          minY: Math.min(current.start.y, pointer.world.y),
+          maxX: Math.max(current.start.x, pointer.world.x),
+          maxY: Math.max(current.start.y, pointer.world.y),
+        };
+        const hits = marqueeSelection(scene, rect, boundsOf);
+        context.setView({
+          selection: pointer.modifiers.shift ? [...new Set([...current.base, ...hits])] : [...hits],
+        });
         return;
+      }
+      if (current.kind === "move") {
+        const ops: {
+          readonly op: "node.place";
+          readonly id: Id;
+          readonly parentId: Id | null;
+          readonly order: string;
+          readonly pose: Pose;
+          readonly between?: { readonly after: Id | null; readonly before: null };
+        }[] = [];
+        for (const item of current.items) {
+          const movedPair = movedItem(context, item, current, pointer);
+          if (!movedPair) continue;
+          const { node, pose } = movedPair;
+          if (lockedNode(scene, node)) continue;
+          if (
+            pose.x === node.pose.x &&
+            pose.y === node.pose.y &&
+            pose.w === node.pose.w &&
+            pose.h === node.pose.h
+          )
+            continue;
+          // A single dragged object adopts or releases membership on drop (G-19). [N6]
+          let parentId = node.parentId;
+          let order = node.order;
+          let between: { readonly after: Id | null; readonly before: null } | undefined;
+          if (current.items.length === 1) {
+            // The drop centre in the node's own local frame, mapped to world space.
+            const nodeWorld = composeTransforms(
+              worldTransformOfParent(scene, node.parentId),
+              poseToTransform(pose),
+            );
+            const worldCentre = applyTransform(nodeWorld, {
+              x: pose.w / 2,
+              y: pose.h / 2,
+            });
+            const target = adoptionTarget(scene, worldCentre, node.id, boundsOf);
+            if ((target?.id ?? null) !== node.parentId) {
+              const nextParent = target?.id ?? null;
+              const converted = reparentPose(
+                nodeWorld,
+                nextParent === null ? null : worldTransformOfParent(scene, nextParent),
+                { w: pose.w, h: pose.h },
+              );
+              if (converted.ok) {
+                const after = siblings(scene, nextParent).at(-1);
+                parentId = nextParent;
+                order = key(after?.order ?? null);
+                between = { after: after?.id ?? null, before: null };
+                ops.push({
+                  op: "node.place",
+                  id: node.id,
+                  parentId,
+                  order,
+                  pose: converted.value,
+                  between,
+                });
+                continue;
+              }
+            }
+          }
+          ops.push({ op: "node.place", id: node.id, parentId, order, pose });
+        }
+        if (ops.length === 0) return;
+        context.commit(ops, current.items.length > 1 ? "Move objects" : "Move object");
+        return;
+      }
+      const live = scene.nodes.find((item) => item.id === current.node.id);
+      if (live === undefined || lockedNode(scene, live)) return;
       const pose = poseFor(context, { ...current, node: live }, pointer);
       const moved =
         current.kind === "rotate"
@@ -365,11 +626,7 @@ export function createSelectTransformTool(options: {
       if (!moved) return;
       context.commit(
         [{ op: "node.place", id: live.id, parentId: live.parentId, order: live.order, pose }],
-        current.kind === "move"
-          ? "Move object"
-          : current.kind === "resize"
-            ? "Resize object"
-            : "Rotate object",
+        current.kind === "resize" ? "Resize object" : "Rotate object",
       );
     },
     cancel(context) {

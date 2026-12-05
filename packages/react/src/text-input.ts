@@ -43,6 +43,8 @@ export function bindTextInput(
     readonly presence?: ViewPresence;
     readonly decoratePresence?: boolean;
     readonly isDeleted?: () => boolean;
+    /** Plain Enter commits the field (no newline); a trailing newline is stripped. [N13] */
+    readonly enterCommits?: boolean;
   } = {},
 ): Cleanup {
   let base = binding.read();
@@ -301,6 +303,23 @@ export function bindTextInput(
   const onKey = (event: Event): void => {
     if (!(event instanceof KeyboardEvent)) return;
     if (options.retainFocus || composing || event.isComposing || event.key === "Process") return;
+    if (
+      options.enterCommits === true &&
+      event.key === "Enter" &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      // Single-line fields commit: a trailing newline from an earlier Enter never lands. [N13]
+      event.preventDefault();
+      event.stopPropagation();
+      if (input.value.endsWith("\n")) {
+        input.value = input.value.slice(0, -1);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      flush();
+      close(true);
+      return;
+    }
     if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
       event.preventDefault();
       event.stopPropagation();
