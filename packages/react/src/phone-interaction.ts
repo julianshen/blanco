@@ -8,6 +8,7 @@ import {
 } from "@blanco/geometry";
 import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
+import { fitCreatedText } from "./canvas-editing";
 import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
 import {
   connectorNodePick,
@@ -99,13 +100,24 @@ export function createPhoneInteraction(
     message: "",
     connection: null,
   };
+  let newAutoText: Id | null = null;
   const listeners = new Set<() => void>();
   let gesture: Gesture | null = null;
   let ink: { readonly node: SceneNode; readonly points: Point[] } | null = null;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
-    state = { ...state, ...patch };
+    const next = { ...state, ...patch };
+    if (
+      newAutoText &&
+      state.target === newAutoText &&
+      (next.sheet === "closed" || next.target !== state.target)
+    ) {
+      const id = newAutoText;
+      newAutoText = null;
+      fitCreatedText(getEditor(), id);
+    }
+    state = next;
     for (const listener of listeners) listener();
   };
   const cancel = (): void => {
@@ -237,7 +249,10 @@ export function createPhoneInteraction(
     }
     if (state.mode === "sticky") mode("select");
     const id = editor.view().selection[0];
-    if (id) inspect(id, focusText);
+    if (id) {
+      inspect(id, focusText);
+      if (type === "core.text") newAutoText = id;
+    }
     void result.value.receipt?.settled.then((settled) => {
       if (!settled.ok) report(settled.problem);
     });

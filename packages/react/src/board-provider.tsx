@@ -16,7 +16,7 @@ import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
 import { createConnectorGesture, type ConnectorGesture } from "./connector-gesture";
-import { createCanvasEditing, EDIT_TEXT_ID } from "./canvas-editing";
+import { createCanvasEditing, fitCreatedText, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, GridPreferenceStore, PresentationPlugin } from "./contracts";
 import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
@@ -165,16 +165,18 @@ function createInstance(
   };
   const phone = createPhoneInteraction(() => editor, writable);
   const connector = createConnectorGesture(() => editor, selectTool);
+  let newAutoText: Id | null = null;
   const editing = createCanvasEditing(
     writable,
     (id) => {
       editor.execute(EDIT_TEXT_ID, id, "host");
     },
     {
-      createText: (pose) => {
+      createText: (pose, autoWidth) => {
         const created = editor.execute("core.node.create", { type: "core.text", pose }, "toolbar");
         if (!created.ok) return null;
         const [id] = editor.view().selection;
+        newAutoText = autoWidth ? (id ?? null) : null;
         return id ?? null;
       },
     },
@@ -217,6 +219,9 @@ function createInstance(
     shapeStore: createShapeStore(editor),
     panelStore,
     clearTextFocus: () => {
+      const id = newAutoText;
+      newAutoText = null;
+      if (id) fitCreatedText(editor, id);
       editing.clear();
     },
     focusTargets: {

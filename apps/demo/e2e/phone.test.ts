@@ -230,3 +230,28 @@ test("product p16: the Kanban phone sheet exposes Move to", async ({ page }) => 
     .toBe("progress");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 });
+
+test("K13: typing into a new phone text block fits its selection box", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).tap();
+  await page
+    .getByRole("toolbar", { name: "Phone tools" })
+    .getByRole("button", { name: "More", exact: true })
+    .tap();
+  await page
+    .getByRole("dialog", { name: "More tools" })
+    .getByRole("button", { name: "Text", exact: true })
+    .tap();
+  const sheet = page.getByRole("dialog");
+  const body = sheet.getByRole("textbox", { name: "body", exact: true });
+  await expect(body).toBeFocused();
+  await page.keyboard.type("Idea");
+  await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__blancoTest!.snapshot().nodes.find((n) => n.type === "core.text")?.pose.w,
+      ),
+    )
+    .toBeLessThan(80);
+});

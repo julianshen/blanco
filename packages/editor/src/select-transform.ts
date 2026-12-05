@@ -404,6 +404,31 @@ export function createSelectTransformTool(options: {
     return rotatePose(current.startPose, current.start, local);
   };
 
+  function transformedNodes(scene: Scene, current: TransformGesture, pose: Pose): SceneNode[] {
+    const node = current.node;
+    const result = [{ ...node, pose }];
+    if (current.kind !== "resize" || node.type !== "core.section") return result;
+    const before = poseToTransform(node.pose);
+    const after = poseToTransform(pose);
+    if (before[4] === after[4] && before[5] === after[5]) return result;
+    // Inverse translation in the section's local axes. Direct children carry their subtrees.
+    const inverse = invertTransform(after);
+    if (!inverse.ok) return result;
+    const delta = applyTransform(inverse.value, { x: before[4], y: before[5] });
+    for (const child of scene.nodes) {
+      if (child.parentId === node.id)
+        result.push({
+          ...child,
+          pose: {
+            ...child.pose,
+            x: child.pose.x + delta.x,
+            y: child.pose.y + delta.y,
+          },
+        });
+    }
+    return result;
+  }
+
   /** The moved pose of one item of a multi-selection: each node in its own parent space. */
   const movedItem = (
     context: ToolContext,
@@ -598,7 +623,11 @@ export function createSelectTransformTool(options: {
         return;
       }
       context.setPreview({
-        nodes: [{ ...gesture.node, pose: poseFor(context, gesture, pointer) }],
+        nodes: transformedNodes(
+          context.session.snapshot().scene,
+          gesture,
+          poseFor(context, gesture, pointer),
+        ),
         edges: [],
       });
     },
@@ -693,7 +722,15 @@ export function createSelectTransformTool(options: {
             pose.h !== live.pose.h;
       if (!moved) return;
       context.commit(
-        [{ op: "node.place", id: live.id, parentId: live.parentId, order: live.order, pose }],
+        transformedNodes(scene, { ...current, node: live }, pose).map(
+          ({ id, parentId, order, pose }) => ({
+            op: "node.place",
+            id,
+            parentId,
+            order,
+            pose,
+          }),
+        ),
         current.kind === "resize" ? "Resize object" : "Rotate object",
       );
     },

@@ -12,3 +12,4 @@ test-results/
 playwright-report/
 tools/perf/fixtures/
 tools/perf/results/
+.playwright-mcp/

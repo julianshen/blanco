@@ -685,3 +685,25 @@ test("M1 R-30: copying an explicitly selected edge freezes its current endpoints
   expect(pasted.b.y - pasted.a.y).toBe(end.y - start.y);
   expect(pasted.a).not.toEqual({ kind: "point", ...start });
 });
+
+test("K12: automatic creation and reattachment use an unused receiver port", async ({ page }) => {
+  const { rectangle } = await objects(page);
+  await connector(page);
+  await drag(page, { x: 480, y: 420 }, centre(rectangle.pose));
+  await connector(page);
+  await drag(page, { x: 480, y: 430 }, centre(rectangle.pose));
+  const ports = async () =>
+    (await state(page)).scene.edges.map(({ b }) => (b.kind === "bound" ? b.portId : null));
+  await expect.poll(ports).toHaveLength(2);
+  expect(new Set(await ports()).size).toBe(2);
+  await connector(page);
+  const a = { x: 450, y: 480 },
+    b = { x: 700, y: 580 };
+  await click(page, a);
+  await click(page, b);
+  await click(page, middle(a, b));
+  await drag(page, b, centre(rectangle.pose));
+  await expect.poll(ports).not.toContain(null);
+  expect(new Set(await ports()).size).toBe(3);
+  await page.screenshot({ path: test.info().outputPath(`K12-ports.png`) });
+});

@@ -166,10 +166,14 @@ function detailFor(
   type: string,
 ): DetailLevel {
   if (!lookup(type)) return "placeholder";
-  // Core text paints body-sized glyphs. Keep them until their projected height
-  // drops below five CSS pixels, where the summary represents unreadable detail.
-  const summarize =
-    type === "core.text" ? camera.zoom * typography.body.size < 5 : camera.zoom < 0.4;
+  // At phone Fit, a readable note and a text block use the same projected glyph threshold.
+  const glyphSize =
+    type === "core.text"
+      ? typography.body.size
+      : type === "core.sticky"
+        ? typography.note.size
+        : undefined;
+  const summarize = glyphSize === undefined ? camera.zoom < 0.4 : camera.zoom * glyphSize < 4;
   if (summarize && !editing.has(id)) return "summary";
   return "full";
 }

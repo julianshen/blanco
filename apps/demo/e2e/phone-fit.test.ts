@@ -187,3 +187,49 @@ test("M10: opening the inspector reveals the entire sticky above the sheet", asy
     })
     .toBe(true);
 });
+
+for (const type of ["core.sticky", "core.text"])
+  test(`M10: readable body glyphs at phone Fit on ${type}`, async ({ page }) => {
+    await openBlank(page);
+    await page.evaluate((type) => {
+      window.__blancoTest!.execute("core.node.create", {
+        type,
+        pose: { x: 100, y: 300, w: 220, h: 60, r: 0 },
+        texts: { body: "Sprint 42 retro" },
+      });
+    }, type);
+    await page.evaluate(() => {
+      window.__blancoTest!.execute("core.node.create", {
+        type: "core.rect",
+        pose: { x: 1050, y: 300, w: 80, h: 60, r: 0 },
+      });
+    });
+    await page.touchscreen.tap(60, 500);
+    await page.locator(".blanco-phone-fit").tap();
+    await expect.poll(async () => (await state(page)).camera.zoom).toBeLessThan(0.4);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const canvas = document.querySelector("canvas");
+          const ctx = canvas?.getContext("2d");
+          if (!canvas || !ctx) return 0;
+          const c = window.__blancoTest!.camera();
+          const rect = canvas.getBoundingClientRect();
+          const sx = canvas.width / rect.width,
+            sy = canvas.height / rect.height;
+          const data = ctx.getImageData(
+            Math.round((112 * c.zoom + c.offsetX) * sx),
+            Math.round((303 * c.zoom + c.offsetY) * sy),
+            Math.round(148 * c.zoom * sx),
+            Math.round(44 * c.zoom * sy),
+          ).data;
+          let count = 0;
+          for (let i = 0; i < data.length; i += 4)
+            if (data[i + 3]! > 20 && data[i]! < 180 && data[i + 1]! < 180 && data[i + 2]! < 180)
+              count++;
+          return count;
+        }),
+      )
+      .toBeGreaterThan(5);
+    await page.screenshot({ path: test.info().outputPath(`M10-${type}.png`) });
+  });

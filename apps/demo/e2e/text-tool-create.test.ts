@@ -75,8 +75,9 @@ test("G-17: the Text tool creates on click, keeps Enter, and returns to Select",
     window.__blancoTest!.snapshot().nodes.find(({ type }) => type === "core.text"),
   );
   expect(created?.texts["body"]).toBe("Hello board");
-  expect(created?.pose.w).toBe(240);
-  expect(created?.pose.h).toBe(48);
+  expect(created!.pose.w).toBeLessThan(130);
+  expect(created!.pose.w).toBeGreaterThan(55);
+  expect(created!.pose.h).toBeLessThan(40);
   expect(created?.pose.x).toBeCloseTo(700 - 120, 6);
   expect(created?.pose.y).toBeCloseTo(450 - 24, 6);
   await expect(
@@ -90,6 +91,7 @@ test("G-17: the Text tool creates on click, keeps Enter, and returns to Select",
       .getByRole("button", { name: "Select", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  await page.screenshot({ path: test.info().outputPath(`K13-text.png`) });
   // Enter on the selected text block edits it again.
   await page.keyboard.press("Enter");
   await expect(editor).toBeVisible();
@@ -167,4 +169,17 @@ test("G-17: clicking an existing object with the Text tool edits it", async ({ p
   await expect(editor).toHaveValue("Existing note");
   await page.keyboard.press("Escape");
   await expect(editor).toBeHidden();
+});
+
+test("K13: a long click-created text block wraps at the maximum width and grows taller", async ({
+  page,
+}) => {
+  await openBlank(page);
+  await chooseTextTool(page);
+  await page.mouse.click(700, 450);
+  await page.keyboard.type("Plan the next sprint together. ".repeat(5));
+  await page.keyboard.press("Escape");
+  const text = (await state(page)).scene.nodes.find((n) => n.type === "core.text")!;
+  expect(text.pose.w).toBeLessThanOrEqual(240);
+  expect(text.pose.h).toBeGreaterThan(80);
 });

@@ -2,7 +2,7 @@ import {
   connectorPorts,
   lockedNode,
   endpointPosition,
-  resolveConnectorEndpoints,
+  attachConnectorEndpoints,
   type Editor,
   type ToolPointer,
 } from "@blanco/editor";
@@ -118,7 +118,12 @@ export function connectorEndpointDrag(
       b: side === "b" ? moved.end : latest.b,
       props,
     };
-    const [a, b] = resolveConnectorEndpoints(edge, (id) => targetFor(editor, index, id));
+    const [a, b] = attachConnectorEndpoints(
+      edge,
+      (id) => targetFor(editor, index, id),
+      editor.session.snapshot().scene.edges,
+      id,
+    );
     return {
       side,
       automatic: moved.automatic,

@@ -160,3 +160,87 @@ test("N6: dropping an object on a section adopts it and the outline agrees", asy
   const sectionGroup = outline.getByRole("group", { name: /Ideas/u });
   await expect(sectionGroup.getByText(/Rectangle/u).first()).toBeVisible();
 });
+
+test("K2: resizing from the top left keeps a member fixed until and after release", async ({
+  page,
+}) => {
+  await openBlank(page);
+  const { section, member } = await seed(page);
+  const { x, y } = section.pose;
+  await page.mouse.click(x + 70, y + 12);
+  await expect.poll(async () => (await state(page)).selection).toEqual([section.id]);
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  const writes = await page.evaluate(() => window.__blancoTest!.writes());
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 48, y - 36, { steps: 8 });
+  const preview = await page.evaluate(() => window.__blancoTest!.preview()?.nodes);
+  const previewSection = preview?.find((n) => n.id === section.id);
+  const previewMember = preview?.find((n) => n.id === member.id) ?? member;
+  expect(previewSection && worldPose(previewSection, previewMember)).toEqual(
+    worldPose(section, member),
+  );
+  await page.mouse.up();
+  const nodes = (await state(page)).scene.nodes;
+  const resized = nodes.find((n) => n.id === section.id)!;
+  expect(resized.pose.x).toBe(x - 48);
+  expect(
+    worldPose(
+      resized,
+      nodes.find((n) => n.id === member.id)!,
+    ),
+  ).toEqual(worldPose(section, member));
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.writes())).toBe(writes + 1);
+
+  await page.screenshot({ path: test.info().outputPath(`K2-resize.png`) });
+  await page.keyboard.press("ControlOrMeta+z");
+  expect((await state(page)).scene.nodes.find((n) => n.id === section.id)?.pose).toEqual(
+    section.pose,
+  );
+  expect((await state(page)).scene.nodes.find((n) => n.id === member.id)?.pose).toEqual(
+    member.pose,
+  );
+});
+
+test("K11: Undo of a duplicate that required a pan restores the previous camera", async ({
+  page,
+}) => {
+  await openBlank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.section",
+      pose: { x: 120, y: 150, w: 1200, h: 610, r: 0 },
+    });
+  });
+  await page.mouse.click(300, 163);
+  const before = await state(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
+  expect((await state(page)).camera).not.toEqual(before.camera);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(1);
+  await expect.poll(async () => (await state(page)).camera).toEqual(before.camera);
+  await page.screenshot({ path: test.info().outputPath(`K11-undo.png`) });
+});
+
+test("K11: a section copy uses a narrow visible space between placement steps", async ({
+  page,
+}) => {
+  await openBlank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.section",
+      pose: { x: 8, y: 150, w: 715, h: 600, r: 0 },
+    });
+  });
+  await page.mouse.click(150, 163);
+  const before = await state(page);
+  await page.keyboard.press("ControlOrMeta+d");
+  await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
+  const after = await state(page);
+  expect(after.camera).toEqual(before.camera);
+  const copy = after.scene.nodes.find((n) => n.id !== before.scene.nodes[0]!.id)!;
+  expect(copy.pose.x).toBeGreaterThan(723);
+  expect(copy.pose.x + copy.pose.w).toBeLessThanOrEqual(1440);
+  await page.screenshot({ path: test.info().outputPath(`K11-fit.png`) });
+});

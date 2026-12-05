@@ -75,6 +75,26 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
       }
     }
   }
+  // The rings sample only eight directions. Check the gaps between obstacles
+  // before panning away from a viewport that can already contain the copy.
+  const view = spot.visible;
+  if (view && base.w <= view.maxX - view.minX && base.h <= view.maxY - view.minY) {
+    const obstacles = occupied
+      .filter((b) => boundsIntersects(b, view))
+      .sort((a, b) => a.minX - b.minX);
+    const align = (v: number) => (spot.step === undefined ? v : Math.ceil(v / step) * step);
+    const rows = new Set([align(view.minY), ...obstacles.map((b) => align(b.maxY + 1))]);
+    for (const y of rows) {
+      if (y + base.h > view.maxY) continue;
+      let x = align(view.minX);
+      for (const b of obstacles) {
+        if (b.maxY < y || b.minY > y + base.h || b.maxX < x) continue;
+        if (x + base.w < b.minX) break;
+        x = align(b.maxX + 1);
+      }
+      if (x + base.w <= view.maxX) return { ...base, x, y };
+    }
+  }
   if (firstClear) return firstClear;
   if (spot.occupied) {
     const right = spot.occupied.reduce((max, b) => Math.max(max, b.maxX), base.x);

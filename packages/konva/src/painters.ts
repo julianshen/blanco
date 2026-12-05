@@ -12,7 +12,7 @@ import {
   readableInk,
   stickyFill,
 } from "./fill-style";
-import { wrapText } from "./text-wrap";
+import { textWidth, wrapText } from "./text-wrap";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
 export interface Paint {
@@ -112,6 +112,18 @@ export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "imag
     }
   }
 }
+/** Natural dimensions for a click-created text block, using the painter's wrapping metrics. */
+export function textBoxSize(value: string, maxWidth: number): { w: number; h: number } {
+  const padding = size.space["3"] * 2;
+  const fontSize = typography.body.size;
+  const lines = wrapText(value, maxWidth - padding, fontSize);
+  const width = lines.reduce((w, line) => Math.max(w, textWidth(line, fontSize)), 1);
+  return {
+    w: Math.min(maxWidth, Math.ceil(width + padding)),
+    h: Math.ceil(lines.length * fontSize + padding),
+  };
+}
+
 function text(value: string, w: number, h: number, wrap = true): Paint {
   const padding = size.space["3"];
   const lines = wrap ? wrapText(value, w - 2 * padding, typography.body.size) : [value];

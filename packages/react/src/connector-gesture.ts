@@ -1,4 +1,4 @@
-import { endpointPosition, resolveConnectorEndpoints } from "@blanco/editor";
+import { endpointPosition, attachConnectorEndpoints } from "@blanco/editor";
 import type {
   CommandOutcome,
   CommandSource,
@@ -31,8 +31,8 @@ function route(editor: Editor, start: ConnectorPick, end: ConnectorPick) {
     ...(start.node && !start.fixed ? { autoStart: true } : {}),
     ...(end.node && !end.fixed ? { autoEnd: true } : {}),
   };
-  const { nodes } = editor.session.snapshot().scene;
-  const [a, b] = resolveConnectorEndpoints(
+  const { nodes, edges } = editor.session.snapshot().scene;
+  const [a, b] = attachConnectorEndpoints(
     {
       type: "core.connector",
       v: 1,
@@ -47,6 +47,7 @@ function route(editor: Editor, start: ConnectorPick, end: ConnectorPick) {
         ? { node, shape, world: nodeTransform(nodes, id) }
         : undefined;
     },
+    edges,
   );
   return { a, b, props };
 }

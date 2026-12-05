@@ -1,6 +1,7 @@
 import { orderedSections, reconcilePresentation } from "./sections";
 import { validateObjectInput } from "./object-commands";
 import { runCleanups } from "./cleanup";
+import { HISTORY_STACK_LIMIT } from "@blanco/model";
 import type { Cleanup, Id, JsonValue, Op, Result, Role } from "@blanco/model";
 import type { Receipt, Session } from "@blanco/session";
 import {
@@ -112,6 +113,7 @@ export const createEditor: CreateEditor = (
   let viewport: { readonly width: number; readonly height: number } | null = null;
   let currentPreview: Preview | null = null;
   let previousCamera: Camera | null = null;
+  const duplicateCameras = new Map<string, Camera>();
   let disposed = false;
   let toolGeneration = 0;
 
@@ -530,7 +532,30 @@ export const createEditor: CreateEditor = (
           },
         };
       }
-      return def.run(commandContext(), input);
+      const before = viewState.camera;
+      const undoTarget = commandId === "core.history.undo" ? session.history?.undoTarget() : null;
+      const result = def.run(commandContext(), input);
+      const receipt = result.ok && result.value.receipt;
+      if (receipt && commandId === "core.node.duplicate" && before !== viewState.camera) {
+        duplicateCameras.set(receipt.txnId, before);
+        const oldest = duplicateCameras.keys().next();
+        if (duplicateCameras.size > HISTORY_STACK_LIMIT && !oldest.done)
+          duplicateCameras.delete(oldest.value);
+      }
+      const previous = undoTarget && duplicateCameras.get(undoTarget);
+      if (receipt && previous) {
+        const atUndo = viewState.camera;
+        void receipt.settled.then((settlement) => {
+          if (
+            !disposed &&
+            settlement.ok &&
+            settlement.value.outcome === "applied" &&
+            viewState.camera === atUndo
+          )
+            setView({ camera: previous });
+        });
+      }
+      return result;
     },
     dispose() {
       if (disposed) return;

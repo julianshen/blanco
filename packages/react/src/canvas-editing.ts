@@ -1,4 +1,5 @@
-import type { CommandContext, Plugin, ToolPointer } from "@blanco/editor";
+import { textBoxSize } from "@blanco/konva";
+import type { CommandContext, Editor, Plugin, ToolPointer } from "@blanco/editor";
 import { parseTextKey } from "@blanco/model";
 import type { Id, NodeTextAddress, Pose, SceneNode } from "@blanco/model";
 
@@ -11,7 +12,15 @@ const DRAG_THRESHOLD_PX = 4;
 
 /** Host bridge that creates a `core.text` block and returns its id. [draft, G-17] */
 export interface TextToolHooks {
-  readonly createText: (pose: Pick<Pose, "x" | "y" | "w" | "h">) => Id | null;
+  readonly createText: (pose: Pick<Pose, "x" | "y" | "w" | "h">, autoWidth: boolean) => Id | null;
+}
+
+/** Fit the first committed body, leaving explicitly dragged boxes at the user's dimensions. */
+export function fitCreatedText(editor: Editor, id: Id): void {
+  const node = editor.session.snapshot().scene.nodes.find((n) => n.id === id);
+  if (!node?.texts["body"]) return;
+  const fitted = textBoxSize(node.texts["body"], node.pose.w);
+  editor.execute("core.node.setPose", { id, pose: { ...node.pose, ...fitted } }, "host");
 }
 
 /** [draft] Prefer the node's painted primary text; other node fields use their stable text key. */
@@ -160,7 +169,7 @@ export function createCanvasEditing(
                   w: defaults.w,
                   h: defaults.h,
                 };
-            const id = hooks.createText(pose);
+            const id = hooks.createText(pose, !saved.moved);
             if (id !== null) openText(id);
           },
           cancel(context) {

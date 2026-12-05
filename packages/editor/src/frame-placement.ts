@@ -3,6 +3,8 @@ import {
   applyTransform,
   pointsBounds,
   poseCorners,
+  transformToPose,
+  GEOMETRY_MAX_MAGNITUDE,
   poseToTransform,
   type Bounds,
 } from "@blanco/geometry";
@@ -37,7 +39,7 @@ function place(
   subject: Bounds,
   frame: Pose,
   occupied: readonly Bounds[],
-): { x: number; y: number } {
+): { x: number; y: number; height?: number } {
   const width = subject.maxX - subject.minX;
   const height = subject.maxY - subject.minY;
   const { inset, gap, titleBand } = frameMetrics;
@@ -76,7 +78,10 @@ function place(
     }
     if (x + width <= content.maxX) return { x: x - subject.minX, y: y - subject.minY };
   }
-  throw new CommandError("No free space inside this frame", "RULE_VIOLATION");
+  if (width > content.maxX - content.minX)
+    throw new CommandError("The object is wider than this frame", "RULE_VIOLATION");
+  const y = freeRows.at(-1) ?? content.minY;
+  return { x: content.minX - subject.minX, y: y - subject.minY, height: y + height + inset };
 }
 
 function destination(context: CommandContext, input: JsonValue) {
@@ -101,9 +106,20 @@ function destination(context: CommandContext, input: JsonValue) {
     frame.pose,
     children.map((child) => footprint(context, child, child.pose)),
   );
+  const height = delta.height;
+  if (height !== undefined && (!Number.isFinite(height) || height > GEOMETRY_MAX_MAGNITUDE))
+    throw new CommandError("The frame would exceed the size limit", "RULE_VIOLATION");
+  // Rotation is about the centre. Keep the top edge, and therefore every existing
+  // member, in place when extending the section's local bottom edge.
+  const grown =
+    height === undefined
+      ? undefined
+      : transformToPose(poseToTransform(frame.pose), { w: frame.pose.w, h: height });
+  if (grown && !grown.ok) throw new CommandError("The frame cannot grow", "RULE_VIOLATION");
   return {
     node,
     frame,
+    grownPose: grown?.value,
     pose: { ...target, x: target.x + delta.x, y: target.y + delta.y },
     after: children.at(-1),
   };
@@ -123,9 +139,20 @@ export const moveToFrameCommand: CommandDefinition = {
   },
   run(context, input) {
     try {
-      const { node, frame, pose, after } = destination(context, input);
+      const { node, frame, pose, after, grownPose } = destination(context, input);
       const result = context.session.submit(
         [
+          ...(grownPose === undefined
+            ? []
+            : [
+                {
+                  op: "node.place" as const,
+                  id: frame.id,
+                  parentId: frame.parentId,
+                  order: frame.order,
+                  pose: grownPose,
+                },
+              ]),
           {
             op: "node.place",
             id: node.id,

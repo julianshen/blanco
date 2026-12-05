@@ -76,6 +76,56 @@ export function resolveConnectorEndpoints(
   edge: RoutedEdge,
   lookup: TargetLookup,
 ): readonly [Endpoint, Endpoint] {
+  // The stored choice remains valid until an attached shape moves. Other readers (hit
+  // testing, export, copying) consequently draw the very same allocated ports.
+  const current = (end: Endpoint, side: "in" | "out"): boolean => {
+    if (end.kind === "point") return true;
+    const actual = candidates(end, side, false, lookup)[0]?.end;
+    return (
+      actual?.kind === "bound" &&
+      actual.fallback.x === end.fallback.x &&
+      actual.fallback.y === end.fallback.y
+    );
+  };
+  if (current(edge.a, "out") && current(edge.b, "in")) return [edge.a, edge.b];
+  return route(edge, lookup);
+}
+
+/** Allocate ports only at an automatic attachment. Pinned choices bypass allocation. */
+export function attachConnectorEndpoints(
+  edge: RoutedEdge,
+  lookup: TargetLookup,
+  others: readonly SceneEdge[],
+  exclude?: Id,
+): readonly [Endpoint, Endpoint] {
+  const occupied = new Map<Id, Set<string>>();
+  for (const other of others) {
+    if (other.id === exclude) continue;
+    if (
+      ![other.a, other.b].some(
+        (end) =>
+          end.kind === "bound" &&
+          [edge.a, edge.b].some(
+            (candidate) => candidate.kind === "bound" && candidate.target === end.target,
+          ),
+      )
+    )
+      continue;
+    for (const end of resolveConnectorEndpoints(other, lookup)) {
+      if (end.kind !== "bound") continue;
+      const ports = occupied.get(end.target) ?? new Set<string>();
+      ports.add(end.portId);
+      occupied.set(end.target, ports);
+    }
+  }
+  return route(edge, lookup, occupied);
+}
+
+function route(
+  edge: RoutedEdge,
+  lookup: TargetLookup,
+  occupied?: ReadonlyMap<Id, ReadonlySet<string>>,
+): readonly [Endpoint, Endpoint] {
   const core = edge.type === "core.connector" && edge.v === 1;
   const autoStart = core && edge.props["autoStart"] === true;
   const autoEnd = core && edge.props["autoEnd"] === true;
@@ -85,6 +135,7 @@ export function resolveConnectorEndpoints(
   let best: readonly [Endpoint, Endpoint] = [edge.a, edge.b];
   let bestCrossings = Infinity;
   let bestLength = Infinity;
+  let bestUsage = Infinity;
   for (const start of starts) {
     for (const end of ends) {
       const a = endpointPosition(start.end);
@@ -99,8 +150,20 @@ export function resolveConnectorEndpoints(
         const next = path[index + 1];
         if (next) length += Math.hypot(next.x - point.x, next.y - point.y);
       }
-      if (crossings > bestCrossings || (crossings === bestCrossings && length >= bestLength))
+      const used = (candidate: Candidate, automatic: boolean): number =>
+        Number(
+          automatic &&
+            candidate.end.kind === "bound" &&
+            occupied?.get(candidate.end.target)?.has(candidate.end.portId) === true,
+        );
+      const usage = used(start, autoStart) + used(end, autoEnd);
+      if (
+        usage > bestUsage ||
+        (usage === bestUsage &&
+          (crossings > bestCrossings || (crossings === bestCrossings && length >= bestLength)))
+      )
         continue;
+      bestUsage = usage;
       best = [start.end, end.end];
       bestCrossings = crossings;
       bestLength = length;

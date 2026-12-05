@@ -53,6 +53,7 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
 | R-28 | Whiteboard guide adoption              | accepted    | TASK-112               |
 | R-29 | Design guideline v2                    | accepted    | Design review          |
 | R-30 | Connector inclusion when copying       | accepted    | E-06, M1               |
+| R-31 | Growing a full section                 | accepted    | M3                     |
 
 ## Accepted
 
@@ -231,6 +232,12 @@ the `.docx` and the Chinese editions in `docs/source/` are unchanged.
   or both endpoints are being copied. An unselected connector with just one copied endpoint
   stays behind. On an included connector, an endpoint outside the copied range becomes free at
   its current position. Plugin edges follow the same rule subject to their endpoint rules.
+
+### R-31 Growing a full section on Move to frame
+
+- **Status:** accepted by owner decision, 2026-12-05.
+- **Source:** bug round 4, M3.
+- **Ruling:** If there is no free spot, Move to frame places the object on the next row and grows the frame downward just enough to contain it. Placement and growth share one transaction and Undo. A locked frame or a frame that cannot grow under the rules stays disabled with the reason.
 
 ## Proposed
 

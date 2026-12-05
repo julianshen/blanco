@@ -76,7 +76,7 @@ describe("G-17 text tool", () => {
     const { tool, context, setPreview } = mountTool(() => true, { createText });
     tool.onPointerDown(context, pointer(700, 450));
     tool.onPointerUp(context, pointer(700, 450));
-    expect(createText).toHaveBeenCalledWith({ x: 700 - 120, y: 450 - 24, w: 240, h: 48 });
+    expect(createText).toHaveBeenCalledWith({ x: 700 - 120, y: 450 - 24, w: 240, h: 48 }, true);
     expect(setPreview).toHaveBeenLastCalledWith(null);
   });
 
@@ -92,7 +92,7 @@ describe("G-17 text tool", () => {
     });
     expect(createText).not.toHaveBeenCalled();
     tool.onPointerUp(context, pointer(900, 460));
-    expect(createText).toHaveBeenCalledWith({ x: 600, y: 400, w: 300, h: 60 });
+    expect(createText).toHaveBeenCalledWith({ x: 600, y: 400, w: 300, h: 60 }, false);
   });
 
   it("a small travel still creates at the click point", () => {
@@ -101,7 +101,7 @@ describe("G-17 text tool", () => {
     tool.onPointerDown(context, pointer(700, 450));
     tool.onPointerMove(context, pointer(701, 450));
     tool.onPointerUp(context, pointer(701, 450));
-    expect(createText).toHaveBeenCalledWith({ x: 580, y: 426, w: 240, h: 48 });
+    expect(createText).toHaveBeenCalledWith({ x: 580, y: 426, w: 240, h: 48 }, true);
   });
 
   it("clicking an existing object opens it and creates nothing", () => {
