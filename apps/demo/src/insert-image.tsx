@@ -1,5 +1,5 @@
 import type { Id } from "@blanco/model";
-import { useEditor } from "@blanco/react";
+import { revealWorkspace, useEditor } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
 import { color, size } from "@blanco/theme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -31,6 +31,12 @@ export function InsertImage({
         setError(outcome.problem.message);
         return;
       }
+      const image = editor.session
+        .snapshot()
+        .scene.nodes.find(
+          (node) => node.type === "core.image" && outcome.value.affected.includes(node.id),
+        );
+      if (image) revealWorkspace(editor, inputRef.current, image.id);
       void outcome.value.receipt?.settled
         .then((settled) => {
           if (!settled.ok) setError(settled.problem.message);

@@ -47,7 +47,7 @@ import { breakpoint } from "@blanco/theme";
 import { gridStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
 import { GridViewMenu } from "./board-grid";
-import { boardElements } from "./board-dom";
+import { fitWorkspace, revealWorkspace } from "./workspace-camera";
 import { copySelectionToClipboard, deleteSelection, pasteFromClipboard } from "./board-clipboard";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import { EDIT_TEXT_ID } from "./canvas-editing";
@@ -303,6 +303,8 @@ export function BoardRoot({
       editor.execute("core.tool.set", { tool: selectTool }, source);
     }
     const result = editor.execute(id, input, source);
+    if (id === "core.node.create" && result.ok && result.value.affected[0])
+      revealWorkspace(editor, root.current, result.value.affected[0]);
     const fail = (failure: Problem): void => {
       setProblem(failure);
       onProblem?.(failure);
@@ -1087,63 +1089,6 @@ const shapeIcons = {
 type ToolButtonAction = keyof typeof toolIcons;
 const creationActions = ["select", "sticky", "text", "shape", "pen", "connector"] as const;
 const historyActions = ["undo", "redo"] as const;
-
-function fitWorkspace(
-  editor: Editor,
-  controls: HTMLDivElement | null,
-  target: "board" | "selection",
-) {
-  const board = controls?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-  const stage = boardElements(board, "[data-blanco-stage]")[0];
-  const actual = stage && { width: stage.clientWidth, height: stage.clientHeight };
-  if (!stage || !actual || !controls || !actual.width || !actual.height) {
-    editor.execute("core.view.fit", { target }, "toolbar");
-    return;
-  }
-  const canvas = stage.getBoundingClientRect();
-  const visible = (selector: string) =>
-    boardElements(board, selector)
-      .filter((element) => element.getClientRects().length)
-      .map((element) => element.getBoundingClientRect());
-  const top = Math.max(
-    0,
-    ...visible(".blanco-header-identity, .blanco-header-actions").map(
-      (rect) => rect.bottom - canvas.top,
-    ),
-  );
-  const right = Math.min(
-    actual.width,
-    ...visible(".blanco-desktop-inspector").map((rect) => rect.left - canvas.left),
-  );
-  const bottom = Math.min(
-    actual.height,
-    ...visible(".blanco-dock, .blanco-zoom-tools, .blanco-history-tools").map(
-      (rect) => rect.top - canvas.top,
-    ),
-  );
-  if (right <= 0 || bottom <= top) {
-    editor.execute("core.view.fit", { target }, "toolbar");
-    return;
-  }
-  // Use the existing fit command and its previous-view history inside the exposed canvas.
-  editor.setViewport({ width: right, height: bottom - top });
-  try {
-    const result = editor.execute("core.view.fit", { target }, "toolbar");
-    if (result.ok && top) {
-      const { camera, selection } = editor.view();
-      editor.execute(
-        "core.view.set",
-        {
-          camera: { ...camera, offsetY: camera.offsetY + top },
-          selection: [...selection],
-        },
-        "toolbar",
-      );
-    }
-  } finally {
-    editor.setViewport(actual);
-  }
-}
 
 /** [draft] Desktop dock and navigation. The phone retains its own bar and sheets. */
 type ToolbarProps = PhoneToolbarProps & {

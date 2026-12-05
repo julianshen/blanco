@@ -108,6 +108,8 @@ export async function waitForCanvas(page: Page): Promise<void> {
         });
       }),
   );
+  // The pan and input workloads specify a 100% start view. Imports fit the board.
+  await resetCamera(page);
 }
 
 export async function openBoard(context: BrowserContext, path: string): Promise<Page> {
@@ -274,8 +276,11 @@ export async function resetCamera(page: Page): Promise<void> {
   await page.evaluate(() => {
     const hook = (window as unknown as PerfWindow).__blancoTest;
     if (!hook) throw new Error("The board is not ready");
-    const camera = hook.camera();
-    hook.execute("core.view.pan", { dx: -camera.offsetX, dy: -camera.offsetY }, "host");
+    hook.execute(
+      "core.view.set",
+      { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: hook.selection() },
+      "host",
+    );
   });
   await page.evaluate(
     () =>

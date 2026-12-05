@@ -1,19 +1,12 @@
+import { sampleImage } from "./image-sample";
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
+const imagePixel = (page: Page) => page.locator("#board canvas").first().evaluate(sampleImage);
 
 const OPAQUE_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
   "base64",
 );
-
-function imagePixel(page: Page): Promise<number[]> {
-  return page
-    .locator("#board canvas")
-    .first()
-    .evaluate((canvas) =>
-      Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(60, 60, 1, 1).data),
-    );
-}
 
 test("D-02, A-01: insert PNG shows image, survives reload, and exports/imports in .blanco", async ({
   page,

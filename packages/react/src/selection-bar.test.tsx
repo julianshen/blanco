@@ -184,7 +184,7 @@ it("R-28, G-13: Move to frame uses the existing non-drag move path", async () =>
       id: "sticky",
       parentId: "review",
       order: "h",
-      pose: sticky.pose,
+      pose: { ...sticky.pose, x: 16, y: 48 },
       between: { after: null, before: null },
     },
   ]);

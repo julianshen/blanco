@@ -109,16 +109,26 @@ function FrameMenuItems({
   const { editor } = useBoardContext();
   return frameTargets(frames, subject).map((target) => {
     const { availability } = frameMove(editor, subject.id, target.id);
+    const available = availability.available;
     return (
       <MenuItem
         key={target.id}
-        disabled={!availability.available}
+        disabled={!available}
         onSelect={() => {
           move(subject.id, target.id);
         }}
       >
-        <Button variant="ghost" title={availability.available ? undefined : availability.reason}>
+        <Button
+          variant="ghost"
+          aria-disabled={!available || undefined}
+          title={available ? undefined : availability.reason}
+        >
           {sectionName(target)}
+          {!available && (
+            <span className="blanco-menu-reason" aria-hidden="true">
+              {availability.reason}
+            </span>
+          )}
         </Button>
       </MenuItem>
     );

@@ -422,6 +422,7 @@ async function mount(): Promise<void> {
     root.render(
       <StrictMode>
         <BoardViews
+          boardId={id}
           key={id}
           session={source}
           plugins={plugins}

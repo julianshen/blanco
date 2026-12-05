@@ -111,8 +111,11 @@ export function hitTransformHandle(
 }
 
 /** Walks the parent chain and returns the node's parent-space-to-world transform. */
-export function worldTransformOfNode(scene: Scene, node: SceneNode): Transform {
-  const byId = new Map(scene.nodes.map((item) => [item.id, item]));
+export function worldTransformOfNode(
+  scene: Scene,
+  node: SceneNode,
+  byId = new Map(scene.nodes.map((item) => [item.id, item])),
+): Transform {
   const chain: Pose[] = [];
   const seen = new Set<Id>();
   let current = node.parentId === null ? undefined : byId.get(node.parentId);
@@ -153,29 +156,54 @@ export function worldTransformOfParent(scene: Scene, parentId: Id | null): Trans
 }
 
 /**
- * Marquee hit rule: non-section objects are selected when the marquee touches them; a section
- * joins only when the marquee fully encloses it, so grazing a frame does not grab it. [N2]
+ * One hit rule for the marquee preview and the final selection, in world space. [M8, N2]
+ * Non-section objects are selected when the marquee touches their drawn (rotated) shape; a
+ * section joins only when the marquee fully encloses its corners.
  */
 export function marqueeSelection(
   scene: Scene,
   rect: Bounds,
-  boundsOf: (node: SceneNode) => Bounds,
+  cornersOf: (node: SceneNode) => readonly Point[],
 ): readonly Id[] {
   const hits: Id[] = [];
   for (const node of scene.nodes) {
-    const b = boundsOf(node);
-    const touches =
-      b.minX < rect.maxX && rect.minX < b.maxX && b.minY < rect.maxY && rect.minY < b.maxY;
-    if (!touches) continue;
+    const corners = cornersOf(node);
+    const bounds = pointsBounds(corners);
+    if (
+      !bounds ||
+      bounds.minX >= rect.maxX ||
+      rect.minX >= bounds.maxX ||
+      bounds.minY >= rect.maxY ||
+      rect.minY >= bounds.maxY
+    )
+      continue;
     if (node.type === "core.section") {
-      const enclosed =
-        b.minX >= rect.minX && b.minY >= rect.minY && b.maxX <= rect.maxX && b.maxY <= rect.maxY;
+      const enclosed = corners.every(
+        ({ x, y }) => x >= rect.minX && x <= rect.maxX && y >= rect.minY && y <= rect.maxY,
+      );
       if (enclosed) hits.push(node.id);
       continue;
     }
-    hits.push(node.id);
+    if (touchesRotated(rect, corners)) hits.push(node.id);
   }
   return hits;
+}
+
+/** The AABB check covers the world axes. Check the two rotated rectangle axes as well. */
+function touchesRotated(rect: Bounds, corners: readonly Point[]): boolean {
+  const centre = { x: (rect.minX + rect.maxX) / 2, y: (rect.minY + rect.maxY) / 2 };
+  for (let i = 0; i < 2; i++) {
+    const a = corners[i],
+      b = corners[i + 1];
+    if (!a || !b) return false;
+    const nx = b.y - a.y,
+      ny = a.x - b.x;
+    const distances = corners.map((point) => nx * (point.x - centre.x) + ny * (point.y - centre.y));
+    const radius =
+      (Math.abs(nx) * (rect.maxX - rect.minX) + Math.abs(ny) * (rect.maxY - rect.minY)) / 2;
+    if (Math.min(...distances) > radius || Math.max(...distances) < -radius) return false;
+  }
+  return true;
 }
 
 /**
@@ -334,7 +362,13 @@ type TransformGesture =
 type Gesture =
   | { readonly kind: "move"; readonly items: readonly MoveItem[]; readonly start: Point }
   | TransformGesture
-  | { readonly kind: "marquee"; readonly start: Point; readonly base: readonly Id[] };
+  | {
+      readonly kind: "marquee";
+      readonly start: Point;
+      readonly base: readonly Id[];
+      readonly original: readonly Id[];
+      dragged?: boolean;
+    };
 
 const applySnap = (pose: Pose, snap: boolean, type: string): Pose =>
   snap && type !== "core.freehand" ? snapGridPose(pose) : pose;
@@ -395,23 +429,69 @@ export function createSelectTransformTool(options: {
     return { node, pose };
   };
 
+  const worldCorners = (
+    context: ToolContext,
+    scene: Scene,
+    node: SceneNode,
+    byId?: Map<Id, SceneNode>,
+  ): readonly Point[] => {
+    const shape = context.shape(node.type);
+    const local =
+      shape?.v === node.v
+        ? shape.geometry.bounds(node)
+        : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
+    const world = composeTransforms(
+      worldTransformOfNode(scene, node, byId),
+      poseToTransform(node.pose),
+    );
+    return poseCorners(local).map((point) => applyTransform(world, point));
+  };
   const boundsLookup =
     (context: ToolContext, scene: Scene) =>
     (node: SceneNode): Bounds => {
-      const shape = context.shape(node.type);
-      const local =
-        shape?.v === node.v
-          ? shape.geometry.bounds(node)
-          : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
-      const world = composeTransforms(
-        worldTransformOfNode(scene, node),
-        poseToTransform(node.pose),
-      );
-      return (
-        pointsBounds(poseCorners(local).map((point) => applyTransform(world, point))) ??
-        poseBounds(node.pose)
-      );
+      const corners = worldCorners(context, scene, node);
+      return pointsBounds(corners) ?? poseBounds(node.pose);
     };
+
+  const updateMarquee = (
+    context: ToolContext,
+    pointer: ToolPointer,
+    current: Extract<Gesture, { kind: "marquee" }>,
+    preview: boolean,
+  ): void => {
+    const { start } = current,
+      end = pointer.world;
+    const width = Math.abs(end.x - start.x),
+      height = Math.abs(end.y - start.y);
+    if (width * context.view.camera.zoom < 4 && height * context.view.camera.zoom < 4) {
+      // Leave click-only edge selection to the hit handler. A drag that returns
+      // to its start clears just the transient hits.
+      if (current.dragged) {
+        context.setView({ selection: current.base });
+        context.setPreview(null);
+      }
+      return;
+    }
+    current.dragged = true;
+    const rect = {
+      minX: Math.min(start.x, end.x),
+      minY: Math.min(start.y, end.y),
+      maxX: Math.max(start.x, end.x),
+      maxY: Math.max(start.y, end.y),
+    };
+    const scene = context.session.snapshot().scene;
+    const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+    const hits = marqueeSelection(scene, rect, (node) => worldCorners(context, scene, node, byId));
+    if (preview)
+      context.setPreview({
+        nodes: [],
+        edges: [],
+        marquee: { x: rect.minX, y: rect.minY, w: width, h: height },
+      });
+    context.setView({
+      selection: pointer.modifiers.shift ? [...new Set([...current.base, ...hits])] : hits,
+    });
+  };
 
   return {
     id: options.id,
@@ -464,12 +544,22 @@ export function createSelectTransformTool(options: {
           return;
         }
         // Shift on empty canvas extends the current selection with the marquee.
-        gesture = { kind: "marquee", start: pointer.world, base: [...context.view.selection] };
+        gesture = {
+          kind: "marquee",
+          start: pointer.world,
+          base: [...context.view.selection],
+          original: [...context.view.selection],
+        };
         return;
       }
       if (!node) {
+        gesture = {
+          kind: "marquee",
+          start: pointer.world,
+          base: [],
+          original: [...context.view.selection],
+        };
         context.setView({ selection: [] });
-        gesture = { kind: "marquee", start: pointer.world, base: [] };
         return;
       }
       // Clicking an object inside the multi-selection keeps it and moves the selection;
@@ -504,16 +594,7 @@ export function createSelectTransformTool(options: {
         return;
       }
       if (gesture.kind === "marquee") {
-        context.setPreview({
-          nodes: [],
-          edges: [],
-          marquee: {
-            x: Math.min(gesture.start.x, pointer.world.x),
-            y: Math.min(gesture.start.y, pointer.world.y),
-            w: Math.abs(pointer.world.x - gesture.start.x),
-            h: Math.abs(pointer.world.y - gesture.start.y),
-          },
-        });
+        updateMarquee(context, pointer, gesture, true);
         return;
       }
       context.setPreview({
@@ -531,20 +612,7 @@ export function createSelectTransformTool(options: {
       const scene = context.session.snapshot().scene;
       const boundsOf = boundsLookup(context, scene);
       if (current.kind === "marquee") {
-        // A click-sized marquee keeps the selection the press already set.
-        const width = Math.abs(pointer.world.x - current.start.x) * context.view.camera.zoom;
-        const height = Math.abs(pointer.world.y - current.start.y) * context.view.camera.zoom;
-        if (width < 4 && height < 4) return;
-        const rect: Bounds = {
-          minX: Math.min(current.start.x, pointer.world.x),
-          minY: Math.min(current.start.y, pointer.world.y),
-          maxX: Math.max(current.start.x, pointer.world.x),
-          maxY: Math.max(current.start.y, pointer.world.y),
-        };
-        const hits = marqueeSelection(scene, rect, boundsOf);
-        context.setView({
-          selection: pointer.modifiers.shift ? [...new Set([...current.base, ...hits])] : [...hits],
-        });
+        updateMarquee(context, pointer, current, false);
         return;
       }
       if (current.kind === "move") {
@@ -632,6 +700,7 @@ export function createSelectTransformTool(options: {
     cancel(context) {
       if (lastPointer) options.observe?.("cancel", lastPointer);
       lastPointer = null;
+      if (gesture?.kind === "marquee") context.setView({ selection: gesture.original });
       gesture = null;
       context.setPreview(null);
     },

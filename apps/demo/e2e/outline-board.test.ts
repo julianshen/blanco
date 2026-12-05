@@ -24,7 +24,7 @@ async function seed(page: Page) {
       if (!id) throw new Error(`Failed to create ${label}`);
       return id;
     }
-    const feedback = create("core.section", 700, 370, 340, 260, "Feedback");
+    const feedback = create("core.section", 700, 370, 340, 300, "Feedback");
     const planning = create("core.section", 630, 120, 280, 210, "Planning");
     hook.execute("core.group.enter", { id: planning });
     const lower = create("core.sticky", 40, 100, 100, 80, "Lower note");
@@ -199,7 +199,7 @@ test("R-28 G-19 hard rule 12: moving a frame carries its contents once", async (
   await expect.poll(() => parent(page, planning)).toBe(feedback);
   await expect.poll(() => parent(page, upper)).toBe(planning);
   await expect(row(page, "Section: Planning")).toHaveAccessibleDescription(/Frame: Feedback/u);
-  await expect(row(page, "Sticky note: Upper note")).toHaveAccessibleDescription(/X 740, Y 432/u);
+  await expect(row(page, "Sticky note: Upper note")).toHaveAccessibleDescription(/X 756, Y 448/u);
   await expect.poll(() => writes(page)).toBe(before + 3);
   await undo.click();
   await expect(row(page, "Section: Planning")).toHaveAccessibleDescription(/No frame/u);

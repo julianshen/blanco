@@ -34,8 +34,24 @@ export async function renderTheme(rawTokens) {
   return prettier.format(lines.join("\n"), { parser: "typescript" });
 }
 
+export async function renderFrameMetrics(tokens) {
+  const metrics = Object.fromEntries(
+    ["inset", "gap", "titleBand"].map((key) => [key, tokens.size["frame." + key].value]),
+  );
+  return prettier.format(
+    "// Generated from docs/design/tokens.json. Do not edit.\nexport const frameMetrics = " +
+      JSON.stringify(metrics) +
+      " as const;",
+    { parser: "typescript" },
+  );
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const raw = JSON.parse(fs.readFileSync(TOKENS_PATH, "utf8"));
+  fs.writeFileSync(
+    path.join(root, "packages/editor/src/frame-metrics.generated.ts"),
+    await renderFrameMetrics(raw),
+  );
   const output = await renderTheme(raw);
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });
   fs.writeFileSync(OUTPUT_PATH, output, "utf8");

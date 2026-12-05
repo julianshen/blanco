@@ -4,14 +4,13 @@ import { Dialog, DialogTitle } from "./ui/dialog";
 import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
 import type { Editor } from "@blanco/editor";
-import { applyTransform, worldToScreen } from "@blanco/geometry";
+import { revealWorkspace } from "./workspace-camera";
 import type { Id, SceneEdge, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { connectionName } from "./connection-inspector";
 import { CopyDraftText } from "./drafts";
 import { InspectorContent } from "./panels";
-import { nodeTransform } from "./phone-geometry";
 import type { PhoneInteraction } from "./phone-interaction";
 
 function scrollField(root: HTMLElement): void {
@@ -82,20 +81,7 @@ export function PhoneSheet({
     } else if (!root.contains(document.activeElement)) {
       title.current?.focus({ preventScroll: true });
     }
-    // Opening changes the usable viewport. Keep the inspected object's centre above the sheet.
-    const stage = root.closest("[data-blanco-board]")?.querySelector("[data-blanco-stage]");
-    const { nodes } = editor.session.snapshot().scene;
-    const selected = nodes.find((candidate) => candidate.id === target);
-    if (!stage || !selected || keyboard) return;
-    const stageTop = stage.getBoundingClientRect().top;
-    const bottom = root.getBoundingClientRect().top - stageTop - size.space["4"];
-    const world = applyTransform(nodeTransform(nodes, target), {
-      x: selected.pose.w / 2,
-      y: selected.pose.h / 2,
-    });
-    const centre = worldToScreen(editor.view().camera, world);
-    if (bottom > size["header.height"] && centre.y > bottom)
-      editor.execute("core.view.pan", { dx: 0, dy: bottom - centre.y }, "touch");
+    if (!keyboard && target) revealWorkspace(editor, root, target);
   }, [dialog, editor, focusText, hidden, keyboard, phone, sheet, target]);
   useLayoutEffect(() => {
     if (dialog && keyboard) scrollField(dialog);

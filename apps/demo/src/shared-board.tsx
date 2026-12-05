@@ -1,5 +1,6 @@
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
+import { BoardCamera } from "./board-camera";
 import { Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
 import { OUTBOX_OVERFLOW_MESSAGE } from "@blanco/shared-client";
@@ -528,6 +529,10 @@ function ActiveRoom({
         selectTool="core.select"
         gridPreferences={gridPreferences}
       >
+        <BoardCamera
+          shared
+          storageKey={JSON.stringify(["shared", route.origin, room, route.identity])}
+        />
         <ActivityHost session={session} moreTrigger={moreTrigger}>
           <SharedComments session={session} actorId={route.identity}>
             <div ref={surface}>

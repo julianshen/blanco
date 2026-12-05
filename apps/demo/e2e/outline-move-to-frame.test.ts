@@ -24,7 +24,7 @@ test("N7: outline Move to frame lands in free space inside the frame", async ({ 
     const t = window.__blancoTest!;
     t.execute("core.node.create", {
       type: "core.section",
-      pose: { x: 144, y: 287, w: 480, h: 320, r: 0 },
+      pose: { x: 144, y: 287, w: 560, h: 320, r: 0 },
       texts: { title: "Ideas" },
     });
     const section = window

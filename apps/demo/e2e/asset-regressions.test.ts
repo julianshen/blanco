@@ -1,7 +1,9 @@
+import { sampleImage } from "./image-sample";
 import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { writeNativeFile } from "@blanco/export";
 import type {} from "../src/index";
+const pixel = (page: Page) => page.locator("#board canvas").first().evaluate(sampleImage);
 
 async function openBlank(page: Page): Promise<void> {
   await page.goto("/");
@@ -10,13 +12,6 @@ async function openBlank(page: Page): Promise<void> {
 }
 const imageInput = (page: Page) => page.locator('input[aria-label="Insert image file"]');
 const scene = (page: Page) => page.evaluate(() => window.__blancoTest?.snapshot());
-const pixel = (page: Page) =>
-  page
-    .locator("#board canvas")
-    .first()
-    .evaluate((el) =>
-      Array.from((el as HTMLCanvasElement).getContext("2d")!.getImageData(60, 60, 1, 1).data),
-    );
 const green = [23, 197, 41, 255];
 async function fixture(page: Page, color = green, mimeType = "image/png") {
   const bytes = await page.evaluate(
@@ -220,7 +215,7 @@ test("RV30-03: same-stage recovery renders after a delayed IndexedDB commit", as
   await page.reload();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await expect.poll(async () => (await pixel(page))[3]).toBe(255);
-  expect(await pixel(page)).not.toEqual(green);
+  await expect.poll(() => pixel(page)).not.toEqual(green);
   expect((await scene(page))?.nodes).toHaveLength(1);
   await page.evaluate(() => {
     window.__blancoTest!.delayWrites();
@@ -237,7 +232,7 @@ test("RV30-03: same-stage recovery renders after a delayed IndexedDB commit", as
         ),
       ),
   );
-  expect(await pixel(page)).not.toEqual(green);
+  await expect.poll(() => pixel(page)).not.toEqual(green);
   await page.evaluate(() => {
     window.__blancoTest!.releaseWrites();
   });

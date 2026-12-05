@@ -1460,13 +1460,25 @@ async function expectSharedImage(page: Page): Promise<void> {
   const canvas = page.locator("#board canvas").first();
   await expect
     .poll(async () => {
-      const pixel = await canvas.evaluate((element) =>
-        Array.from(
-          (element as HTMLCanvasElement).getContext("2d")!.getImageData(60, 60, 1, 1).data,
-        ),
-      );
-      const [red = 0, green = 0, blue = 0, alpha = 0] = pixel;
-      return alpha === 255 && red < 40 && green > 190 && blue < 60;
+      return canvas.evaluate((element: HTMLCanvasElement) => {
+        // The image can be anywhere in the fitted view. Identify the fixture's
+        // opaque green pixels on the scene layer, including lossy WebP previews.
+        const data = element
+          .getContext("2d")!
+          .getImageData(0, 0, element.width, element.height).data;
+        let matches = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (
+            data[i + 3] === 255 &&
+            Math.abs(data[i]! - 23) < 10 &&
+            Math.abs(data[i + 1]! - 197) < 10 &&
+            Math.abs(data[i + 2]! - 41) < 10 &&
+            ++matches >= 4
+          )
+            return true;
+        }
+        return false;
+      });
     })
     .toBe(true);
 }

@@ -242,7 +242,7 @@ test("R-28 G-32 Q-02: Move to frame reparents the selected note without dragging
     const hook = window.__blancoTest;
     hook?.execute("core.node.create", {
       type: "core.section",
-      pose: { x: 250, y: 245, w: 100, h: 180 },
+      pose: { x: 250, y: 245, w: 220, h: 300 },
       texts: { title: "Ideas" },
     });
     hook?.execute("core.node.create", {

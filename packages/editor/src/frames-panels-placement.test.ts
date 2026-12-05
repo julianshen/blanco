@@ -69,14 +69,15 @@ it("G-19: reparenting preserves a position already inside the frame", () => {
   editor.dispose();
 });
 
-it("G-19: the first available row skips occupied children and puts pose and parent in one operation", () => {
+it("G-19, M4: the first available row sits in the content area with the member gap", () => {
   const { editor, submitted } = setup(20, 20);
   expect(editor.execute("core.node.moveToFrame", { id: "move", parent: "frame" }, "menu").ok).toBe(
     true,
   );
   expect(submitted).toHaveLength(1);
+  // Content area: title band 32 + inset 16, and a 24-unit gap past the member.
   expect(submitted[0]?.ops).toMatchObject([
-    { op: "node.place", id: "move", parentId: "frame", pose: { x: 100, y: 32 } },
+    { op: "node.place", id: "move", parentId: "frame", pose: { x: 124, y: 48 } },
   ]);
   editor.dispose();
 });

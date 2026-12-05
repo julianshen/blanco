@@ -1,3 +1,4 @@
+import { frameMetrics } from "./frame-metrics.generated";
 import {
   applyTransform,
   pointsBounds,
@@ -29,6 +30,9 @@ function footprint(context: CommandContext, node: SceneNode, pose: Pose): Bounds
   return bounds;
 }
 
+const overlaps = (a: Bounds, b: Bounds, gap = 0): boolean =>
+  a.minX < b.maxX + gap && b.minX - gap < a.maxX && a.minY < b.maxY + gap && b.minY - gap < a.maxY;
+
 function place(
   subject: Bounds,
   frame: Pose,
@@ -36,38 +40,41 @@ function place(
 ): { x: number; y: number } {
   const width = subject.maxX - subject.minX;
   const height = subject.maxY - subject.minY;
-  // A converted position that already fits the frame is kept only when it covers no member,
-  // otherwise the object would land on top of existing content. [N7]
+  const { inset, gap, titleBand } = frameMetrics;
+  const content = {
+    minX: inset,
+    minY: titleBand + inset,
+    maxX: frame.w - inset,
+    maxY: frame.h - inset,
+  };
+  // A converted position that already sits clear in the content area is kept; otherwise the
+  // object would land on the title band or on top of existing content. [N7, M4]
   if (
-    subject.minX >= 0 &&
-    subject.minY >= 0 &&
-    subject.maxX <= frame.w &&
-    subject.maxY <= frame.h &&
-    !occupied.some(
-      (other) =>
-        subject.minX < other.maxX &&
-        other.minX < subject.maxX &&
-        subject.minY < other.maxY &&
-        other.minY < subject.maxY,
-    )
+    subject.minX >= content.minX &&
+    subject.minY >= content.minY &&
+    subject.maxX <= content.maxX &&
+    subject.maxY <= content.maxY &&
+    !occupied.some((other) => overlaps(subject, other, gap))
   )
     return { x: 0, y: 0 };
 
-  // Scan the earliest viable row, using object edges as candidate starts.
-  const heading = height + 32 <= frame.h ? 32 : 0;
-  const rows = [...new Set([heading, ...occupied.map(({ maxY }) => Math.max(heading, maxY))])].sort(
-    (a, b) => a - b,
-  );
+  // Scan the earliest viable row of the content area, stepping clear of members with the gap.
+  const memberRows = occupied.map(({ minY }) => Math.max(content.minY, minY)).sort((a, b) => a - b);
+  const freeRows = occupied
+    .map(({ maxY }) => Math.max(content.minY, maxY + gap))
+    .sort((a, b) => a - b);
+  const rows = new Set([...memberRows, content.minY, ...freeRows]);
   const ordered = [...occupied].sort((a, b) => a.minX - b.minX);
   for (const y of rows) {
-    if (y + height > frame.h) break;
-    let x = 0;
+    if (y + height > content.maxY) continue;
+    let x = content.minX;
     for (const other of ordered) {
-      if (other.maxY <= y || other.minY >= y + height || other.maxX <= x) continue;
-      if (x + width <= other.minX) break;
-      x = other.maxX;
+      if (other.maxY + gap <= y || other.minY - gap >= y + height || other.maxX + gap <= x)
+        continue;
+      if (x + width <= other.minX - gap) break;
+      x = other.maxX + gap;
     }
-    if (x + width <= frame.w) return { x: x - subject.minX, y: y - subject.minY };
+    if (x + width <= content.maxX) return { x: x - subject.minX, y: y - subject.minY };
   }
   throw new CommandError("No free space inside this frame", "RULE_VIOLATION");
 }

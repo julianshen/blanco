@@ -1,3 +1,4 @@
+import { fitWorkspace, revealWorkspace } from "./workspace-camera";
 import {
   ArrowDown,
   ArrowLeft,
@@ -109,10 +110,13 @@ type MoreAvailability = ReturnType<typeof readMoreAvailability>;
 
 function PhoneActionButton({
   reason,
+  visibleReason,
   children,
   ...props
 }: {
   readonly reason?: string | undefined;
+  /** Show the reason as visible text inside the control, not only for assistive tech. [M3] */
+  readonly visibleReason?: boolean | undefined;
   readonly children: ReactNode;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -129,8 +133,13 @@ function PhoneActionButton({
         aria-describedby={reason !== undefined ? reasonId : undefined}
       >
         {children}
+        {reason !== undefined && visibleReason && (
+          <span className="blanco-phone-reason" id={reasonId}>
+            {reason}
+          </span>
+        )}
       </Button>
-      {reason !== undefined && (
+      {reason !== undefined && !visibleReason && (
         <span id={reasonId} hidden>
           {reason}
         </span>
@@ -297,6 +306,12 @@ function PhoneMenuSheet({
   const finish = (id: string, input: JsonValue, message?: string) => {
     if (!run(id, input, message)) return;
     phone.update({ menu: null });
+    if (id === MOVE_TO_FRAME && selected) {
+      const target = selected.id;
+      requestAnimationFrame(() => {
+        revealWorkspace(editor, container.current, target);
+      });
+    }
     focusBoard();
   };
   let entries: ReactNode;
@@ -575,6 +590,7 @@ function PhoneMenuSheet({
             <PhoneActionButton
               key={frame.id}
               reason={reasonFor(availability)}
+              visibleReason
               onClick={() => {
                 finish(MOVE_TO_FRAME, input, `Moved to ${sectionName(frame)}`);
               }}
@@ -904,7 +920,7 @@ function PhoneTools({
               className="blanco-phone-fit"
               type="button"
               onClick={() => {
-                run("core.view.fit", { target: "board" });
+                fitWorkspace(editor, root.current, "board");
               }}
             >
               <Icon icon={Maximize} /> Fit

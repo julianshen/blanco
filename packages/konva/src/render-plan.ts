@@ -8,6 +8,7 @@ import {
 } from "@blanco/model";
 import type { Camera, Preview } from "@blanco/editor";
 import { composeTransforms, poseToTransform, type Transform } from "@blanco/geometry";
+import { type as typography } from "@blanco/theme";
 import type { SceneIndex } from "./scene-index";
 
 export type DetailLevel = "full" | "summary" | "placeholder";
@@ -165,7 +166,11 @@ function detailFor(
   type: string,
 ): DetailLevel {
   if (!lookup(type)) return "placeholder";
-  if (camera.zoom < 0.4 && !editing.has(id)) return "summary";
+  // Core text paints body-sized glyphs. Keep them until their projected height
+  // drops below five CSS pixels, where the summary represents unreadable detail.
+  const summarize =
+    type === "core.text" ? camera.zoom * typography.body.size < 5 : camera.zoom < 0.4;
+  if (summarize && !editing.has(id)) return "summary";
   return "full";
 }
 

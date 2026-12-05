@@ -531,6 +531,11 @@ async function onCanvas(view: View, x: number, y: number): Promise<void> {
   else await view.page.mouse.click(point.x, point.y);
 }
 
+async function onBoardPoint(view: View, x: number, y: number): Promise<void> {
+  const camera = await view.page.evaluate(() => window.__blancoTest!.camera());
+  await onCanvas(view, x * camera.zoom + camera.offsetX, y * camera.zoom + camera.offsetY);
+}
+
 async function placed(
   view: View,
   before: Snapshot,
@@ -799,7 +804,7 @@ test("TASK-67: Table Move up reorders stable fields and keeps port endpoints", a
     const fields = tableFields(node);
     const [first, second] = fields;
     if (!first || !second) throw new Error("Orders fixture must have two or more fields");
-    await onCanvas(view, node.pose.x + 40, node.pose.y + 8);
+    await onBoardPoint(view, node.pose.x + 40, node.pose.y + 8);
     await press(
       view,
       panel(view)
@@ -882,7 +887,7 @@ test("TASK-67: two phone taps make a durable link between named Table field port
       expect(Math.min(node.pose.w, node.pose.h)).toBeGreaterThanOrEqual(44);
       const target = tableEntity.geometry.ports(node).find(({ id }) => id === port);
       if (!target) throw new Error(`Missing port ${port}`);
-      await onCanvas(view, node.pose.x + target.at.x, node.pose.y + target.at.y);
+      await onBoardPoint(view, node.pose.x + target.at.x, node.pose.y + target.at.y);
     }
     await tapPort("customers", from);
     await expect(page.getByRole("toolbar", { name: "Connector tools" })).toContainText(
@@ -985,7 +990,7 @@ test("TASK69-01: a two-axis Inspector move matches the drag in one transaction",
     await field(view, x, "131");
     if (view.phone) await press(view, inspector.getByRole("button", { name: "Done", exact: true }));
     else await onCanvas(view, 235, 320);
-    await onCanvas(view, 130, 207);
+    await onBoardPoint(view, 130, 207);
     await openPosition(view);
     await expect(x).toHaveValue("112");
     expect(await fixtureState(view.page, "demo")).toEqual(settled);
@@ -1109,11 +1114,15 @@ test("TASK69-05: Table Connector retains desktop field-port IDs for drag and cli
       { page, phone: false },
       page.getByRole("button", { name: "Connector", exact: true }),
     );
+    const camera = await page.evaluate(() => window.__blancoTest!.camera());
     const center = (id: string, portId: string): Point => {
       const node = record(before.scene, id);
       const port = tableEntity.geometry.ports(node).find(({ id }) => id === portId);
       if (!port) throw new Error(`Missing port ${portId}`);
-      return { x: node.pose.x + port.at.x, y: node.pose.y + port.at.y };
+      return {
+        x: (node.pose.x + port.at.x) * camera.zoom + camera.offsetX,
+        y: (node.pose.y + port.at.y) * camera.zoom + camera.offsetY,
+      };
     };
     const a = center("customers", fieldPortId("customer-email", "right"));
     const b = center("orders", fieldPortId("order-id", "left"));

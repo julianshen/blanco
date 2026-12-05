@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
-import { poseBounds } from "@blanco/geometry";
-import type { Bounds } from "@blanco/geometry";
-import type { Scene, SceneNode } from "@blanco/model";
+import { poseBounds, poseCorners, type Bounds } from "@blanco/geometry";
+import type { Point, Scene, SceneNode } from "@blanco/model";
 import { adoptionTarget, marqueeSelection, worldTransformOfParent } from "./select-transform";
 
 const pose = (over: Partial<SceneNode["pose"]>): SceneNode["pose"] => ({
@@ -38,8 +37,9 @@ const scene = (...nodes: readonly SceneNode[]): Scene => ({
   assets: [],
 });
 
-/** World AABB of the pose; the stub geometry the gesture helpers rely on. */
-const boundsOf = (n: SceneNode): Bounds => poseBounds(n.pose);
+/** World corners of the pose; the stub geometry the gesture helpers rely on. */
+const cornersOf = (n: SceneNode): readonly Point[] => poseCorners(n.pose);
+const boundsOf = (node: SceneNode): Bounds => poseBounds(node.pose);
 
 it("N2: the marquee selects non-section objects it touches", () => {
   const a = node({ id: "a", pose: pose({ x: 300, y: 300 }) });
@@ -47,7 +47,7 @@ it("N2: the marquee selects non-section objects it touches", () => {
   const hits = marqueeSelection(
     scene(a, b),
     { minX: 250, minY: 250, maxX: 340, maxY: 420 },
-    boundsOf,
+    cornersOf,
   );
   expect(hits).toEqual(["a"]);
 });
@@ -61,13 +61,13 @@ it("N2: the marquee selects a section only when the marquee fully encloses it", 
   const touched = marqueeSelection(
     scene(section),
     { minX: 380, minY: 180, maxX: 500, maxY: 300 },
-    boundsOf,
+    cornersOf,
   );
   expect(touched).toEqual([]);
   const enclosed = marqueeSelection(
     scene(section),
     { minX: 380, minY: 180, maxX: 780, maxY: 480 },
-    boundsOf,
+    cornersOf,
   );
   expect(enclosed).toEqual(["s"]);
 });

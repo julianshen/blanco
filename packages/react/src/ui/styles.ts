@@ -1,6 +1,11 @@
 import { breakpoint, color, shadow, size, type } from "@blanco/theme";
 
 export const uiCss = `
+.blanco-menu-reason {
+  display: block;
+  font-size: ${String(type.label.size)}px;
+  color: ${color["text.secondary"]};
+}
 [data-blanco-board] {
   --blanco-ui-target: ${String(size["target.min"])}px;
   --blanco-button-size: ${String(type.button.size)}px;

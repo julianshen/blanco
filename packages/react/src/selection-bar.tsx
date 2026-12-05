@@ -587,7 +587,12 @@ export function SelectionBar(): ReactNode {
               const { input, availability: available } = frameMove(editor, target.id, section.id);
               return menuItem(
                 `frame-${section.id}`,
-                sectionName(section),
+                <>
+                  {sectionName(section)}
+                  {!available.available && (
+                    <span className="blanco-menu-reason">{available.reason}</span>
+                  )}
+                </>,
                 !available.available,
                 () => {
                   announce(

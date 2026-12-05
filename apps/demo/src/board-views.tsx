@@ -29,6 +29,7 @@ import {
 import { OfflineStatus } from "./offline-status";
 import { splitNotePlugin, splitNoteTool } from "./split-note-tool";
 import "./board-views.css";
+import { BoardCamera } from "./board-camera";
 
 type Side = "left" | "right";
 type Layout = Side | "split";
@@ -176,6 +177,7 @@ interface ViewControl {
 }
 
 interface BoardViewsProps {
+  readonly boardId: string;
   readonly session: Session;
   readonly plugins: readonly Plugin[];
   readonly example: ExampleView;
@@ -197,6 +199,7 @@ function ExampleBoardProvider({
 
 /** Each pane owns one editor. The route owns the shared session. */
 export function BoardViews({
+  boardId,
   session,
   plugins,
   primary,
@@ -253,6 +256,7 @@ export function BoardViews({
             gridPreferences={gridPreferences}
             selectTool={leftTool}
           >
+            <BoardCamera storageKey={JSON.stringify(["local", boardId, "left"])} />
             <Probe side="left" />
             {primary(control("left"), leftTool)}
           </ExampleBoardProvider>
@@ -268,6 +272,7 @@ export function BoardViews({
             shortcuts={hostedShortcuts}
             selectTool={rightTool}
           >
+            <BoardCamera storageKey={JSON.stringify(["local", boardId, "right"])} />
             <Probe side="right" />
             <RightCanvas
               solo={layout === "right"}

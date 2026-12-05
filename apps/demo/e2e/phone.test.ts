@@ -57,15 +57,25 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   expect((await state()).scene?.nodes[0]?.pose).toEqual(first.pose);
   await toolbar.getByRole("button", { name: "Pan", exact: true }).click();
 
-  const camera = (await state()).camera;
-  if (!camera) throw new Error("Missing camera");
-  const tap = (x: number, y: number) =>
-    page.touchscreen.tap(x + camera.offsetX, y + camera.offsetY);
+  const project = async (x: number, y: number) => {
+    const camera = (await state()).camera;
+    if (!camera) throw new Error("Missing camera");
+    return {
+      x: x * camera.zoom + camera.offsetX,
+      y: y * camera.zoom + camera.offsetY,
+      zoom: camera.zoom,
+    };
+  };
+  const tap = async (x: number, y: number) => {
+    const point = await project(x, y);
+    await page.touchscreen.tap(point.x, point.y);
+  };
   await tap(110, 157);
   const sheet = page.getByRole("dialog", { name: /First stop/ });
   await expect(sheet).toBeVisible();
   expect((await state()).selection).toEqual([first.id]);
-  await drag(110 + camera.offsetX, 157 + camera.offsetY, 30, 12);
+  const point = await project(110, 157);
+  await drag(point.x, point.y, 30 * point.zoom, 12 * point.zoom);
   await expect.poll(async () => (await state()).scene?.nodes[0]?.pose.x).toBe(first.pose.x + 30);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 

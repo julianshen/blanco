@@ -109,9 +109,12 @@ export const phoneCss = `
   border-radius: var(--phone-radius);
 }
 .blanco-phone-selection > button { flex: 1; }
-.blanco-phone[data-selection-bar="true"] .blanco-phone-fit { display: none; }
-.blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu)) {
+.blanco-phone[data-selection-bar="true"] .blanco-phone-fit {
+  /* M10: Fit stays a 44 px target next to the selection bar instead of being hidden. */
   inset-block-end: calc(var(--phone-bar-height) + var(--phone-target) + 12px);
+}
+.blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu)) {
+  inset-block-end: calc(var(--phone-bar-height) + 2 * var(--phone-target) + 16px);
 }
 .blanco-phone :is(button, a, input, textarea, select, summary, [role="button"], [role="option"]) {
   min-width: var(--phone-target);
@@ -314,6 +317,11 @@ export const phoneCss = `
   inset-inline-end: 4px;
   color: ${color["text.link"]};
   font-size: ${String(type.caption.size)}px;
+}
+.blanco-phone-reason {
+  display: block;
+  font-size: ${String(type.caption.size)}px;
+  color: ${color["text.secondary"]};
 }
 .blanco-phone-tool-reason {
   grid-column: 1 / -1;

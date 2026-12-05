@@ -22,3 +22,4 @@ export { sectionGroups, sectionPosition, type SectionGroup } from "./sections";
 export { defaultGrid, snapGridPose, type GridPreferences } from "@blanco/geometry";
 export { connectorPorts, endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 export { copiedNodeIds, copiedEdges } from "./copy-selection";
+export { fitCamera } from "./camera-fit";

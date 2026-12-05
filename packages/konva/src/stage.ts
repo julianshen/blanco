@@ -773,6 +773,12 @@ export function createStage(
   observer.observe(container);
   editor.setViewport(viewport);
   options.onViewport?.(viewport);
+  // Pointer handlers own canvas taps. A compatibility click can otherwise land
+  // on a sheet that opened under the finger during the same gesture.
+  const finishTouch = (event: TouchEvent): void => {
+    if (event.target instanceof HTMLCanvasElement && event.cancelable) event.preventDefault();
+  };
+  container.addEventListener("touchend", finishTouch, { passive: false });
   container.addEventListener("pointerdown", down);
   container.addEventListener("pointermove", move);
   container.addEventListener("pointerleave", leave);
@@ -816,6 +822,7 @@ export function createStage(
       stopPresence?.();
       observer.disconnect();
       for (const cleanup of cleanups) cleanup();
+      container.removeEventListener("touchend", finishTouch);
       container.removeEventListener("pointerdown", down);
       container.removeEventListener("pointermove", move);
       container.removeEventListener("pointerleave", leave);

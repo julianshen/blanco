@@ -25,6 +25,8 @@ test("A-09: the generated board has 10,000 objects and 300 visible at the start"
     const hook = window.__blancoTest;
     const stage = document.querySelector<HTMLElement>("[data-blanco-stage]");
     if (!hook || !stage) throw new Error("The board is not ready");
+    // The benchmark specifies its 100% start position. A fresh import now fits the whole board.
+    hook.execute("core.view.set", { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: [] });
     const camera = hook.camera();
     const width = stage.clientWidth;
     const height = stage.clientHeight;

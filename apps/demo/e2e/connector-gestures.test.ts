@@ -276,7 +276,11 @@ test("G-21 and G-22 hard rule 12: phone opens the target list and taps beside a 
     await saved(page);
     const customers = (await state(page)).scene.nodes.find(({ id }) => id === "customers");
     if (!customers) throw new Error("Missing Customers table");
-    await page.touchscreen.tap(customers.pose.x + 40, customers.pose.y + 60);
+    const camera = await page.evaluate(() => window.__blancoTest!.camera());
+    await page.touchscreen.tap(
+      (customers.pose.x + 40) * camera.zoom + camera.offsetX,
+      (customers.pose.y + 60) * camera.zoom + camera.offsetY,
+    );
     await expect.poll(async () => (await state(page)).selection).toEqual([customers.id]);
     await page.getByRole("button", { name: "More selection actions" }).tap({ timeout: 5000 });
     await page.getByRole("button", { name: "Connect to…", exact: true }).tap();
