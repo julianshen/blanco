@@ -124,7 +124,7 @@ test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
   );
 });
 
-test("R-28 G-31 Q-02: hiding Comment keeps each shared dock slot fixed", async ({
+test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", async ({
   page,
   browser,
 }) => {
@@ -154,9 +154,19 @@ test("R-28 G-31 Q-02: hiding Comment keeps each shared dock slot fixed", async (
     await expect(comment).toBeVisible();
     expect((await rect(comment)).height).toBeGreaterThanOrEqual(44);
     for (const name of ["Select", "Sticky", "More"]) {
-      const slot = (candidate: Page) => tools(candidate).getByRole("button", { name, exact: true });
-      expect(await rect(slot(page))).toEqual(await rect(slot(member)));
+      expect(
+        (await rect(tools(page).getByRole("button", { name, exact: true }))).height,
+      ).toBeGreaterThanOrEqual(44);
+      expect(
+        (await rect(tools(member).getByRole("button", { name, exact: true }))).height,
+      ).toBeGreaterThanOrEqual(44);
     }
+    const localSticky = await rect(
+      tools(page).getByRole("button", { name: "Sticky", exact: true }),
+    );
+    const localMore = await rect(tools(page).getByRole("button", { name: "More", exact: true }));
+    expect(localMore.x - (localSticky.x + localSticky.width)).toBeLessThan(localSticky.width / 2);
+
     await member.goto(
       `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=viewer`,
     );
@@ -164,8 +174,10 @@ test("R-28 G-31 Q-02: hiding Comment keeps each shared dock slot fixed", async (
     await expect(comment).toHaveCount(0);
     const sticky = tools(member).getByRole("button", { name: "Sticky", exact: true });
     await expect(sticky).toBeDisabled();
-    expect(await rect(sticky)).toEqual(
-      await rect(tools(page).getByRole("button", { name: "Sticky", exact: true })),
+    const viewerSticky = await rect(sticky);
+    const viewerMore = await rect(tools(member).getByRole("button", { name: "More", exact: true }));
+    expect(viewerMore.x - (viewerSticky.x + viewerSticky.width)).toBeLessThan(
+      viewerSticky.width / 2,
     );
     await member.close();
   } finally {

@@ -214,6 +214,7 @@ export function BoardRoot({
     ...searchController,
     open() {
       if (sectionsController.mode !== "closed") sectionsController.dismiss?.();
+      setInspectorMode("closed");
       beforePanel("search");
       searchController.open();
     },
@@ -639,6 +640,7 @@ export function BoardRoot({
                 value={{
                   mode: inspectorMode,
                   show: () => {
+                    if (searchController.state) searchController.dismiss?.();
                     setInspectorMode("manual");
                   },
                   close: () => {

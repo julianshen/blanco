@@ -198,6 +198,19 @@ export function SelectionBar(): ReactNode {
   const preview = usePreview(editor);
   const bar = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLElement | null>(null);
+  const returnToStage = useRef(false);
+  const focusStage = (): void => {
+    bar.current
+      ?.closest("[data-blanco-board]")
+      ?.querySelector<HTMLElement>("[data-blanco-stage]")
+      ?.focus({ preventScroll: true });
+  };
+  const closeMenuToStage = (event: Event): void => {
+    if (!returnToStage.current) return;
+    returnToStage.current = false;
+    event.preventDefault();
+    focusStage();
+  };
   const [customOpen, setCustomOpen] = useState(false);
   const [sourceId, setSourceId] = useState<Id>();
   const [connection, setConnection] = useState<{ readonly id: Id; readonly name: string }>();
@@ -384,6 +397,7 @@ export function SelectionBar(): ReactNode {
         <Menu
           label="Fill"
           placement="header"
+          onCloseAutoFocus={closeMenuToStage}
           trigger={
             <Button variant="ghost" aria-label="Fill" title="Fill">
               <Icon icon={PaintBucket} />
@@ -399,7 +413,10 @@ export function SelectionBar(): ReactNode {
             opacity={current("fillOpacity")}
             supportsPattern={pattern}
             supportsCustom={supportsCustom}
-            apply={applyFill}
+            apply={(field, value) => {
+              returnToStage.current = true;
+              applyFill(field, value);
+            }}
             openCustom={() => {
               dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
               setCustomOpen(true);
@@ -451,6 +468,7 @@ export function SelectionBar(): ReactNode {
         <Menu
           label="Align"
           placement="header"
+          onCloseAutoFocus={closeMenuToStage}
           trigger={
             <Button variant="ghost" aria-label="Align" title="Align">
               <Icon icon={AlignLeft} />
@@ -465,6 +483,7 @@ export function SelectionBar(): ReactNode {
               label,
               !available.available,
               () => {
+                returnToStage.current = true;
                 editor.execute("core.arrange.align", { ids, mode }, "menu");
               },
               available.available ? undefined : available.reason,
@@ -477,6 +496,7 @@ export function SelectionBar(): ReactNode {
               label,
               !available.available,
               () => {
+                returnToStage.current = true;
                 editor.execute("core.arrange.distribute", { ids, mode }, "menu");
               },
               available.available ? undefined : available.reason,
@@ -561,6 +581,7 @@ export function SelectionBar(): ReactNode {
         <Menu
           label="More"
           placement="header"
+          onCloseAutoFocus={closeMenuToStage}
           trigger={
             <Button variant="ghost" aria-label="More" title="More">
               <Icon icon={Ellipsis} />
@@ -573,6 +594,7 @@ export function SelectionBar(): ReactNode {
             "Duplicate",
             !duplicate.available,
             () => {
+              returnToStage.current = true;
               const result = editor.execute("core.node.duplicate", { ids }, "menu");
               announce(
                 result.ok ? `Duplicated ${objects(result.value.affected.length)}` : "",
@@ -595,6 +617,7 @@ export function SelectionBar(): ReactNode {
                 </>,
                 !available.available,
                 () => {
+                  returnToStage.current = true;
                   announce(
                     `Moved to ${sectionName(section)}`,
                     editor.execute(MOVE_TO_FRAME, input, "menu"),
@@ -640,6 +663,7 @@ export function SelectionBar(): ReactNode {
             allLocked ? "Unlock" : "Lock",
             !lock.available,
             () => {
+              returnToStage.current = true;
               announce(
                 `${allLocked ? "Unlocked" : "Locked"} ${objects(ids.length)}`,
                 editor.execute("core.lock.set", { ids, locked: !allLocked }, "menu"),
@@ -652,6 +676,7 @@ export function SelectionBar(): ReactNode {
             "Delete",
             !remove.available,
             () => {
+              returnToStage.current = true;
               announce(
                 `Deleted ${objects(ids.length)}`,
                 editor.execute("core.node.delete", { ids }, "menu"),

@@ -10,6 +10,7 @@ export function Menu({
   placement = "rail",
   within = "[data-blanco-board]",
   onOpenChange,
+  onCloseAutoFocus,
 }: {
   readonly trigger: ReactElement;
   readonly label: string;
@@ -18,6 +19,7 @@ export function Menu({
   readonly placement?: "rail" | "header" | "dock";
   readonly within?: string;
   readonly onOpenChange?: (open: boolean) => void;
+  readonly onCloseAutoFocus?: (event: Event) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const changeOpen = (value: boolean) => {
@@ -63,7 +65,8 @@ export function Menu({
             aria-label={label}
             aria-labelledby={undefined}
             onCloseAutoFocus={(event) => {
-              if (placement !== "header" || !anchor) return;
+              onCloseAutoFocus?.(event);
+              if (event.defaultPrevented || placement !== "header" || !anchor) return;
               const { activeElement, body } = anchor.ownerDocument;
               if (activeElement !== body && activeElement !== anchor) event.preventDefault();
             }}

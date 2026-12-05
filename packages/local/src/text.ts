@@ -29,13 +29,14 @@ function read(scene: Scene, at: TextAddress): string | undefined {
  */
 export function createTextBindings(
   snapshot: () => Scene,
-  submit: (ops: readonly Op[], range: TextRange) => Result<Receipt>,
+  submit: (ops: readonly Op[], range: TextRange, undoGroup: string) => Result<Receipt>,
 ): {
   bind(at: TextAddress): TextBinding;
   update(before: Scene, after: Scene, source: ChangeSource, range?: TextRange): void;
   close(): void;
 } {
   let next = 0,
+    nextBinding = 0,
     closed = false;
   const anchors = new Map<string, { key: string; index: number | null }>();
   const fields = new Map<
@@ -45,6 +46,7 @@ export function createTextBindings(
   return {
     bind: (at) => {
       const key = keyOf(at);
+      const undoGroup = `text:${String(++nextBinding)}`;
       let field = fields.get(key);
       if (!field) {
         field = { at, listeners: new Set() };
@@ -89,6 +91,7 @@ export function createTextBindings(
               },
             ],
             { key, from, to, inserted: text.length },
+            undoGroup,
           );
         },
         subscribe: (listener) => {

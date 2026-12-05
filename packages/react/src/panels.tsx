@@ -485,6 +485,7 @@ function TextField({
   const readonlyField = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
+  const [editSession, setEditSession] = useState(0);
   const address: NodeTextAddress | null = useMemo(() => {
     try {
       const parsed = parseTextKey(node.id, textKeyName, "node");
@@ -516,11 +517,12 @@ function TextField({
       () => undefined,
       {
         autofocus: false,
+        idleMs: 16,
         ...(presence ? { presence } : {}),
         isDeleted: () => !!editor.session.drafts && !nodeExists(editor, node.id),
       },
     );
-  }, [address, deleted, editor, node.id, presence, writable]);
+  }, [address, deleted, editSession, editor, node.id, presence, writable]);
 
   if (!writable && !deleted)
     return (
@@ -553,6 +555,7 @@ function TextField({
           }}
           onBlur={() => {
             setFocused(false);
+            setEditSession((n) => n + 1);
           }}
         />
       </label>

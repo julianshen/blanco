@@ -210,7 +210,7 @@ function makeSession(
   };
   const bindings = createTextBindings(
     () => scene,
-    (ops, range) => submit(ops, undefined, range),
+    (ops, range, undoGroup) => submit(ops, { undoGroup }, range),
   );
   const notify = (
     before: Scene,

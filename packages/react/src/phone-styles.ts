@@ -70,12 +70,9 @@ export const phoneCss = `
 }
 .blanco-phone .blanco-phone-dock {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
-.blanco-phone-select { grid-column: 1; }
-.blanco-phone-sticky { grid-column: 2; }
-.blanco-phone-comment { grid-column: 3; }
-.blanco-phone-more { grid-column: 4; grid-row: 1; }
 .blanco-phone .blanco-phone-dock > button {
   block-size: var(--phone-target);
   display: grid;
