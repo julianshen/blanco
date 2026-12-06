@@ -10,9 +10,11 @@ export function Tooltip({
   children,
   label,
   accessibleLabel,
+  shortcut,
 }: {
   readonly children: ReactElement;
   readonly label: string;
+  readonly shortcut?: string | undefined;
   readonly accessibleLabel?: string;
 }): ReactNode {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -37,7 +39,15 @@ export function Tooltip({
             }
             sideOffset={size.space["2"]}
           >
-            {label}
+            {shortcut && label.includes(shortcut) ? (
+              <>
+                {label.slice(0, label.lastIndexOf(shortcut))}
+                <kbd>{shortcut}</kbd>
+                {label.slice(label.lastIndexOf(shortcut) + shortcut.length)}
+              </>
+            ) : (
+              label
+            )}
           </Primitive.Content>
         </Primitive.Portal>
       )}

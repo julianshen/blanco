@@ -102,7 +102,7 @@ function revealOutline(editor: Editor, root: RefObject<HTMLDivElement | null>): 
   if (!stage || stage.clientWidth <= 0) return;
   const scene = editor.session.snapshot().scene;
   const view = editor.view();
-  const ids = view.selection.length ? view.selection : scene.nodes.map(({ id }) => id);
+  const ids = scene.nodes.map(({ id }) => id);
   const bounds = outlineBounds(editor, scene, ids);
   if (!bounds) return;
   const camera = view.camera;
@@ -160,7 +160,9 @@ export function useSectionsController(
     outlineCamera.current = next === "outline" ? { ...editor.view().camera } : null;
     setPanel(next);
     setLocation({ target: null });
-    if (next === "outline" && !phone) revealOutline(editor, root);
+    // Without a selected object, retain the board overview. Selected objects use the measured panel bounds.
+    if (next === "outline" && !phone && !editor.view().selection.length)
+      revealOutline(editor, root);
   };
   const close = (focus: boolean): void => {
     if (cursor) {

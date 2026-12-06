@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene } from "@blanco/model";
 import { stepLifeline, type LifelineDirection } from "./lifeline-placement";
-import { useBoundConfirmation, useBoundText, type PanelProps } from "@blanco/react";
+import { Input, Select, useBoundConfirmation, useBoundText, type PanelProps } from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
 import {
   EVENT,
@@ -42,7 +42,7 @@ function SequenceTextInput({
     <div style={labelCss}>
       <label style={labelCss}>
         <span>{label}</span>
-        <input
+        <Input
           key={text.key}
           ref={text.ref}
           type="text"
@@ -232,7 +232,7 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
           />
           <label style={labelCss}>
             <span>Kind</span>
-            <select
+            <Select
               value={eventKind(node)}
               disabled={!writable}
               onChange={(e) => {
@@ -242,11 +242,11 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
               <option value="sync">Synchronous call</option>
               <option value="async">Asynchronous message</option>
               <option value="return">Return</option>
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Source</span>
-            <select
+            <Select
               value={
                 typeof node.props["fromParticipantId"] === "string"
                   ? node.props["fromParticipantId"]
@@ -262,11 +262,11 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
                   {p.texts["name"] ?? p.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Target</span>
-            <select
+            <Select
               value={
                 typeof node.props["toParticipantId"] === "string"
                   ? node.props["toParticipantId"]
@@ -282,11 +282,11 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
                   {p.texts["name"] ?? p.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Fragment</span>
-            <select
+            <Select
               value={node.parentId ?? ""}
               disabled={!writable}
               onChange={(e) => {
@@ -299,7 +299,7 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
                   {fragmentTitle(f)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {confirmExit && (
             <div

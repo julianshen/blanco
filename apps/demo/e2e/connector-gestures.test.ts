@@ -184,10 +184,12 @@ test("G-21 hard rule 12: Connect to opens a named, keyboard-operable list", asyn
   const before = (await state(page)).writes;
   await page.keyboard.press("Alt+Enter");
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "Edit selected text" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(
     page
       .getByRole("toolbar", { name: "Selection style" })
-      .getByRole("button", { name: "More", exact: true }),
+      .getByRole("button", { name: "Selection actions", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("c");
@@ -237,7 +239,7 @@ test("N12 G-22 C-04: deleting a node removes its connector and Undo restores bot
   const beforeDelete = await state(page);
   await page
     .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect.poll(async () => (await state(page)).scene.edges).toEqual([]);
@@ -327,7 +329,7 @@ test("G-21 hard rule 6: Connect to preselects the source and accepts a click on 
   const before = (await state(page)).writes;
   await page
     .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Connect to…" }).click();
   await click(page, centre(rectangle.pose));
@@ -546,7 +548,7 @@ for (const action of ["shortcut", "paste", "menu"] as const) {
     } else if (action === "menu") {
       await page
         .getByRole("toolbar", { name: "Selection style" })
-        .getByRole("button", { name: "More", exact: true })
+        .getByRole("button", { name: "Selection actions", exact: true })
         .click();
       await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
     } else await page.keyboard.press("ControlOrMeta+d");
@@ -575,7 +577,7 @@ for (const action of ["shortcut", "paste", "menu"] as const) {
       await page.keyboard.up("Shift");
       await page
         .getByRole("toolbar", { name: "Selection style" })
-        .getByRole("button", { name: "More", exact: true })
+        .getByRole("button", { name: "Selection actions", exact: true })
         .click();
       await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
       await expect(page.getByText("Duplicated 3 objects", { exact: true })).toBeVisible();
@@ -625,7 +627,7 @@ test("M2: a locked receiver leaves the end free even over its explicit port", as
   await click(page, centre(rectangle.pose));
   await page
     .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Lock", exact: true }).click();
   await expect.poll(async () => (await node(page, "core.rect")).locked).toBe(true);

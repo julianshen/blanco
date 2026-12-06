@@ -342,6 +342,7 @@ test("TASK52-02: phone lifeline placement matches a timeline drag and explains t
     await mobile.goto("/e2e/sequence.html");
     await select(mobile, "p-db");
     const sheet = mobile.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Expand sheet" }).tap();
     await expect(sheet.getByRole("textbox", { name: "Participant" })).toHaveValue("DB");
     const left = sheet.getByRole("button", { name: "Move left", exact: true });
     const right = sheet.getByRole("button", { name: "Move right", exact: true });

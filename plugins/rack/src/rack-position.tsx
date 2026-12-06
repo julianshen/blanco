@@ -1,3 +1,4 @@
+import { Input } from "@blanco/react";
 import type { Editor } from "@blanco/editor";
 import type { SceneNode } from "@blanco/model";
 import { MOVE } from "./rack-data";
@@ -67,7 +68,7 @@ export function RackPosition({
       {(["x", "y"] as const).map((axis) => (
         <label key={axis} style={{ display: "grid", gap: size.space["1"] }}>
           {axis.toUpperCase()}
-          <input
+          <Input
             type="text"
             inputMode="decimal"
             readOnly={!writable}

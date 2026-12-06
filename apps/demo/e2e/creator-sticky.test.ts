@@ -31,6 +31,7 @@ async function picture(page: Page, format: "SVG" | "PNG", shared = false): Promi
   }
   const ready = page.waitForEvent("download");
   await page.getByRole("button", { name: format, exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   return readFile(await (await ready).path());
 }
 

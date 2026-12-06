@@ -3,16 +3,20 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import type { CommandOutcome, Editor } from "@blanco/editor";
-import { color, shadow, size, type as typography } from "@blanco/theme";
+import { color, motion, shadow, size, type as typography } from "@blanco/theme";
+import { boardElements } from "./board-dom";
+import { observePlacement, freePlace, occupiedBounds } from "./floating-placement";
 import { Button } from "./ui/button";
 
 /** [draft] A completed action's confirmation. Undo is offered only when history can still reverse it. */
 export interface Notice {
+  readonly priority?: "polite" | "assertive";
   readonly message: string;
   readonly undo?: (() => boolean) | undefined;
   readonly valid?: (() => boolean) | undefined;
@@ -21,7 +25,7 @@ export interface Notice {
 
 export type Notify = (
   message: string,
-  options?: Pick<Notice, "undo" | "valid" | "subscribe">,
+  options?: Pick<Notice, "undo" | "valid" | "subscribe" | "priority">,
 ) => void;
 
 interface StoredNotice extends Notice {
@@ -31,54 +35,15 @@ interface StoredNotice extends Notice {
 const NotificationContext = createContext<Notify | null>(null);
 
 const ignore: Notify = () => undefined;
-const DISMISS_AFTER_MS = 5_000;
-
 const notificationCss = `
-.blanco-notification {
-  position: absolute;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: ${String(size.space["2"])}px;
-  max-inline-size: min(28rem, calc(100% - 2 * ${String(size.space["3"])}px));
-  padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
-  border: 1px solid ${color["border.subtle"]};
-  border-radius: ${String(size.radius.lg)}px;
-  background: ${color["surface.panel"]};
-  box-shadow: ${shadow.float};
-  color: ${color["text.primary"]};
-  font-size: ${String(typography.body.size)}px;
-  line-height: ${String(typography.body.lineHeight)};
-  inset-block-end: calc(var(--blanco-shell-inset) + var(--blanco-ui-target) + 2 * var(--blanco-shell-gap));
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
-}
-.blanco-notification [role="status"] {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-.blanco-notification .blanco-ui-button {
-  flex: none;
-  min-block-size: ${String(size["target.desktop"])}px;
-}
-[data-blanco-phone] .blanco-notification {
-  inset-block-end: calc(var(--phone-bar-height) + var(--phone-space));
-  inset-inline: max(var(--phone-space), env(safe-area-inset-left, 0px))
-    max(var(--phone-space), env(safe-area-inset-right, 0px));
-  max-inline-size: none;
-  transform: none;
-}
-[data-blanco-phone] .blanco-notification .blanco-ui-button {
-  min-block-size: ${String(size["target.min"])}px;
-  min-inline-size: ${String(size["target.min"])}px;
-}
-[data-blanco-phone] .blanco-root:has(.blanco-phone-sheet) .blanco-notification {
-  inset-block-start: calc(${String(size["header.height"])}px + env(safe-area-inset-top, 0px) + ${String(size.space["2"])}px);
-  inset-block-end: auto;
-}
+.blanco-notification-lane { position:absolute; z-index:5; display:grid; gap:${String(size.space["1"])}px; justify-items:center; width:max-content; max-width:calc(100% - ${String(2 * size.space["3"])}px); }
+.blanco-notification { box-sizing:border-box; display:flex; align-items:center; gap:${String(size.space["2"])}px; min-height:${String(size["target.desktop"])}px; width:max-content; max-width:100%; padding:0 ${String(size.space["3"])}px; border-radius:${String(size.radius.lg)}px; background:${color["surface.inverse"]}; color:${color["text.onInverse"]}; box-shadow:${shadow.float}; font-size:${String(typography.body.size)}px; }
+.blanco-notification span { min-width:0; overflow-wrap:anywhere; }
+[data-blanco-board] .blanco-notification .blanco-ui-button {min-height:${String(size["target.desktop"])}px; color:${color["text.linkOnInverse"]};}
+[data-blanco-phone] .blanco-notification .blanco-ui-button {min-height:${String(size["target.min"])}px;}
 `;
 
-/** [draft] One polite live region and one dismissible notice per board. [R-28 G-12, guide p5] */
+/** Board-local feedback, with independent expiry and undo validity for the two newest notices. */
 export function Notifications({
   children,
   onNotifyReady,
@@ -86,59 +51,76 @@ export function Notifications({
   readonly children: ReactNode;
   readonly onNotifyReady?: ((notify: Notify) => void) | undefined;
 }): ReactNode {
-  const [notice, setNotice] = useState<StoredNotice | null>(null);
+  const [notices, setNotices] = useState<readonly StoredNotice[]>([]);
   const sequence = useRef(0);
+  const lane = useRef<HTMLDivElement>(null);
   const notify = useCallback<Notify>((message, options) => {
-    sequence.current += 1;
-    setNotice({
-      id: sequence.current,
-      message,
-      ...(options?.undo ? { undo: options.undo } : {}),
-      ...(options?.valid ? { valid: options.valid } : {}),
-      ...(options?.subscribe ? { subscribe: options.subscribe } : {}),
-    });
+    const notice = { id: ++sequence.current, message, ...options };
+    setNotices((previous) => [...previous.slice(-1), notice]);
+  }, []);
+  const dismiss = useCallback((id: number) => {
+    setNotices((old) => old.filter((n) => n.id !== id));
   }, []);
   useEffect(() => {
     onNotifyReady?.(notify);
   }, [notify, onNotifyReady]);
   useEffect(() => {
-    if (!notice) return;
-    const current = notice.id;
-    const timer = setTimeout(() => {
-      setNotice((value) => (value?.id === current ? null : value));
-    }, DISMISS_AFTER_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [notice]);
-  useEffect(() => {
-    if (!notice?.subscribe || !notice.valid) return;
-    const current = notice.id;
-    const isValid = notice.valid;
-    return notice.subscribe(() => {
-      if (!isValid()) {
-        setNotice((value) => (value?.id === current ? null : value));
-      }
-    });
-  }, [notice]);
-  useEffect(() => {
-    if (!notice) return;
-    const dismiss = (event: globalThis.KeyboardEvent): void => {
+    if (!notices.length) return;
+    const close = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.key !== "Escape") return;
-      setNotice(null);
+      const board = lane.current?.closest<HTMLElement>("[data-blanco-board]");
+      if (
+        board &&
+        (board.querySelector('[role="menu"],[role="dialog"]') ||
+          (event.target instanceof Element &&
+            event.target.closest("[data-blanco-board]") !== board))
+      )
+        return;
+      setNotices((old) => old.slice(0, -1));
     };
-    globalThis.addEventListener("keydown", dismiss);
+    window.addEventListener("keydown", close);
     return () => {
-      globalThis.removeEventListener("keydown", dismiss);
+      window.removeEventListener("keydown", close);
     };
-  }, [notice]);
-  const dismiss = useCallback(() => {
-    setNotice(null);
-  }, []);
+  }, [notices.length]);
+  useLayoutEffect(() => {
+    const element = lane.current,
+      board = element?.closest<HTMLElement>("[data-blanco-board]");
+    if (!element || !board?.clientWidth) return;
+    return observePlacement(board, element, () => {
+      const viewport = board.getBoundingClientRect(),
+        width = element.offsetWidth,
+        height = element.offsetHeight;
+      const docks = boardElements(board, ".blanco-dock,.blanco-phone-bar,.blanco-phone-selection")
+        .map((i) => i.getBoundingClientRect())
+        .filter((r) => r.width && r.height);
+      const open = !!board.querySelector(
+        '.blanco-dock [aria-expanded="true"],.blanco-phone-sheet,.blanco-phone-menu,[data-blanco-phone-more][aria-expanded="true"]',
+      );
+      const target = {
+        x: viewport.x + (viewport.width - width) / 2,
+        y: open
+          ? viewport.y + size["chrome.inset"] + size.space["3"]
+          : Math.min(viewport.bottom, ...docks.map((r) => r.top)) - height - size.space["3"],
+        width,
+        height,
+      };
+      const result = freePlace(viewport, target, occupiedBounds(board, element));
+      element.style.left = String((result?.x ?? target.x) - viewport.x) + "px";
+      element.style.top = String((result?.y ?? target.y) - viewport.y) + "px";
+    });
+  }, [notices.length]);
   return (
     <NotificationContext.Provider value={notify}>
       {children}
-      {notice && <NotificationView notice={notice} dismiss={dismiss} />}
+      {notices.length > 0 && (
+        <div ref={lane} className="blanco-notification-lane">
+          <style>{notificationCss}</style>
+          {notices.map((notice) => (
+            <NotificationView key={notice.id} notice={notice} dismiss={dismiss} />
+          ))}
+        </div>
+      )}
     </NotificationContext.Provider>
   );
 }
@@ -148,12 +130,45 @@ function NotificationView({
   dismiss,
 }: {
   readonly notice: StoredNotice;
-  readonly dismiss: () => void;
+  readonly dismiss: (id: number) => void;
 }): ReactNode {
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (paused) return;
+    const timer = setTimeout(
+      () => {
+        dismiss(notice.id);
+      },
+      notice.undo ? motion.toastHoldAction : motion.toastHold,
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [dismiss, notice, paused]);
+  useEffect(() => {
+    if (!notice.subscribe || !notice.valid) return;
+    const valid = notice.valid;
+    return notice.subscribe(() => {
+      if (!valid()) dismiss(notice.id);
+    });
+  }, [dismiss, notice]);
   return (
-    <div className="blanco-notification" data-blanco-notification="">
-      <style>{notificationCss}</style>
-      <span key={notice.id} role="status" aria-live="polite" aria-atomic="true">
+    <div
+      className="blanco-notification"
+      data-blanco-notification=""
+      onMouseEnter={() => {
+        setPaused(true);
+      }}
+      onMouseLeave={() => {
+        setPaused(false);
+      }}
+    >
+      <span
+        key={notice.id}
+        role={notice.priority === "assertive" ? "alert" : "status"}
+        aria-live={notice.priority ?? "polite"}
+        aria-atomic="true"
+      >
         {notice.message}
       </span>
       {notice.undo && (
@@ -161,7 +176,7 @@ function NotificationView({
           variant="ghost"
           onClick={() => {
             notice.undo?.();
-            dismiss();
+            dismiss(notice.id);
           }}
         >
           Undo

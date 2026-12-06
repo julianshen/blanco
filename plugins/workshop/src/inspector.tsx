@@ -1,7 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene, SceneNode } from "@blanco/model";
-import { useBoundConfirmation, useBoundField, useBoundText, type PanelProps } from "@blanco/react";
+import {
+  Input,
+  Select,
+  useBoundConfirmation,
+  useBoundField,
+  useBoundText,
+  type PanelProps,
+} from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
 import {
   CANDIDATE,
@@ -118,7 +125,7 @@ function StickyDetails({
       <StickyBodyInput editor={editor} stickyId={sticky.id} writable={writable} />
       <label style={labelCss}>
         <span>Theme</span>
-        <select
+        <Select
           value={typeof sticky.props["themeId"] === "string" ? sticky.props["themeId"] : ""}
           disabled={!writable}
           onChange={(event) => {
@@ -131,7 +138,7 @@ function StickyDetails({
               {theme.texts["title"] ?? theme.id}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {round && (
         <WorkshopVoting
@@ -386,7 +393,7 @@ function RoundBudgetInput({
   return (
     <label style={labelCss}>
       <span>Points per member</span>
-      <input type="number" min={0} key={field.key} {...field.input} disabled={!writable} />
+      <Input type="number" min={0} key={field.key} {...field.input} disabled={!writable} />
       {field.problem && <span role="alert">{field.problem}</span>}
     </label>
   );
@@ -446,7 +453,7 @@ export function WorkshopRoundInspector({
       <span aria-label="Points remaining">Points remaining: {remaining}</span>
       {!shared && (
         <label style={{ display: "flex", alignItems: "center", gap: size.space["2"] }}>
-          <input
+          <Input
             type="checkbox"
             checked={practice}
             disabled={!writable || closed}
@@ -472,7 +479,7 @@ export function WorkshopRoundInspector({
               key={sticky.id}
               style={{ display: "flex", alignItems: "center", gap: size.space["2"] }}
             >
-              <input
+              <Input
                 type="checkbox"
                 checked={isCand}
                 disabled={!writable || closed}
@@ -574,7 +581,7 @@ function ThemeTitleInput({
   return (
     <label style={labelCss}>
       <span>Title</span>
-      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      <Input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
       {text.problem && <span role="alert">{text.problem}</span>}
     </label>
   );

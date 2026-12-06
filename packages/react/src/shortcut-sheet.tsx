@@ -46,6 +46,7 @@ export function ShortcutSheet({
   const rows = [...canvasRows, ...actions, ...(comments ? ([["Comment", "M"]] as const) : [])];
   return (
     <Dialog
+      scrim
       container={root}
       open={open}
       onOpenChange={(next) => {
@@ -66,15 +67,16 @@ export function ShortcutSheet({
           insetInlineStart: "50%",
           insetBlockStart: "50%",
           translate: "-50% -50%",
-          width: 420,
-          maxWidth: "calc(100% - 24px)",
+          boxSizing: "border-box",
+          width: size["shortcut.width"],
+          maxWidth: `calc(100% - ${String(2 * size["chrome.inset"])}px)`,
           maxHeight: "80%",
           overflow: "auto",
           padding: size.space["4"],
           background: color["surface.panel"],
           color: color["text.primary"],
-          boxShadow: shadow.float,
-          borderRadius: size.radius.lg,
+          boxShadow: shadow.overlay,
+          borderRadius: size.radius.xl,
         }}
       >
         <DialogTitle>
@@ -91,7 +93,17 @@ export function ShortcutSheet({
             <div key={label} style={{ display: "contents" }}>
               <dt>{label}</dt>
               <dd style={{ margin: 0 }}>
-                <kbd>{key}</kbd>
+                <kbd
+                  style={{
+                    background: color["surface.inverse"],
+                    color: color["text.onInverse"],
+                    borderRadius: size.radius.sm,
+                    padding: size.space["1"],
+                    display: "inline-block",
+                  }}
+                >
+                  {key}
+                </kbd>
               </dd>
             </div>
           ))}

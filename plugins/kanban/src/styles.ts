@@ -1,10 +1,11 @@
-import { color, size, type } from "@blanco/theme";
+import { breakpoint, color, size, type } from "@blanco/theme";
 
 export const controlsCss = `
 .blanco-kanban-board {
   padding-block-start: calc(${String(size["header.height"])}px + ${String(size.space["4"])}px);
 }
 .blanco-kanban-fields {
+  --kanban-target: ${String(size["target.min"])}px;
   display: grid;
   box-sizing: border-box;
   padding: ${String(size.space["2"])}px;
@@ -12,6 +13,10 @@ export const controlsCss = `
   color: ${color["text.primary"]};
   font-size: ${String(type.body.size)}px;
 }
+@media (min-width:${String(breakpoint.desktop.min)}px) and (pointer:fine) {
+  .blanco-kanban-fields { --kanban-target:${String(size["target.chip"])}px; }
+}
+.blanco-kanban-column-row { display:flex; gap:${String(size.space["2"])}px; align-items:center; flex-wrap:wrap; }
 .blanco-kanban-fields label { display: grid; gap: ${String(size.space["1"])}px; }
 .blanco-kanban-fields :is(input:not([type=checkbox]), textarea, select, button) {
   box-sizing: border-box;
@@ -19,7 +24,7 @@ export const controlsCss = `
   min-width: var(--kanban-target);
   color: inherit;
   background: ${color["surface.panel"]};
-  border: ${String(size.space["1"] / 4)}px solid ${color["border.strong"]};
+  border: ${String(size.space["1"] / 4)}px solid ${color["border.control"]};
   border-radius: ${String(size.radius.sm)}px;
   padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
   font: inherit;
@@ -39,5 +44,11 @@ export const controlsCss = `
   outline: ${String(size.space["1"] / 2)}px solid ${color["focus.ring"]};
   outline-offset: ${String(size.space["1"] / 2)}px;
 }
+.blanco-kanban-fields .blanco-ui-checkbox {
+ display:grid; place-items:center; min-height:var(--kanban-target); min-width:var(--kanban-target); border:0; padding:0; background:transparent;
+}
+.blanco-ui-checkbox [data-check-mark] { display:grid; place-items:center; box-sizing:border-box; width:${String(size.space["4"])}px; height:${String(size.space["4"])}px; border:thin solid ${color["border.control"]}; border-radius:${String(size.radius.sm)}px; }
+.blanco-kanban-checklist .blanco-ui-checkbox[data-state="checked"] [data-check-mark] { color:${color["text.onPrimary"]}; background:${color["action.primary"]}; }
+.blanco-ui-checkbox [data-check-mark] > span { display:contents; }
 .blanco-kanban-fields :disabled { color: ${color["text.secondary"]}; background: transparent; }
 `;

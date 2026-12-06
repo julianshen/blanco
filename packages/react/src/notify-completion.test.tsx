@@ -95,7 +95,7 @@ function Harness({ ids }: { readonly ids: readonly string[] }) {
 
 function openDuplicate(): void {
   fireEvent.click(screen.getByText("select"));
-  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Selection actions" }));
 }
 
 it("R-28, G-12: Duplicate announces once with Undo, and Undo reverts it", async () => {

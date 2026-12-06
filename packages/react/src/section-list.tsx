@@ -1,3 +1,5 @@
+import { Input } from "./ui/fields";
+import { objectTypeLabel } from "./object-type-label";
 import {
   searchScene,
   searchTargetCenter,
@@ -6,7 +8,18 @@ import {
   type Editor,
 } from "@blanco/editor";
 import type { Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
-import { CornerUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  Cable,
+  ChevronDown,
+  Frame,
+  Pencil,
+  Shapes,
+  Square,
+  StickyNote,
+  Type,
+  CornerUpRight,
+} from "lucide-react";
 import {
   useCallback,
   useLayoutEffect,
@@ -47,15 +60,14 @@ function rowLabel(editor: Editor, item: SceneNode | SceneEdge): string {
   return `${item.type}: ${item.id}`;
 }
 
-const coreTypes: Readonly<Record<string, string>> = {
-  "core.sticky": "Sticky note",
-  "core.section": "Frame",
-  "core.rect": "Rectangle",
-  "core.freehand": "Freehand",
-};
-function typeLabel(type: string): string {
-  return coreTypes[type] ?? type.replace(/^(?:core|blanco)\./u, "").replace(/[._-]/gu, " ");
-}
+const typeIcons = {
+  "core.sticky": StickyNote,
+  "core.section": Frame,
+  "core.text": Type,
+  "core.connector": Cable,
+  "core.rect": Square,
+  "core.freehand": Pencil,
+} as const;
 
 interface OutlineSearch {
   readonly input: RefObject<HTMLInputElement | null>;
@@ -148,6 +160,7 @@ export function SectionList({
   const scene = useSectionScene(editor);
   const selection = useSelection();
   const isOutline = outline !== undefined;
+  const [collapsed, setCollapsed] = useState<ReadonlySet<Id>>(() => new Set());
   const [problem, setProblem] = useState("");
   const groups = useMemo(() => {
     const groups = sectionGroups(scene);
@@ -197,7 +210,11 @@ export function SectionList({
           entries: group.entries.filter(({ item }) => matches.has(item.id)),
         }))
         .filter(({ entries }) => entries.length > 0)
-    : groups;
+    : groups.map((group) =>
+        isOutline && group.section && collapsed.has(group.section.id)
+          ? { ...group, entries: group.entries.filter(({ item }) => item.id === group.section?.id) }
+          : group,
+      );
   const items = shown.flatMap(({ entries }) => entries.map(({ item }) => item));
   const [focusId, setFocusId] = useState<Id | null>(null);
   const active =
@@ -236,7 +253,7 @@ export function SectionList({
       {outline && (
         <label className="blanco-outline-search">
           <span className="blanco-outline-search-label">Search outline</span>
-          <input
+          <Input
             ref={outline.input}
             type="search"
             value={outline.query}
@@ -300,8 +317,10 @@ export function SectionList({
                     const frame = jump ? parentFrame : section;
                     const membership = frame ? `Frame: ${sectionName(frame)}` : "No frame";
                     const description = isOutline
-                      ? `${typeLabel(item.type)}. ${membership}. ${position}. ${action}.`
+                      ? `${objectTypeLabel(item.type)}. ${membership}. ${position}. ${action}.`
                       : `${position}. ${action}.`;
+                    const TypeIcon =
+                      Object.entries(typeIcons).find(([type]) => type === item.type)?.[1] ?? Shapes;
                     const primary = (
                       <button
                         type="button"
@@ -337,9 +356,15 @@ export function SectionList({
                           }
                         }}
                       >
-                        {label}
+                        {isOutline && (
+                          <TypeIcon className="blanco-outline-type" aria-hidden="true" />
+                        )}
+                        <span className="blanco-outline-name">{label}</span>
+                        {isOutline && (
+                          <ArrowUpRight className="blanco-outline-jump" aria-hidden="true" />
+                        )}
                         <span aria-hidden="true" className="blanco-section-position">
-                          {isOutline ? typeLabel(item.type) : `${position} · ${action}`}
+                          {isOutline ? objectTypeLabel(item.type) : `${position} · ${action}`}
                         </span>
                       </button>
                     );
@@ -351,6 +376,23 @@ export function SectionList({
                     return (
                       <div key={item.id} data-blanco-outline-row="" data-frame={jump || undefined}>
                         {primary}
+                        {jump && !query && (
+                          <Button
+                            variant="ghost"
+                            aria-label={`${collapsed.has(item.id) ? "Expand" : "Collapse"} ${name}`}
+                            aria-expanded={!collapsed.has(item.id)}
+                            onClick={() => {
+                              setCollapsed((previous) => {
+                                const next = new Set(previous);
+                                if (next.has(item.id)) next.delete(item.id);
+                                else next.add(item.id);
+                                return next;
+                              });
+                            }}
+                          >
+                            <Icon icon={ChevronDown} />
+                          </Button>
+                        )}
                         {canMove && (
                           <OutlineMove
                             subject={item}

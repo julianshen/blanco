@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type * as KonvaApi from "@blanco/konva";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
 import type { Editor, Plugin } from "@blanco/editor";
@@ -8,7 +9,8 @@ import type { PresencePort } from "@blanco/session";
 import { afterEach, expect, it, vi } from "vitest";
 import { Board } from "./board";
 
-vi.mock("@blanco/konva", () => ({
+vi.mock("@blanco/konva", async (original) => ({
+  ...(await original<typeof KonvaApi>()),
   createStage: vi.fn(() => ({ dispose: () => undefined })),
 }));
 import { BoardProvider, useBoardContext } from "./board-provider";

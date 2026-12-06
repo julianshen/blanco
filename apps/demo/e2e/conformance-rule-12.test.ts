@@ -43,6 +43,7 @@ test("hard rule 12: Flow phone branch matches the port gesture and keeps its con
   await page.goto("/e2e/flow.html");
   await page.locator('[data-flow-step="step-review"]').tap();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Expand sheet" }).tap();
   const connect = sheet.getByRole("button", { name: "Connect branch", exact: true });
   await target(connect, "Connect branch");
   await connect.tap();

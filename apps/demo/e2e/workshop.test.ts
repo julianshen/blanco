@@ -75,6 +75,7 @@ test("RV34-WORKSHOP-01: phone stages a vote and retraction until explicit submit
     await page.goto("/e2e/workshop.html");
     await page.locator(idea).tap();
     const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Expand sheet" }).tap();
     await expect(sheet.getByLabel("Points remaining")).toHaveText("Points remaining: 3");
     await sheet.getByRole("button", { name: "+1 vote" }).tap();
     await expect(sheet.getByLabel("Points remaining")).toHaveText("Points remaining: 2");

@@ -2,13 +2,17 @@ import * as Primitive from "@radix-ui/react-dropdown-menu";
 import { size } from "@blanco/theme";
 import { useState, type ReactElement, type ReactNode } from "react";
 
+import { useMenuPlacement, type Area } from "../floating-placement";
+
 export function Menu({
   trigger,
   label,
   children,
   buttonGroup = false,
   placement = "rail",
+  selectionBounds,
   within = "[data-blanco-board]",
+  open: controlledOpen,
   onOpenChange,
   onCloseAutoFocus,
 }: {
@@ -16,17 +20,22 @@ export function Menu({
   readonly label: string;
   readonly children: ReactNode;
   readonly buttonGroup?: boolean;
+  readonly selectionBounds?: readonly Area[];
   readonly placement?: "rail" | "header" | "dock";
   readonly within?: string;
+  readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly onCloseAutoFocus?: (event: Event) => void;
 }): ReactNode {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
   const changeOpen = (value: boolean) => {
-    setOpen(value);
+    if (controlledOpen === undefined) setOpen(value);
     onOpenChange?.(value);
   };
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [content, setContent] = useState<HTMLDivElement | null>(null);
+  const layout = useMenuPlacement(anchor, content, placement, selectionBounds);
   const container = anchor?.closest(within);
   return (
     <Primitive.Root open={open} onOpenChange={changeOpen} modal={false}>
@@ -57,11 +66,15 @@ export function Menu({
       {container && (
         <Primitive.Portal container={container}>
           <Primitive.Content
-            className="blanco-ui-menu"
+            ref={setContent}
+            className="blanco-ui-menu blanco-positioned-menu"
+            style={layout?.style}
+            data-blanco-menu-placement={placement}
+            data-blanco-sheet={layout?.sheet ? "" : undefined}
             side={placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"}
             align={placement === "header" ? "end" : placement === "dock" ? "center" : "start"}
             sideOffset={size.space["2"]}
-            role={buttonGroup ? "group" : "menu"}
+            role={layout?.sheet ? "dialog" : buttonGroup ? "group" : "menu"}
             aria-label={label}
             aria-labelledby={undefined}
             onCloseAutoFocus={(event) => {
@@ -89,7 +102,7 @@ export function MenuItem({
   readonly children: ReactElement;
   readonly button?: boolean;
   readonly disabled?: boolean;
-  readonly onSelect: () => void;
+  readonly onSelect: (event: Event) => void;
 }): ReactNode {
   return (
     <Primitive.Item

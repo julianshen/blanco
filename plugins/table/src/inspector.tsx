@@ -1,3 +1,4 @@
+import { Input } from "@blanco/react";
 import {
   useCallback,
   useState,
@@ -56,7 +57,7 @@ function FieldRow({
       >
         <label style={stack}>
           Field name
-          <input
+          <Input
             key={partId}
             name="name"
             defaultValue={field.name}
@@ -168,14 +169,14 @@ export function TableInspector({ editor, selection, surface }: PanelProps): Reac
       >
         <label style={stack}>
           Field name
-          <input name="name" style={target} readOnly={!writable} required />
+          <Input name="name" style={target} readOnly={!writable} required />
         </label>
         <label style={stack}>
           Field type
-          <input name="type" defaultValue="text" style={target} readOnly={!writable} required />
+          <Input name="type" defaultValue="text" style={target} readOnly={!writable} required />
         </label>
         <label style={{ ...actions, alignItems: "center" }}>
-          <input name="key" type="checkbox" style={target} disabled={!writable} /> Primary key
+          <Input name="key" type="checkbox" style={target} disabled={!writable} /> Primary key
         </label>
         <button type="submit" style={target} disabled={!writable}>
           Add field

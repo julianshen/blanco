@@ -45,9 +45,10 @@ test("D-02, A-01: insert PNG shows image, survives reload, and exports/imports i
 
   // Export .blanco and re-import as a new board keeping the image
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Editable file (.blanco)", exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Editable file (.blanco)", exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const exportedPath = await download.path();
   if (!exportedPath) throw new Error("Missing exported .blanco file");

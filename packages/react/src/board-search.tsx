@@ -1,3 +1,5 @@
+import { Input } from "./ui/fields";
+import { objectTypeLabel } from "./object-type-label";
 import { frameWorkspace } from "./workspace-camera";
 import { Button, Icon } from "./ui/button";
 import { Popover } from "./ui/popover";
@@ -17,7 +19,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { X } from "lucide-react";
+import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { boardElements, useHeaderClearance } from "./board-dom";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
@@ -25,11 +27,13 @@ import { useVisualArea } from "./phone-layout";
 export const searchKey = "/";
 
 type SearchState =
-  { readonly kind: "query" } | { readonly kind: "result"; readonly match: SearchMatch };
+  | { readonly kind: "query"; readonly query: string }
+  | { readonly kind: "result"; readonly match: SearchMatch; readonly query: string };
 interface SearchController {
   readonly state: SearchState | null;
   readonly open: () => void;
-  readonly choose: (match: SearchMatch) => void;
+  readonly finish: () => void;
+  readonly choose: (match: SearchMatch, query: string) => void;
   readonly back: () => void;
   readonly dismiss?: () => void;
 }
@@ -61,7 +65,7 @@ export function useSearchController(
   const close = (focus: boolean): void => {
     const saved = previous.current;
     previous.current = null;
-    if (state?.kind === "result" && saved) {
+    if (saved) {
       editor.execute(
         "core.view.set",
         { camera: { ...saved.camera }, selection: [...saved.selection] },
@@ -79,6 +83,10 @@ export function useSearchController(
   return {
     state,
     open() {
+      if (state?.kind === "result") {
+        setState({ kind: "query", query: state.query });
+        return;
+      }
       if (state) return;
       const { camera, selection } = editor.view();
       const active = document.activeElement;
@@ -87,10 +95,14 @@ export function useSearchController(
         selection,
         opener: active instanceof HTMLElement ? active : null,
       };
-      setState({ kind: "query" });
+      setState({ kind: "query", query: "" });
     },
-    choose(match) {
-      setState({ kind: "result", match });
+    finish() {
+      previous.current = null;
+      setState(null);
+    },
+    choose(match, query) {
+      setState({ kind: "result", match, query });
     },
     back: () => {
       close(true);
@@ -117,11 +129,6 @@ export function SearchTrigger({ disabled }: { readonly disabled?: boolean } = {}
       Search
     </button>
   );
-}
-
-function typeLabel(type: string): string {
-  const label = type.replace(/^(?:core|blanco)\./u, "").replace(/[._-]/gu, " ");
-  return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 function sectionLabel(section: string | null): string {
@@ -157,16 +164,61 @@ export function SearchOverlay({
     return frameWorkspace(editor, canvas, match.id);
   }, [editor, focusTargets, match, root, stopFollowing]);
 
-  if (match) {
+  const scene = useSyncExternalStore(
+    useCallback((listener) => editor.session.subscribe(listener), [editor]),
+    () => editor.session.snapshot().scene,
+  );
+  if (match && search.state?.kind === "result") {
+    const query = search.state.query;
+    const matches = searchScene(scene, query, (type) => editor.shape(type));
+    const index = matches.findIndex((item) => item.id === match.id);
+    const step = (by: number): void => {
+      const next = matches[(index + by + matches.length) % matches.length];
+      if (next) search.choose(next, query);
+    };
     return (
       <section className="blanco-search-result" style={position} aria-label="Search result">
         <button type="button" ref={back} onClick={search.back}>
           Back
         </button>
+        {matches.length > 1 && (
+          <>
+            <Button
+              variant="ghost"
+              aria-label="Previous result"
+              onClick={() => {
+                step(-1);
+              }}
+            >
+              <Icon icon={ChevronLeft} />
+            </Button>
+            <Button
+              variant="ghost"
+              aria-label="Next result"
+              onClick={() => {
+                step(1);
+              }}
+            >
+              <Icon icon={ChevronRight} />
+            </Button>
+          </>
+        )}
         <div role="status">
-          <strong>{match.name}</strong>
+          <Button variant="ghost" aria-label="Show search results" onClick={search.open}>
+            {match.name}
+          </Button>
           <span>{sectionLabel(match.section)}</span>
         </div>
+        <Button
+          variant="ghost"
+          aria-label="Dismiss search result"
+          onClick={() => {
+            search.finish();
+            boardElements(root.current, "[data-blanco-stage]")[0]?.focus({ preventScroll: true });
+          }}
+        >
+          <Icon icon={X} />
+        </Button>
       </section>
     );
   }
@@ -184,7 +236,7 @@ function SearchPanel({
   readonly position: CSSProperties;
   readonly root: RefObject<HTMLDivElement | null>;
 }): ReactNode {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(search.state?.query ?? "");
   const [current, setCurrent] = useState<Id | null>(null);
   const scene = useSyncExternalStore(
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
@@ -246,11 +298,12 @@ function SearchPanel({
             <Icon icon={X} />
           </Button>
         </header>
-        <label htmlFor={inputId}>Search board</label>
-        <input
+
+        <Input
           ref={input}
           id={inputId}
           type="search"
+          aria-labelledby={heading}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={matches.length > 0}
@@ -273,7 +326,7 @@ function SearchPanel({
               const match = highlighted ?? matches[0];
               if (match) {
                 event.preventDefault();
-                search.choose(match);
+                search.choose(match, query);
               }
             } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
@@ -307,12 +360,12 @@ function SearchPanel({
                   event.preventDefault();
                 }}
                 onClick={() => {
-                  search.choose(match);
+                  search.choose(match, query);
                 }}
               >
                 <strong>{match.name}</strong>
                 <span>
-                  {typeLabel(match.type)} · {match.section ?? "No section"}
+                  {objectTypeLabel(match.type)} · {match.section ?? "No section"}
                 </span>
               </li>
             ))}

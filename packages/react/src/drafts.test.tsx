@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type * as KonvaApi from "@blanco/konva";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Change, Draft, DraftPort, Session } from "@blanco/session";
 import type { ProblemCode, Role, Scene } from "@blanco/model";
@@ -8,7 +9,10 @@ import { BoardProvider } from "./board-provider";
 import { useEditor } from "./hooks";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 
-vi.mock("@blanco/konva", () => ({ createStage: () => ({ dispose: () => undefined }) }));
+vi.mock("@blanco/konva", async (original) => ({
+  ...(await original<typeof KonvaApi>()),
+  createStage: () => ({ dispose: () => undefined }),
+}));
 
 afterEach(() => {
   cleanup();
@@ -325,7 +329,8 @@ it.each([
       </BoardProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Select test card" }));
-    if (!phone) fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    if (phone) fireEvent.click(screen.getByRole("button", { name: "More selection actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     if (["X", "Y", "W", "H", "Rotation"].includes(name))
       fireEvent.click(screen.getByRole("button", { name: "Position and size" }));
     const input = screen.getByRole<HTMLInputElement | HTMLTextAreaElement>(role, { name });
@@ -432,6 +437,10 @@ it("TASK60-02: phone attribution stays isolated when the second provider re-rend
   fireEvent.click(screen.getByRole("button", { name: "Open second" }));
   const first = within(screen.getByTestId("first"));
   const second = within(screen.getByTestId("second"));
+  for (const board of [second, first]) {
+    fireEvent.click(board.getByRole("button", { name: "More selection actions" }));
+    fireEvent.click(board.getByRole("button", { name: "Details" }));
+  }
   const input = first.getByRole<HTMLInputElement>("textbox", { name: "title" });
   act(() => {
     input.focus();

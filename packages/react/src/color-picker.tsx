@@ -1,8 +1,12 @@
-import { Check } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Check, Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { JsonValue, SceneNode } from "@blanco/model";
-import { color, size } from "@blanco/theme";
-import { Button, Icon } from "./ui/button";
+import { color } from "@blanco/theme";
+import { Icon } from "./ui/button";
+import { readableInk } from "@blanco/konva";
+import { ColourField, isHex } from "./ui/colour-field";
+import { useEditor } from "./hooks";
+import { pickerCss } from "./colour-picker-styles";
 import { MenuItem } from "./ui/menu";
 
 export type FillProperty = "stroke" | "color" | "fill" | "fillPattern" | "fillOpacity";
@@ -19,28 +23,26 @@ export function styleValue(node: SceneNode, field: FillProperty): JsonValue {
   return node.props[field] ?? null;
 }
 
-const RECENTS = "blanco.recent-custom-colours";
-const columns = 4;
-const hex = /^#[0-9a-f]{6}$/u;
+const columns = 6;
+const recentLimit = 4;
+const recentsKey = (boardId: string) => `blanco.recent-custom-colours.${boardId}`;
 
-function validHex(value: unknown): value is string {
-  return typeof value === "string" && value.length === 7 && hex.test(value);
-}
-
-function recentColors(): string[] {
+function recentColors(boardId: string): string[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(RECENTS) ?? "[]");
-    return Array.isArray(stored) ? stored.filter(validHex).slice(0, columns) : [];
+    const stored: unknown = JSON.parse(localStorage.getItem(recentsKey(boardId)) ?? "[]");
+    return Array.isArray(stored) ? stored.filter(isHex).slice(0, recentLimit) : [];
   } catch {
     return [];
   }
 }
 
-function rememberColor(value: string): void {
+function rememberColor(boardId: string, value: string): void {
   try {
     localStorage.setItem(
-      RECENTS,
-      JSON.stringify([value, ...recentColors().filter((item) => item !== value)].slice(0, columns)),
+      recentsKey(boardId),
+      JSON.stringify(
+        [value, ...recentColors(boardId).filter((item) => item !== value)].slice(0, recentLimit),
+      ),
     );
   } catch {
     // The picker still works when the browser blocks storage.
@@ -56,22 +58,23 @@ const stickyPalette = Object.entries(color).flatMap(([token, sample]) =>
     ? [{ name: title(token.slice(7)), value: token.slice(7), sample }]
     : [],
 );
-const shapePalette = [
+const shapePalette = stickyPalette.map((entry) => ({ ...entry, value: `sticky.${entry.value}` }));
+const shapeExtras = [
   { name: "White", value: "surface.panel", sample: color["surface.panel"] },
-  ...stickyPalette.map((entry) => ({ ...entry, value: `sticky.${entry.value}` })),
   { name: "Accent purple", value: "accent.purple", sample: color["accent.purple"] },
   { name: "Accent blue", value: "accent.blue", sample: color["accent.blue"] },
   { name: "Accent green", value: "accent.green", sample: color["accent.green"] },
 ];
-const strokePalette = [
+const strokeExtras = [
   { name: "None", value: null, sample: "transparent" },
   { name: "Outline grey", value: "border.strong", sample: color["border.strong"] },
-  ...shapePalette,
+  ...shapeExtras,
 ];
 
 export function colorChoice(value: string | null): { name: string; sample: string } {
   const known =
-    strokePalette.find((entry) => entry.value === value) ??
+    strokeExtras.find((entry) => entry.value === value) ??
+    shapePalette.find((entry) => entry.value === value) ??
     stickyPalette.find((entry) => entry.value === value);
   if (known) return known;
   const name = value
@@ -85,52 +88,21 @@ export function colorChoice(value: string | null): { name: string; sample: strin
   const sample =
     value && Object.hasOwn(color, value)
       ? color[value as keyof typeof color]
-      : validHex(value)
+      : isHex(value)
         ? value
         : "transparent";
   return { name, sample };
 }
+function sampleForCustom(current: PickerValue): string {
+  const sample = typeof current === "string" ? colorChoice(current).sample : undefined;
+  return isHex(sample) ? sample : color["sticky.yellow"];
+}
+
 const patterns = [
   { name: "None", value: "none" },
   { name: "Solid", value: "solid" },
   { name: "Hatch", value: "hatch" },
 ] as const;
-
-const pickerCss = `
-.blanco-color-picker { display: grid; gap: ${String(size.space["2"])}px; }
-.blanco-color-picker p { margin: 0; }
-.blanco-color-current { display: flex; flex-wrap: wrap; align-items: center; gap: ${String(size.space["2"])}px; }
-.blanco-color-grid { display: grid; grid-template-columns: repeat(${String(columns)}, max-content); align-items: center; }
-.blanco-color-grid button, .blanco-color-options button, .blanco-custom-colour button, .blanco-custom-colour input {
-  min-width: ${String(size["target.desktop"])}px;
-  min-height: ${String(size["target.desktop"])}px;
-}
-.blanco-color-grid button {
-  display: grid; place-items: center; border: 0; border-radius: ${String(size.radius.md)}px;
-  background: transparent; color: inherit; cursor: pointer; padding: 0;
-}
-.blanco-color-circle {
-  box-sizing: border-box; width: ${String(size.space["5"])}px; height: ${String(size.space["5"])}px;
-  display: grid; place-items: center; border-radius: 50%; border: 1px solid ${color["border.strong"]};
-}
-.blanco-color-grid button:focus-visible, .blanco-color-options button:focus-visible {
-  outline: 2px solid ${color["focus.ring"]}; outline-offset: -2px;
-}
-.blanco-color-options { display: flex; flex-wrap: wrap; gap: ${String(size.space["1"])}px; }
-.blanco-color-options button {
-  font: inherit; color: inherit; cursor: pointer;
-  border: 1px solid ${color["border.default"]}; border-radius: ${String(size.radius.md)}px;
-  background: ${color["surface.panel"]};
-}
-.blanco-color-options button:is([aria-pressed="true"], [aria-current="true"]) { background: ${color["surface.primarySubtle"]}; }
-.blanco-custom-colour { display: grid; gap: ${String(size.space["2"])}px; }
-.blanco-custom-colour label { display: grid; }
-@media (pointer: coarse), (max-width: 1023px) {
-  .blanco-color-grid button, .blanco-color-options button, .blanco-custom-colour button, .blanco-custom-colour input {
-    min-width: ${String(size["target.min"])}px; min-height: ${String(size["target.min"])}px;
-  }
-}
-`;
 
 function navigateGrid(event: KeyboardEvent<HTMLDivElement>, stride = columns): void {
   const delta: Readonly<Record<string, number>> = {
@@ -146,84 +118,11 @@ function navigateGrid(event: KeyboardEvent<HTMLDivElement>, stride = columns): v
   if (index < 0) return;
   event.preventDefault();
   event.stopPropagation();
-  buttons[(index + step + buttons.length) % buttons.length]?.focus();
+  buttons[(((index + step) % buttons.length) + buttons.length) % buttons.length]?.focus();
 }
 
 function navigateOptions(event: KeyboardEvent<HTMLDivElement>): void {
   navigateGrid(event, 1);
-}
-
-export function CustomColorForm({
-  initial,
-  apply,
-  close,
-}: {
-  readonly initial: PickerValue;
-  readonly apply: (value: string) => void;
-  readonly close: () => void;
-}): ReactNode {
-  const [draft, setDraft] = useState(validHex(initial) ? initial : "#");
-  const [error, setError] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    input.current?.focus();
-  }, []);
-  return (
-    <form
-      className="blanco-custom-colour"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const value = draft.trim().toLowerCase();
-        if (!validHex(value)) {
-          setError(true);
-          input.current?.focus();
-          return;
-        }
-        apply(value);
-        rememberColor(value);
-        close();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.stopPropagation();
-          event.preventDefault();
-          close();
-        }
-      }}
-    >
-      <style>{pickerCss}</style>
-      <label>
-        Colour sample
-        <input
-          type="color"
-          value={validHex(draft) ? draft : "#000000"}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError(false);
-          }}
-        />
-      </label>
-      <label>
-        Hex colour
-        <input
-          ref={input}
-          value={draft}
-          aria-invalid={error}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value);
-            setError(false);
-          }}
-        />
-      </label>
-      {error && <p role="alert">Enter a six-digit hex colour such as #a1b2c3.</p>}
-      <div className="blanco-color-options">
-        <button type="submit">Apply colour</button>
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
 }
 
 export function ColorPicker({
@@ -236,7 +135,7 @@ export function ColorPicker({
   supportsCustom = true,
   disabled = false,
   menu = false,
-  openCustom,
+  closeCustom,
 }: {
   readonly kind: "sticky" | "shape" | "stroke";
   readonly current: PickerValue;
@@ -247,13 +146,21 @@ export function ColorPicker({
   readonly supportsCustom?: boolean;
   readonly disabled?: boolean;
   readonly menu?: boolean;
-  readonly openCustom?: () => void;
+  readonly closeCustom?: () => void;
 }): ReactNode {
+  const boardId = useEditor().session.boardId;
   const [editing, setEditing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const palette =
-    kind === "sticky" ? stickyPalette : kind === "stroke" ? strokePalette : shapePalette;
-  const recents = supportsCustom ? recentColors() : [];
+  const restoreTrigger = useRef(false);
+  useLayoutEffect(() => {
+    if (!editing && restoreTrigger.current) {
+      trigger.current?.focus();
+      restoreTrigger.current = false;
+    }
+  }, [editing]);
+  const palette = kind === "sticky" ? stickyPalette : shapePalette;
+  const extras = kind === "sticky" ? [] : kind === "stroke" ? strokeExtras : shapeExtras;
+  const recents = supportsCustom ? recentColors(boardId) : [];
   const selected =
     palette.find(({ value }) => value === current)?.name ??
     (current === undefined
@@ -261,7 +168,9 @@ export function ColorPicker({
       : current === null
         ? "None"
         : typeof current === "string"
-          ? colorChoice(current).name
+          ? isHex(current)
+            ? `Custom · ${current}`
+            : colorChoice(current).name
           : "Mixed");
   const colourField = kind === "sticky" ? "color" : kind === "stroke" ? "stroke" : "fill";
   const action = (key: string, control: React.JSX.Element, choose: () => void) =>
@@ -298,12 +207,15 @@ export function ColorPicker({
         disabled={disabled}
         onClick={menu ? undefined : choose}
       >
-        <span aria-hidden="true" className="blanco-color-circle" style={{ background: sample }}>
-          {active && (
-            <span style={{ background: color["surface.panel"], borderRadius: "50%" }}>
-              <Icon icon={Check} />
-            </span>
-          )}
+        <span
+          aria-hidden="true"
+          className="blanco-color-circle"
+          style={{
+            background: sample,
+            color: readableInk(sample === "transparent" ? color["surface.panel"] : sample),
+          }}
+        >
+          {active && <Icon icon={Check} />}
         </span>
       </button>,
       choose,
@@ -311,12 +223,28 @@ export function ColorPicker({
   };
 
   const custom = () => {
-    if (openCustom) openCustom();
-    else setEditing(true);
+    setEditing(true);
   };
+  const customButton = (
+    <button
+      ref={trigger}
+      type="button"
+      title="Custom"
+      aria-label="Custom"
+      disabled={disabled}
+      onClick={menu ? undefined : custom}
+    >
+      <span className="blanco-color-circle">
+        <Icon icon={Plus} />
+      </span>
+    </button>
+  );
   const close = () => {
-    setEditing(false);
-    trigger.current?.focus();
+    if (closeCustom) closeCustom();
+    else {
+      restoreTrigger.current = true;
+      setEditing(false);
+    }
   };
   const option = (
     field: "fillPattern" | "fillOpacity",
@@ -348,76 +276,81 @@ export function ColorPicker({
     <div
       className="blanco-color-picker"
       role={menu ? undefined : "group"}
-      aria-label={menu ? undefined : `${colourField} colour`}
+      aria-label={menu ? undefined : kind === "sticky" ? "Colour" : `${colourField} colour`}
     >
       <style>{pickerCss}</style>
-      <div className="blanco-color-current">
-        <div className="blanco-color-grid" onKeyDown={navigateGrid}>
-          {palette.map(swatch)}
-        </div>
-        {kind === "stroke" && typeof current === "string" && (
-          <span
-            aria-hidden="true"
-            className="blanco-color-circle"
-            style={{ background: colorChoice(current).sample }}
-          />
-        )}
-        <p className={current === undefined ? "blanco-selection-mixed" : undefined}>{selected}</p>
-      </div>
-      {recents.length > 0 && (
-        <div>
-          <p>Recent colours</p>
-          <div className="blanco-color-grid" onKeyDown={navigateGrid}>
-            {recents.map((value) => swatch({ name: value, value, sample: value }))}
-          </div>
-        </div>
-      )}
-      {supportsCustom &&
-        action(
-          "custom",
-          <Button
-            ref={trigger}
-            type="button"
-            disabled={disabled}
-            onClick={menu ? undefined : custom}
-          >
-            Custom
-          </Button>,
-          custom,
-        )}
-      {editing && (
-        <CustomColorForm
-          initial={current}
+      {editing ? (
+        <ColourField
+          initial={sampleForCustom(current)}
+          menu={menu}
+          close={close}
           apply={(value) => {
             apply(colourField, value);
+            rememberColor(boardId, value);
           }}
-          close={close}
         />
-      )}
-      {supportsPattern && (
+      ) : (
         <>
-          <p>Pattern{pattern === undefined ? " · Mixed" : ""}</p>
-          <div
-            className="blanco-color-options"
-            role="group"
-            aria-label="Pattern"
-            onKeyDown={navigateOptions}
-          >
-            {patterns.map(({ name, value }) =>
-              option("fillPattern", value, name, pattern === value),
-            )}
+          <p className="blanco-color-header">{selected}</p>
+          <div className="blanco-color-grid" onKeyDownCapture={navigateGrid}>
+            {palette.map(swatch)}
+            {supportsCustom &&
+              (menu ? (
+                <MenuItem
+                  disabled={disabled}
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    custom();
+                  }}
+                >
+                  {customButton}
+                </MenuItem>
+              ) : (
+                customButton
+              ))}
           </div>
-          <p>Opacity{opacity === undefined ? " · Mixed" : ""}</p>
-          <div
-            className="blanco-color-options"
-            role="group"
-            aria-label="Opacity"
-            onKeyDown={navigateOptions}
-          >
-            {[25, 50, 75, 100].map((value) =>
-              option("fillOpacity", value, `${String(value)}%`, opacity === value),
-            )}
-          </div>
+          {extras.length > 0 && (
+            <div role="group" aria-label="Other colours">
+              <p>Other colours</p>
+              <div className="blanco-color-grid" onKeyDownCapture={navigateGrid}>
+                {extras.map(swatch)}
+              </div>
+            </div>
+          )}
+          {recents.length > 0 && (
+            <div>
+              <p>Recent colours</p>
+              <div className="blanco-color-grid" onKeyDownCapture={navigateGrid}>
+                {recents.map((value) => swatch({ name: value, value, sample: value }))}
+              </div>
+            </div>
+          )}
+          {supportsPattern && (
+            <>
+              <p>Pattern{pattern === undefined ? " · Mixed" : ""}</p>
+              <div
+                className="blanco-color-options"
+                role="group"
+                aria-label="Pattern"
+                onKeyDownCapture={navigateOptions}
+              >
+                {patterns.map(({ name, value }) =>
+                  option("fillPattern", value, name, pattern === value),
+                )}
+              </div>
+              <p>Opacity{opacity === undefined ? " · Mixed" : ""}</p>
+              <div
+                className="blanco-color-options"
+                role="group"
+                aria-label="Opacity"
+                onKeyDownCapture={navigateOptions}
+              >
+                {[25, 50, 75, 100].map((value) =>
+                  option("fillOpacity", value, `${String(value)}%`, opacity === value),
+                )}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

@@ -64,6 +64,8 @@ it("R-27, product p8: the phone sheet uses the same field order and collapsed po
     </BoardProvider>,
   );
   act(() => tap?.());
+  fireEvent.click(screen.getByRole("button", { name: "More selection actions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const sheet = screen.getByRole("dialog", { name: /Walk to station/ });
   const body = within(sheet).getByLabelText("body");
   const disclosure = within(sheet).getByRole("button", { name: "Position and size" });

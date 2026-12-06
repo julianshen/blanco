@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id } from "@blanco/model";
-import { useBoundText } from "@blanco/react";
+import { Input, useBoundText } from "@blanco/react";
 
 export function CardText({
   editor,
@@ -39,7 +39,7 @@ function CardTitle({ editor, cardId, label, writable }: FieldProps): ReactNode {
   return (
     <label>
       {label}
-      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      <Input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
       {text.problem && <span role="alert">{text.problem}</span>}
     </label>
   );

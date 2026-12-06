@@ -1,3 +1,4 @@
+import { Input } from "./ui/fields";
 import { InspectorContext } from "./inspector-state";
 import { useCanvasKeyboard } from "./canvas-keyboard";
 import { ShortcutSheet } from "./shortcut-sheet";
@@ -47,7 +48,8 @@ import { breakpoint } from "@blanco/theme";
 import { gridStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
 import { GridViewMenu } from "./board-grid";
-import { fitWorkspace, revealWorkspace } from "./workspace-camera";
+import { useHostPanelVisible } from "./board-dom";
+import { fitWorkspace, revealWorkspace, usePanelReveal } from "./workspace-camera";
 import { copySelectionToClipboard, deleteSelection, pasteFromClipboard } from "./board-clipboard";
 import { activeShortcut, isTextInput } from "./board-shortcuts";
 import { EDIT_TEXT_ID } from "./canvas-editing";
@@ -109,7 +111,8 @@ function useChrome(): Chrome {
   return chrome;
 }
 
-/** [draft] Register a host panel before opening it. Tablet boards dismiss the previous panel. */
+/** Register a host panel before opening it. Its dismiss callback closes without restoring focus.
+ * Mark its visible root with data-blanco-occupied="panel" to reserve space and suspend the inspector. */
 export function useBoardPanel(): Chrome["beforePanel"] {
   return useChrome().beforePanel;
 }
@@ -170,14 +173,19 @@ export function BoardRoot({
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
+  usePanelReveal(editor, root);
+  const hostPanelVisible = useHostPanelVisible(root);
   const comment = useRef<(() => void) | null>(null);
   const keyboard = useCanvasKeyboard(editor, selectTool);
-  const [inspectorMode, setInspectorMode] = useState<"auto" | "manual" | "closed">("auto");
+  const inspectorMode = useSyncExternalStore(phone.subscribe, () => phone.read().inspectorMode);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpOpener = useRef<HTMLElement | null>(null);
   const openShortcuts = (): void => {
     const active = root.current?.ownerDocument.activeElement;
     helpOpener.current = active instanceof HTMLElement ? active : null;
+    beforePanel("shortcuts", () => {
+      setHelpOpen(false);
+    });
     setHelpOpen(true);
   };
 
@@ -202,7 +210,7 @@ export function BoardRoot({
     }
   };
   const beforePanel = (key: string, dismiss?: () => void) => {
-    if (tablet) dismissOtherPanels(key);
+    if (!phoneLayout) dismissOtherPanels(key);
     if (dismiss) hostPanels.current.set(key, dismiss);
     lastPanel.current = key;
   };
@@ -210,11 +218,17 @@ export function BoardRoot({
     if (tablet && !wasTablet.current) dismissOtherPanels(lastPanel.current);
     wasTablet.current = tablet;
   });
+  const primaryOpen =
+    !phoneLayout &&
+    (hostPanelVisible ||
+      helpOpen ||
+      searchController.state?.kind === "query" ||
+      sectionsController.mode === "list" ||
+      sectionsController.mode === "present");
   const search = {
     ...searchController,
     open() {
       if (sectionsController.mode !== "closed") sectionsController.dismiss?.();
-      setInspectorMode("closed");
       beforePanel("search");
       searchController.open();
     },
@@ -508,6 +522,7 @@ export function BoardRoot({
             event.preventDefault();
             if (!result.ok) {
               notifyRef.current(result.problem.message, {
+                priority: "assertive",
                 valid: () => false,
                 subscribe: (onChange) => {
                   const stopView = editor.subscribeView(onChange);
@@ -683,13 +698,13 @@ export function BoardRoot({
             <TooltipProvider>
               <InspectorContext.Provider
                 value={{
-                  mode: inspectorMode,
+                  mode: primaryOpen ? "closed" : inspectorMode,
                   show: () => {
-                    if (searchController.state) searchController.dismiss?.();
-                    setInspectorMode("manual");
+                    beforePanel("inspector");
+                    phone.update({ inspectorMode: "manual" });
                   },
                   close: () => {
-                    setInspectorMode("closed");
+                    phone.update({ inspectorMode: "closed" });
                   },
                 }}
               >
@@ -853,7 +868,7 @@ function HeaderTitle({
             });
         }}
       >
-        <input
+        <Input
           autoFocus
           aria-label="Board title"
           aria-invalid={issue ? true : undefined}
@@ -1003,7 +1018,7 @@ export function Header({
                 key={label}
                 disabled={disabled ?? false}
                 onSelect={() => {
-                  beforePanel(label, onDismiss);
+                  if (onDismiss) beforePanel(label, onDismiss);
                   onSelect();
                 }}
               >

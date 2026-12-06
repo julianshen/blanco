@@ -227,11 +227,7 @@ test("TASK-85: desktop Search opens below the board file controls", async ({ pag
   await page.screenshot({ path: info.outputPath("desktop-search.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
-  await expect
-    .poll(async () => {
-      const expanded = await page.getByRole("region", { name: "Board files" }).boundingBox();
-      const moved = await search.boundingBox();
-      return expanded && moved ? moved.y >= expanded.y + expanded.height : false;
-    })
-    .toBe(true);
+  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  await expect(search).toBeHidden();
 });

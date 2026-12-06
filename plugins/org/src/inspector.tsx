@@ -2,6 +2,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene, SceneNode } from "@blanco/model";
 import {
+  Input,
+  Select,
   resolveBoundTarget,
   useBoundConfirmation,
   useBoundText,
@@ -47,7 +49,7 @@ function PositionTitleInput({
   return (
     <label style={labelCss}>
       <span>Position</span>
-      <input
+      <Input
         type="text"
         key={text.key}
         ref={text.ref}
@@ -169,7 +171,7 @@ function ChangeManager({
         >
           <label style={labelCss}>
             <span>Search manager</span>
-            <input
+            <Input
               type="search"
               aria-label="Search manager"
               placeholder="Filter positions or departments"
@@ -311,7 +313,7 @@ function PositionDetails({
       <PositionTitleInput editor={editor} positionId={position.id} writable={writable} />
       <label style={labelCss}>
         <span>Department</span>
-        <select
+        <Select
           value={departmentIdOf(position) ?? ""}
           disabled={!writable}
           onChange={(event) => {
@@ -325,11 +327,11 @@ function PositionDetails({
               {dept.texts["name"] ?? dept.id}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label style={labelCss}>
         <span>Holder</span>
-        <select
+        <Select
           value={personIdOf(position) ?? ""}
           disabled={!writable}
           onChange={(event) => {
@@ -343,7 +345,7 @@ function PositionDetails({
               {person.texts["name"] ?? person.id}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <div style={labelCss}>
         <span>Reports to</span>

@@ -103,9 +103,10 @@ test("TASK-128: exported SVG and PNG match canvas pixels for section, transparen
     /blanco-ui-button/,
   );
 
+  await exportGroup.getByRole("button", { name: "SVG", exact: true }).click();
   const [svgDownload] = await Promise.all([
     page.waitForEvent("download"),
-    exportGroup.getByRole("button", { name: "SVG", exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const svgText = (await readDownload(svgDownload)).toString("utf8");
   expect(svgText).not.toContain("No vector exporter");
@@ -160,9 +161,10 @@ test("TASK-128: exported SVG and PNG match canvas pixels for section, transparen
 
   // Export PNG: must download a non-empty PNG matching the SVG
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "PNG", exact: true }).click();
   const [pngDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "PNG", exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const pngBuf = await readDownload(pngDownload);
   expect(pngBuf.byteLength).toBeGreaterThan(100);
@@ -206,6 +208,7 @@ test("TASK-128: export fallback messages name objects by display name and type, 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "SVG", exact: true }).click();
 
+  await page.getByRole("button", { name: "Show objects" }).click();
   const fallback = page.getByRole("group", { name: "Export fallback" });
   await expect(fallback).toBeVisible();
   const itemText = await fallback.getByRole("listitem").innerText();

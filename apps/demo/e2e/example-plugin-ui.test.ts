@@ -32,6 +32,7 @@ test.describe("ER tables", () => {
         const panel = phone
           ? page.getByRole("dialog")
           : page.getByRole("complementary", { name: "Inspector" });
+        if (phone) await panel.getByRole("button", { name: "Expand sheet" }).tap();
         const form = panel.getByRole("form", { name: "Add field" });
         const action = form.getByRole("button", { name: "Add field" });
         await expect(action).toBeVisible();
@@ -195,9 +196,10 @@ test("D-04: Sequence editable export preserves the stored document", async ({ pa
   );
   expect(projected?.props["sequenceDisplayArrow"]).toBeDefined();
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Editable file (.blanco)" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Editable file (.blanco)" }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const archive = readNativeFile(await readFile(await download.path()));
   if (!archive.ok) throw new Error(archive.problem.message);

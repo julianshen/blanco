@@ -175,7 +175,7 @@ it("R-28, G-13: Move to frame uses the existing non-drag move path", async () =>
   });
   const sticky = makeNode("sticky", { type: "core.sticky" });
   const { submit } = renderBar([section, sticky], ["sticky"]);
-  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Selection actions" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Review" }));
   expect(submit).toHaveBeenCalledTimes(1);
   expect(submit.mock.calls[0]?.[0]).toEqual([
@@ -220,7 +220,7 @@ it("Q-04: Alt+Enter reaches the bar, arrows move, Escape returns to the stage", 
   const fill = screen.getByRole("button", { name: "Fill" });
   expect(document.activeElement).toBe(fill);
   fireEvent.keyDown(fill, { key: "ArrowRight" });
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "More" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Selection actions" }));
   fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
   expect(document.activeElement).toBe(document.querySelector("[data-blanco-stage]"));
 });

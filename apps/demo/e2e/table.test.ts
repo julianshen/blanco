@@ -193,6 +193,7 @@ test("P-04, arch p10: two phone taps connect named field ports at 390 × 844", a
     const orders = entityData(await snapshot(page), "orders");
     await page.touchscreen.tap(bounds.x + orders.pose.x + 40, bounds.y + orders.pose.y + 8);
     const sheet = page.getByRole("dialog", { name: "Orders" });
+    await sheet.getByRole("button", { name: "Expand sheet" }).tap();
     await expect(sheet.getByRole("form", { name: "Add field" })).toBeVisible();
     const targets = await sheet.locator("input, button").evaluateAll((controls) =>
       controls.map((element) => {

@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, JsonValue, SceneNode } from "@blanco/model";
 import {
+  Input,
+  Select,
   resolveBoundTarget,
   useBoundConfirmation,
   useBoundField,
@@ -68,7 +70,7 @@ function BoundTitleInput({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>{label}</span>
-        <input
+        <Input
           key={text.key}
           ref={text.ref}
           type="text"
@@ -106,7 +108,7 @@ function RackCapacityField({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Capacity (U)</span>
-        <input key={field.key} type="text" {...field.input} />
+        <Input key={field.key} type="text" {...field.input} />
       </label>
       {field.problem && (
         <div
@@ -142,7 +144,7 @@ function EquipmentAssetField({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Equipment asset ID</span>
-        <input key={field.key} type="text" {...field.input} />
+        <Input key={field.key} type="text" {...field.input} />
       </label>
       {field.problem && (
         <div
@@ -274,7 +276,7 @@ function PhotosAndAnnotations({
           >
             {busy ? "Attaching..." : "Take photo"}
           </button>
-          <input
+          <Input
             ref={fileRef}
             type="file"
             aria-label="Photo file"
@@ -298,7 +300,7 @@ function PhotosAndAnnotations({
           return <div key={annId}>{text}</div>;
         })}
         <div style={{ display: "flex", gap: size.space["2"] }}>
-          <input
+          <Input
             type="text"
             aria-label="New annotation"
             placeholder="Add annotation..."
@@ -474,7 +476,7 @@ function RackDetails({
 
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>View face</span>
-        <select
+        <Select
           value={faceFilter}
           onChange={(e) => {
             const next = e.currentTarget.value as Face;
@@ -485,7 +487,7 @@ function RackDetails({
           <option value="front">Front elevation</option>
           <option value="rear">Rear elevation</option>
           <option value="both">Dual-face (both)</option>
-        </select>
+        </Select>
       </label>
 
       <div
@@ -593,7 +595,7 @@ function RackDetails({
         <strong>Mount equipment</strong>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Equipment</span>
-          <select
+          <Select
             value={chosenEquipId}
             disabled={!mountable}
             onChange={(e) => {
@@ -611,7 +613,7 @@ function RackDetails({
                 {nodeTitle(eq)} ({equipmentMount(eq) ? "mounted" : "Unassigned"})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {equipId !== null && !chosenEquipId && (
           <span role="alert">Selected equipment no longer exists. Choose equipment again.</span>
@@ -620,7 +622,7 @@ function RackDetails({
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
           <label style={{ display: "grid", gap: size.space["1"] }}>
             <span>Start U</span>
-            <input
+            <Input
               type="text"
               value={startU}
               readOnly={!mountable}
@@ -631,7 +633,7 @@ function RackDetails({
           </label>
           <label style={{ display: "grid", gap: size.space["1"] }}>
             <span>Height (U)</span>
-            <input
+            <Input
               type="text"
               value={heightU}
               readOnly={!mountable}
@@ -644,7 +646,7 @@ function RackDetails({
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
           <label style={{ display: "grid", gap: size.space["1"] }}>
             <span>Mounting face</span>
-            <select
+            <Select
               value={mountFace}
               disabled={!mountable}
               onChange={(e) => {
@@ -654,11 +656,11 @@ function RackDetails({
               <option value="front">Front</option>
               <option value="rear">Rear</option>
               <option value="both">Both (dual-face)</option>
-            </select>
+            </Select>
           </label>
           <label style={{ display: "grid", gap: size.space["1"] }}>
             <span>Depth group</span>
-            <input
+            <Input
               type="text"
               value={depthGroup}
               readOnly={!mountable}
@@ -764,7 +766,7 @@ function EquipmentDetails({
 
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Rack</span>
-        <select
+        <Select
           value={chosenRack}
           disabled={!mountable}
           onChange={(e) => {
@@ -777,13 +779,13 @@ function EquipmentDetails({
               {nodeTitle(r)} ({String(rackCapacity(r))}U)
             </option>
           ))}
-        </select>
+        </Select>
       </label>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Start U</span>
-          <input
+          <Input
             type="text"
             value={startU}
             readOnly={!mountable}
@@ -794,7 +796,7 @@ function EquipmentDetails({
         </label>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Height (U)</span>
-          <input
+          <Input
             type="text"
             value={heightU}
             readOnly={!mountable}
@@ -808,7 +810,7 @@ function EquipmentDetails({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Face</span>
-          <select
+          <Select
             value={face}
             disabled={!mountable}
             onChange={(e) => {
@@ -818,11 +820,11 @@ function EquipmentDetails({
             <option value="front">Front</option>
             <option value="rear">Rear</option>
             <option value="both">Both (dual-face)</option>
-          </select>
+          </Select>
         </label>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Depth group</span>
-          <input
+          <Input
             type="text"
             value={depthGroup}
             readOnly={!mountable}
@@ -924,7 +926,7 @@ function RoomDetails({
       <BoundTitleInput editor={editor} nodeId={room.id} label="Room" writable={writable} />
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Find rack</span>
-        <input
+        <Input
           type="text"
           placeholder="Search racks..."
           value={query}

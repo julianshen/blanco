@@ -41,9 +41,15 @@ async function activate({ phone }: Surface, control: Locator): Promise<void> {
   } else await control.click();
 }
 
+async function expandInspector(surface: Surface): Promise<void> {
+  if (surface.phone)
+    await activate(surface, panel(surface).getByRole("button", { name: "Expand sheet" }));
+}
+
 async function select(surface: Surface, selector: string): Promise<void> {
   await closePanel(surface);
   await activate(surface, surface.page.locator(selector));
+  await expandInspector(surface);
 }
 
 async function closePanel(surface: Surface): Promise<void> {
@@ -107,13 +113,19 @@ async function canvasPosition(page: Page, id: string, inset?: number) {
 
 const canvas = (page: Page) => page.getByRole("region", { name: "Whiteboard" });
 
-async function selectCanvas(surface: Surface, id: string, inset?: number): Promise<void> {
+async function selectCanvas(
+  surface: Surface,
+  id: string,
+  inset?: number,
+  inspect = true,
+): Promise<void> {
   const { page, phone } = surface;
   await closePanel(surface);
   const position = await canvasPosition(page, id, inset);
   if (phone) await canvas(page).tap({ position });
   else await canvas(page).click({ position });
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.selection())).toEqual([id]);
+  if (inspect) await expandInspector(surface);
 }
 
 async function canvasDrag(surface: Surface, id: string, dx: number, dy: number, inset?: number) {
@@ -137,9 +149,10 @@ async function svg(surface: Surface): Promise<string> {
   const { page } = surface;
   const toolbar = surface.phone ? await more(surface) : page;
   await activate(surface, toolbar.getByRole("button", { name: "Export", exact: true }));
+  await activate(surface, page.getByRole("button", { name: "SVG", exact: true }));
   const [download] = await Promise.all([
     page.waitForEvent("download", { timeout: 5_000 }),
-    activate(surface, toolbar.getByRole("button", { name: "SVG", exact: true })),
+    activate(surface, page.getByRole("button", { name: "Download", exact: true })),
   ]);
   if (surface.phone)
     await activate(surface, toolbar.getByRole("button", { name: "Back", exact: true }));
@@ -258,6 +271,7 @@ const cases: readonly {
       const card = page.getByRole("button", { name: "TR-46 Walking time" });
       const review = page.getByRole("region", { name: "In Review" });
       await activate(surface, card);
+      await expandInspector(surface);
       const text = "卡片顯示步行時間";
       await changeText(panel(surface).getByRole("textbox", { name: "Acceptance text" }), text);
       if (phone) {
@@ -286,6 +300,7 @@ const cases: readonly {
           texts: { acceptance: text },
         });
         await activate(surface, card);
+        await expandInspector(surface);
         await expect(panel(surface).getByRole("textbox", { name: "Acceptance text" })).toHaveValue(
           text,
         );
@@ -374,7 +389,7 @@ const cases: readonly {
           surface,
           tools.getByRole("button", { name: "Select multiple", exact: true }),
         );
-        await selectCanvas(surface, "review", 20);
+        await selectCanvas(surface, "review", 20, false);
         const selection = page.getByRole("toolbar", { name: "Selection tools" });
         await activate(surface, selection.getByRole("button", { name: "Move by", exact: true }));
         const move = page.getByRole("dialog", { name: "Move by", exact: true });

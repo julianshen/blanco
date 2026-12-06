@@ -1,7 +1,9 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type RefObject, type CSSProperties } from "react";
 import { size } from "@blanco/theme";
 import { boardElements } from "./board-dom";
 
+// Embedders mark their own floating surfaces with data-blanco-occupied.
+// The board measures those elements in the same coordinate space as its built-in controls.
 const groups = [
   ".blanco-header-identity",
   ".blanco-header-actions",
@@ -10,29 +12,35 @@ const groups = [
   ".blanco-history-tools",
   ".blanco-zoom-tools",
   ".blanco-desktop-inspector",
-  ".demo-canvas-inspector:has(.blanco-desktop-inspector)",
   ".blanco-notification",
+  ".blanco-positioned-menu,.blanco-phone-menu",
   ".blanco-sections-panel",
   ".blanco-sections-focused",
   ".blanco-search-panel",
   ".blanco-search-result",
   ".blanco-selection-bar",
-  ".demo-header-file-panel",
-  ".demo-board-links",
-  ".demo-comment-panel",
-  ".demo-activity-panel",
-  ".demo-versions-panel",
+  "[data-blanco-occupied]",
+  ".blanco-phone-bar,.blanco-phone-selection,.blanco-phone-fit,.blanco-phone-sheet",
   ".blanco-access-notice",
 ].join(",");
 
 function floatingElements(board: HTMLElement, exclude: HTMLElement | null): HTMLElement[] {
   return boardElements(board, groups).filter(
     (element) =>
-      element !== exclude && !element.contains(exclude) && element.getClientRects().length > 0,
+      element !== exclude &&
+      !exclude?.contains(element) &&
+      !element.contains(exclude) &&
+      element.getClientRects().length > 0,
   );
 }
 
-interface Area {
+export function occupiedBounds(board: HTMLElement, exclude: HTMLElement): DOMRect[] {
+  return floatingElements(board, exclude)
+    .map((i) => i.getBoundingClientRect())
+    .filter((r) => r.width && r.height);
+}
+
+export interface Area {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -101,74 +109,276 @@ export function revealPoint(
   return safe ? { x: safe.x - viewport.x + half, y: safe.y - viewport.y + half } : { x, y };
 }
 
+const noAreas: readonly Area[] = [];
+
+function translate(area: Area, x: number, y: number): Area {
+  return { ...area, x: area.x + x, y: area.y + y };
+}
+function collides(a: Area, b: Area): boolean {
+  return (
+    a.x + a.width + gap > b.x &&
+    a.x < b.x + b.width + gap &&
+    a.y + a.height + gap > b.y &&
+    a.y < b.y + b.height + gap
+  );
+}
+
+type Side = "top" | "bottom" | "left" | "right";
+const orders = {
+  top: ["top", "bottom", "right", "left"],
+  bottom: ["bottom", "top", "left", "right"],
+  right: ["right", "left", "bottom", "top"],
+} as const;
+
+function anchoredPlace(
+  viewport: Area,
+  anchor: Area,
+  width: number,
+  height: number,
+  occupied: readonly Area[],
+  order: readonly Side[],
+  scrollable = false,
+  horizontalAnchor: Area = anchor,
+) {
+  const left = viewport.x + inset,
+    right = viewport.x + viewport.width - inset;
+  const top = viewport.y + inset,
+    bottom = viewport.y + viewport.height - inset;
+  if (right - left < width || bottom <= top) return;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  for (const constrain of scrollable ? [false, true] : [false]) {
+    for (const side of order) {
+      const x =
+        side === "left"
+          ? horizontalAnchor.x - width - gap
+          : side === "right"
+            ? horizontalAnchor.x + horizontalAnchor.width + gap
+            : clamp(anchor.x + (anchor.width - width) / 2, left, right - width);
+      if (x < left || x + width > right) continue;
+      let lo = side === "bottom" ? anchor.y + anchor.height + gap : top;
+      let hi = side === "top" ? anchor.y - gap : bottom;
+      lo = Math.max(lo, top);
+      hi = Math.min(hi, bottom);
+      if (constrain && (side === "top" || side === "bottom")) {
+        for (const wall of occupied) {
+          if (x + width + gap <= wall.x || x >= wall.x + wall.width + gap) continue;
+          if (side === "top" && wall.y < hi && wall.y + wall.height > lo)
+            lo = Math.max(lo, wall.y + wall.height + gap);
+          if (side === "bottom" && wall.y + wall.height > lo && wall.y < hi)
+            hi = Math.min(hi, wall.y - gap);
+        }
+      }
+      const h = constrain ? Math.min(height, hi - lo) : height;
+      if (h <= 0 || (constrain && h < Math.min(height, size["target.min"] * 2)) || h > hi - lo)
+        continue;
+      const y =
+        side === "top"
+          ? hi - h
+          : side === "bottom"
+            ? lo
+            : clamp(anchor.y + (anchor.height - h) / 2, lo, hi - h);
+      const area = { x, y, width, height: h };
+      if (!occupied.some((wall) => collides(area, wall))) return area;
+    }
+  }
+}
+
+/** Re-measure when an occupied surface appears, moves, resizes or is hidden. */
+export function observePlacement(
+  board: HTMLElement,
+  element: HTMLElement,
+  measure: () => void,
+  extra: HTMLElement[] = [],
+): () => void {
+  let frame = 0;
+  const schedule = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(measure);
+  };
+  const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+  const observe = () => {
+    resize?.disconnect();
+    for (const item of [
+      board,
+      element,
+      ...extra,
+      ...floatingElements(board, element === board ? null : element),
+    ])
+      resize?.observe(item);
+    schedule();
+  };
+  const mutations = new MutationObserver((records) => {
+    if (
+      records.some((record) => {
+        if (record.type === "attributes")
+          return (
+            record.target instanceof Element &&
+            record.target !== element &&
+            (record.target.matches(groups) || extra.includes(record.target as HTMLElement))
+          );
+        if (element !== board && element.contains(record.target)) return true;
+        return [...record.addedNodes, ...record.removedNodes].some(
+          (node) => node instanceof Element && (node.matches(groups) || node.querySelector(groups)),
+        );
+      })
+    )
+      observe();
+  });
+  observe();
+  mutations.observe(board, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["hidden", "class", "style", "data-blanco-occupied"],
+  });
+  board.addEventListener("scroll", schedule, true);
+  window.addEventListener("resize", schedule);
+  measure();
+  return () => {
+    cancelAnimationFrame(frame);
+    resize?.disconnect();
+    mutations.disconnect();
+    board.removeEventListener("scroll", schedule, true);
+    window.removeEventListener("resize", schedule);
+  };
+}
+
 export function useSelectionPlacement(
   bar: RefObject<HTMLDivElement | null>,
   visible: boolean,
-  centre: number,
-  top: number,
-  bottom: number,
-): { readonly left: number; readonly top: number; readonly flipped: boolean } | undefined {
+  anchor: Area | null,
+  obstacles: readonly Area[],
+): { left: number; top: number; flipped: boolean; sheet: boolean } | undefined {
   const [placement, setPlacement] = useState<{
-    readonly left: number;
-    readonly top: number;
-    readonly flipped: boolean;
+    left: number;
+    top: number;
+    flipped: boolean;
+    sheet: boolean;
   }>();
   useLayoutEffect(() => {
-    const element = bar.current;
-    const board = element?.closest<HTMLElement>("[data-blanco-board]");
+    const element = bar.current,
+      board = element?.closest<HTMLElement>("[data-blanco-board]");
     const stage = board && boardElements(board, "[data-blanco-stage]")[0];
-    if (!visible || !element || !board || !stage) return;
-    const measure = () => {
-      const viewport = stage.getBoundingClientRect();
-      const barBounds = element.getBoundingClientRect();
-      const occupied = floatingElements(board, element).map((item) => item.getBoundingClientRect());
-      const above = top - barBounds.height - gap;
-      const flipped = above < size["header.height"];
-      const target = {
-        x: viewport.x + centre - barBounds.width / 2,
-        y: viewport.y + (flipped ? bottom + gap : above),
-        width: barBounds.width,
-        height: barBounds.height,
-      };
-      const placement = freePlace(viewport, target, occupied);
-      if (!placement) return;
-      const next = {
-        left: placement.x - viewport.x + barBounds.width / 2,
-        top: placement.y - viewport.y,
-        flipped: placement.y >= viewport.y + top,
-      };
-      setPlacement((previous) =>
-        previous?.left === next.left &&
-        previous.top === next.top &&
-        previous.flipped === next.flipped
-          ? previous
-          : next,
-      );
-    };
-    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-    const observe = () => {
-      resize?.disconnect();
-      for (const item of [stage, element, ...floatingElements(board, element)])
-        resize?.observe(item);
-      measure();
-    };
-    const mutations = new MutationObserver((records) => {
-      if (
-        records.some(({ addedNodes, removedNodes }) =>
-          [...addedNodes, ...removedNodes].some(
-            (node) =>
-              node instanceof Element && (node.matches(groups) || node.querySelector(groups)),
-          ),
-        )
-      )
-        observe();
-    });
-    observe();
-    mutations.observe(board, { childList: true, subtree: true });
-    return () => {
-      mutations.disconnect();
-      resize?.disconnect();
-    };
-  }, [bar, visible, centre, top, bottom]);
+    if (!visible || !element || !board || !stage || !anchor || !stage.clientWidth) return;
+    return observePlacement(
+      board,
+      element,
+      () => {
+        const v = stage.getBoundingClientRect(),
+          b = element.getBoundingClientRect();
+        if (!v.width || !b.width) return;
+        const a = translate(anchor, v.x, v.y);
+        const walls = [
+          ...floatingElements(board, element)
+            .filter((i) => !i.matches(".blanco-positioned-menu"))
+            .map((i) => i.getBoundingClientRect()),
+          ...obstacles.map((o) => translate(o, v.x, v.y)),
+        ];
+        // Prefer the workspace above the bottom controls. A few pixels of clearance can keep
+        // the bar above a low selection instead of flipping beside it at dock height.
+        const dockTop = Math.min(
+          v.bottom,
+          ...boardElements(board, ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools")
+            .filter((control) => control.getClientRects().length)
+            .map((control) => control.getBoundingClientRect().top),
+        );
+        const workspace = {
+          x: v.x,
+          y: v.y,
+          width: v.width,
+          height: Math.min(v.height, dockTop - v.y - gap + inset),
+        };
+        const result =
+          anchoredPlace(workspace, a, b.width, b.height, walls, orders.top) ??
+          anchoredPlace(v, a, b.width, b.height, walls, orders.top);
+        const next = {
+          left: result ? result.x - v.x + b.width / 2 : v.width / 2,
+          top: result ? result.y - v.y : v.height - b.height - inset,
+          flipped: result ? result.y >= a.y + a.height : true,
+          sheet: !result,
+        };
+        setPlacement((old) =>
+          old?.left === next.left &&
+          old.top === next.top &&
+          old.flipped === next.flipped &&
+          old.sheet === next.sheet
+            ? old
+            : next,
+        );
+      },
+      [stage],
+    );
+  }, [bar, visible, anchor, obstacles]);
   return placement;
+}
+
+export function useMenuPlacement(
+  anchor: HTMLElement | null,
+  element: HTMLElement | null,
+  placement: "header" | "dock" | "rail",
+  selection: readonly Area[] = noAreas,
+): { style: CSSProperties; sheet: boolean } | undefined {
+  const [layout, setLayout] = useState<{ style: CSSProperties; sheet: boolean }>();
+  useLayoutEffect(() => {
+    const board = anchor?.closest<HTMLElement>("[data-blanco-board]");
+    if (!element || !board || !anchor || !board.clientWidth) return;
+    return observePlacement(
+      board,
+      element,
+      () => {
+        const v = board.getBoundingClientRect();
+        if (!v.width || !element.offsetWidth) return;
+        const a = anchor.getBoundingClientRect();
+        const parent = anchor.closest<HTMLElement>(
+          ".blanco-header-identity,.blanco-header-actions,[data-blanco-header-tools],.blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-selection-bar",
+        );
+        const anchorBounds = parent?.getBoundingClientRect();
+        // Keep the trigger as the horizontal anchor, but clear the whole toolbar vertically.
+        const around = anchorBounds
+          ? { x: a.x, width: a.width, y: anchorBounds.y, height: anchorBounds.height }
+          : a;
+        const stage = boardElements(board, "[data-blanco-stage]")[0]?.getBoundingClientRect() ?? v;
+        const active = selection.map((o) => translate(o, stage.x, stage.y));
+        const walls = [...occupiedBounds(board, element), ...active];
+        const x = Math.min(anchorBounds?.x ?? a.x, ...active.map((r) => r.x));
+        const right = Math.max(anchorBounds?.right ?? a.right, ...active.map((r) => r.x + r.width));
+
+        const width = Math.min(element.offsetWidth, v.width - inset * 2);
+        const height = element.scrollHeight + element.offsetHeight - element.clientHeight;
+        const result = anchoredPlace(
+          v,
+          around,
+          width,
+          height,
+          walls,
+          orders[placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"],
+          true,
+          { x, y: around.y, width: right - x, height: around.height },
+        );
+        const parentBox = element.offsetParent?.getBoundingClientRect() ?? v;
+        const style: CSSProperties = {
+          position: "absolute",
+          left: (result?.x ?? v.x + (v.width - width) / 2) - parentBox.x,
+          top:
+            (result?.y ?? v.y + v.height - Math.min(height, v.height - inset * 2) - inset) -
+            parentBox.y,
+          maxHeight: result?.height ?? v.height - inset * 2,
+          maxWidth: v.width - inset * 2,
+          overflowY: "auto",
+          boxSizing: "border-box",
+        };
+        setLayout((old) =>
+          old?.sheet === !result &&
+          old.style.left === style.left &&
+          old.style.top === style.top &&
+          old.style.maxHeight === style.maxHeight &&
+          old.style.maxWidth === style.maxWidth
+            ? old
+            : { style, sheet: !result },
+        );
+      },
+      [anchor],
+    );
+  }, [anchor, element, placement, selection]);
+  return element ? layout : undefined;
 }

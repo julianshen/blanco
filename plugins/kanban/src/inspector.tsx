@@ -1,12 +1,5 @@
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { Input, Select, Checkbox } from "@blanco/react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import { type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
 import {
@@ -16,7 +9,7 @@ import {
   resolveBoundTarget,
   type PanelProps,
 } from "@blanco/react";
-import { color, size, type as typography } from "@blanco/theme";
+import { color, type as typography } from "@blanco/theme";
 import { CardText } from "./card-text";
 import {
   CARD,
@@ -208,7 +201,7 @@ function MoveTo({
         <div role="group" aria-label="Move to">
           <label>
             Column
-            <select
+            <Select
               value={selected}
               onChange={(event) => {
                 choose(event.currentTarget.value);
@@ -220,7 +213,7 @@ function MoveTo({
                   {column.texts["title"]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {destinations.map(({ key, position, label }) => {
             const blocked = reason(position);
@@ -278,7 +271,7 @@ function PropertyField({
   return (
     <label>
       {label}
-      <input key={field.key} {...field.input} />
+      <Input key={field.key} {...field.input} />
       {field.problem && <span role="alert">{field.problem}</span>}
     </label>
   );
@@ -313,26 +306,21 @@ function CardFields({
     }
   };
   return (
-    <div
-      className="blanco-kanban-fields"
-      style={
-        {
-          "--kanban-target": `${String(surface === "sheet" ? size["target.min"] : size["target.desktop"])}px`,
-        } as CSSProperties
-      }
-    >
+    <div className="blanco-kanban-fields">
       <style>{controlsCss}</style>
-      {column && <div>Column · {column.texts["title"]}</div>}
-      {writable && (
-        <MoveTo
-          editor={editor}
-          scene={scene}
-          card={card}
-          surface={surface}
-          focusCard={focusCard}
-          report={report}
-        />
-      )}
+      <div className="blanco-kanban-column-row">
+        {column && <div>Column · {column.texts["title"]}</div>}
+        {writable && (
+          <MoveTo
+            editor={editor}
+            scene={scene}
+            card={card}
+            surface={surface}
+            focusCard={focusCard}
+            report={report}
+          />
+        )}
+      </div>
       <CardText editor={editor} cardId={card.id} field="title" label="Title" writable={writable} />
       <CardText
         editor={editor}
@@ -389,16 +377,15 @@ function CardFields({
             style={{
               textTransform: "none",
               letterSpacing: "normal",
-              fontWeight: 400,
+              fontWeight: typography.body.weight,
               fontSize: typography.body.size,
             }}
           >
-            <input
-              type="checkbox"
+            <Checkbox
               checked={item.done}
               disabled={!writable}
-              onChange={(event) => {
-                write(["checklist", item.id, "done"], event.currentTarget.checked);
+              onCheckedChange={(checked) => {
+                write(["checklist", item.id, "done"], checked);
               }}
             />
             {item.text}

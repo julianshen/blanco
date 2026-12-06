@@ -11,7 +11,7 @@ export function KanbanBoardView({ node }: ShapeViewProps): ReactNode {
       style={{
         margin: 0,
         fontSize: typography.heading.size,
-        fontWeight: typography.heading.weight,
+        fontWeight: typography.bodyStrong.weight,
         lineHeight: typography.heading.lineHeight,
       }}
     >

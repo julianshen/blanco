@@ -62,12 +62,13 @@ const writes = (page: Page) => page.evaluate(() => window.__blancoTest?.writes()
 
 async function download(page: Page, name: string, includeGrid = false) {
   await page.getByRole("button", { name: "Export", exact: true }).click();
-  const option = page.getByRole("checkbox", { name: "Include grid" });
+  const option = page.getByRole("switch", { name: "Include grid" });
   await expect(option).not.toBeChecked();
-  if (includeGrid) await option.check();
+  if (includeGrid) await option.click();
+  await page.getByRole("button", { name, exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name, exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const filePath = await file.path();
   if (!filePath) throw new Error("Missing download");

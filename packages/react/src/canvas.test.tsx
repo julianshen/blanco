@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type * as KonvaApi from "@blanco/konva";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,7 +12,8 @@ import { useEditor } from "./hooks";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 
 const { disposeStage } = vi.hoisted(() => ({ disposeStage: vi.fn() }));
-vi.mock("@blanco/konva", () => ({
+vi.mock("@blanco/konva", async (original) => ({
+  ...(await original<typeof KonvaApi>()),
   createStage: vi.fn(() => ({ dispose: disposeStage })),
 }));
 afterEach(() => {

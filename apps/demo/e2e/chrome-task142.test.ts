@@ -59,7 +59,7 @@ test("M7: choosing an item from Selection bar More or Fill returns focus to canv
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.selection())).toEqual(["left"]);
 
   const bar = page.getByRole("toolbar", { name: "Selection style" });
-  await bar.getByRole("button", { name: "More", exact: true }).click();
+  await bar.getByRole("button", { name: "Selection actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))

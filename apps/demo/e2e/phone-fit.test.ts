@@ -28,7 +28,7 @@ test("M10: the phone Fit control stays 44 px tall while a sticky is selected", a
   });
   await page.touchscreen.tap(180, 380);
   const sheet = page.getByRole("dialog", { name: /Sticky/u });
-  await expect(sheet).toBeVisible();
+  await expect(sheet).toBeHidden();
   const fit = page.getByRole("button", { name: "Fit", exact: true });
   const checkFit = async () => {
     await expect(fit).toBeVisible();
@@ -46,6 +46,7 @@ test("M10: the phone Fit control stays 44 px tall while a sticky is selected", a
       .toBe(true);
   };
   await checkFit();
+  await page.getByRole("button", { name: "Edit", exact: true }).tap();
   await sheet.getByRole("button", { name: "Done" }).tap();
   await expect(sheet).toBeHidden();
   await checkFit();
@@ -74,6 +75,7 @@ test("M10: phone Move to frame keeps the moved object visible", async ({ page })
     (stickySeed.pose.y + stickySeed.pose.h / 2) * camera.zoom + camera.offsetY,
   );
   const sheet = page.getByRole("dialog", { name: /Sticky/u });
+  await page.getByRole("button", { name: "Edit", exact: true }).tap();
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Done" }).tap();
   await expect(sheet).toBeHidden();
@@ -170,6 +172,7 @@ test("M10: opening the inspector reveals the entire sticky above the sheet", asy
   });
   await page.touchscreen.tap(325, 550);
   const sheet = page.getByRole("dialog", { name: /Sticky/u });
+  await page.getByRole("button", { name: "Edit", exact: true }).tap();
   await expect(sheet).toBeVisible();
   await expect
     .poll(async () => {

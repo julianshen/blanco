@@ -127,6 +127,15 @@ export function newBoardRecord(id: Id, scene: Pick<Scene, "title" | "plugins">):
   };
 }
 
+export function importedTitle(source: string, existing: readonly string[]): string {
+  const title = source.trim() || "Untitled board";
+  const used = new Set(existing);
+  if (!used.has(title)) return title;
+  let copy = title + " (copy)";
+  for (let n = 2; used.has(copy); n++) copy = title + " (copy " + String(n) + ")";
+  return copy;
+}
+
 export interface BoardEntry {
   readonly record: BoardRecord;
   readonly archive?: Blob;
@@ -135,7 +144,7 @@ export interface BoardEntry {
 export interface BoardCatalog {
   list(): Promise<Result<BoardRecord[]>>;
   entry(id: Id): Promise<Result<BoardEntry | null>>;
-  create(entry: BoardEntry): Promise<Result<void>>;
+  create(entry: BoardEntry, imported?: readonly string[]): Promise<Result<void>>;
   rename(id: Id, title: string, claim?: LeaseClaim): Promise<Result<void>>;
   clear(id: Id): Promise<Result<void>>;
   migrate(): Promise<void>;
@@ -210,9 +219,16 @@ export function createBoardCatalog(factory: IDBFactory, backend: LocalBackend): 
         ];
         return record ? { record, ...(seed?.file ? { archive: seed.file } : {}) } : null;
       }),
-    create: (entry: BoardEntry) =>
+    create: (entry: BoardEntry, imported?: readonly string[]) =>
       transaction(factory, ["boards", "settings"], "readwrite", async (tx) => {
-        const saved = read(tx.objectStore("boards").add(entry.record));
+        const boards = tx.objectStore("boards");
+        let record = entry.record;
+        if (imported) {
+          const all = (await read<unknown[]>(boards.getAll())) as BoardRecord[];
+          const used = all.filter((board) => board.origin === "local").map((board) => board.title);
+          record = { ...record, title: importedTitle(record.title, [...used, ...imported]) };
+        }
+        const saved = read(boards.add(record));
         if (entry.archive)
           tx.objectStore("settings").add({
             key: seedKey(entry.record.boardId)[0],

@@ -48,7 +48,7 @@ for (const surface of ["outline", "selection bar"]) {
         .click();
     } else {
       await clickNode(page, "left");
-      await bar(page).getByRole("button", { name: "More", exact: true }).click();
+      await bar(page).getByRole("button", { name: "Selection actions", exact: true }).click();
     }
     await page.getByRole("menuitem", { name: "Planning", exact: true }).click();
     await expect.poll(async () => (await stored(page)).writes).toBe(before + 1);
@@ -95,7 +95,7 @@ test("Q-04: the right-edge selection bar stays clickable beside Details", async 
       tools.y + tools.height <= panel.y ||
       tools.y >= panel.y + panel.height,
   ).toBe(true);
-  for (const name of ["Fill", "More"]) {
+  for (const name of ["Fill", "Selection actions"]) {
     await bar(page).getByRole("button", { name, exact: true }).click({ timeout: 3500 });
     await expect(page.getByRole("menu", { name, exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -181,7 +181,7 @@ async function expectUncovered(button: Locator, page: Page): Promise<void> {
   }
 }
 
-test("Q-04 WCAG 2.2 2.4.11: Tab passes chrome and objects with both panels open", async ({
+test("Q-04 WCAG 2.2 2.4.11: Tab passes chrome and objects in Outline and Details", async ({
   page,
 }) => {
   await loadBoard(page);
@@ -189,8 +189,16 @@ test("Q-04 WCAG 2.2 2.4.11: Tab passes chrome and objects with both panels open"
   if (!(await inspector(page).isVisible()))
     await bar(page).getByRole("button", { name: "Details" }).click();
   await outlineButton(page).click();
-  await expect(inspector(page)).toBeVisible();
   await expect(outline(page)).toBeVisible();
+  await expect(inspector(page)).toHaveCount(0);
+  await expectTabCoverage(page, "Close");
+  await bar(page).getByRole("button", { name: "Details" }).click();
+  await expect(outline(page)).toHaveCount(0);
+  await expect(inspector(page)).toBeVisible();
+  await expectTabCoverage(page, "Close inspector");
+});
+
+async function expectTabCoverage(page: Page, panelCloseLabel: string): Promise<void> {
   await expect(bar(page)).toBeVisible();
   const visited = new Set<string>();
   const controls = new Set<string>();
@@ -229,9 +237,9 @@ test("Q-04 WCAG 2.2 2.4.11: Tab passes chrome and objects with both panels open"
     expect(focused.covered, focused.key).toEqual([]);
     expect(focused.key).not.toMatch(/\{[\s\S]*\}/);
     if (focused.object) visited.add(focused.object);
-    if (focused.key === "Details" || focused.key === "Close inspector") controls.add(focused.key);
+    if (focused.key === "Details" || focused.key === panelCloseLabel) controls.add(focused.key);
     if (visited.size === 2 && controls.size === 2) break;
   }
   expect([...visited]).toEqual(["left", "right"]);
-  expect(controls).toEqual(new Set(["Details", "Close inspector"]));
-});
+  expect(controls).toEqual(new Set(["Details", panelCloseLabel]));
+}

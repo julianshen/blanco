@@ -1,3 +1,4 @@
+import { Input } from "./ui/fields";
 import { useInspectorState } from "./inspector-state";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { AttributionLine } from "./change-attribution";
@@ -24,7 +25,7 @@ import {
   type Scene,
   type SceneNode,
 } from "@blanco/model";
-import { color, shadow, size, type as typography } from "@blanco/theme";
+import { breakpoint, color, shadow, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { ConnectionInspector, connectionName } from "./connection-inspector";
 import { CopyDraftText, rejectedOutline } from "./drafts";
@@ -121,13 +122,13 @@ function usePanelStore(store: PanelStore): readonly PanelDef[] {
 const fieldStyle: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
-  minHeight: size["target.desktop"],
+  minHeight: "var(--blanco-inspector-field-height)",
   padding: `${String(size.space["1"])}px ${String(size.space["2"])}px`,
-  border: `1px solid ${color["border.subtle"]}`,
+  border: `1px solid ${color["border.control"]}`,
   borderRadius: size.radius.sm,
   font: "inherit",
   color: color["text.primary"],
-  background: color["surface.sunken"],
+  background: color["surface.panel"],
 };
 const labelStyle: CSSProperties = {
   display: "grid",
@@ -183,6 +184,11 @@ const disclosureButtonStyle: CSSProperties = {
   cursor: "pointer",
 };
 const inspectorCss = `
+.blanco-inspector-panel { --blanco-inspector-field-height: ${String(size["target.min"])}px; }
+@media (min-width: ${String(breakpoint.desktop.min)}px) and (pointer:fine) {
+ .blanco-inspector-panel { --blanco-inspector-field-height:${String(size["target.chip"])}px; }
+}
+
 .blanco-desktop-inspector :is(input, textarea, select):focus-visible,
 .blanco-phone-sheet :is(input, textarea, select):focus-visible,
 .blanco-inspector-disclosure > button:focus-visible {
@@ -199,8 +205,8 @@ const inspectorCss = `
 }
 .blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
 .blanco-phone-sheet .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select) {
-  background: ${color["surface.sunken"]};
-  border: 1px solid ${color["border.subtle"]};
+  background: ${color["surface.panel"]};
+  border: 1px solid ${color["border.control"]};
   border-radius: ${String(size.radius.sm)}px;
   color: ${color["text.primary"]};
   font: inherit;
@@ -285,7 +291,7 @@ function PoseInput({
   return (
     <label style={labelStyle}>
       <span>{label}</span>
-      <input
+      <Input
         ref={input}
         data-blanco-inspector-field={`pose:${field}`}
         readOnly={deletedLabel !== undefined}
@@ -369,20 +375,24 @@ function PositionDisclosure({ children }: { readonly children: ReactNode }): Rea
   );
 }
 
-function PoseEditor({
+export function PoseEditor({
   editor,
   node,
   writable,
   deletedField,
   deletedLabel,
   readOnlyReason,
+  compact = false,
+  onApplied,
 }: {
   readonly editor: Editor;
   readonly node: SceneNode;
   readonly writable: boolean;
-  readonly deletedField: string | undefined;
-  readonly deletedLabel: string;
-  readonly readOnlyReason: string | undefined;
+  readonly compact?: boolean;
+  readonly onApplied?: () => void;
+  readonly deletedField?: string | undefined;
+  readonly deletedLabel?: string;
+  readonly readOnlyReason?: string | undefined;
 }): ReactNode {
   const [draft, setDraft] = useState<Partial<Record<PoseKey, string>>>({});
   const [error, setError] = useState<string | null>(null);
@@ -425,6 +435,7 @@ function PoseEditor({
     }
     setDraft({});
     setError(null);
+    onApplied?.();
     void result.value.receipt?.settled.then((settled) => {
       if (!settled.ok) setError(problemMessage(settled.problem));
     });
@@ -440,20 +451,22 @@ function PoseEditor({
       }}
     >
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
-        {poseFields.map(([field, label]) => (
-          <PoseInput
-            key={field}
-            field={field}
-            label={label}
-            value={valueOf(field)}
-            writable={writable}
-            deletedLabel={deletedField === `pose:${field}` ? deletedLabel : undefined}
-            edit={(value) => {
-              setDraft((previous) => ({ ...previous, [field]: value }));
-              setError(null);
-            }}
-          />
-        ))}
+        {poseFields
+          .filter(([field]) => !compact || field !== "r")
+          .map(([field, label]) => (
+            <PoseInput
+              key={field}
+              field={field}
+              label={label}
+              value={valueOf(field)}
+              writable={writable}
+              deletedLabel={deletedField === `pose:${field}` ? deletedLabel : undefined}
+              edit={(value) => {
+                setDraft((previous) => ({ ...previous, [field]: value }));
+                setError(null);
+              }}
+            />
+          ))}
       </div>
       {readOnlyReason && <span role="status">{readOnlyReason}</span>}
       {writable && (
@@ -610,7 +623,7 @@ function ColorField({
   if (!writable && !deleted)
     return (
       <div style={labelStyle}>
-        <span>{propKey === "stroke" ? "Stroke" : propKey}</span>
+        <span>{propKey === "color" ? "Colour" : propKey === "stroke" ? "Stroke" : "Fill"}</span>
         <div>
           <span
             aria-hidden="true"
@@ -628,7 +641,7 @@ function ColorField({
     );
   return (
     <div style={labelStyle}>
-      <span>{propKey === "stroke" ? "Stroke" : propKey}</span>
+      <span>{propKey === "color" ? "Colour" : propKey === "stroke" ? "Stroke" : "Fill"}</span>
       <ColorPicker
         kind={propKey === "color" ? "sticky" : propKey === "stroke" ? "stroke" : "shape"}
         current={value}
@@ -692,7 +705,7 @@ function ScalarPropField({
     <>
       <label style={labelStyle}>
         <span>{propKey}</span>
-        <input
+        <Input
           ref={input}
           data-blanco-inspector-field={`prop:${propKey}`}
           readOnly={deleted}

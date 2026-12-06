@@ -111,7 +111,7 @@ it("R-28, G-10: the inspector colour field offers named swatches and one transac
   );
   fireEvent.click(screen.getByText("select"));
   fireEvent.click(screen.getByRole("button", { name: "Details" }));
-  const group = screen.getByRole("group", { name: "color colour" });
+  const group = screen.getByRole("group", { name: "Colour" });
   expect(within(group).getByRole("button", { name: "Yellow" }).getAttribute("aria-pressed")).toBe(
     "true",
   );

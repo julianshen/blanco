@@ -1,32 +1,26 @@
-import {
-  applyTransform,
-  pointsBounds,
-  poseCorners,
-  unionBounds,
-  worldToScreen,
-  worldTransformOf,
-  type Bounds,
-} from "@blanco/geometry";
-import { searchTargetCenter, type Editor } from "@blanco/editor";
-import type { Id, JsonValue, Op, Pose, Scene, SceneNode } from "@blanco/model";
-import { color, shadow, size, type as typography } from "@blanco/theme";
+import { unionBounds, type Bounds } from "@blanco/geometry";
+import { createSceneIndex } from "@blanco/konva";
+import type { Editor } from "@blanco/editor";
+import type { Id, JsonValue, Op, SceneNode } from "@blanco/model";
+import { breakpoint, color, shadow, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
   useEffect,
   useRef,
+  useMemo,
   useState,
   useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { AlignLeft, Ellipsis, Lock, PaintBucket } from "lucide-react";
+import { AlignLeft, Ellipsis, Lock, PanelRightOpen, Trash2, CaseSensitive } from "lucide-react";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { isTextInput } from "./board-shortcuts";
 import { notifyAfterCommand, useNotify } from "./notify";
 import { usePhoneLayout } from "./phone-layout";
 import { useInspectorState } from "./inspector-state";
-import { useSelectionPlacement } from "./floating-placement";
+import { useSelectionPlacement, type Area } from "./floating-placement";
 import { CONNECTOR } from "./connector-gesture";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
@@ -34,13 +28,16 @@ import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 import {
+  colorChoice,
   ColorPicker,
-  CustomColorForm,
   closedShape,
   styleValue,
   type FillProperty,
 } from "./color-picker";
 import { Dialog, DialogTitle } from "./ui/dialog";
+
+import { PoseEditor } from "./panels";
+import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
 
 const SHORTCUT = "Alt+Enter";
 
@@ -66,6 +63,11 @@ const DISTRIBUTE_MODES = [
 ] as const;
 
 const selectionBarCss = `
+.blanco-pose-dialog { --blanco-inspector-field-height:${String(size.space["6"])}px; position:absolute; z-index:10; top:50%; left:50%; transform:translate(-50%,-50%); width:min(calc(100% - ${String(size.space["5"])}px),${String(size["inspector.width"])}px); padding:${String(size.space["4"])}px; background:${color["surface.panel"]}; border-radius:${String(size.radius.xl)}px; box-shadow:${shadow.overlay}; }
+.blanco-selection-bar[hidden] { display:none; }
+.blanco-selection-bar[data-blanco-sheet] {z-index:9; box-shadow:${shadow.overlay};}
+.blanco-fill-dot {width:${String(size["icon.size"])}px;height:${String(size["icon.size"])}px; border:1px solid ${color["border.control"]}; border-radius:50%;}
+
 .blanco-selection-bar {
   position: absolute;
   z-index: 4;
@@ -74,7 +76,9 @@ const selectionBarCss = `
   max-inline-size: calc(100% - 24px);
   align-items: center;
   gap: ${String(size.space["1"])}px;
-  padding: ${String(size.space["1"])}px;
+  box-sizing:border-box;
+  height:${String(size["dock.height"])}px;
+  padding: 0 ${String(size.space["1"])}px;
   border: 1px solid ${color["border.subtle"]};
   border-radius: ${String(size.radius.lg)}px;
   background: ${color["surface.panel"]};
@@ -83,7 +87,7 @@ const selectionBarCss = `
   font: inherit;
 }
 .blanco-selection-bar button { min-height: ${String(size["target.desktop"])}px; }
-.blanco-selection-bar .blanco-ui-button { padding-inline: ${String(size.space["2"])}px; }
+[data-blanco-board] .blanco-selection-bar .blanco-ui-button { padding:0; display:grid;place-items:center;width:${String(size["target.desktop"])}px; }
 .blanco-selection-swatch {
   display: flex;
   align-items: center;
@@ -104,7 +108,8 @@ const selectionBarCss = `
   color: ${color["text.secondary"]};
   font-size: ${String(typography.caption.size)}px;
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (width < ${String(breakpoint.desktop.min)}px) {
+  .blanco-pose-dialog { --blanco-inspector-field-height:${String(size["target.min"])}px; }
   .blanco-selection-bar button,
   .blanco-selection-swatch {
     min-width: ${String(size["target.min"])}px;
@@ -135,31 +140,6 @@ function usePreview(editor: Editor) {
     useCallback(() => editor.preview(), [editor]),
     useCallback(() => editor.preview(), [editor]),
   );
-}
-
-function worldBounds(editor: Editor, scene: Scene, nodes: readonly SceneNode[]): Bounds | null {
-  const byId = new Map(scene.nodes.map((node) => [node.id, node]));
-  const boxes: Bounds[] = [];
-  for (const node of nodes) {
-    const chain: Pose[] = [];
-    const seen = new Set<Id>();
-    let current: SceneNode | undefined = node;
-    while (current) {
-      if (seen.has(current.id)) break;
-      seen.add(current.id);
-      chain.unshift(current.pose);
-      current = current.parentId === null ? undefined : byId.get(current.parentId);
-    }
-    const shape = editor.shape(node.type);
-    const local =
-      shape?.v === node.v
-        ? shape.geometry.bounds(node)
-        : { x: 0, y: 0, w: node.pose.w, h: node.pose.h, r: 0 };
-    const transform = worldTransformOf(chain);
-    const box = pointsBounds(poseCorners(local).map((point) => applyTransform(transform, point)));
-    if (box) boxes.push(box);
-  }
-  return unionBounds(boxes);
 }
 
 function fillSpec(editor: Editor, node: SceneNode): FillSpec | undefined {
@@ -200,8 +180,7 @@ export function SelectionBar(): ReactNode {
   const dialogRoot = useRef<HTMLElement | null>(null);
   const returnToStage = useRef(false);
   const focusStage = (): void => {
-    bar.current
-      ?.closest("[data-blanco-board]")
+    (bar.current?.closest("[data-blanco-board]") ?? dialogRoot.current)
       ?.querySelector<HTMLElement>("[data-blanco-stage]")
       ?.focus({ preventScroll: true });
   };
@@ -211,7 +190,9 @@ export function SelectionBar(): ReactNode {
     event.preventDefault();
     focusStage();
   };
-  const [customOpen, setCustomOpen] = useState(false);
+  const [dismissedSheet, setDismissedSheet] = useState<readonly Id[]>();
+  const [poseOpen, setPoseOpen] = useState(false);
+  const [fillOpen, setFillOpen] = useState(false);
   const [sourceId, setSourceId] = useState<Id>();
   const [connection, setConnection] = useState<{ readonly id: Id; readonly name: string }>();
   const nodes = view.selection
@@ -236,10 +217,20 @@ export function SelectionBar(): ReactNode {
 
   useEffect(() => {
     if (hidden) return;
+    dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       if (event.defaultPrevented || event.key !== "Enter" || !event.altKey) return;
       if (event.target instanceof Element && isTextInput(event.target)) return;
+      const board = bar.current?.closest("[data-blanco-board]");
+      if (event.target instanceof Element && event.target.closest("[data-blanco-board]") !== board)
+        return;
+      setDismissedSheet(undefined);
       const first = bar.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      if (bar.current?.hidden) {
+        event.preventDefault();
+        requestAnimationFrame(() => first?.focus());
+        return;
+      }
       if (!first) return;
       event.preventDefault();
       first.focus();
@@ -250,23 +241,55 @@ export function SelectionBar(): ReactNode {
     };
   }, [hidden]);
 
-  const link = edge
-    ? searchTargetCenter(scene, view.selection[0] ?? "", (type) => editor.shape(type))
-    : null;
-  const bounds =
-    worldBounds(editor, scene, nodes) ??
-    (link ? { minX: link.x, maxX: link.x, minY: link.y, maxY: link.y } : null);
-  const camera = view.camera;
-  const centre = bounds
-    ? worldToScreen(camera, {
-        x: (bounds.minX + bounds.maxX) / 2,
-        y: (bounds.minY + bounds.maxY) / 2,
-      })
-    : { x: 0, y: 0 };
-  const top = bounds ? bounds.minY * camera.zoom + camera.offsetY : 0;
-  const bottom = bounds ? bounds.maxY * camera.zoom + camera.offsetY : 0;
+  const index = useMemo(() => {
+    if (hidden) return null;
+    const result = createSceneIndex((type) => editor.shape(type));
+    result.update(scene);
+    return result;
+  }, [editor, scene, hidden]);
+  const { zoom, offsetX, offsetY } = view.camera;
+  const geometry = useMemo(() => {
+    const selected = new Set(view.selection);
+    const records = view.selection.flatMap((id) => index?.get(id) ?? []);
+    const record = records[0];
+    const bounds =
+      record?.kind === "edge" && records.length === 1
+        ? { minX: record.b.x, maxX: record.b.x, minY: record.b.y, maxY: record.b.y }
+        : unionBounds(records.map((r) => r.worldBounds));
+    const screen = (b: Bounds): Area => ({
+      x: b.minX * zoom + offsetX,
+      y: b.minY * zoom + offsetY,
+      width: (b.maxX - b.minX) * zoom,
+      height: (b.maxY - b.minY) * zoom,
+    });
+    const anchor = bounds ? screen(bounds) : null;
+    const obstacles: Area[] = [];
+    if (index && bounds) {
+      const margin = size["inspector.width"] / zoom;
+      for (const item of index.query({
+        minX: bounds.minX - margin,
+        minY: bounds.minY - margin,
+        maxX: bounds.maxX + margin,
+        maxY: bounds.maxY + margin,
+      })) {
+        if (selected.has(item.id) || item.kind === "edge") continue;
+        const other = index.get(item.id);
+        if (
+          other?.kind === "node" &&
+          other.node.type !== "core.section" &&
+          other.node.type !== "core.group"
+        )
+          obstacles.push(screen(item));
+      }
+    }
+    return { anchor, obstacles, selected: records.map((record) => screen(record.worldBounds)) };
+  }, [index, view.selection, zoom, offsetX, offsetY]);
+  const bounds = geometry.anchor;
+  const centre = { x: bounds ? bounds.x + bounds.width / 2 : 0 };
+  const top = bounds?.y ?? 0,
+    bottom = top + (bounds?.height ?? 0);
   const gap = size.space["2"];
-  const placement = useSelectionPlacement(bar, !hidden && bounds !== null, centre.x, top, bottom);
+  const placement = useSelectionPlacement(bar, !hidden, geometry.anchor, geometry.obstacles);
 
   const connectionFocus = activeConnection ? (
     <SelectedConnectorFocus key={activeConnection.id} name={activeConnection.name} />
@@ -314,6 +337,7 @@ export function SelectionBar(): ReactNode {
     pattern || nodes.every((node) => node.type === "core.sticky" && node.v === 1);
   const colourField = specs[0]?.kind === "sticky" ? "color" : "fill";
 
+  const colour = current(colourField);
   const applyFill = (field: FillProperty, value: JsonValue): void => {
     const ops: Op[] = nodes.map((node) => ({
       op: "field.set",
@@ -358,6 +382,7 @@ export function SelectionBar(): ReactNode {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
+      if (placement?.sheet) setDismissedSheet(view.selection);
       bar.current
         ?.closest("[data-blanco-board]")
         ?.querySelector<HTMLElement>("[data-blanco-stage]")
@@ -383,7 +408,9 @@ export function SelectionBar(): ReactNode {
     <div
       ref={bar}
       className="blanco-selection-bar"
-      role="toolbar"
+      data-blanco-sheet={placement?.sheet ? "" : undefined}
+      role={placement?.sheet ? "dialog" : "toolbar"}
+      hidden={placement?.sheet && dismissedSheet === view.selection}
       aria-label="Selection style"
       aria-keyshortcuts={SHORTCUT}
       data-blanco-selection-bar=""
@@ -412,12 +439,20 @@ export function SelectionBar(): ReactNode {
       {fillable && (
         <Menu
           label="Fill"
+          open={fillOpen}
+          onOpenChange={setFillOpen}
           placement="header"
+          selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
             <Button variant="ghost" aria-label="Fill" title="Fill">
-              <Icon icon={PaintBucket} />
-              Fill
+              <span
+                aria-hidden="true"
+                className="blanco-fill-dot"
+                style={{
+                  background: colorChoice(typeof colour === "string" ? colour : null).sample,
+                }}
+              />
             </Button>
           }
         >
@@ -433,62 +468,34 @@ export function SelectionBar(): ReactNode {
               returnToStage.current = true;
               applyFill(field, value);
             }}
-            openCustom={() => {
-              dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-              setCustomOpen(true);
+            closeCustom={() => {
+              returnToStage.current = false;
+              setFillOpen(false);
+              bar.current?.querySelector<HTMLElement>('button[aria-label="Fill"]')?.focus();
             }}
           />
         </Menu>
       )}
-      {fillable && (
-        <Dialog
-          container={dialogRoot}
-          open={customOpen}
-          onOpenChange={setCustomOpen}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            bar.current?.querySelector<HTMLElement>('button[aria-label="Fill"]')?.focus();
-          }}
+      {target && Object.keys(target.texts).length > 0 && (
+        <Button
+          variant="ghost"
+          aria-label="Edit selected text"
+          title="Edit text"
+          disabled={!writable || !editableNode(scene.nodes, target.id)}
+          onClick={() => editor.execute(EDIT_TEXT_ID, target.id, "toolbar")}
         >
-          <section
-            style={{
-              position: "absolute",
-              zIndex: 10,
-              left: centre.x,
-              top: resolved.top + gap,
-              transform: "translateX(-50%)",
-              width: 280,
-              maxWidth: "90%",
-              padding: size.space["4"],
-              background: color["surface.panel"],
-              borderRadius: size.radius.lg,
-              boxShadow: shadow.overlay,
-            }}
-          >
-            <DialogTitle>
-              <h2 style={{ marginTop: 0, fontSize: typography.heading.size }}>Custom colour</h2>
-            </DialogTitle>
-            <CustomColorForm
-              initial={current(colourField)}
-              apply={(value) => {
-                applyFill(colourField, value);
-              }}
-              close={() => {
-                setCustomOpen(false);
-              }}
-            />
-          </section>
-        </Dialog>
+          <Icon icon={CaseSensitive} />
+        </Button>
       )}
       {nodes.length >= 2 && (
         <Menu
           label="Align"
           placement="header"
+          selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
             <Button variant="ghost" aria-label="Align" title="Align">
               <Icon icon={AlignLeft} />
-              Align
             </Button>
           }
         >
@@ -549,7 +556,9 @@ export function SelectionBar(): ReactNode {
               )
           )
             return;
-          bar.current?.querySelector<HTMLElement>('button[aria-label="More"]')?.focus();
+          bar.current
+            ?.querySelector<HTMLElement>('button[aria-label="Selection actions"]')
+            ?.focus();
         }}
       >
         <section
@@ -595,13 +604,13 @@ export function SelectionBar(): ReactNode {
       </Dialog>
       {nodes.length > 0 && (
         <Menu
-          label="More"
+          label="Selection actions"
           placement="header"
+          selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
-            <Button variant="ghost" aria-label="More" title="More">
+            <Button variant="ghost" aria-label="Selection actions" title="Selection actions">
               <Icon icon={Ellipsis} />
-              More
             </Button>
           }
         >
@@ -674,6 +683,31 @@ export function SelectionBar(): ReactNode {
                   ? undefined
                   : "Choose one object with a port",
           )}
+          {(["forward", "backward"] as const).map((direction) => {
+            const label = direction === "forward" ? "Bring forward" : "Send backward";
+            const available = editor.availability("core.arrange.order", { ids, direction });
+            return menuItem(
+              direction,
+              label,
+              !writable || !available.available,
+              () => {
+                returnToStage.current = true;
+                editor.execute("core.arrange.order", { ids, direction }, "menu");
+              },
+              available.available ? undefined : available.reason,
+            );
+          })}
+          {target &&
+            menuItem(
+              "pose",
+              "Position and size…",
+              !writable || !editableNode(scene.nodes, target.id),
+              () => {
+                dialogRoot.current =
+                  bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+                setPoseOpen(true);
+              },
+            )}
           {menuItem(
             "lock",
             allLocked ? "Unlock" : "Lock",
@@ -693,14 +727,51 @@ export function SelectionBar(): ReactNode {
             !remove.available,
             () => {
               returnToStage.current = true;
-              announce(
-                `Deleted ${objects(ids.length)}`,
-                editor.execute("core.node.delete", { ids }, "menu"),
-              );
+              const outcome = editor.execute("core.node.delete", { ids }, "menu");
+              announce(`Deleted ${objects(ids.length)}`, outcome);
+              // Deletion removes this menu and its trigger in the same render.
+              if (outcome.ok) requestAnimationFrame(focusStage);
             },
             remove.available ? undefined : remove.reason,
           )}
         </Menu>
+      )}
+      {target && (
+        <Dialog
+          open={poseOpen}
+          container={dialogRoot}
+          onOpenChange={setPoseOpen}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            bar.current
+              ?.querySelector<HTMLElement>('button[aria-label="Selection actions"]')
+              ?.focus();
+          }}
+        >
+          <section className="blanco-pose-dialog">
+            <DialogTitle>
+              <h2>Position and size</h2>
+            </DialogTitle>
+            <PoseEditor
+              key={target.id}
+              editor={editor}
+              node={target}
+              writable={writable && !!editableNode(scene.nodes, target.id)}
+              compact
+              onApplied={() => {
+                setPoseOpen(false);
+              }}
+            />
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPoseOpen(false);
+              }}
+            >
+              Close
+            </Button>
+          </section>
+        </Dialog>
       )}
       {edge && (
         <Button
@@ -712,12 +783,12 @@ export function SelectionBar(): ReactNode {
             announce("Deleted connector", editor.execute("core.node.delete", { ids }, "menu"));
           }}
         >
-          Delete
+          <Icon icon={Trash2} />
         </Button>
       )}
       {inspector && (
         <Button variant="ghost" aria-label="Details" onClick={inspector.show}>
-          Details
+          <Icon icon={PanelRightOpen} />
         </Button>
       )}
     </div>

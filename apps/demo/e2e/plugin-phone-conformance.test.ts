@@ -29,6 +29,7 @@ test("hard rule 12: Rack phone placement moves the rack without changing its mou
     window.__rack?.scene().scene.nodes.find(({ id }) => id === "eq-switch"),
   );
   expect(beforeMount?.props["rackId"]).toBe("rack-r02");
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const position = page.getByRole("dialog").getByRole("group", { name: "Rack position" });
   const x = position.getByLabel("X", { exact: true });
   const y = position.getByLabel("Y", { exact: true });
@@ -60,6 +61,7 @@ test("hard rule 12: Org phone manager search confirms the same reparent as dragg
   const position = page.locator('[data-org-position="pos-eng"]');
   await position.tap();
   const sheet = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const change = sheet.getByRole("button", { name: "Change manager" });
   await target(change, "Change manager");
   await change.tap();
@@ -89,6 +91,7 @@ test("hard rule 12: Workshop phone Theme selects the same destination as draggin
 }) => {
   await page.goto("/e2e/workshop.html");
   await page.locator('[data-workshop-sticky="idea-1"]').tap();
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const theme = page.getByRole("dialog").getByRole("combobox", { name: "Theme" });
   await target(theme, "Theme");
   await theme.selectOption("theme-street");
@@ -107,6 +110,7 @@ test("hard rule 12: Workshop phone Theme selects the same destination as draggin
 test("hard rule 12: Flow phone Lane matches the drag destination and role", async ({ page }) => {
   await page.goto("/e2e/flow.html");
   await page.locator('[data-flow-step="step-review"]').tap();
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const lane = page.getByRole("dialog").getByRole("combobox", { name: "Lane" });
   await target(lane, "Lane");
   await expect(lane).not.toHaveValue("lane-author");
@@ -125,6 +129,7 @@ test("hard rule 12: Architecture phone Boundary matches the drag destination and
 }) => {
   await page.goto("/e2e/architecture.html");
   await page.locator('[data-arch-node="wrk-img"]').tap();
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const boundary = page
     .getByRole("dialog")
     .getByRole("combobox", { name: "Boundary", exact: true });
@@ -162,6 +167,7 @@ test("hard rule 12: Sequence phone Move up matches the event drag and keeps endp
   };
   expect(await order()).toBe(false);
 
+  await page.getByRole("button", { name: "Expand sheet" }).tap();
   const up = page.getByRole("dialog").getByRole("button", { name: "Move up", exact: true });
   await target(up, "Move up");
   await up.tap();

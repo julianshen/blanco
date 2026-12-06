@@ -1,3 +1,4 @@
+import { color } from "@blanco/theme";
 import * as Primitive from "@radix-ui/react-dialog";
 import { useState, type ReactElement, type ReactNode, type RefObject } from "react";
 
@@ -7,6 +8,7 @@ export interface DialogProps {
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
   readonly modal?: boolean;
+  readonly scrim?: boolean;
   readonly outsideDismiss?: boolean;
   readonly onEscapeKeyDown?: (event: KeyboardEvent) => void;
   readonly onOpenAutoFocus?: (event: Event) => void;
@@ -21,6 +23,7 @@ export function Dialog({
   onOpenChange,
   modal = true,
   outsideDismiss = false,
+  scrim = false,
   onEscapeKeyDown,
   onOpenAutoFocus,
   onCloseAutoFocus,
@@ -36,6 +39,17 @@ export function Dialog({
       {trigger && <Primitive.Trigger asChild>{trigger}</Primitive.Trigger>}
       {container.current && (
         <Primitive.Portal container={container.current}>
+          {scrim && (
+            <Primitive.Overlay
+              style={{
+                position: "absolute",
+                inset: 0,
+                zIndex: 14,
+                background: color.scrim,
+                opacity: 0.32,
+              }}
+            />
+          )}
           <Primitive.Content
             asChild
             aria-modal={modal || undefined}

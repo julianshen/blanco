@@ -48,7 +48,12 @@ body,
   inset-block-end: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
 }
 
+.demo-canvas-inspector :is(.blanco-desktop-inspector, .blanco-host-details) {
+  pointer-events: auto;
+}
+
 .demo-canvas-inspector {
+  pointer-events: none;
   position: absolute;
   z-index: 1;
   inset-inline-end: 0;
@@ -75,8 +80,12 @@ body,
   background: var(--header-action);
   color: var(--header-on-action);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--blanco-button-weight);
   cursor: pointer;
+}
+.demo-header-primary.demo-local-export {
+  background: transparent;
+  color: inherit;
 }
 .demo-header-primary:focus-visible {
   outline: thin solid var(--header-action);
@@ -112,15 +121,6 @@ body,
   }
 }
 
-.demo-file-heading {
-  display: none;
-}
-[data-blanco-phone] .demo-file-heading {
-  display: block;
-  margin: 0 0 var(--phone-space);
-  font-size: var(--blanco-button-size);
-}
-
 .demo-header-file-panel {
   position: absolute;
   z-index: 6;
@@ -129,6 +129,10 @@ body,
   padding: var(--split-pad);
   background: var(--split-panel);
   border-radius: var(--split-radius);
+}
+
+.demo-header-file-panel:has(> [data-blanco-export-open]) {
+  display: contents;
 }
 
 [data-blanco-board]:not([data-blanco-phone]) .demo-header-file-panel {

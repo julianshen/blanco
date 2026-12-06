@@ -1,3 +1,4 @@
+import { Input, Select } from "@blanco/react";
 import {
   ROLES,
   type HttpBodies,
@@ -45,7 +46,7 @@ function MemberRow({
       <span>{name}</span>
       {owner ? (
         <div className="demo-share-actions">
-          <select
+          <Select
             aria-label={`Role for ${name}`}
             value={selected}
             disabled={busy}
@@ -59,7 +60,7 @@ function MemberRow({
                 {roleLabels[role]}
               </option>
             ))}
-          </select>
+          </Select>
           <button
             type="button"
             aria-label={`Save role for ${name}`}
@@ -260,6 +261,7 @@ export function ShareDialog({
   return (
     <dialog
       className="demo-share-dialog"
+      data-blanco-occupied="panel"
       ref={dialog}
       aria-labelledby={titleId}
       onClose={onClose}
@@ -292,7 +294,7 @@ export function ShareDialog({
           >
             <label>
               Invite role
-              <select
+              <Select
                 value={inviteRole}
                 disabled={busy}
                 onChange={(event) => {
@@ -305,11 +307,11 @@ export function ShareDialog({
                     {roleLabels[role]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label>
               Link expiry
-              <select
+              <Select
                 value={expiry}
                 disabled={busy}
                 onChange={(event) => {
@@ -321,7 +323,7 @@ export function ShareDialog({
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <button type="submit" disabled={busy}>
               Create invite link
@@ -332,7 +334,7 @@ export function ShareDialog({
               <div className="demo-share-copy">
                 <label>
                   Invite link
-                  <input type="text" readOnly value={generated.link} />
+                  <Input type="text" readOnly value={generated.link} />
                 </label>
                 <button
                   type="button"

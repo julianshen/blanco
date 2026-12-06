@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene, SceneNode } from "@blanco/model";
-import { useBoundText, type PanelProps } from "@blanco/react";
+import { Input, Select, useBoundText, type PanelProps } from "@blanco/react";
 import { size } from "@blanco/theme";
 import {
   DEPARTMENT,
@@ -45,7 +45,7 @@ function RecordText({
   return (
     <label style={labelStyle}>
       <span>{label}</span>
-      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      <Input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
       {text.problem && <span role="alert">{text.problem}</span>}
     </label>
   );
@@ -168,7 +168,7 @@ function PersonDetails({
       </div>
       <label style={labelStyle}>
         <span>Assign position</span>
-        <select
+        <Select
           value=""
           disabled={!writable || vacant.length === 0}
           onChange={(event) => {
@@ -182,7 +182,7 @@ function PersonDetails({
               {positionTitle(position)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {problem && <div role="alert">{problem}</div>}
     </RecordFields>

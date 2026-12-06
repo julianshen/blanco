@@ -36,3 +36,49 @@ export function useHeaderClearance(root: RefObject<HTMLDivElement | null>): numb
   }, [root]);
   return bottom;
 }
+
+/** Track explicitly opened host panels in this board, including hosts that hide and reuse a panel. */
+export function useHostPanelVisible(root: RefObject<HTMLElement | null>): boolean {
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const board = root.current;
+    if (!board) return;
+    const selector = '[data-blanco-occupied="panel"], .blanco-ui-menu[aria-label="People"]';
+    const measure = () => {
+      setOpen(
+        boardElements(board, selector).some(
+          (panel) => !panel.closest("[hidden]") && panel.getClientRects().length > 0,
+        ),
+      );
+    };
+    const observer = new MutationObserver((records) => {
+      if (
+        records.some((r) => {
+          if (r.type === "attributes")
+            return (
+              r.target instanceof Element &&
+              (r.target.matches(selector) || !!r.target.querySelector(selector))
+            );
+          return [...r.addedNodes, ...r.removedNodes].some(
+            (node) =>
+              node instanceof Element && (node.matches(selector) || !!node.querySelector(selector)),
+          );
+        })
+      )
+        measure();
+    });
+    observer.observe(board, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["hidden", "open", "data-blanco-occupied"],
+    });
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [root]);
+  return open;
+}

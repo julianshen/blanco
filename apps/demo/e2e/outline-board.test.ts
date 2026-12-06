@@ -134,7 +134,7 @@ test("R-28 G-19 hard rule 12: outline and selection bar move in one transaction 
   }, loose);
   await page
     .locator("[data-blanco-selection-bar]")
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Feedback", exact: true }).click();
   await expect.poll(() => parent(page, loose)).toBe(feedback);

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type * as KonvaApi from "@blanco/konva";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Op, Result, Scene } from "@blanco/model";
 import type { Receipt, Session } from "@blanco/session";
@@ -8,7 +9,10 @@ import { BoardProvider } from "./board-provider";
 import { useEditor } from "./hooks";
 import { createFakeSession, makeScene } from "./test-fake-session";
 
-vi.mock("@blanco/konva", () => ({ createStage: () => ({ dispose: () => undefined }) }));
+vi.mock("@blanco/konva", async (original) => ({
+  ...(await original<typeof KonvaApi>()),
+  createStage: () => ({ dispose: () => undefined }),
+}));
 
 afterEach(cleanup);
 

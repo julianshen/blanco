@@ -1,3 +1,4 @@
+import { Input } from "./ui/fields";
 import { fitWorkspace, revealWorkspace } from "./workspace-camera";
 import {
   ArrowDown,
@@ -230,7 +231,7 @@ function MoveBy({
     >
       <label>
         X offset
-        <input
+        <Input
           type="number"
           step="any"
           value={dx}
@@ -241,7 +242,7 @@ function MoveBy({
       </label>
       <label>
         Y offset
-        <input
+        <Input
           type="number"
           step="any"
           value={dy}
@@ -529,6 +530,14 @@ function PhoneMenuSheet({
     case "selection":
       entries = selected && (
         <>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              phone.details(selected.id);
+            }}
+          >
+            Details
+          </Button>
           <PhoneActionButton
             reason={reasonFor(availability?.duplicate)}
             onClick={() => {
@@ -794,7 +803,7 @@ function PhoneTools({
       selection &&
       selection !== state.target
     )
-      phone.inspect(selection);
+      phone.select(selection);
   }, [followSelection, phone, selection, state.mode, state.target, selectionIds.length]);
   const ids = useMemo(() => selectedNodes(scene, selectionIds), [scene, selectionIds]);
   const node = scene.nodes.find((candidate) => candidate.id === state.target);
@@ -803,8 +812,13 @@ function PhoneTools({
     selectionIds.length === 1
       ? scene.nodes.find((candidate) => candidate.id === selection)
       : undefined;
+  const selectedEdge = selectionIds.length === 1 && scene.edges.some(({ id }) => id === selection);
+  const details = selectedEdge || (selected && !selected.type.startsWith("core."));
   const selectionBar =
-    !!selected && state.mode === "select" && !state.editingSticky && state.sheet !== "full";
+    (!!selected || selectedEdge) &&
+    state.mode === "select" &&
+    !state.editingSticky &&
+    state.sheet !== "full";
   const hasFrames = selected && frameTargets(scene.nodes, selected).length > 0;
   const openMore = () => {
     phone.update({ menu: "more" });
@@ -984,36 +998,43 @@ function PhoneTools({
               Tap to place a sticky
             </span>
           )}
-          {selected && selectionBar && (
+          {selection && selectionBar && (
             <div className="blanco-phone-selection" role="toolbar" aria-label="Object actions">
               <PhoneActionButton
                 reason={
-                  writeReason ??
-                  (editableNode(scene.nodes, selected.id) ? undefined : "This object is locked")
+                  details
+                    ? undefined
+                    : (writeReason ??
+                      (editableNode(scene.nodes, selection) ? undefined : "This object is locked"))
                 }
                 onClick={() => {
-                  phone.inspect(selected.id, true);
+                  if (details) phone.details(selection);
+                  else phone.inspect(selection, true);
                 }}
               >
-                Edit
+                {details ? "Details" : "Edit"}
               </PhoneActionButton>
-              <PhoneActionButton
-                reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
-                onClick={() => {
-                  phone.update({ menu: "frames" });
-                }}
-              >
-                Move to frame
-              </PhoneActionButton>
-              <button
-                type="button"
-                aria-label="More selection actions"
-                onClick={() => {
-                  phone.update({ menu: "selection" });
-                }}
-              >
-                More
-              </button>
+              {selected && (
+                <PhoneActionButton
+                  reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
+                  onClick={() => {
+                    phone.update({ menu: "frames" });
+                  }}
+                >
+                  Move to frame
+                </PhoneActionButton>
+              )}
+              {selected && (
+                <button
+                  type="button"
+                  aria-label="More selection actions"
+                  onClick={() => {
+                    phone.update({ menu: "selection" });
+                  }}
+                >
+                  Actions
+                </button>
+              )}
             </div>
           )}
         </>

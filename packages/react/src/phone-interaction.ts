@@ -31,6 +31,7 @@ export type PhoneMenu =
 interface PhoneState {
   readonly mode: PhoneMode;
   readonly sheet: SheetHeight;
+  readonly inspectorMode: "auto" | "manual" | "closed";
   readonly target: Id | null;
   readonly focusText: boolean;
   readonly editingSticky: boolean;
@@ -66,6 +67,8 @@ export interface PhoneInteraction {
   readonly subscribe: (listener: () => void) => () => void;
   update(patch: Partial<PhoneState>): void;
   inspect(id: Id, focusText?: boolean): void;
+  select(id: Id): void;
+  details(id: Id): void;
   close(): void;
   mode(next: PhoneMode): void;
   activatePlugin(tool: string, label: string): void;
@@ -90,6 +93,7 @@ export function createPhoneInteraction(
   let state: PhoneState = {
     mode: "select",
     sheet: "closed",
+    inspectorMode: "auto",
     target: null,
     focusText: false,
     editingSticky: false,
@@ -158,6 +162,19 @@ export function createPhoneInteraction(
       target: id,
       focusText,
       editingSticky,
+      menu: null,
+    });
+  };
+  const select = (id: Id): void => {
+    const editor = getEditor();
+    const node = editor.session.snapshot().scene.nodes.find((item) => item.id === id);
+    const plugin = node && !node.type.startsWith("core.") && editor.shape(node.type)?.v === node.v;
+    editor.execute("core.select.set", { ids: [id] }, "touch");
+    update({
+      sheet: plugin && state.inspectorMode !== "closed" ? "peek" : "closed",
+      target: id,
+      focusText: false,
+      editingSticky: false,
       menu: null,
     });
   };
@@ -275,7 +292,7 @@ export function createPhoneInteraction(
     } else if (state.mode === "select") {
       const { nodes, edges } = getEditor().session.snapshot().scene;
       if (id && (nodes.some((node) => node.id === id) || edges.some((edge) => edge.id === id)))
-        inspect(id);
+        select(id);
       else {
         getEditor().execute("core.select.set", { ids: id ? [id] : [] }, "touch");
         update({ sheet: "closed", target: null, focusText: false });
@@ -476,6 +493,17 @@ export function createPhoneInteraction(
     read: () => state,
     update,
     inspect,
+    select,
+    details(id) {
+      update({
+        inspectorMode: "manual",
+        target: id,
+        sheet: "full",
+        menu: null,
+        focusText: false,
+        editingSticky: false,
+      });
+    },
     close,
     mode,
     activatePlugin(tool, label) {
@@ -521,6 +549,7 @@ export function createPhoneInteraction(
         const sheet = previousHeight[state.sheet];
         update({
           sheet,
+          ...(sheet === "closed" ? { inspectorMode: "closed" } : {}),
           focusText: false,
           editingSticky: sheet !== "closed" && state.editingSticky,
         });

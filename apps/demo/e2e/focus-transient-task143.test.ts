@@ -80,7 +80,7 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   // Plain toolbar button clicks via run() also return focus to canvas and Delete acts on canvas
   await page.getByRole("button", { name: /^Text/ }).click();
   await expect(canvas(page)).toBeFocused();
-  await page.getByRole("button", { name: /^Select/ }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await expect(canvas(page)).toBeFocused();
   await page.keyboard.press("Delete");
   await expect
@@ -113,7 +113,7 @@ test("K3: deleting a locked object shows readable name in transient notice that 
   await page.mouse.click(pt.x, pt.y);
   await page
     .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Lock" }).click();
 
@@ -138,12 +138,16 @@ test("K3: deleting a locked object shows readable name in transient notice that 
     .toBeGreaterThan(20);
 
   await page.keyboard.press("Delete");
-  const notice = page.locator("[data-blanco-notification] [role='status']");
+  const notice = page.locator("[data-blanco-notification] [role='alert']");
   await expect(notice).toBeVisible();
   await expect(notice).toContainText("Sticky note: First note");
   expect(await notice.textContent()).not.toContain("left");
 
-  // Next action clears the error notice
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Delete");
+  await expect(page.locator("[data-blanco-notification]")).toHaveCount(2);
+
+  // The next selection clears both transient errors.
   const rightPt = await screenPoint(page, 1310, 405);
   await page.mouse.click(rightPt.x, rightPt.y);
   await expect(page.locator("[data-blanco-notification]")).toHaveCount(0);
@@ -157,7 +161,7 @@ test("K8: Undo toast closes when undone via Cmd/Ctrl+Z and never undoes a differ
   await page.mouse.click(pt.x, pt.y);
   await page
     .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "More", exact: true })
+    .getByRole("button", { name: "Selection actions", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Connect to…" }).click();
   await page.getByRole("button", { name: "Sticky note: Second note" }).click();
@@ -177,7 +181,7 @@ test("K10: Escape closes Export panel and returns focus to the opener", async ({
   await loadBoard(page);
   const exportBtn = page.getByRole("button", { name: "Export", exact: true });
   await exportBtn.click();
-  const panel = page.getByRole("region", { name: "Board files" });
+  const panel = page.getByRole("dialog", { name: "Export", exact: true });
   await expect(panel).toBeVisible();
 
   await page.keyboard.press("Escape");

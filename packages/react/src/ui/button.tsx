@@ -68,7 +68,7 @@ export function IconButton({
       : [name, shortcut].filter(Boolean).join(" · ");
   const label = reason ? `${title} · ${reason}` : title;
   return (
-    <Tooltip label={label} accessibleLabel={description}>
+    <Tooltip shortcut={shortcut} label={label} accessibleLabel={description}>
       <Button
         {...props}
         className={["blanco-ui-icon-button", className].filter(Boolean).join(" ")}

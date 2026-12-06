@@ -187,6 +187,7 @@ test("TASK-83: phone Activity under Board actions pages without duplicate entrie
       animations: "disabled",
     });
     await rows.last().getByRole("button", { name: "TR-46 Walking time", exact: true }).tap();
+    await phone.getByRole("button", { name: "Expand sheet" }).tap();
     await expect(phone.getByText("Latest author: Ian", { exact: true })).toBeVisible();
   } finally {
     await context.close();

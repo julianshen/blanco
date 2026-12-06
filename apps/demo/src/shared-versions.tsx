@@ -1,3 +1,4 @@
+import { Input } from "@blanco/react";
 import {
   canonicalDigestSync,
   canonicalJson,
@@ -355,6 +356,7 @@ export function VersionsPanel({
 
   return (
     <section
+      data-blanco-occupied="panel"
       className="demo-versions-panel"
       role="dialog"
       aria-labelledby={titleId}
@@ -385,7 +387,7 @@ export function VersionsPanel({
             >
               <label>
                 Version name
-                <input
+                <Input
                   value={name}
                   onChange={(event) => {
                     setName(event.currentTarget.value);

@@ -1,7 +1,7 @@
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { BoardCamera } from "./board-camera";
-import { Board, BoardProvider } from "@blanco/react";
+import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
 import { OUTBOX_OVERFLOW_MESSAGE } from "@blanco/shared-client";
 import { color, font, size, type as typography } from "@blanco/theme";
@@ -119,7 +119,7 @@ function Launch({
         <IdentityChooser identity={identity} disabled={busy} onChange={setIdentity} />
         <label>
           Board title
-          <input
+          <Input
             value={title}
             required
             maxLength={200}
@@ -421,20 +421,29 @@ function SharedHeader({
         ]}
       />
       {showPictures && canExportBoardPicture(session) && (
-        <div className="demo-header-file-panel" data-blanco-header-tools="">
+        <div
+          data-blanco-occupied="panel"
+          className="demo-header-file-panel"
+          data-blanco-header-tools=""
+        >
           <BoardFiles
             source={session}
             desktop={{
               action: "picture",
-              close: () => {
-                closePictures();
+              close: closePictures,
+              restoreFocus: () => {
                 (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });
               },
             }}
           />
         </div>
       )}
-      <div data-blanco-header-tools="" className="demo-board-links" hidden={!showLinks}>
+      <div
+        data-blanco-header-tools=""
+        data-blanco-occupied="panel"
+        className="demo-board-links"
+        hidden={!showLinks}
+      >
         {showLinks && (
           <section
             ref={linkPanel}
@@ -584,19 +593,19 @@ function ActiveRoom({
             )}
           </SharedComments>
         </ActivityHost>
+        {showShare && (
+          <ShareDialog
+            key={role}
+            url={url}
+            route={route}
+            room={room}
+            role={role}
+            onClose={() => {
+              setShowShare(false);
+            }}
+          />
+        )}
       </BoardProvider>
-      {showShare && (
-        <ShareDialog
-          key={role}
-          url={url}
-          route={route}
-          room={room}
-          role={role}
-          onClose={() => {
-            setShowShare(false);
-          }}
-        />
-      )}
     </>
   );
 }

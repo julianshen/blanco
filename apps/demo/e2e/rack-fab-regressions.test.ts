@@ -136,6 +136,7 @@ test("rack shows phone sheet with slots at actual narrow breakpoint", async ({ b
   try {
     const page = await phone.newPage();
     await open(page, "rack", "rack-r02");
+    await page.getByRole("dialog").getByRole("button", { name: "Expand sheet" }).tap();
     const slot = page.getByRole("button", { name: /Available · U3–U14/ }).filter({ visible: true });
     await slot.tap();
     await page.getByRole("button", { name: "Mount equipment" }).filter({ visible: true }).tap();
@@ -438,11 +439,13 @@ test("fab phone sheet allows equipment search at actual narrow breakpoint", asyn
   try {
     const page = await phone.newPage();
     await open(page, "fab", "plan-b");
+    await page.getByRole("dialog").getByRole("button", { name: "Expand sheet" }).tap();
     await page.getByLabel("Find equipment", { exact: true }).filter({ visible: true }).fill("L07");
     await page
       .getByRole("button", { name: /EQ-L07.*mm/ })
       .filter({ visible: true })
       .tap();
+    await page.getByRole("dialog").getByRole("button", { name: "Expand sheet" }).tap();
     await expect(page.getByLabel("X (mm)").filter({ visible: true })).toHaveValue("380");
   } finally {
     await phone.close();
@@ -522,6 +525,7 @@ test("hard rule 12: Fab phone placement matches a drag and has 44px form targets
     const mobile = await phone.newPage();
     await open(mobile, "fab", id);
     const sheet = mobile.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Expand sheet" }).tap();
     const x = sheet.getByLabel("X (mm)", { exact: true });
     const apply = sheet.getByRole("button", { name: "Apply placement", exact: true });
     await expect(x).toHaveValue("380");

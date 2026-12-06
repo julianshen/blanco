@@ -202,7 +202,7 @@ test("R-28, G-13: Move to frame moves the object without dragging", async ({ pag
     { color: "yellow" },
   );
   await select(page, [sticky]);
-  await bar(page).getByRole("button", { name: "More" }).click();
+  await bar(page).getByRole("button", { name: "Selection actions" }).click();
   await page.getByRole("menuitem", { name: "Review" }).click();
   await expect
     .poll(async () => (await nodes(page)).find((node) => node.id === sticky)?.parentId)
@@ -226,7 +226,9 @@ test("Q-04: Alt+Enter reaches the bar, arrows move, Escape returns to the canvas
   const fill = bar(page).getByRole("button", { name: "Fill" });
   await expect(fill).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(bar(page).getByRole("button", { name: "More" })).toBeFocused();
+  await expect(bar(page).getByRole("button", { name: "Edit selected text" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(bar(page).getByRole("button", { name: "Selection actions" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-blanco-stage]")).toBeFocused();
 });

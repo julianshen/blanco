@@ -2,6 +2,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Op, Scene, SceneEdge, SceneNode } from "@blanco/model";
 import {
+  Input,
+  Select,
   resolveBoundTarget,
   useBoundConfirmation,
   useBoundField,
@@ -46,7 +48,7 @@ function NodeNameInput({
   return (
     <label style={labelCss}>
       <span>Name</span>
-      <input
+      <Input
         type="text"
         key={text.key}
         ref={text.ref}
@@ -74,7 +76,7 @@ function EventField({
   );
   return (
     <>
-      <input
+      <Input
         type="text"
         key={field.key}
         aria-label={`Event for ${edgeId}`}
@@ -185,7 +187,7 @@ function ConnectPanel({
         >
           <label style={labelCss}>
             <span>Source port</span>
-            <select
+            <Select
               value={fromPort}
               onChange={(e) => {
                 setFromPort(e.currentTarget.value === "io" ? "io" : "out");
@@ -193,11 +195,11 @@ function ConnectPanel({
             >
               <option value="out">out</option>
               <option value="io">io</option>
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Target component</span>
-            <select
+            <Select
               value={selectedTarget}
               onChange={(e) => {
                 setToNodeId(e.currentTarget.value);
@@ -209,11 +211,11 @@ function ConnectPanel({
                   {nodeName(t)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Target port</span>
-            <select
+            <Select
               value={toPort}
               onChange={(e) => {
                 setToPort(e.currentTarget.value === "io" ? "io" : "in");
@@ -221,11 +223,11 @@ function ConnectPanel({
             >
               <option value="in">in</option>
               <option value="io">io</option>
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Protocol</span>
-            <input
+            <Input
               type="text"
               value={protocol}
               placeholder="e.g. HTTP, AMQP"
@@ -236,7 +238,7 @@ function ConnectPanel({
           </label>
           <label style={labelCss}>
             <span>Event</span>
-            <input
+            <Input
               type="text"
               value={event}
               placeholder="e.g. image.ready"
@@ -343,7 +345,7 @@ function DeleteComponentPanel({
               <span>
                 {endpointLabel(scene, edge.a)} → {endpointLabel(scene, edge.b)} ({linkLabel(edge)})
               </span>
-              <select
+              <Select
                 value={dispositionOf(edge.id)}
                 onChange={(e) => {
                   const val =
@@ -353,7 +355,7 @@ function DeleteComponentPanel({
               >
                 <option value="remove-edge">Remove link</option>
                 <option value="free-endpoint">Leave unbound</option>
-              </select>
+              </Select>
             </label>
           ))}
           <div style={{ display: "flex", gap: size.space["2"] }}>
@@ -437,7 +439,7 @@ export function ArchitectureNodeInspector({ editor, selection }: PanelProps): Re
       <style>{controlsCss}</style>
       <label style={labelCss}>
         <span>Search services</span>
-        <input
+        <Input
           type="search"
           aria-label="Search services"
           placeholder="Jump to service, queue, worker…"
@@ -472,7 +474,7 @@ export function ArchitectureNodeInspector({ editor, selection }: PanelProps): Re
         <>
           <label style={labelCss}>
             <span>Icon</span>
-            <select
+            <Select
               value={iconKind(node)}
               disabled={!writable}
               onChange={(e) => {
@@ -483,11 +485,11 @@ export function ArchitectureNodeInspector({ editor, selection }: PanelProps): Re
               <option value="database">Database</option>
               <option value="queue">Queue</option>
               <option value="worker">Worker</option>
-            </select>
+            </Select>
           </label>
           <label style={labelCss}>
             <span>Boundary</span>
-            <select
+            <Select
               value={node.parentId ?? ""}
               disabled={!writable}
               onChange={(e) => {
@@ -500,7 +502,7 @@ export function ArchitectureNodeInspector({ editor, selection }: PanelProps): Re
                   {nodeName(b)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <div style={labelCss}>
             <span>Inputs ({incoming.length})</span>

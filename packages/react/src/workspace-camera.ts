@@ -1,3 +1,5 @@
+import { useLayoutEffect, type RefObject } from "react";
+import { freePlace, observePlacement } from "./floating-placement";
 import { fitCamera, type Editor } from "@blanco/editor";
 import {
   applyTransform,
@@ -27,9 +29,7 @@ export function workspace(
     boardElements(board, selector)
       .filter((item) => item.getClientRects().length > 0)
       .map((item) => item.getBoundingClientRect());
-  const panels = navigation
-    ? visible(".demo-comment-panel,.demo-activity-panel,.demo-versions-panel")
-    : [];
+  const panels = navigation ? visible('[data-blanco-occupied="panel"]') : [];
   const phone = board?.hasAttribute("data-blanco-phone");
   const controls = navigation ? visible(".blanco-sections-focused, .blanco-search-result") : [];
   const top = Math.max(
@@ -57,6 +57,106 @@ export function workspace(
     ).map((rect) => rect.top - canvas.top),
   );
   return right > 0 && bottom > top ? { stage, right, bottom, top } : null;
+}
+
+/** Pan only when a panel's newly occupied bounds cover the current selection. */
+export function usePanelReveal(editor: Editor, root: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const board = root.current;
+    if (!board?.clientWidth) return;
+    let previous = "";
+    const captured = new Set<number>();
+    let afterRelease = 0;
+    const measure = () => {
+      // Camera coordinates must stay stable from pointer down through the committed gesture.
+      if (captured.size) return;
+      const stage = boardElements(board, "[data-blanco-stage]")[0];
+      if (!stage || board.hasAttribute("data-blanco-phone")) return;
+      const panels = boardElements(
+        board,
+        ".blanco-desktop-inspector,.blanco-sections-panel,.blanco-search-panel,[data-blanco-occupied]",
+      )
+        .map((i) => i.getBoundingClientRect())
+        .filter((r) => r.width && r.height);
+      const signature = panels.map((r) => [r.x, r.y, r.width, r.height].join(",")).join("|");
+      if (signature === previous) return;
+      previous = signature;
+      const { camera, selection } = editor.view();
+      if (!panels.length || !selection.length) return;
+      const index = createSceneIndex((type) => editor.shape(type));
+      index.update(editor.session.snapshot().scene);
+      const bounds = unionBounds(selection.flatMap((id) => index.get(id)?.worldBounds ?? []));
+      index.dispose();
+      if (!bounds) return;
+      const v = stage.getBoundingClientRect();
+      const active = {
+        x: v.x + bounds.minX * camera.zoom + camera.offsetX,
+        y: v.y + bounds.minY * camera.zoom + camera.offsetY,
+        width: (bounds.maxX - bounds.minX) * camera.zoom,
+        height: (bounds.maxY - bounds.minY) * camera.zoom,
+      };
+      if (
+        !panels.some(
+          (p) =>
+            p.left < active.x + active.width &&
+            p.right > active.x &&
+            p.top < active.y + active.height &&
+            p.bottom > active.y,
+        )
+      )
+        return;
+      const walls = boardElements(
+        board,
+        ".blanco-header-identity,.blanco-header-actions,.blanco-history-tools,.blanco-zoom-tools,.blanco-dock",
+      )
+        .map((i) => i.getBoundingClientRect())
+        .filter((r) => r.width && r.height);
+      const result = freePlace(v, active, [...panels, ...walls]);
+      if (result)
+        editor.execute(
+          "core.view.set",
+          {
+            camera: {
+              ...camera,
+              offsetX: camera.offsetX + result.x - active.x,
+              offsetY: camera.offsetY + result.y - active.y,
+            },
+            selection: [...selection],
+          },
+          "host",
+        );
+    };
+    const begin = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-blanco-stage]")?.closest("[data-blanco-board]") === board
+      )
+        captured.add(event.pointerId);
+    };
+    const finish = (event: PointerEvent) => {
+      if (!captured.delete(event.pointerId) || captured.size) return;
+      cancelAnimationFrame(afterRelease);
+      afterRelease = requestAnimationFrame(measure);
+    };
+    const releaseAll = () => {
+      captured.clear();
+      cancelAnimationFrame(afterRelease);
+      afterRelease = requestAnimationFrame(measure);
+    };
+    board.addEventListener("pointerdown", begin, true);
+    window.addEventListener("pointerup", finish, true);
+    window.addEventListener("pointercancel", finish, true);
+    window.addEventListener("blur", releaseAll);
+    const disconnect = observePlacement(board, board, measure);
+    return () => {
+      cancelAnimationFrame(afterRelease);
+      disconnect();
+      board.removeEventListener("pointerdown", begin, true);
+      window.removeEventListener("pointerup", finish, true);
+      window.removeEventListener("pointercancel", finish, true);
+      window.removeEventListener("blur", releaseAll);
+    };
+  }, [root, editor]);
 }
 
 /** Frame navigation in the space between visible board controls. */

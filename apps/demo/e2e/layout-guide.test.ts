@@ -223,7 +223,7 @@ test("R-28 G-01: entering tablet width reduces open panels to the latest one", a
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const files = page.getByRole("group", { name: "Export format" });
   await expect(files).toBeVisible();
-  await expect(search).toBeVisible();
+  await expect(search).toBeHidden();
   await page.setViewportSize({ width: 800, height: 760 });
   await expect(search).toHaveCount(0);
   await expect(files).toBeVisible();

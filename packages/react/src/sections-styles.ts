@@ -1,4 +1,4 @@
-import { color, size, type } from "@blanco/theme";
+import { breakpoint, color, size, type } from "@blanco/theme";
 
 const gap = size.space["3"];
 const inset = size.space["4"];
@@ -86,7 +86,7 @@ export const sectionsCss = `
   border-block-start: 0;
 }
 .blanco-board-outline [data-blanco-outline-row][data-frame] > button:first-child {
-  font-weight: ${String(type.heading.weight)};
+  font-weight: ${String(type.bodyStrong.weight)};
 }
 .blanco-board-outline [data-section="true"] > [data-blanco-outline-row]:not([data-frame]) {
   margin-inline-start: ${String(gap)}px;
@@ -122,7 +122,7 @@ export const sectionsCss = `
 }
 .blanco-section-group-name {
   margin: ${String(gap)}px ${String(size.space["2"])}px ${String(size.space["1"])}px;
-  font-weight: ${String(type.heading.weight)};
+  font-weight: ${String(type.bodyStrong.weight)};
 }
 .blanco-section-list button {
   display: block;
@@ -194,5 +194,17 @@ export const sectionsCss = `
 [data-blanco-sections="present"] :is(.blanco-rail, .blanco-phone-bar) { visibility: hidden; }
 [data-blanco-phone] .blanco-sections-present {
   inset-block-end: max(${String(gap)}px, env(safe-area-inset-bottom, 0px));
+}
+
+.blanco-board-outline { width:min(${String(size["outline.width"])}px,calc(100% - ${String(2 * inset)}px)); }
+.blanco-board-outline [data-blanco-outline-row] > button:first-child { display:flex; align-items:center; gap:${String(size.space["2"])}px; }
+.blanco-outline-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.blanco-board-outline .blanco-section-position { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+.blanco-outline-type,.blanco-outline-jump { width:${String(size.space["4"])}px; height:${String(size.space["4"])}px; flex:none; }
+.blanco-outline-jump { margin-inline-start:auto; opacity:0; }
+.blanco-board-outline button:is(:hover,:focus-visible) .blanco-outline-jump { opacity:1; }
+.blanco-board-outline [aria-expanded="false"] svg { transform:rotate(-90deg); }
+@media (min-width:${String(breakpoint.desktop.min)}px) and (pointer:fine) {
+ .blanco-board-outline [data-blanco-outline-row] > button,.blanco-board-outline .blanco-outline-search input { box-sizing:border-box; min-block-size:${String(size["target.chip"])}px; height:${String(size["target.chip"])}px; padding-block:0; }
 }
 `;

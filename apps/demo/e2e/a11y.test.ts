@@ -67,7 +67,7 @@ test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 9 examples, inspe
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
   await scanAxe(page, "export-dialog", violations);
-  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "Close board files", exact: true }).click();
   await expect(page.getByRole("group", { name: "Export format" })).toBeHidden();
 
   // 5. Clear dialog on start page
@@ -165,7 +165,7 @@ test("TASK-38 Q-04, Q-06, RV38-03: keyboard-only walk via real Tab with visible 
   await tabTo(page, page.getByRole("button", { name: "Export", exact: true }), "Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("group", { name: "Export format" })).toBeHidden();
 });
 
@@ -252,6 +252,7 @@ test("RV38-04: phone sheet Move to keeps focus inside sheet on Move to trigger",
 
   await page.locator('[data-kanban-card="TR-46"] button').click();
   const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Expand sheet" }).click();
   const moveToTrigger = sheet.getByRole("button", { name: "Move to" });
   await expect(moveToTrigger).toBeVisible();
   await moveToTrigger.click();

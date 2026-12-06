@@ -73,7 +73,15 @@ function panel({ page, phone }: View): Locator {
   return phone ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Inspector" });
 }
 
+async function expandPluginSheet(view: View): Promise<void> {
+  if (view.phone) await press(view, panel(view).getByRole("button", { name: "Expand sheet" }));
+}
+
 async function openPosition(view: View): Promise<void> {
+  if (view.phone) {
+    await press(view, view.page.getByRole("button", { name: "More selection actions" }));
+    await press(view, view.page.getByRole("button", { name: "Details", exact: true }));
+  }
   if (!view.phone && !(await panel(view).isVisible())) {
     await view.page
       .getByRole("toolbar", { name: "Selection style" })
@@ -242,6 +250,7 @@ parity({
   async alternative(view) {
     const { page } = view;
     await press(view, page.locator('[data-org-position="pos-eng"]'));
+    await expandPluginSheet(view);
     const inspector = panel(view);
     await press(view, inspector.getByRole("button", { name: "Change manager" }));
     await field(
@@ -269,6 +278,7 @@ parity({
     ),
   async alternative(view) {
     await press(view, view.page.locator('[data-workshop-sticky="idea-1"]'));
+    await expandPluginSheet(view);
     await choose(view, panel(view).getByRole("combobox", { name: "Theme" }), "theme-street");
   },
   outcome: (scene) => record(scene, "idea-1").props["themeId"],
@@ -285,6 +295,7 @@ parity({
   },
   async alternative(view) {
     await press(view, view.page.locator('[data-flow-step="step-review"]'));
+    await expandPluginSheet(view);
     await choose(
       view,
       panel(view).getByRole("combobox", { name: "Lane", exact: true }),
@@ -310,6 +321,7 @@ parity({
   },
   async alternative(view) {
     await press(view, view.page.locator('[data-arch-node="wrk-img"]'));
+    await expandPluginSheet(view);
     await choose(
       view,
       panel(view).getByRole("combobox", { name: "Boundary", exact: true }),
@@ -328,6 +340,7 @@ async function moveCard(
   position: "Before TR-41 Offline route map" | "Last",
 ): Promise<void> {
   await press(view, view.page.getByRole("button", { name: walking, exact: true }));
+  await expandPluginSheet(view);
   const inspector = panel(view);
   await press(view, inspector.getByRole("button", { name: "Move to" }));
   await choose(view, inspector.getByRole("combobox", { name: "Column", exact: true }), destination);
@@ -402,6 +415,7 @@ async function selectFixture(
       { fixture, id },
     );
   }
+  await expandPluginSheet({ page, phone });
 }
 
 parity({
@@ -769,6 +783,7 @@ test("TASK-67: Flow branch form preserves the drag endpoints and commits one opt
   const verify = async (view: View, condition: string): Promise<void> => {
     const before = await openFixture(view.page, "flow.html", "flow");
     await press(view, view.page.locator('[data-flow-step="step-approved"]'));
+    await expandPluginSheet(view);
     const inspector = panel(view);
     await press(view, inspector.getByRole("button", { name: "Connect branch", exact: true }));
     await choose(
@@ -805,6 +820,7 @@ test("TASK-67: Table Move up reorders stable fields and keeps port endpoints", a
     const [first, second] = fields;
     if (!first || !second) throw new Error("Orders fixture must have two or more fields");
     await onBoardPoint(view, node.pose.x + 40, node.pose.y + 8);
+    await expandPluginSheet(view);
     await press(
       view,
       panel(view)
@@ -849,6 +865,7 @@ test("TASK-67: Architecture Connect endpoints preserves the dragged port pair in
   const verify = async (view: View): Promise<void> => {
     const before = await openFixture(view.page, "architecture.html", "arch");
     await press(view, view.page.locator('[data-arch-node="wrk-img"]'));
+    await expandPluginSheet(view);
     const inspector = panel(view);
     await press(view, inspector.getByRole("button", { name: "Connect endpoints", exact: true }));
     await choose(view, inspector.getByRole("combobox", { name: "Source port", exact: true }), "io");
@@ -1089,6 +1106,7 @@ test("TASK69-04: Kanban Move to can place a card between two existing cards", as
   const verify = async (view: View): Promise<void> => {
     const seed = await prepare(view);
     await press(view, view.page.getByRole("button", { name: legend, exact: true }));
+    await expandPluginSheet(view);
     const inspector = panel(view);
     await press(view, inspector.getByRole("button", { name: "Move to" }));
     await choose(view, inspector.getByRole("combobox", { name: "Column" }), "backlog");
@@ -1185,10 +1203,12 @@ test("TASK69-07: Done lets the same Kanban card immediately reopen its phone she
     const before = await openFixture(view.page, "Kanban task board", "demo");
     const card = view.page.getByRole("button", { name: walking, exact: true });
     await press(view, card);
+    await expandPluginSheet(view);
     await expect(panel(view).getByRole("button", { name: "Move to" })).toBeVisible();
     await press(view, panel(view).getByRole("button", { name: "Done", exact: true }));
     await expect(panel(view)).toHaveCount(0);
     await press(view, card);
+    await expandPluginSheet(view);
     await expect(panel(view).getByRole("button", { name: "Move to" })).toBeVisible();
     const after = await fixtureState(view.page, "demo");
     expect(after).toEqual(before);
@@ -1212,8 +1232,15 @@ test("TASK69-08: edge inspector reattaches a port and a free point without repla
     });
     const edge = await newEdge(page, "demo", initial);
     const saved = await fixtureState(page, "demo");
-    if (view.phone) await onCanvas(view, 195, 300);
-    else {
+    if (view.phone) {
+      await onCanvas(view, 195, 300);
+      await press(
+        view,
+        page
+          .getByRole("toolbar", { name: "Object actions" })
+          .getByRole("button", { name: "Details", exact: true }),
+      );
+    } else {
       const midpoint = await offset(page.locator("canvas").first(), 195, 300);
       await page.mouse.click(midpoint.x, midpoint.y);
       await page

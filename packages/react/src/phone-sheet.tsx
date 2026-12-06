@@ -1,5 +1,5 @@
-import { ChevronLeft } from "lucide-react";
-import { Button, Icon } from "./ui/button";
+import { ChevronLeft, X } from "lucide-react";
+import { Button, Icon, IconButton } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
@@ -168,6 +168,15 @@ export function PhoneSheet({
               {name}
             </h2>
           </DialogTitle>
+          <IconButton
+            name="Close inspector"
+            icon={X}
+            onClick={() => {
+              phone.update({ inspectorMode: "closed" });
+              phone.close();
+              restoreFocus();
+            }}
+          />
         </header>
         {node && <AttributionLine editor={editor} nodes={[node]} store={attribution} />}
         <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>

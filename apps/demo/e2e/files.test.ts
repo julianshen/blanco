@@ -14,9 +14,10 @@ async function createStickies(page: Page): Promise<void> {
 }
 async function downloadAs(page: Page, name: string): Promise<Download> {
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name, exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name, exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   return download;
 }
@@ -136,7 +137,10 @@ test("D-02, A-01: native import opens a new board, survives reload, and keeps th
     .not.toBe(original.id);
   const imported = await page.evaluate(() => window.__blancoTest!.snapshot());
   expect(imported.id).not.toBe(original.id);
-  expect(canonicalJson({ ...imported, id: original.id })).toBe(canonicalJson(original));
+  expect(imported.title).toBe(original.title + " (copy)");
+  expect(canonicalJson({ ...imported, id: original.id, title: original.title })).toBe(
+    canonicalJson(original),
+  );
   await page.reload();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   expect(canonicalJson(await page.evaluate(() => window.__blancoTest!.snapshot()))).toBe(
@@ -271,6 +275,7 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "SVG", exact: true }).click();
+  await page.getByRole("button", { name: "Show objects" }).click();
   const fallback = page.getByRole("group", { name: "Export fallback" });
   await expect(fallback.getByRole("listitem")).toHaveText("outside.widget · No vector exporter");
   const [svg] = await Promise.all([
@@ -283,6 +288,7 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: "PNG", exact: true }).click();
+  await page.getByRole("button", { name: "Show objects" }).click();
   const [png] = await Promise.all([
     page.waitForEvent("download"),
     fallback.getByRole("button", { name: "Export with placeholders" }).click(),
@@ -381,7 +387,9 @@ test("TASK52-01: native copy keeps opaque records and Duplicate explains why it 
   await page.getByLabel("Import .blanco").setInputFiles(await exported.path());
   await expect.poll(async () => (await snapshot()).id).not.toBe(original.id);
   const copied = await snapshot();
-  expect(canonicalJson({ ...copied, id: original.id })).toBe(canonicalJson(original));
+  expect(canonicalJson(copied)).toBe(
+    canonicalJson({ ...original, id: copied.id, title: original.title + " (copy)" }),
+  );
   await page.reload();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   expect(canonicalJson(await snapshot())).toBe(canonicalJson(copied));

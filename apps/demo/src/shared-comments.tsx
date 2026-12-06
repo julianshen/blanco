@@ -544,6 +544,7 @@ function CommentPanel({
   const resolved = thread !== undefined && thread.resolvedAt !== null;
   return (
     <section
+      data-blanco-occupied="panel"
       className="demo-comment-panel"
       role="dialog"
       aria-labelledby={id}

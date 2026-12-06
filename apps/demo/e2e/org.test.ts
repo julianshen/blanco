@@ -214,6 +214,7 @@ test("RV34-ORG-04: phone sheet confirms a manager change in one transaction", as
     await page.goto("/e2e/org.html?surface=dom");
     await page.locator(engineering).tap();
     const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Expand sheet" }).tap();
     await sheet.getByRole("button", { name: "Change manager" }).tap();
     await sheet.getByLabel("Search manager").fill("oPeRaTiOnS");
     await sheet.getByRole("button", { name: /Operations director/ }).tap();

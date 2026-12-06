@@ -118,7 +118,12 @@ it("product p8: phone toggle, object sheet, one-level swipe and Back", () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(mode);
   act(() => tap?.());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "More selection actions" }));
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
   const sheet = screen.getByRole("dialog", { name: /Walk to station/ });
+  expect(sheet.getAttribute("data-height")).toBe("full");
+  fireEvent.click(screen.getByRole("button", { name: "Collapse sheet" }));
   expect(sheet.getAttribute("data-height")).toBe("half");
   const handle = screen.getByRole("button", { name: "Expand sheet" });
   fireEvent.pointerDown(handle, { clientY: 100 });

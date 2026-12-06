@@ -22,6 +22,7 @@ const emptyCss = `
   padding-block-start: clamp(5rem, 18vh, 10rem);
   pointer-events: none;
 }
+[data-blanco-board]:has(.blanco-dock [aria-expanded="true"], .blanco-phone-menu, .blanco-phone-sheet, .blanco-ui-dialog) .blanco-empty { display: none; }
 .blanco-empty-prompt {
   display: flex;
   flex-direction: column;
@@ -144,7 +145,7 @@ export function EmptyBoard({
     >
       <style>{emptyCss}</style>
       <div className="blanco-empty-prompt">
-        <p className="blanco-empty-hint">Start with a sticky, an object or an example.</p>
+        <p className="blanco-empty-hint">Start with a sticky, or pick an example.</p>
         <div className="blanco-empty-choices" role="group" aria-label="Empty board choices">
           <Button
             className="blanco-empty-chip"

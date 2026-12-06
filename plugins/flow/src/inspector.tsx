@@ -2,6 +2,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, Scene, SceneNode } from "@blanco/model";
 import {
+  Input,
+  Select,
   resolveBoundTarget,
   useBoundConfirmation,
   useBoundText,
@@ -48,7 +50,7 @@ function StepTextInput({
   return (
     <label style={labelCss}>
       <span>Step</span>
-      <input
+      <Input
         type="text"
         key={text.key}
         ref={text.ref}
@@ -134,7 +136,7 @@ function ConnectBranchPanel({
         >
           <label style={labelCss}>
             <span>Condition</span>
-            <input
+            <Input
               type="text"
               aria-label="Branch condition"
               placeholder="e.g. Yes, No · revise"
@@ -146,7 +148,7 @@ function ConnectBranchPanel({
           </label>
           <label style={labelCss}>
             <span>Destination</span>
-            <select
+            <Select
               aria-label="Branch destination"
               value={selectedDest}
               onChange={(e) => {
@@ -159,7 +161,7 @@ function ConnectBranchPanel({
                   {stepLabel(dest)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {targetId && !selectedDest && (
             <p role="alert">The chosen destination is no longer available.</p>
@@ -224,7 +226,7 @@ export function FlowStepInspector({ editor, selection }: PanelProps): ReactNode 
       />
       <label style={labelCss}>
         <span>Lane</span>
-        <select
+        <Select
           value={currentLaneId ?? ""}
           disabled={!writable}
           onChange={(e) => {
@@ -237,7 +239,7 @@ export function FlowStepInspector({ editor, selection }: PanelProps): ReactNode 
               {laneTitle(lane)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <div style={labelCss}>
         <span>Responsible role</span>
@@ -382,7 +384,7 @@ function LaneTitleInput({
   return (
     <label style={labelCss}>
       <span>Title</span>
-      <input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
+      <Input key={text.key} ref={text.ref} defaultValue={text.value} readOnly={!writable} />
       {text.problem && <span role="alert">{text.problem}</span>}
     </label>
   );

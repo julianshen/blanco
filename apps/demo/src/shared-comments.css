@@ -70,7 +70,7 @@
   border: 2px solid var(--shared-panel);
   border-radius: 50% 50% 50% var(--share-radius);
   font: inherit;
-  font-weight: bold;
+  font-weight: var(--share-button-weight);
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
@@ -193,7 +193,7 @@
 
 .demo-comment-missing,
 .demo-comment-resolved {
-  font-weight: bold;
+  font-weight: var(--share-button-weight);
 }
 
 .demo-comment-form,

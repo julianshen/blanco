@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { Board } from "./board";
 import { BoardProvider } from "./board-provider";
 import { useEditor } from "./hooks";
@@ -58,12 +58,25 @@ it("R-28 G-02 Q-03: Close is an icon button named Close", async () => {
 });
 
 it("R-28 G-02: opening the outline moves the selection out from behind the panel", async () => {
+  const boardWidth = vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1100);
+  const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.matches(".blanco-board-outline")) return new DOMRect(12, 68, 300, 450);
+    if (this.matches("[data-blanco-stage],[data-blanco-board]"))
+      return new DOMRect(0, 0, 1100, 760);
+    return new DOMRect();
+  });
   mount();
   const before = editor?.view().camera;
   if (!before) throw new Error("Missing camera");
   fireEvent.click(screen.getByRole("button", { name: "Board outline" }));
   await screen.findByRole("dialog", { name: "Board outline" });
-  expect(editor?.view().camera.offsetX).toBeGreaterThan(before.offsetX);
+  await waitFor(() => {
+    expect(editor?.view().camera.offsetX).toBeGreaterThan(before.offsetX);
+  });
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(editor?.view().camera).toEqual(before);
+  boxes.mockRestore();
+  boardWidth.mockRestore();
 });

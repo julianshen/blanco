@@ -93,7 +93,7 @@ export const uiCss = `
 }
 [data-blanco-board]:not([data-blanco-phone]) .blanco-ui-button:focus-visible {
   outline-width: 2px;
-  outline-offset: 1px;
+  outline-offset: ${String(size.space["1"] / 2)}px;
 }
 [data-blanco-board] .blanco-ui-icon { flex: none; color: ${color["border.strong"]}; }
 [data-blanco-board] .blanco-ui-tooltip,
@@ -107,6 +107,19 @@ export const uiCss = `
   padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
 }
 [data-blanco-board] .blanco-ui-tooltip { font-size: ${String(type.caption.size)}px; }
+[data-blanco-board] .blanco-dock .blanco-ui-button[aria-pressed="true"] .blanco-ui-icon { color:${color["action.primary"]}; }
+[data-blanco-board] .blanco-ui-tooltip {
+ background:${color["surface.inverse"]}; color:${color["text.onInverse"]};
+ border-radius:${String(size.radius.md)}px; font-size:${String(type.tooltip.size)}px;
+}
+.blanco-ui-tooltip kbd { color:inherit; border:thin solid currentColor; border-radius:${String(size.radius.sm)}px; padding-inline:${String(size.space["1"])}px; font:inherit; }
+[data-blanco-board] .blanco-ui-menu { min-inline-size:min(${String(size["menu.width"])}px, 100%); box-sizing:border-box; box-shadow:${shadow.overlay}; }
+@media (min-width: ${String(breakpoint.desktop.min)}px) and (pointer:fine) {
+ [data-blanco-board] .blanco-ui-menu :is(button,[role="menuitem"]) { min-block-size:${String(size["target.chip"])}px; padding-block:0; }
+}
+:where(.blanco-ui-select, .blanco-ui-input:not([type="file"],[type="checkbox"],[type="radio"],[type="range"],[type="color"])) {
+ background:${color["surface.panel"]}; color:${color["text.primary"]}; border:thin solid ${color["border.control"]}; border-radius:${String(size.radius.sm)}px; font:inherit;
+}
 [data-blanco-board] .blanco-ui-menu { display: grid; gap: ${String(size.space["1"])}px; }
 [data-blanco-board] .blanco-ui-menu button { justify-content: flex-start; }
 [data-blanco-board] .blanco-phone { --phone-radius: ${String(size.radius.xl)}px; }

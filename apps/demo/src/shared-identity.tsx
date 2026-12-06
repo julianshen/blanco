@@ -1,3 +1,4 @@
+import { Select } from "@blanco/react";
 import type { ReactNode } from "react";
 import {
   demoIdentities,
@@ -23,7 +24,7 @@ export function IdentityChooser({
   return (
     <label>
       Demo identity
-      <select
+      <Select
         value={identity}
         disabled={disabled}
         required
@@ -40,7 +41,7 @@ export function IdentityChooser({
             {name}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

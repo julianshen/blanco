@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id, JsonValue, SceneNode } from "@blanco/model";
 import {
+  Input,
+  Select,
   resolveBoundTarget,
   useBoundField,
   useBoundText,
@@ -57,7 +59,7 @@ function BoundNameInput({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>{label}</span>
-        <input
+        <Input
           key={text.key}
           ref={text.ref}
           type="text"
@@ -97,7 +99,7 @@ function ClearanceField({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Maintenance clearance ({unit})</span>
-        <input key={field.key} type="text" {...field.input} />
+        <Input key={field.key} type="text" {...field.input} />
       </label>
       {field.problem && (
         <div
@@ -129,7 +131,7 @@ function PlanVersionField({
     <div style={{ display: "grid", gap: size.space["1"] }}>
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Plan version</span>
-        <input key={field.key} type="text" {...field.input} />
+        <Input key={field.key} type="text" {...field.input} />
       </label>
       {field.problem && (
         <div
@@ -257,7 +259,7 @@ function SitePhotoAndComment({
           >
             {busy ? "Attaching..." : "Attach site photo"}
           </button>
-          <input
+          <Input
             ref={fileRef}
             type="file"
             aria-label="Site photo file"
@@ -281,7 +283,7 @@ function SitePhotoAndComment({
           return <div key={id}>{text}</div>;
         })}
         <div style={{ display: "flex", gap: size.space["2"] }}>
-          <input
+          <Input
             type="text"
             aria-label="Location comment"
             placeholder="Comment at coordinates..."
@@ -357,7 +359,7 @@ function EquipmentDetails({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>X ({unit})</span>
-          <input
+          <Input
             type="text"
             value={placement.values.x}
             readOnly={!placeable}
@@ -368,7 +370,7 @@ function EquipmentDetails({
         </label>
         <label style={{ display: "grid", gap: size.space["1"] }}>
           <span>Y ({unit})</span>
-          <input
+          <Input
             type="text"
             value={placement.values.y}
             readOnly={!placeable}
@@ -381,7 +383,7 @@ function EquipmentDetails({
 
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Rotation (degrees)</span>
-        <input
+        <Input
           type="text"
           value={placement.values.rotation}
           readOnly={!placeable}
@@ -392,7 +394,7 @@ function EquipmentDetails({
       </label>
 
       <label style={{ display: "flex", alignItems: "center", gap: size.space["2"] }}>
-        <input
+        <Input
           type="checkbox"
           checked={placement.snap}
           onChange={(e) => {
@@ -522,7 +524,7 @@ function EquipmentDetails({
         >
           <label style={{ display: "grid", gap: size.space["1"] }}>
             <span>Compare with</span>
-            <select
+            <Select
               value={chosenCompare?.id ?? ""}
               onChange={(e) => {
                 setCompareId(e.currentTarget.value);
@@ -533,7 +535,7 @@ function EquipmentDetails({
                   {nodeName(p)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {counterpart ? (
             <span>
@@ -586,7 +588,7 @@ function PlanDetails({
         <div aria-label="Layers" role="group" style={{ display: "grid", gap: size.space["1"] }}>
           <strong>Layers</strong>
           <label style={{ display: "flex", alignItems: "center", gap: size.space["2"] }}>
-            <input
+            <Input
               type="checkbox"
               checked={layers.clearance}
               onChange={(e) => {
@@ -597,7 +599,7 @@ function PlanDetails({
             <span>Maintenance clearance</span>
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: size.space["2"] }}>
-            <input
+            <Input
               type="checkbox"
               checked={layers.route}
               onChange={(e) => {
@@ -612,7 +614,7 @@ function PlanDetails({
 
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Find equipment</span>
-        <input
+        <Input
           type="text"
           placeholder="Search equipment..."
           value={query}

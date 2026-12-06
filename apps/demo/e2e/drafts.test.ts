@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {} from "./drafts-page";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -11,6 +11,12 @@ async function open(page: Page) {
   return alice;
 }
 
+async function openCardDetails(board: Locator) {
+  await board.getByRole("button", { name: "Select card" }).click();
+  await board.getByRole("button", { name: "More selection actions" }).click();
+  await board.getByRole("button", { name: "Details", exact: true }).click();
+}
+
 test("C-05: a rejected edit is copyable after reload and discard clears the draft", async ({
   context,
   page,
@@ -20,7 +26,7 @@ test("C-05: a rejected edit is copyable after reload and discard clears the draf
   await page.evaluate(() => {
     window.__drafts?.deny();
   });
-  await alice.getByRole("button", { name: "Select card" }).click();
+  await openCardDetails(alice);
   const title = alice.getByRole("textbox", { name: "title", exact: true });
   await title.fill("Keep this title");
   await title.press("Tab");
@@ -73,7 +79,7 @@ test("C-05: a remote deletion keeps the same focused phone input with copyable t
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const alice = await open(page);
-  await alice.getByRole("button", { name: "Select card" }).click();
+  await openCardDetails(alice);
   const title = alice.getByRole("textbox", { name: "title", exact: true });
   const input = await title.elementHandle();
   await title.evaluate((element) => {
@@ -103,7 +109,7 @@ test("C-05: a restored epoch isolates pending work without retransmitting the dr
   await page.evaluate(() => {
     window.__drafts?.delay();
   });
-  await alice.getByRole("button", { name: "Select card" }).click();
+  await openCardDetails(alice);
   const title = alice.getByRole("textbox", { name: "title", exact: true });
   await title.fill("Old epoch text");
   await title.press("Tab");

@@ -19,7 +19,12 @@ import type { Session } from "@blanco/session";
 import { color, font } from "@blanco/theme";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBoardCatalog, newBoardRecord, type BoardEntry } from "./board-catalog";
+import {
+  createBoardCatalog,
+  importedTitle,
+  newBoardRecord,
+  type BoardEntry,
+} from "./board-catalog";
 import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
 import { BoardViews } from "./board-views";
@@ -191,12 +196,16 @@ async function mount(): Promise<void> {
       },
     };
   };
-  const publish = async (entry: BoardEntry): Promise<Result<void>> => {
-    const saved = await catalog.create(entry);
+  const publish = async (entry: BoardEntry, imported = false): Promise<Result<void>> => {
+    const memoryTitles = () => [...temporary.values()].map(({ record }) => record.title);
+    const saved = await catalog.create(entry, imported ? memoryTitles() : undefined);
     if (!saved.ok) {
       if (saved.problem.code !== "UNAVAILABLE") return saved;
       temporary.set(entry.record.boardId, {
         ...entry,
+        record: imported
+          ? { ...entry.record, title: importedTitle(entry.record.title, memoryTitles()) }
+          : entry.record,
         backend: createMemoryBackend(),
         gridPreferences: createBoardGrid(undefined),
       });
@@ -225,10 +234,13 @@ async function mount(): Promise<void> {
       if (!encoded.ok) return encoded;
       stored = new Blob([new Uint8Array(encoded.value)], { type: "application/zip" });
     }
-    return publish({
-      record: newBoardRecord(crypto.randomUUID(), scene),
-      archive: stored,
-    });
+    return publish(
+      {
+        record: newBoardRecord(crypto.randomUUID(), scene),
+        archive: stored,
+      },
+      true,
+    );
   };
   const list = async () => {
     const saved = await catalog.list();
@@ -501,9 +513,9 @@ function Demo({
   const [fileAction, setFileAction] = useState<"picture" | "import">();
   const exportTrigger = useRef<HTMLButtonElement>(null);
   const fileOpener = useRef<HTMLElement | null>(null);
-  const openFileAction = (action: "picture" | "import"): void => {
-    fileOpener.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const moreTrigger = useRef<HTMLButtonElement>(null);
+  const openFileAction = (action: "picture" | "import", trigger = moreTrigger.current): void => {
+    fileOpener.current = trigger;
     setFileAction(action);
   };
   const [fileIssue, setFileIssue] = useState("");
@@ -533,6 +545,7 @@ function Demo({
   return (
     <>
       <Board.Header
+        moreTriggerRef={moreTrigger}
         leading={
           <a href="#" className="blanco-header-logo" aria-label="Your boards">
             b
@@ -569,11 +582,11 @@ function Demo({
         primaryAction={
           <button
             ref={exportTrigger}
-            className="demo-header-primary"
+            className="demo-header-primary demo-local-export"
             type="button"
             onClick={() => {
               if (fileAction === "picture") setFileAction(undefined);
-              else openFileAction("picture");
+              else openFileAction("picture", exportTrigger.current);
             }}
           >
             Export
@@ -589,7 +602,12 @@ function Demo({
           {fileIssue}
         </p>
       )}
-      <div className="demo-header-file-panel" data-blanco-header-tools="" hidden={!fileAction}>
+      <div
+        data-blanco-occupied="panel"
+        className="demo-header-file-panel"
+        data-blanco-header-tools=""
+        hidden={!fileAction}
+      >
         {fileAction && (
           <BoardFiles
             key={fileAction}
@@ -600,6 +618,8 @@ function Demo({
               action: fileAction,
               close: () => {
                 setFileAction(undefined);
+              },
+              restoreFocus: () => {
                 const opener = fileOpener.current?.isConnected
                   ? fileOpener.current
                   : exportTrigger.current;

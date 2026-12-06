@@ -256,6 +256,7 @@ function ActivityPanel({
 
   return (
     <section
+      data-blanco-occupied="panel"
       className="demo-activity-panel"
       role="dialog"
       aria-labelledby={title}

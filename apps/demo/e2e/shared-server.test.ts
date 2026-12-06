@@ -319,6 +319,7 @@ test("TASK-89 R-25 U-02 R-19 C-04: Workshop Undo frees a point and respects a cl
       if (isPhone) {
         await member.getByRole("button", { name, exact: true }).tap();
         const sheet = member.getByRole("dialog", { name: `Workshop sticky: ${name}`, exact: true });
+        await sheet.getByRole("button", { name: "Expand sheet" }).tap();
         await sheet.getByRole("button", { name: "+1 vote", exact: true }).tap({ timeout: 5_000 });
         await sheet.getByRole("button", { name: "Submit", exact: true }).tap({ timeout: 5_000 });
         await sheet.getByRole("button", { name: "Done", exact: true }).tap({ timeout: 5_000 });
@@ -630,6 +631,7 @@ for (const surface of ["desktop", "phone"] as const) {
       }
       await card(page, before).tap();
       const sheet = page.getByRole("dialog", { name: /^Kanban card:/u });
+      await sheet.getByRole("button", { name: "Expand sheet" }).tap();
       const title = sheet.getByRole("textbox", { name: "Title", exact: true });
       await title.fill(after);
       await title.press("Tab");

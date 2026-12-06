@@ -19,7 +19,7 @@ function mount(choose = vi.fn()) {
 
 it("R-28 TASK-124a: the empty board uses a hint and three quiet chips", () => {
   mount();
-  expect(screen.getByText("Start with a sticky, an object or an example.")).toBeTruthy();
+  expect(screen.getByText("Start with a sticky, or pick an example.")).toBeTruthy();
   const choices = screen.getByRole("group", { name: "Empty board choices" });
   const sticky = screen.getByRole("button", { name: "Add a sticky" });
   const object = screen.getByRole("button", { name: "Add object" });

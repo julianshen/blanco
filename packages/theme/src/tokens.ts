@@ -97,6 +97,12 @@ export const size = {
   "handle.size": 8,
   "handle.hit": 12,
   "handle.rotateGap": 24,
+  "logo.tile": 28,
+  "outline.width": 300,
+  "menu.width": 200,
+  "shortcut.width": 420,
+  "export.previewWidth": 280,
+  "export.previewHeight": 200,
   "header.height": 48,
   "toolRail.width": 48,
   "inspector.width": 320,
@@ -118,6 +124,9 @@ export const size = {
   port: 8,
   "port.hit": 24,
   "port.hitTouch": 44,
+  "colourPicker.width": 240,
+  "colourPicker.planeHeight": 160,
+  "colourPicker.swatchTouch": 28,
   "sheet.shortHeight": 480,
 } as const;
 

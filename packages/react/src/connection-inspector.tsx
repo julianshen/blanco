@@ -1,3 +1,4 @@
+import { Input, Select } from "./ui/fields";
 import { resolveConnectorEndpoints, type Editor } from "@blanco/editor";
 import { applyTransform } from "@blanco/geometry";
 import type { Endpoint, Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
@@ -101,7 +102,7 @@ function EndpointFields({
       <legend>{title} endpoint</legend>
       <label style={fieldStyle}>
         {title} endpoint type
-        <select
+        <Select
           style={controlStyle}
           value={draft.kind}
           onChange={(event) => {
@@ -110,13 +111,13 @@ function EndpointFields({
         >
           <option value="point">Free point</option>
           <option value="bound">Object port</option>
-        </select>
+        </Select>
       </label>
       {draft.kind === "bound" ? (
         <>
           <label style={fieldStyle}>
             {title} object
-            <select
+            <Select
               style={controlStyle}
               value={node?.id ?? ""}
               onChange={(event) => {
@@ -129,11 +130,11 @@ function EndpointFields({
                   {editor.shape(item.type)?.accessibleName(item) ?? item.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label style={fieldStyle}>
             {title} port
-            <select
+            <Select
               style={controlStyle}
               value={draft.portId}
               onChange={(event) => {
@@ -147,7 +148,7 @@ function EndpointFields({
                     {id}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         </>
       ) : (
@@ -155,7 +156,7 @@ function EndpointFields({
           {(["x", "y"] as const).map((key) => (
             <label key={key} style={fieldStyle}>
               {title} {key.toUpperCase()}
-              <input
+              <Input
                 type="number"
                 step="any"
                 value={draft[key]}

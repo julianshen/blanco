@@ -52,9 +52,14 @@ for (const via of ["outline", "search"] as const)
           page.evaluate(
             ({ w, h }) => {
               const c = window.__blancoTest!.camera();
-              const top = document
-                .querySelector("header.blanco-header")!
-                .getBoundingClientRect().bottom;
+              const top = Math.max(
+                ...Array.from(
+                  document.querySelectorAll(
+                    "header.blanco-header, .blanco-sections-focused, .blanco-search-result",
+                  ),
+                  (element) => element.getBoundingClientRect().bottom,
+                ),
+              );
               const bottom = document.querySelector(".blanco-dock")!.getBoundingClientRect().top;
               const left = 2200 * c.zoom + c.offsetX,
                 y = 3000 * c.zoom + c.offsetY;
@@ -105,7 +110,10 @@ test("K6: Connect to distinguishes repeated names and clears the target objects"
   await rectangle(page, 640, 430, 150, 100, "Source");
   for (const x of [640, 1100]) await rectangle(page, x, 130, 130, 100, "Idea");
   await page.mouse.click(700, 480);
-  await page.locator(".blanco-selection-bar").getByRole("button", { name: "More" }).click();
+  await page
+    .locator(".blanco-selection-bar")
+    .getByRole("button", { name: "Selection actions" })
+    .click();
   await page.getByRole("menuitem", { name: "Connect to…" }).click();
   const dialog = page.getByRole("dialog", { name: "Connect to…" });
   const targets = dialog.getByRole("button", { name: /Idea/u });
@@ -163,9 +171,10 @@ test("K7: reopening a desktop camera on phone fits content when the view falls b
 });
 async function downloadPicture(page: Page, format: "SVG" | "PNG"): Promise<Buffer> {
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: format, exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: format, exact: true }).click(),
+    page.getByRole("button", { name: "Download", exact: true }).click(),
   ]);
   const stream = await download.createReadStream();
   const chunks: Uint8Array[] = [];
@@ -234,7 +243,7 @@ test("K14: the phone Export panel is titled, content-sized and closes with a vis
   await blank(page);
   const open = page.getByRole("button", { name: "Export", exact: true });
   await open.click();
-  const panel = page.locator(".demo-header-file-panel");
+  const panel = page.getByRole("dialog", { name: "Export", exact: true });
   await expect(panel.getByRole("heading", { name: "Export", exact: true })).toBeVisible();
   const close = panel.getByRole("button", { name: /Close/u });
   await expect(close).toHaveClass(/blanco-ui-button/u);

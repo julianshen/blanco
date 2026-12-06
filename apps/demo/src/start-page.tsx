@@ -1,3 +1,4 @@
+import { Input } from "@blanco/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { color, size, type as typography } from "@blanco/theme";
 import type { BoardRecord } from "@blanco/local";
@@ -48,6 +49,8 @@ const galleryVars = {
   "--gallery-small-radius": `${String(size.radius.sm)}px`,
   "--gallery-body": `${String(typography.body.size)}px`,
   "--gallery-heading": `${String(typography.heading.size)}px`,
+  "--gallery-title-weight": String(typography.title.weight),
+  "--gallery-emphasis": String(typography.bodyStrong.weight),
   "--gallery-title": `${String(typography.title.size)}px`,
 } as React.CSSProperties;
 
@@ -140,7 +143,7 @@ function BoardDialog({
         >
           <label>
             Board name
-            <input
+            <Input
               name="name"
               value={name}
               maxLength={120}
@@ -260,7 +263,7 @@ export function StartPage(props: StartPageProps): ReactNode {
           </button>
           <label className="gallery-import">
             Import file
-            <input
+            <Input
               type="file"
               aria-label="Import file"
               accept=".blanco"

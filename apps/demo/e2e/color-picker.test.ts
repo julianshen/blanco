@@ -97,6 +97,7 @@ test("Owner request G-18: custom colour, keyboard, mixed Undo and private recent
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const vector = page.waitForEvent("download");
   await page.getByRole("button", { name: "SVG", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   const svg = await readFile(await (await vector).path(), "utf8");
   expect(svg).toContain('class="blanco-sticky" fill="#152237"');
   expect(svg).toContain(`style="fill:${color["text.onPrimary"]}"`);
@@ -117,6 +118,7 @@ test("Owner request G-18: custom colour, keyboard, mixed Undo and private recent
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Editable file (.blanco)" }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   const native = readNativeFile(await readFile(await (await download).path()));
   if (!native.ok) throw new Error(native.problem.message);
   expect(JSON.stringify(native.value.scene)).not.toContain("#152237");
@@ -154,6 +156,7 @@ test("Owner request G-18: solid and hatch rendering and one shape property per c
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "SVG", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   const svg = await readFile(await (await download).path(), "utf8");
   expect(svg).toContain('patternUnits="userSpaceOnUse"');
   expect(svg).toContain('fill-opacity="0.5"');
@@ -161,6 +164,7 @@ test("Owner request G-18: solid and hatch rendering and one shape property per c
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const raster = page.waitForEvent("download");
   await page.getByRole("button", { name: "PNG", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   const png = PNG.sync.read(await readFile(await (await raster).path()));
   const at = (x: number, y: number) => png.data[(y * png.width + x) * 4 + 3];
   // The diamond's right interior lies outside the label backing and away from its outline.
@@ -180,7 +184,7 @@ test("Owner request G-18 Q-02: touch colour samples and Custom in the phone shee
     await create(page, "core.sticky", 100, 170, "yellow", "Idea");
     await page.touchscreen.tap(165, 225);
     await page.getByRole("button", { name: "Edit", exact: true }).tap();
-    const group = page.getByRole("dialog").getByRole("group", { name: "color colour" });
+    const group = page.getByRole("dialog").getByRole("group", { name: "Colour", exact: true });
     const yellow = group.getByRole("button", { name: "Yellow", exact: true });
     const rect = await yellow.boundingBox();
     expect(rect?.width).toBeGreaterThanOrEqual(size["target.min"]);

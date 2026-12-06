@@ -6,6 +6,8 @@ const focus = size.space["1"] / 2;
 export const chromeCss = `
 [data-blanco-board] style { display: none !important; }
 [data-blanco-keyboard-object]:not(:focus) { border-color: transparent !important; }
+[data-blanco-board] [data-radix-popper-content-wrapper]:has(> .blanco-positioned-menu) { display: contents; }
+[data-blanco-board] .blanco-positioned-menu { position:absolute; width:max-content; }
 [data-blanco-board]:has([data-blanco-stage]) .blanco-host-details { display: none; }
 .blanco-host-details { justify-self: end; align-self: start; padding: var(--blanco-shell-inset); }
 
@@ -21,6 +23,7 @@ export const chromeCss = `
   color: ${color["text.primary"]};
   font: ${String(type.body.size)}px / ${String(type.body.lineHeight)} ${font.ui};
 }
+.blanco-root :where(b,strong) { font-weight: ${String(type.bodyStrong.weight)}; }
 .blanco-header {
   position: relative;
   z-index: 3;
@@ -92,7 +95,13 @@ export const chromeCss = `
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
   text-decoration: none;
-  font-weight: ${String(type.heading.weight)};
+  font-weight: ${String(type.bodyStrong.weight)};
+}
+.blanco-header-logo { position:relative; isolation:isolate; background:transparent; }
+.blanco-header-logo::before {
+  content:""; position:absolute; z-index:-1;
+  width:${String(size["logo.tile"])}px; height:${String(size["logo.tile"])}px;
+  background:${color["action.primary"]}; border-radius:${String(size.radius.sm)}px;
 }
 .blanco-header-title { min-inline-size: 0; }
 .blanco-header-title > :is(button, span) {
@@ -238,7 +247,7 @@ export const chromeCss = `
 }
 .blanco-brand {
   color: ${color["text.link"]};
-  font-weight: ${String(type.heading.weight)};
+  font-weight: ${String(type.bodyStrong.weight)};
 }
 .blanco-role, .blanco-save {
   border-radius: ${String(size.radius.pill)}px;
@@ -261,9 +270,10 @@ export const chromeCss = `
   background: currentColor;
   flex: none;
 }
-.blanco-save[data-state="confirmed"] { background: ${color["surface.successSubtle"]}; color: ${color["text.success"]}; }
-.blanco-save[data-state="warning"] { background: ${color["surface.warningSubtle"]}; color: ${color["text.warning"]}; }
-.blanco-save[data-state="error"] { background: ${color["surface.dangerSubtle"]}; color: ${color["text.danger"]}; }
+.blanco-save[data-state] { background: transparent; color: ${color["text.secondary"]}; font-size:${String(type.caption.size)}px; }
+.blanco-save[data-state="confirmed"]::before { background: ${color["status.success"]}; }
+.blanco-save[data-state="warning"]::before { background: ${color["status.warning"]}; }
+.blanco-save[data-state="error"]::before { background: ${color["status.danger"]}; }
 .blanco-tool { position: relative; }
 .blanco-root [data-blanco-stage]:focus-visible {
   outline: ${String(focus)}px solid ${color["focus.ring"]};

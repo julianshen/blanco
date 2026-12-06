@@ -1,5 +1,5 @@
 import type { Id } from "@blanco/model";
-import { revealWorkspace, useEditor } from "@blanco/react";
+import { Input, revealWorkspace, useEditor } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
 import { color, size } from "@blanco/theme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -107,7 +107,7 @@ export function InsertImage({
     <>
       {children(allowed ? () => inputRef.current?.click() : undefined)}
       {allowed && (
-        <input
+        <Input
           ref={inputRef}
           type="file"
           aria-label="Insert image file"
