@@ -347,7 +347,7 @@ it("C-07: the separate non-listening presence layer updates without repainting t
     for (const listener of listeners) listener();
     await settle();
     expect(layer?.find("Line")).toHaveLength(1);
-    expect(layer?.find("Rect")).toHaveLength(1);
+    expect(layer?.find("Rect")).toHaveLength(2);
     expect(layer?.find<Konva.Text>("Text").map((item) => item.text())).toEqual(["Yuki", "Yuki"]);
     expect(builds).toBe(1);
     expect(sceneFrames).toBe(initialFrames);

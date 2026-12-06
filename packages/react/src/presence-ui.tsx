@@ -73,7 +73,7 @@ export function PresenceAvatars(): ReactNode {
             border: 0,
             borderRadius: size.radius.pill,
             background: color[member.color],
-            color: color["surface.panel"],
+            color: color["text.onPrimary"],
             fontSize: typography.bodyStrong.size,
             fontWeight: typography.bodyStrong.weight,
           }}
@@ -81,7 +81,12 @@ export function PresenceAvatars(): ReactNode {
           {Array.from(member.name)[0]}
         </button>
       ))}
-      {members.length > cap && <span>{`+${String(members.length - cap)}`}</span>}
+      {members.length > cap && (
+        <span
+          data-blanco-presence-overflow=""
+          style={{ color: color["text.secondary"], fontSize: typography.tooltip.size }}
+        >{`+${String(members.length - cap)}`}</span>
+      )}
       {following && (
         <div style={{ color: color["text.primary"], display: "flex", alignItems: "center" }}>
           <span>Following {following.name}</span>

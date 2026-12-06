@@ -2,13 +2,14 @@ import Konva from "konva";
 import {
   lockedNode,
   transformHandles,
+  type Camera,
   type Editor,
   type ToolPointer,
   type TransformMetrics,
 } from "@blanco/editor";
 import { applyTransform, clientToWorld, poseCorners } from "@blanco/geometry";
 import type { Point, SceneNode } from "@blanco/model";
-import { color, size } from "@blanco/theme";
+import { color, motion, size } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
 import { hitTest } from "./hit-test";
@@ -26,6 +27,29 @@ export const handleMetrics: TransformMetrics = {
   mouseHit: size["handle.hit"],
   touchHit: size["target.min"],
   rotateGap: size["handle.rotateGap"],
+};
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof (window as { matchMedia?: unknown }).matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Evaluates `motion["easing.standard"]` (`cubic-bezier(0.2, 0, 0, 1)`) at progress `t` in [0, 1]. */
+const easeStandard = (t: number): number => {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) * 0.5;
+    const inv = 1 - mid;
+    const x = 3 * inv * inv * mid * 0.2 + mid * mid * mid;
+    if (x < t) lo = mid;
+    else hi = mid;
+  }
+  const u = (lo + hi) * 0.5;
+  const inv = 1 - u;
+  return 3 * inv * u * u + u * u * u;
 };
 
 export interface StageOptions {
@@ -159,9 +183,14 @@ export function createStage(
   });
   const index = renderCache.index;
   const endpointDrag = connectorEndpointDrag(editor, index);
+  let lastViewCamera: Camera | null = null;
+  let displayCamera: Camera = editor.view().camera;
+  let cameraAnim: { from: Camera; to: Camera; start: number; duration: number } | null = null;
+  let cameraFrameId: number | undefined;
+  let instantCamera = false;
   const redrawPresence = (): void => {
     if (!disposed && presence)
-      drawPresence(presence.layer, presence.source.read(), index, editor.view().camera);
+      drawPresence(presence.layer, presence.source.read(), index, displayCamera, viewport);
   };
   const presenceFrames = createFrameLoop(redrawPresence);
   const stopPresence = presence?.source.subscribe(() => {
@@ -290,7 +319,52 @@ export function createStage(
       } else editor.pointer("move", pointer);
     }
     const view = editor.view();
-    grid.update(view);
+    if (
+      view.camera.zoom !== lastViewCamera?.zoom ||
+      view.camera.offsetX !== lastViewCamera.offsetX ||
+      view.camera.offsetY !== lastViewCamera.offsetY
+    ) {
+      const instant =
+        lastViewCamera === null ||
+        instantCamera ||
+        activePointer !== undefined ||
+        prefersReducedMotion();
+      instantCamera = false;
+      lastViewCamera = view.camera;
+      if (instant) {
+        cameraAnim = null;
+        displayCamera = view.camera;
+      } else {
+        cameraAnim = {
+          from: displayCamera,
+          to: view.camera,
+          start: performance.now(),
+          duration: motion.camera,
+        };
+      }
+    }
+    if (cameraAnim) {
+      const elapsed = performance.now() - cameraAnim.start;
+      const t = cameraAnim.duration <= 0 ? 1 : Math.min(1, elapsed / cameraAnim.duration);
+      const eased = t >= 1 ? 1 : easeStandard(t);
+      displayCamera = {
+        zoom: cameraAnim.from.zoom + (cameraAnim.to.zoom - cameraAnim.from.zoom) * eased,
+        offsetX:
+          cameraAnim.from.offsetX + (cameraAnim.to.offsetX - cameraAnim.from.offsetX) * eased,
+        offsetY:
+          cameraAnim.from.offsetY + (cameraAnim.to.offsetY - cameraAnim.from.offsetY) * eased,
+      };
+      if (t >= 1) {
+        cameraAnim = null;
+      } else {
+        cameraFrameId ??= requestAnimationFrame(() => {
+          cameraFrameId = undefined;
+          if (!disposed) frames.request();
+        });
+      }
+      redrawPresence();
+    }
+    grid.update({ ...view, camera: displayCamera });
     const model = updateIndex();
     const preview = model.preview;
     const connector = editor.preview()?.connector;
@@ -300,7 +374,7 @@ export function createStage(
       view.focus ? ("nodeId" in view.focus ? [view.focus.nodeId] : [view.focus.edgeId]) : [],
     );
     const plan = renderCache.plan({
-      camera: view.camera,
+      camera: displayCamera,
       viewport,
       editing,
       captured,
@@ -309,10 +383,10 @@ export function createStage(
     shapes.destroyChildren();
     overlay.destroyChildren();
     const camera = {
-      x: view.camera.offsetX,
-      y: view.camera.offsetY,
-      scaleX: view.camera.zoom,
-      scaleY: view.camera.zoom,
+      x: displayCamera.offsetX,
+      y: displayCamera.offsetY,
+      scaleX: displayCamera.zoom,
+      scaleY: displayCamera.zoom,
     };
     shapes.setAttrs(camera);
     overlay.setAttrs(camera);
@@ -781,6 +855,7 @@ export function createStage(
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();
+    instantCamera = true;
     const rect = container.getBoundingClientRect();
     const multiplier =
       event.deltaMode === 1 ? size.space["4"] : event.deltaMode === 2 ? viewport.height : 1;
@@ -858,6 +933,10 @@ export function createStage(
       if (disposed) return;
       cancel();
       disposed = true;
+      if (cameraFrameId !== undefined) {
+        cancelAnimationFrame(cameraFrameId);
+        cameraFrameId = undefined;
+      }
       frames.dispose();
       presenceFrames.dispose();
       stopPresence?.();

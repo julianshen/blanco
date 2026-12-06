@@ -14,12 +14,12 @@ type WireMembers = Parameters<Parameters<PresencePort["subscribe"]>[0]>[0];
 export type TextPresence = PresenceValue["text"];
 
 const palette: readonly PresenceColor[] = [
-  "presence.1",
   "presence.2",
   "presence.3",
   "presence.4",
   "presence.5",
   "presence.6",
+  "presence.1",
 ];
 
 interface Viewport {
@@ -154,7 +154,7 @@ export function createViewPresence(editor: Editor, port: PresencePort): ViewPres
         ...member,
         name: member.name.trim() || member.actorId,
         rank,
-        color: palette[rank % palette.length] ?? "presence.1",
+        color: palette[rank % palette.length] ?? "presence.2",
       };
     });
     members = ordered.sort((a, b) => a.rank - b.rank).map(({ rank: _rank, ...member }) => member);

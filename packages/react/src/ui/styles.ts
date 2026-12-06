@@ -1,4 +1,4 @@
-import { breakpoint, color, shadow, size, type } from "@blanco/theme";
+import { breakpoint, color, motion, shadow, size, type } from "@blanco/theme";
 
 export const uiCss = `
 .blanco-menu-reason {
@@ -27,6 +27,10 @@ export const uiCss = `
   border-radius: ${String(size.radius.sm)}px;
   font: inherit;
   cursor: pointer;
+  transition:
+    background-color ${String(motion.fast)}ms ${motion["easing.standard"]},
+    color ${String(motion.fast)}ms ${motion["easing.standard"]},
+    box-shadow ${String(motion.fast)}ms ${motion["easing.standard"]};
 }
 [data-blanco-board] .blanco-ui-button[data-variant="primary"] {
   background: ${color["action.primary"]};
@@ -122,6 +126,17 @@ export const uiCss = `
 }
 [data-blanco-board] .blanco-ui-menu { display: grid; gap: ${String(size.space["1"])}px; }
 [data-blanco-board] .blanco-ui-menu button { justify-content: flex-start; }
+[data-blanco-board] .blanco-ui-tooltip,
+[data-blanco-board] .blanco-ui-menu {
+  transition:
+    opacity ${String(motion.fast)}ms ${motion["easing.enter"]} ,
+    transform ${String(motion.fast)}ms ${motion["easing.enter"]};
+}
+[data-blanco-board] .blanco-ui-tooltip[data-state="closed"],
+[data-blanco-board] .blanco-ui-menu[data-state="closed"] {
+  transition-duration: ${String(Math.round((motion.fast * 2) / 3))}ms;
+  transition-timing-function: ${motion["easing.exit"]};
+}
 [data-blanco-board] .blanco-phone { --phone-radius: ${String(size.radius.xl)}px; }
 [data-blanco-board] .blanco-phone-bar {
   border-start-start-radius: var(--phone-radius);
@@ -130,8 +145,18 @@ export const uiCss = `
 [data-blanco-board] .blanco-ui-dialog {
   border-color: ${color["border.subtle"]};
   box-shadow: ${shadow.overlay};
+  transition:
+    opacity ${String(motion.standard)}ms ${motion["easing.standard"]},
+    transform ${String(motion.standard)}ms ${motion["easing.standard"]};
 }
 [data-blanco-board] [data-radix-popper-content-wrapper]:has(> .blanco-ui-positioned-popover) {
   display: contents;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-blanco-board],
+  [data-blanco-board] * {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }
 `;
