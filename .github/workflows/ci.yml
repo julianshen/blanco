@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Reserve time to publish check diagnostics
+        run: echo "CHECK_DEADLINE=$(( $(date +%s) + 14 * 60 ))" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -33,10 +36,28 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run check gate
+      - name: Check formatting
+        run: bash tools/ci/check-phase.sh format npm run format:check
+
+      - name: Lint
+        run: bash tools/ci/check-phase.sh lint npm run lint
+
+      - name: Typecheck
+        run: bash tools/ci/check-phase.sh typecheck npm run typecheck
+
+      - name: Unit tests
         env:
-          VITEST_MAX_WORKERS: "4"
-        run: npm run check
+          VITEST_MAX_WORKERS: "2"
+        run: bash tools/ci/check-phase.sh unit npm run test -- --reporter=default
+
+      - name: Upload check diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-logs
+          path: ${{ runner.temp }}/check-logs
+          retention-days: 7
+          if-no-files-found: ignore
 
   browser:
     name: Browser E2E (default, shared, offline)

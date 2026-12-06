@@ -98,12 +98,18 @@ function types(frames: readonly ServerFrame[]): string[] {
 describe("S2 submit pipeline", () => {
   let server: RunningServer;
 
-  beforeEach(async () => {
-    server = await startTestServer();
-  });
+  let startup: Promise<RunningServer>;
+  async function openServer(options?: Parameters<typeof startTestServer>[0]): Promise<void> {
+    startup = startTestServer(options);
+    server = await startup;
+  }
+
+  beforeEach(() => openServer());
 
   afterEach(async () => {
-    await server.close();
+    // Startup can complete after Vitest has timed out the setup hook.
+    const started = await startup.catch(() => undefined);
+    await started?.close();
   });
 
   it("hard rule 9: the same submit twice commits once and replays the ack", async () => {
@@ -147,7 +153,7 @@ describe("S2 submit pipeline", () => {
       },
     };
     await server.close();
-    server = await startTestServer({ storage });
+    await openServer({ storage });
     const { boardId, socket } = await board(server);
     const session = await demoSession(server, "ian");
     const ticket = await issueTicket(server, session.token, boardId);
@@ -235,7 +241,7 @@ describe("S2 submit pipeline", () => {
       },
     };
     await server.close();
-    server = await startTestServer({ storage });
+    await openServer({ storage });
     const owner = await demoSession(server, "ian");
     const created = await createBoard(server, owner.token, "Removed resend");
     const boardId = created.board.boardId;
