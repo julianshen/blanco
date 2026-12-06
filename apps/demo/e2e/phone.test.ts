@@ -1,3 +1,4 @@
+import { stationaryTouchEnd } from "./touch-drag";
 import { expect, test } from "@playwright/test";
 import type {} from "../src/index";
 
@@ -34,17 +35,24 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   if (!first || !second) throw new Error("Missing stickies");
   const cdp = await context.newCDPSession(page);
   const drag = async (x: number, y: number, dx: number, dy: number): Promise<void> => {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    // Keep the movement speed consistent across CI workers.
+    const start = (Date.now() - 20) / 1000;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+      timestamp: start,
+    });
     for (const part of [0.5, 1])
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
+        timestamp: start + part * 0.016,
         touchPoints: [{ x: x + part * dx, y: y + part * dy }],
       });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.send("Input.dispatchTouchEvent", await stationaryTouchEnd());
   };
   const initial = (await state()).camera;
-  // Activate Hand by touch before mixing in raw CDP drags. Headless Chromium can
-  // suppress the synthesized click from a following tap after a CDP touch drag.
+  await drag(185, 360, 14, 24);
+  await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 24);
   await toolbar.getByRole("button", { name: "More", exact: true }).tap();
   await page
     .getByRole("dialog", { name: "More tools" })
@@ -52,13 +60,10 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
     .tap();
   const pan = toolbar.getByRole("button", { name: "Pan", exact: true });
   await expect(pan).toBeVisible();
-  await drag(115, 157, 9, 15);
-  await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 15);
-  expect((await state()).scene?.nodes[0]?.pose).toEqual(first.pose);
-  await pan.click();
-
-  await drag(185, 360, 14, 24);
+  await drag(115, 177, 9, 15);
   await expect.poll(async () => (await state()).camera?.offsetY).toBe((initial?.offsetY ?? 0) + 39);
+  expect((await state()).scene?.nodes[0]?.pose).toEqual(first.pose);
+  await pan.tap();
 
   const project = async (x: number, y: number) => {
     const camera = (await state()).camera;
@@ -82,7 +87,7 @@ test("product p8, Q-02: phone pans, selects, moves, connects, edits and sizes it
   await expect.poll(async () => (await state()).scene?.nodes[0]?.pose.x).toBe(first.pose.x + 30);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).tap();
   const field = sheet.getByRole("textbox", { name: "body", exact: true });
   await field.fill("First stop revised");
   await sheet.getByRole("button", { name: "Done" }).tap();

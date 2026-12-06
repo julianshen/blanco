@@ -1,3 +1,4 @@
+import { stationaryTouchEnd } from "./touch-drag";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {} from "../src/index";
 import type { HttpBodies } from "@blanco/model";
@@ -114,10 +115,9 @@ test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
     touchPoints: [{ id: 1, x: 145, y: 275 }],
   });
   expect(await nodes()).toHaveLength(0);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", await stationaryTouchEnd());
   await expect.poll(nodes).toMatchObject([{ type: "core.freehand" }]);
-  // Use click() after raw CDP touch events because Linux headless Chromium does not synthesize click from tap() after a 1-finger CDP stroke.
-  await pen.getByRole("button", { name: "Done" }).click();
+  await pen.getByRole("button", { name: "Done" }).tap();
   await expect(tools(page).getByRole("button", { name: "Select" })).toHaveAttribute(
     "aria-pressed",
     "true",
