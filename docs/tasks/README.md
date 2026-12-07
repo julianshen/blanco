@@ -4,6 +4,37 @@ Implementation is done by agents working from the briefs in this directory. The 
 writes the briefs, decides contract questions and reviews the result. A separate agent verifies
 each task. Frontend comes first (R-22): every workspace except `apps/server` and `apps/worker`.
 
+## Pull request flow (from 2026-12-07)
+
+Owner decision, 2026-12-07. This replaces the patch hand-off and the git restrictions in rule 1
+below; the other rules still apply.
+
+1. **Branch.** Each task gets one branch, `task/<id>` (for example `task/131`), cut from the
+   current `origin/main` in the agent's own checkout on friday. Agents commit there and push only
+   their own `task/*` branch. Nobody pushes to `main`; nobody force-pushes a branch someone else
+   is reviewing.
+2. **Pull request.** The coordinator opens the PR through the `evidence-pr` skill. The body holds
+   the requirement IDs, what changed, the gate with counts, the tests shown failing on the base,
+   the mutations, desktop and phone screenshots for user-facing changes, and what is not verified.
+3. **CI is the routine gate.** Both CI jobs must pass on the PR's final head. Friday keeps what CI
+   cannot do: mutation runs, performance A/B, two-browser probes and the hands-on review.
+4. **Review.** The coordinator reviews every PR's final head, including every fix round. A PR that
+   changes production code (`packages/`, `plugins/`, `apps/`, outside tests and `e2e/`) also
+   needs one agent who is not the author: Codex reviews OpenCode's and Antigravity's work;
+   Antigravity or OpenCode reviews Codex's. If no second agent has quota, the PR body says so.
+   Docs, test-only and CI changes need the coordinator only. Review bots are welcome but never
+   required.
+5. **Merge.** The coordinator squash-merges so `main` keeps one commit per task, titled with its
+   requirement IDs, then deletes the branch. A fix round is a new commit on the same branch, not
+   a new PR.
+6. **Order.** When two tasks touch the same files, the one that merges second rebases onto `main`
+   and the reviewer checks its diff against `main` for lines the first task added and the second
+   removed.
+
+Branch protection on `main` is on from 2026-12-07, after the first PR merged this way (#1): both CI
+jobs must pass, changes arrive only through pull requests, no approvals are required (every agent
+pushes as the same GitHub user), and the owner can bypass as admin.
+
 ## Rules for every task
 
 Read `CLAUDE.md` first. Then:
