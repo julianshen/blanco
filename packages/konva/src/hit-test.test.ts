@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Scene, SceneNode } from "@blanco/model";
-import type { ShapeDefinition } from "@blanco/editor";
+import { collectRuleSet, type ShapeDefinition } from "@blanco/editor";
 import { createSceneIndex } from "./scene-index";
 import { hitTest, marqueeHits } from "./hit-test";
 
@@ -147,4 +147,68 @@ describe("hit-test", () => {
     idx.update(s);
     expect(marqueeHits(idx, { minX: 0, minY: 0, maxX: 20, maxY: 20 })).toEqual(["in"]);
   });
+});
+
+describe("R-29 canvas hit bands", () => {
+  const rules = collectRuleSet([]);
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const shape = (type: string) => rules.value.shape(type);
+  const board = scene(
+    [
+      node("frame", { type: "core.section", pose: { x: 0, y: 0, w: 150, h: 180, r: 0 } }),
+      node("pen", {
+        type: "core.freehand",
+        pose: { x: 200, y: 100, w: 100, h: 2, r: 0 },
+        props: { points: [0, 0, 100, 0], width: 2 },
+      }),
+    ],
+    [
+      {
+        id: "edge",
+        type: "core.connector",
+        v: 1,
+        order: "h",
+        a: { kind: "point", x: 400, y: 100 },
+        b: { kind: "point", x: 500, y: 100 },
+        props: {},
+        texts: {},
+      },
+    ],
+  );
+  const index = createSceneIndex(shape);
+  index.update(board);
+  for (const [pointerType, toleranceCss, range] of [
+    ["mouse", 4, 12],
+    ["touch", 12, 22],
+  ] as const) {
+    function targets(x: number, y: number, zoom = 1): readonly string[] {
+      return hitTest({
+        scene: board,
+        index,
+        lookup: shape,
+        world: { x, y },
+        pointerType,
+        toleranceCss,
+        zoom,
+      });
+    }
+    it(`keeps the ${pointerType} frame interior and outside title bands distinct`, () => {
+      expect(targets(70, 32 + toleranceCss)).toContain("frame");
+      expect(targets(70, 33 + toleranceCss)).not.toContain("frame");
+      expect(targets(70, -2 * range)).toContain("frame");
+      expect(targets(70, -2 * range - 1)).not.toContain("frame");
+    });
+    it(`hits the connector within the ${pointerType} port radius`, () => {
+      for (const zoom of [1, 2]) {
+        expect(targets(450, 100 + range / zoom, zoom)).toContain("edge");
+        expect(targets(450, 100 + (range + 1) / zoom, zoom)).not.toContain("edge");
+      }
+    });
+    it(`hits the Pen stroke within the ${pointerType} port radius plus half its width`, () => {
+      for (const zoom of [1, 2]) {
+        expect(targets(250, 101 + range / zoom, zoom)).toContain("pen");
+        expect(targets(250, 101 + (range + 1) / zoom, zoom)).not.toContain("pen");
+      }
+    });
+  }
 });

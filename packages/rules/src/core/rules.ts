@@ -21,12 +21,18 @@ export const coreRules: DomainRules = {
     };
   },
 
-  validateFinal(_context, next) {
+  validateFinal(context, next) {
     const issues: FieldIssue[] = [];
+    const oldAngles = new Map(
+      context.scene.nodes.filter((n) => n.type === "core.section").map((n) => [n.id, n.pose.r]),
+    );
     const parentIds = new Set(
       next.nodes.map((n) => n.parentId).filter((id): id is string => id !== null),
     );
     for (const node of next.nodes) {
+      if (node.type === "core.section" && node.pose.r !== (oldAngles.get(node.id) ?? 0)) {
+        issues.push({ path: ["nodes", node.id, "pose", "r"], message: "Sections cannot rotate" });
+      }
       if (node.type === "core.group" && !parentIds.has(node.id)) {
         issues.push({
           path: ["nodes", node.id],

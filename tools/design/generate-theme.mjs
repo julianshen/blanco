@@ -46,11 +46,28 @@ export async function renderFrameMetrics(tokens) {
   );
 }
 
+export async function renderCanvasMetrics(tokens) {
+  const metrics = {
+    penTension: tokens.size["pen.tension"].value,
+    smallSelectionThreshold: tokens.size["selection.smallThreshold"].value,
+  };
+  return prettier.format(
+    "// Generated from docs/design/tokens.json. Do not edit.\nexport const canvasMetrics = " +
+      JSON.stringify(metrics) +
+      " as const;",
+    { parser: "typescript" },
+  );
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const raw = JSON.parse(fs.readFileSync(TOKENS_PATH, "utf8"));
   fs.writeFileSync(
     path.join(root, "packages/editor/src/frame-metrics.generated.ts"),
     await renderFrameMetrics(raw),
+  );
+  fs.writeFileSync(
+    path.join(root, "packages/model/src/canvas-metrics.generated.ts"),
+    await renderCanvasMetrics(raw),
   );
   const output = await renderTheme(raw);
   fs.mkdirSync(path.dirname(OUTPUT_PATH), { recursive: true });

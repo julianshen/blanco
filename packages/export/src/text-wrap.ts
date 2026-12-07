@@ -1,4 +1,4 @@
-import { size } from "@blanco/theme";
+import { size, type as typography } from "@blanco/theme";
 
 const CJK =
   /[\u2e80-\u2eff\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/u;
@@ -32,7 +32,7 @@ export function labelPatch(
   const inner = Math.max(0, boxWidth - 2 * padding);
   const lines = wrapText(value, inner, fontSize);
   const width = Math.max(1, ...lines.map((line) => textWidth(line, fontSize)));
-  const height = Math.max(fontSize * 1.5, lines.length * fontSize * 1.5);
+  const height = Math.max(1, lines.length) * fontSize * typography.note.lineHeight;
   return {
     x: (boxWidth - width) / 2 - grow,
     y: (boxHeight - height) / 2 - grow,

@@ -1,3 +1,4 @@
+import { writeNativeFile } from "@blanco/export";
 import { color, size } from "@blanco/theme";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
@@ -320,18 +321,38 @@ test("guideline v2 §3.5: a sub-24 px selection only offers the bottom-right han
 test("TASK-131: sections cannot rotate and a loaded rotated frame still renders", async ({
   page,
 }) => {
-  await blank(page);
-  await page.evaluate(() => {
-    window.__blancoTest!.execute(
-      "core.node.create",
-      {
-        type: "core.section",
-        pose: { x: 200, y: 220, w: 400, h: 300, r: 0.5 },
-        texts: { title: "Fixed" },
-      },
-      "host",
-    );
+  const file = writeNativeFile(
+    {
+      format: "blanco",
+      version: 1,
+      id: "legacy",
+      title: "Legacy frame",
+      edges: [],
+      assets: [],
+      nodes: [
+        {
+          id: "section",
+          type: "core.section",
+          v: 1,
+          parentId: null,
+          order: "a",
+          pose: { x: 200, y: 220, w: 400, h: 300, r: 0.5 },
+          props: {},
+          texts: { title: "Fixed" },
+          assetIds: [],
+        },
+      ],
+    },
+    new Map(),
+  );
+  if (!file.ok) throw new Error(file.problem.message);
+  await page.goto("/");
+  await page.getByLabel("Import file").setInputFiles({
+    name: "legacy.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from(file.value),
   });
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const section = await node(page, "core.section");
   await setCamera(page, 1, [section.id]);
   const writes = await page.evaluate(() => window.__blancoTest!.writes());
@@ -537,4 +558,56 @@ test("R-29 §3.5: Shift selection outlines the union and keeps the locked member
   await expect
     .poll(async () => (await sample(page, 1, 440, 301)).slice(0, 3))
     .toEqual(rgb(color["text.secondary"]));
+});
+
+test("R-29 §3.5: dragging sixteen pixels inside the corner moves a 100 by 60 rectangle", async ({
+  page,
+}) => {
+  await blank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 320, y: 300, w: 100, h: 60, r: 0 },
+    });
+  });
+  const rect = await node(page, "core.rect");
+  await setCamera(page, 1, [rect.id]);
+  await page.mouse.move(336, 316);
+  await page.mouse.down();
+  await page.mouse.move(376, 356, { steps: 6 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await node(page, "core.rect")).pose)
+    .toEqual({ x: 360, y: 340, w: 100, h: 60, r: 0 });
+});
+
+test("R-29 §3.5: sticky selection draws the rotate stem without a bottom resize handle", async ({
+  page,
+}) => {
+  await blank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 320, y: 300, w: 160, h: 160, r: 0 },
+    });
+  });
+  await setCamera(page, 1, []);
+  await page.mouse.click(400, 380);
+  await expect.poll(async () => (await state(page)).selection.length).toBe(1);
+  await expect.poll(async () => (await sample(page, 1, 400, 472))[3]).toBeGreaterThan(80);
+  await expect.poll(async () => (await sample(page, 1, 403, 464))[3]).toBe(0);
+});
+
+test("R-29 §3.5: the selection marquee paints the theme opacity", async ({ page }) => {
+  await blank(page);
+  await setCamera(page, 1, []);
+  await page.mouse.move(600, 450);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(680, 510, { steps: 4 });
+    const expected = Math.round(255 * size["selection.marqueeOpacity"]);
+    await expect.poll(async () => (await sample(page, 1, 640, 480))[3]).toBe(expected);
+  } finally {
+    await page.mouse.up();
+  }
 });

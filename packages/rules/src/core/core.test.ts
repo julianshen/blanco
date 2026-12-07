@@ -384,3 +384,47 @@ describe("guideline v2 §3.2 and §3.3", () => {
     expect(s.geometry.hitTest(n, { x: 200, y: 150 }, 24)).toBe(false);
   });
 });
+
+it("R-29 hard rule 10: a raw section add or pose write cannot introduce rotation", () => {
+  const rules = createRuleSet({ shapes: coreShapes, rules: [coreRules] });
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const n = makeNode("core.section", "s");
+  const rotated = { ...n, pose: { ...n.pose, r: 0.5 } };
+  const context = {
+    scene: makeScene([n]),
+    actorId: "author",
+    role: "editor" as const,
+    now: 1,
+    readPrivate: () => undefined,
+  };
+  const env = { requestId: "section" };
+  expect(
+    runTransaction(rules.value, {
+      context: { ...context, scene: makeScene() },
+      env,
+      ops: [{ op: "node.add", node: rotated }],
+    }),
+  ).toMatchObject({ ok: false });
+  expect(
+    runTransaction(rules.value, {
+      context,
+      env,
+      ops: [{ op: "node.place", parentId: null, order: n.order, id: n.id, pose: rotated.pose }],
+    }),
+  ).toMatchObject({ ok: false });
+  expect(
+    runTransaction(rules.value, {
+      context: { ...context, scene: makeScene([rotated]) },
+      env,
+      ops: [
+        {
+          op: "node.place",
+          parentId: null,
+          order: n.order,
+          id: n.id,
+          pose: { ...rotated.pose, x: 42 },
+        },
+      ],
+    }),
+  ).toMatchObject({ ok: true });
+});

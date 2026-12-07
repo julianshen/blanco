@@ -12,6 +12,7 @@ import {
   type Transform,
 } from "@blanco/geometry";
 import {
+  sectionDisplayTitle,
   compareOrder,
   comparePaintOrder,
   type Id,
@@ -318,13 +319,12 @@ function renderBuiltInNode(node: SceneNode, local: Pose): string | undefined {
   if (node.type === "core.text") {
     const body = node.texts["body"] ?? "";
     if (!body) return "";
-    const padding = size.space["3"];
+    const padding = size["shape.labelInset"];
     const style = typography["canvas.m"];
     return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(style.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
   }
   if (node.type === "core.section") {
-    const title = node.texts["title"] ?? "";
-    const displayTitle = title === "" ? "Untitled section" : title;
+    const displayTitle = sectionDisplayTitle(node.texts["title"]);
     const style = typography.frameTitle;
     const rect = `<rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="${escapeXml(colorValue("surface.panel"))}" stroke="${escapeXml(colorValue("border.strong"))}" stroke-width="1" rx="${fmt(size.radius.frame)}" ry="${fmt(size.radius.frame)}" />`;
     const titleEl = sectionTitleElement(displayTitle, colorValue("text.secondary"), local.w, style);
@@ -435,7 +435,11 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
   const style = closedFill(node.props);
   const shape = /<(rect|ellipse|polygon)([^>]*?)\s*\/>/u.exec(content);
   if (!shape) return content;
-  const [, tag = "rect", geometry = ""] = shape;
+  const [, tag = "rect", attributes = ""] = shape;
+  const geometry =
+    tag === "rect"
+      ? `${attributes} rx="${fmt(size.radius.shape)}" ry="${fmt(size.radius.shape)}"`
+      : attributes;
   const id = `blanco-hatch-${String(index)}`;
   const tile = fmt(hatchSize);
   const defs = style.hatch
@@ -451,7 +455,7 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     label,
     local.w,
     local.h,
-    typography["canvas.m"].size,
+    typography.note.size,
     size["shape.labelInset"],
   );
   const patchFill =
@@ -502,7 +506,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     const world = worldById.get(node.id) ?? [1, 0, 0, 1, 0, 0];
     boundsList.push(nodeWorldBounds(local, world));
     if (node.type === "core.section") {
-      const title = node.texts["title"] === "" ? "Untitled section" : (node.texts["title"] ?? "");
+      const title = sectionDisplayTitle(node.texts["title"]);
       const style = typography.frameTitle;
       const height = style.size * style.lineHeight;
       const width = Math.min(local.w, textWidth(title, style.size));

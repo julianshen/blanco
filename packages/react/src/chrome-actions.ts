@@ -10,7 +10,7 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import type { JsonValue, Point, SceneNode } from "@blanco/model";
+import { UNTITLED_SECTION, type JsonValue, type Point, type SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
 import { TEXT_TOOL_ID } from "./canvas-editing";
 
@@ -129,7 +129,7 @@ export function actionCommand(
         input: {
           type,
           pose: { x: placed.x, y: placed.y },
-          ...(action === "section" ? { texts: { title: "Untitled section" } } : {}),
+          ...(action === "section" ? { texts: { title: UNTITLED_SECTION } } : {}),
         },
       };
     }

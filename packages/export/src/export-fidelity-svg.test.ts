@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShapeDefinition } from "@blanco/editor";
 import type { Scene, SceneNode } from "@blanco/model";
-import { colorValue } from "@blanco/theme";
+import { colorValue, size } from "@blanco/theme";
 import { exportSvg } from "./svg";
 
 function baseShape(type: string, exportSvgFn?: (node: SceneNode) => string): ShapeDefinition {
@@ -111,6 +111,25 @@ describe("TASK-128: export fidelity for all core shapes", () => {
     expect(result.value.svg).not.toContain("No vector exporter");
   });
 
+  it("uses the same export bounds and title for missing and empty frame titles", () => {
+    function render(texts: SceneNode["texts"]): string {
+      const n = makeNode("section", "core.section", {
+        pose: { x: 0, y: 0, w: 20, h: 40, r: 0.7 },
+        texts,
+      });
+      const result = exportSvg({
+        scene: makeScene([n]),
+        shape: shapeLookup,
+        scope: { kind: "board" },
+        fallback: "placeholder",
+      });
+      if (!result.ok) throw new Error(result.problem.message);
+      return result.value.svg;
+    }
+    expect(render({})).toBe(render({ title: "Untitled section" }));
+    expect(render({})).toBe(render({ title: "" }));
+  });
+
   it("draws sections behind unparented contents regardless of order key", () => {
     const sticky = makeNode("sticky-1", "core.sticky", {
       order: "a",
@@ -152,7 +171,17 @@ describe("TASK-128: export fidelity for all core shapes", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.svg).toContain('<rect width="160" height="96" fill="none"');
+    const corners = `rx="${String(size.radius.shape)}" ry="${String(size.radius.shape)}"`;
+    expect(result.value.svg).toContain(`<rect width="160" height="96" ${corners} fill="none"`);
+    const solid = exportSvg({
+      scene: makeScene([{ ...rect, props: { fill: "#008800" } }]),
+      shape: shapeLookup,
+      scope: { kind: "board" },
+      fallback: "placeholder",
+    });
+    if (!solid.ok) throw new Error(solid.problem.message);
+    expect(solid.value.svg).toContain(`<rect width="160" height="96" ${corners} fill="#008800"`);
+    expect(solid.value.svg).toContain(`<rect width="160" height="96" ${corners} fill="none"`);
     expect(result.value.svg).toContain("Clear box");
     expect(result.value.svg).toContain(`fill="${colorValue("text.primary")}"`);
   });

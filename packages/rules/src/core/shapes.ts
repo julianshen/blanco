@@ -1,5 +1,5 @@
 import { distancePointToSegment } from "@blanco/geometry";
-import { STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
+import { canvasMetrics, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
@@ -176,7 +176,7 @@ function controlPoints(
  * Konva's open cardinal spline (`tension: 0.35`) as equivalent SVG cubic/quadratic Béziers,
  * so the canvas stroke and the exported vector follow the same curve. [guideline v2 §3.2]
  */
-function cardinalSplinePath(points: readonly number[], tension = 0.35): string {
+function cardinalSplinePath(points: readonly number[], tension = canvasMetrics.penTension): string {
   if (points.length < 4) return "";
   if (points.length === 4)
     return `M ${String(points[0])} ${String(points[1])} L ${String(points[2])} ${String(points[3])}`;

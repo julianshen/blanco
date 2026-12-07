@@ -9,7 +9,7 @@ import {
   type TransformMetrics,
 } from "@blanco/editor";
 import { applyTransform, clientToWorld, poseCorners } from "@blanco/geometry";
-import type { Point, SceneNode } from "@blanco/model";
+import { sectionDisplayTitle, type Point, type SceneNode } from "@blanco/model";
 import { color, font, motion, size, type as typography } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
@@ -25,7 +25,7 @@ import { connectorEndpointDrag } from "./connector-endpoint-drag";
 /** Handle metrics for the transform overlay; same values the host's transform tool uses. */
 export const handleMetrics: TransformMetrics = {
   handle: size["selection.handle"],
-  mouseHit: size["selection.handleHit"],
+  mouseHit: size["selection.handleHit"] / 2,
   touchHit: size["selection.handleHitTouch"],
   rotateGap: size["handle.rotateGap"],
 };
@@ -548,10 +548,13 @@ export function createStage(
         }),
       );
     };
+    const halo = size["selection.haloStroke"];
+    const innerHalo = halo / 2;
+    const outerHalo = halo + size["selection.outline"] + halo / 2;
     const addFlanks = (b: Ring): void => {
       addRectRing(b, size["selection.outline"], color["action.primary"], size["selection.outline"]);
-      addRectRing(b, 0.5, color["selection.halo"], 1);
-      addRectRing(b, size["selection.outline"] + 1.5, color["selection.halo"], 1);
+      addRectRing(b, innerHalo, color["selection.halo"], halo);
+      addRectRing(b, outerHalo, color["selection.halo"], halo);
     };
     const addLocalRing = (
       world: readonly [number, number, number, number, number, number],
@@ -592,8 +595,8 @@ export function createStage(
         color["action.primary"],
         size["selection.outline"],
       );
-      addLocalRing(world, w, h, 0.5, color["selection.halo"], 1);
-      addLocalRing(world, w, h, size["selection.outline"] + 1.5, color["selection.halo"], 1);
+      addLocalRing(world, w, h, innerHalo, color["selection.halo"], halo);
+      addLocalRing(world, w, h, outerHalo, color["selection.halo"], halo);
     };
     const addLockBadge = (
       rec: Extract<NonNullable<ReturnType<typeof index.get>>, { kind: "node" }>,
@@ -664,7 +667,12 @@ export function createStage(
       }
       const b = rec.worldBounds;
       if (multi) {
-        addRectRing(b, 0.5, color["action.primary"], size["selection.outlineMember"]);
+        addRectRing(
+          b,
+          size["selection.outlineMember"] / 2,
+          color["action.primary"],
+          size["selection.outlineMember"],
+        );
         union =
           union === null
             ? b
@@ -688,11 +696,10 @@ export function createStage(
         const toWorld = (at: { readonly x: number; readonly y: number }): Point =>
           applyTransform(rec.world, at);
         const allowed = visibleHandleIds(rec.node.type, rec.node.pose, zoom);
-        const handles = transformHandles(localPose, zoom, handleMetrics).filter((handle) =>
-          allowed.has(handle.id),
-        );
+        const layout = transformHandles(localPose, zoom, handleMetrics);
+        const handles = layout.filter((handle) => allowed.has(handle.id));
         const rotate = handles.find((handle) => handle.id === "rotate");
-        const bottomMid = handles.find((handle) => handle.id === "s");
+        const bottomMid = layout.find((handle) => handle.id === "s");
         if (rotate && bottomMid) {
           const stemFrom = toWorld(bottomMid.at);
           const stemTo = toWorld(rotate.at);
@@ -748,9 +755,8 @@ export function createStage(
     for (const item of plan) {
       const rec = index.get(item.id);
       if (rec?.kind !== "node" || rec.node.type !== "core.section") continue;
-      const title = rec.node.texts["title"] ?? "";
       const titleHeight = typography.frameTitle.size * typography.frameTitle.lineHeight;
-      const displayTitle = title.length === 0 ? "Untitled section" : title;
+      const displayTitle = sectionDisplayTitle(rec.node.texts["title"]);
       const [a, b, , , x, y] = item.world;
       const scale = Math.hypot(a, b) || 1;
       const groupScale = 1 / (zoom * scale);
@@ -850,7 +856,7 @@ export function createStage(
           width: preview.marquee.w,
           height: preview.marquee.h,
           fill: color["selection.marqueeFill"],
-          opacity: 0.08,
+          opacity: size["selection.marqueeOpacity"],
           stroke: color["action.primary"],
           strokeWidth: 1,
           strokeScaleEnabled: false,

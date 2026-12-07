@@ -20,6 +20,7 @@ import {
   type Transform,
 } from "@blanco/geometry";
 import {
+  canvasMetrics,
   comparePaintOrder,
   type Id,
   type Point,
@@ -96,7 +97,8 @@ export function transformHandles(
  * bottom-right handle. [§3.5]
  */
 export function visibleHandleIds(type: string, pose: Pose, zoom: number): ReadonlySet<HandleId> {
-  if (Math.min(pose.w, pose.h) * zoom < 24) return new Set<HandleId>(["se"]);
+  if (Math.min(pose.w, pose.h) * zoom < canvasMetrics.smallSelectionThreshold)
+    return new Set<HandleId>(["se"]);
   if (type === "core.sticky") return new Set<HandleId>(["nw", "ne", "se", "sw", "rotate"]);
   if (type === "core.section")
     return new Set<HandleId>(["nw", "n", "ne", "e", "se", "s", "sw", "w"]);

@@ -1,16 +1,11 @@
 import type { Plugin, ToolDefinition, ToolPointer } from "@blanco/editor";
 import { createSelectTransformTool } from "@blanco/editor";
-import { size } from "@blanco/theme";
+import { handleMetrics } from "@blanco/konva";
 
 /** [draft] The desktop select gesture: click selects, drag moves, handles resize and rotate. */
 type ObservePointer = (phase: string, pointer: ToolPointer) => void;
 
-export const transformMetrics = {
-  handle: size["selection.handle"],
-  mouseHit: size["selection.handleHit"],
-  touchHit: size["selection.handleHitTouch"],
-  rotateGap: size["handle.rotateGap"],
-} as const;
+export const transformMetrics = handleMetrics;
 
 export function demoDragTool(observe?: ObservePointer): ToolDefinition {
   return createSelectTransformTool({ id: "demo.drag", metrics: transformMetrics, observe });

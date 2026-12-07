@@ -114,7 +114,7 @@ export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "imag
 }
 /** Natural dimensions for a click-created text block, using the painter's wrapping metrics. */
 export function textBoxSize(value: string, maxWidth: number): { w: number; h: number } {
-  const padding = size.space["3"] * 2;
+  const padding = size["shape.labelInset"] * 2;
   const style = typography["canvas.m"];
   const lines = wrapText(value, maxWidth - padding, style.size);
   const width = lines.reduce((w, line) => Math.max(w, textWidth(line, style.size)), 1);
@@ -272,7 +272,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
             stroke: bordered ? color["border.default"] : fill,
             strokeEnabled: bordered,
             strokeWidth: bordered ? 1 : 0,
-            cornerRadius: size.radius.sm,
+            cornerRadius: size.radius.sticky,
             ...(detail === "full"
               ? {
                   shadowColor: shadow["canvas.sticky"].color,
@@ -328,7 +328,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
                 typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2,
               lineCap: "round",
               lineJoin: "round",
-              tension: 0.35,
+              tension: size["pen.tension"],
             },
           },
         ];

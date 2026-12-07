@@ -87,7 +87,7 @@ export function hitTest(input: HitTestInput): readonly Id[] {
       const localTolerance =
         rec.node.type === "core.freehand"
           ? portTolerance
-          : rec.node.type === "core.section"
+          : rec.node.type === "core.section" && local.y < 0
             ? titleTolerance
             : tolWorld;
       if (shape.geometry.hitTest(rec.node, local, localTolerance)) {

@@ -357,7 +357,9 @@ export function BoardRoot({
         };
         if (action === "section" && receipt) {
           void receipt.settled.then((settled) => {
-            if (settled.ok) open();
+            const selected = editor.view().selection;
+            if (root.current && settled.ok && selected.length === 1 && selected[0] === createdId)
+              open();
           });
         } else open();
       }

@@ -1,4 +1,9 @@
-import { color, MIN_TEXT_CONTRAST, type ColorToken } from "@blanco/theme";
+import {
+  color,
+  MIN_STICKY_BORDER_CONTRAST,
+  MIN_TEXT_CONTRAST,
+  type ColorToken,
+} from "@blanco/theme";
 
 function rgb(hex: string): readonly number[] {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
@@ -11,8 +16,6 @@ function luminance(hex: string): number {
     return sum + linear * (weights[index] ?? 0);
   }, 0);
 }
-
-const MIN_STICKY_BORDER_CONTRAST = 1.15;
 
 /** WCAG relative-luminance contrast ratio between two `#rrggbb` colours. */
 export function contrastRatio(a: string, b: string): number {

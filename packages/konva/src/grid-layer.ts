@@ -39,6 +39,7 @@ function place(element: HTMLDivElement, tile: number): void {
   const translate = tile <= maxOverscan * 4;
   element.style.inset = translate ? `-${String(tile)}px` : "0";
   element.style.willChange = translate ? "transform" : "";
+  if (!translate) element.style.transform = "";
   element.style.backgroundSize = `${String(tile)}px ${String(tile)}px`;
   if (translate) {
     const origin = `${String(-tile / 2)}px`;
