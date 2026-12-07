@@ -58,29 +58,35 @@ export async function startTestServer(
     readonly assetStore?: AssetStore;
   } = {},
 ): Promise<RunningServer> {
-  const assetDir = await mkdtemp(join(tmpdir(), "blanco-assets-"));
   const databaseUrl = options.config?.databaseUrl ?? "memory://";
   const storage = options.storage ?? (databaseUrl === "memory://" ? emptyTestStorage() : undefined);
-  return await startServer({
-    validators,
-    config: {
-      port: 0,
-      host: "127.0.0.1",
-      publicApiBase: "/api/v1",
-      databaseUrl: "memory://",
-      demoIdentityEnabled: true,
-      allowedOrigins: [ALLOWED_ORIGIN],
-      ticketTtlMs: 60_000,
-      tokenTtlMs: 60_000,
-      assetDir,
-      inviteSecretKey: "test-invite-secret-key",
-      ...options.config,
-    },
-    ...(options.clock ? { clock: options.clock } : {}),
-    ...(storage ? { storage } : {}),
-    ...(options.rules ? { rules: options.rules } : {}),
-    ...(options.assetStore ? { assetStore: options.assetStore } : {}),
-  });
+  try {
+    const assetDir = await mkdtemp(join(tmpdir(), "blanco-assets-"));
+    return await startServer({
+      validators,
+      config: {
+        port: 0,
+        host: "127.0.0.1",
+        publicApiBase: "/api/v1",
+        databaseUrl: "memory://",
+        demoIdentityEnabled: true,
+        allowedOrigins: [ALLOWED_ORIGIN],
+        ticketTtlMs: 60_000,
+        tokenTtlMs: 60_000,
+        assetDir,
+        inviteSecretKey: "test-invite-secret-key",
+        ...options.config,
+      },
+      ...(options.clock ? { clock: options.clock } : {}),
+      ...(storage ? { storage } : {}),
+      ...(options.rules ? { rules: options.rules } : {}),
+      ...(options.assetStore ? { assetStore: options.assetStore } : {}),
+    });
+  } catch (error) {
+    // No RunningServer exists to release the fixture if startup fails.
+    await storage?.close();
+    throw error;
+  }
 }
 
 // Keep ownership of pending startup even if Vitest times out the hook awaiting it.

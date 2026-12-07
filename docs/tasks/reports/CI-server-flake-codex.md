@@ -35,3 +35,28 @@ An intermediate image-only implementation still crossed the deadline twice durin
 - The fix passed **30/30** independently launched health runs. Each invocation started a cold Vitest process and prepared its own image. Three lanes used CPUs 11, 12 and 13, with five competitors on each core. The reported health case, including its hooks, took 5.221–7.955 seconds (median 6.685, p95 7.890). See `accepted-runs.log`, `fixed-01.log` through `fixed-30.log` and `repeat.py`.
 - `VITEST_MAX_WORKERS=3 taskset -c 0-7 npm run check` exited 0 while the stress lanes ran. Formatting, lint and typecheck passed. Vitest passed **1526 tests in 159 files**, including the pending/rejected startup regression. See `final-check.log`.
 - All 13 code, configuration and test files on the PR branch match the SHA-256 hashes recorded during the gate.
+
+## Review rework on d5741aa
+
+All 18 direct in-memory constructions now use `emptyTestStorage()`: one each in asset-preview, assets, invites and order-key-catch-up, five in recovery, four in regressions and five in submit. Each exercises the real schema and SQL in its own copy. The server closes the store through its storage port on shutdown, including decorated ports. Failed fixture startup closes the supplied or allocated store before propagating the error. Two submit tests close their old server before allocating its replacement. The rejection regression checks that cleanup runs exactly once.
+
+A scoped ESLint selector rejects the direct constructor with the literal `"memory://"` in server tests. On the reviewed commit, enabling this guard flagged all 18 sites (`review/lint-red.log`). The disk-backed restart tests continue to use their database directories.
+
+### Three full checks under shared CPU contention
+
+Friday ran `VITEST_MAX_WORKERS=3 npm run check` three times in sequence. Three continuously runnable CPU stress processes, the gate, Vitest workers and spawned servers all inherited CPUs 0, 2, 4 and 6 (four distinct physical cores). Each gate exited 0 with formatting, lint, typecheck and all **1,526 tests in 159 files** passing. Raw logs, timings and the harness are in `/tmp/blanco-flake-evidence/review/`.
+
+An evidence-only Node preload timed the worker-side callback where Vitest enforces each deadline. It recorded the monotonic elapsed time, whether the callback was a hook or a test body, the source file and the actual timeout. The test-body counts match the Vitest totals for all server files in each run. The table shows maxima for callbacks using the default limits and their remaining time.
+
+| Run | Gate time | Slowest 10 s hook (margin) | Slowest 15 s test body (margin) |
+| --- | --------: | -------------------------: | ------------------------------: |
+| 1   |   739.2 s |    1.657 s (8.343 s spare) |         5.520 s (9.480 s spare) |
+| 2   |   443.7 s |    1.621 s (8.379 s spare) |         5.276 s (9.724 s spare) |
+| 3   |   442.6 s |    1.771 s (8.229 s spare) |         5.140 s (9.860 s spare) |
+
+- Slowest default-limit hook: `submit.test.ts` beforeEach for S2 submit pipeline > hard rule 9: the same submit twice commits once and replays the ack in run 3, 1.771 s (8.229 s spare) against its 10 s limit.
+- Slowest default-limit test body: `recovery.test.ts` TASK56-05: restart uses a nonempty restored checkpoint at seq 0 in run 1, 5.520 s (9.480 s spare) against its 15 s limit.
+- Slowest overall hook: `comments.test.ts` beforeAll in run 2, 2.052 s (27.948 s spare) against its 30 s limit.
+  Relative to the usual 10 s limit, the margin would be +7.948 s.
+- Slowest overall test body: `crash.test.ts` T-04 asset PUT: SIGKILL during the write leaves the asset pending and the retry completes it in run 1, 17.631 s (42.369 s spare) against its 60 s limit.
+  Relative to the usual 15 s limit, the margin would be -2.631 s.

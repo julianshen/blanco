@@ -7,7 +7,6 @@ import { coreShapes } from "@blanco/rules";
 import { kanbanShapes } from "@blanco/plugin-kanban/rules";
 import type { ClientFrame, Problem, Scene, ServerFrame, SubmitOp, SubmitTxn } from "@blanco/model";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import {
   closeSocket,
   connect,
@@ -17,6 +16,7 @@ import {
   issueTicket,
   recordFrames,
   sendClientFrame,
+  emptyTestStorage,
   startTestServer,
   testServerFixture,
   tempDatabase,
@@ -127,7 +127,8 @@ describe("S2 submit pipeline", () => {
     const entered = signal();
     const release = signal();
     const duplicateArrived = signal();
-    const base = new PgliteStorage("memory://");
+    await server.close();
+    const base = emptyTestStorage();
     let watchDuplicate = false;
     const storage = {
       ...withCommit(base, async (input) => {
@@ -145,7 +146,6 @@ describe("S2 submit pipeline", () => {
         return base.getMember(id, actor);
       },
     };
-    await server.close();
     server = await fixture.start({ storage });
     const { boardId, socket } = await board(server);
     const session = await demoSession(server, "ian");
@@ -224,7 +224,8 @@ describe("S2 submit pipeline", () => {
   });
 
   it("TASK-91 hard rule 9 T-03: a removed member's resend never reads a receipt", async () => {
-    const base = new PgliteStorage("memory://");
+    await server.close();
+    const base = emptyTestStorage();
     let receiptReads = 0;
     const storage = {
       ...withCommit(base, (input) => base.commit(input)),
@@ -233,7 +234,6 @@ describe("S2 submit pipeline", () => {
         return base.getReceipt(boardId, txnId);
       },
     };
-    await server.close();
     server = await fixture.start({ storage });
     const owner = await demoSession(server, "ian");
     const created = await createBoard(server, owner.token, "Removed resend");
@@ -358,7 +358,7 @@ describe("S2 submit pipeline", () => {
   });
 
   it("a failed write rejects retryably and leaves the board unchanged", async () => {
-    const storage = new PgliteStorage("memory://");
+    const storage = emptyTestStorage();
     let fail = true;
     const faulty = withCommit(storage, async (input) => {
       if (fail) throw new Error("write failed");
@@ -806,7 +806,7 @@ it("TASK51-02: permanently rejected preconditions replay even after head and dep
 it.each(["same", "other-content", "other-actor", "different-id"] as const)(
   "TASK51-03: commit uniqueness collision resolves the durable winner (%s)",
   async (collision) => {
-    const base = new PgliteStorage("memory://");
+    const base = emptyTestStorage();
     const storage = withCommit(base, async (input) => {
       const actorId = collision === "other-actor" ? "yuki" : input.actorId;
       const txnId = collision === "different-id" ? "winner" : input.txnId;
@@ -860,7 +860,7 @@ function signal() {
 it.each(["board", "commits"] as const)(
   "TASK51-04: a submit racing the %s read follows the catch-up boundary",
   async (point) => {
-    const base = new PgliteStorage("memory://");
+    const base = emptyTestStorage();
     const entered = signal();
     const release = signal();
     const retryReachedServer = signal();

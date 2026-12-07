@@ -6,6 +6,17 @@ import blanco from "./tools/eslint/boundaries.js";
 
 const BROWSER_GLOBALS = ["window", "document", "navigator", "localStorage", "sessionStorage"];
 
+const restrictedSyntax = [
+  {
+    selector: "TSEnumDeclaration",
+    message: "Use a union of string literals. Wire and file formats are JSON (arch p5, p18).",
+  },
+  {
+    selector: "ExportDefaultDeclaration",
+    message: "Use named exports so public entry points stay greppable.",
+  },
+];
+
 export default tseslint.config(
   { ignores: ["**/node_modules/**", "**/dist/**", "coverage/**", "docs/**", "contracts/**"] },
   {
@@ -39,17 +50,7 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
       eqeqeq: ["error", "always"],
       "no-console": "error",
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "TSEnumDeclaration",
-          message: "Use a union of string literals. Wire and file formats are JSON (arch p5, p18).",
-        },
-        {
-          selector: "ExportDefaultDeclaration",
-          message: "Use named exports so public entry points stay greppable.",
-        },
-      ],
+      "no-restricted-syntax": ["error", ...restrictedSyntax],
     },
   },
   {
@@ -69,6 +70,19 @@ export default tseslint.config(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
+    },
+  },
+  {
+    files: ["apps/server/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...restrictedSyntax,
+        {
+          selector: 'NewExpression[callee.name="PgliteStorage"][arguments.0.value="memory://"]',
+          message: "Use emptyTestStorage() to avoid running PostgreSQL initdb in the test.",
+        },
+      ],
     },
   },
   {

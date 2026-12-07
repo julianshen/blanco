@@ -18,7 +18,6 @@ import { coreShapes } from "@blanco/rules";
 import { kanbanShapes } from "@blanco/plugin-kanban/rules";
 import { workshopShapes } from "@blanco/plugin-workshop/rules";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import type { CommitRecord, HistoryLink } from "./storage.ts";
 import { shouldCheckpoint } from "./recovery.ts";
 import { createServerRuleSet } from "./rules.ts";
@@ -1115,7 +1114,7 @@ it("TASK56-04: an atomic two-card WIP swap can be undone as one transaction", as
 });
 
 it("TASK56-05: a checkpoint whose durable replay differs from the live scene is refused", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const storage = withCommit(base, async (input) =>
     input.seq === 1 ? base.commit({ ...input, ops: [] }) : base.commit(input),
   );
@@ -1147,7 +1146,7 @@ it("TASK56-05: a checkpoint whose durable replay differs from the live scene is 
 });
 
 it("TASK56-06: an atomic history commit rolls back when its link cannot be written", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let fail = true;
   const wrapped = withCommit(base, async (input) => {
     const link = (input as { historyLink?: HistoryLink }).historyLink;
@@ -1524,7 +1523,7 @@ it.each(["text", "endpoint"] as const)(
 );
 
 it("TASK56-10: a deletion-undo checkpoint stays hidden until verified without changing its durable ack", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const delegated = withCommit(base, (input) => base.commit(input));
   let signalEntered!: () => void;
   let release!: () => void;
@@ -1605,7 +1604,7 @@ it("TASK56-10: a deletion-undo checkpoint stays hidden until verified without ch
 });
 
 it("TASK56-12: a digest match cannot hide a missing stored sequence", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const delegated = withCommit(base, (input) => base.commit(input));
   const storage = {
     ...delegated,
@@ -2478,7 +2477,7 @@ it("R-25 U-02 R-19: vote and retract batches invert accepted effects in order", 
 });
 
 it("R-25 U-02: Workshop compensation metadata and ledger are absent from public output", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const ledgerKey = "blanco.workshop.budget:round:yuki";
   const startingSpent = 813_759_421;
   const delegate = withCommit(base, (input) => base.commit(input));

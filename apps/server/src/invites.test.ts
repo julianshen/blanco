@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { validateScene, type SubmitOp, type Scene, type SceneNode } from "@blanco/model";
 import { coreShapes } from "@blanco/rules";
 import { startServer, type RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import {
   ALLOWED_ORIGIN,
   closeSocket,
@@ -16,6 +15,7 @@ import {
   recordFrames,
   request,
   sendClientFrame,
+  emptyTestStorage,
   startTestServer,
   waitClosed,
   waitOpen,
@@ -550,7 +550,7 @@ it("TASK-68: INVITE_SECRET_KEY is required at startup", async () => {
 });
 
 function gatedStorage() {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let entered!: () => void;
   let release!: () => void;
   const enteredPromise = new Promise<void>((resolve) => {

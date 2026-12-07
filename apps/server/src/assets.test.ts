@@ -11,7 +11,6 @@ import type {
 import { coreShapes } from "@blanco/rules";
 import type { AssetStore } from "./assets.ts";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import {
   closeSocket,
   connect,
@@ -23,6 +22,7 @@ import {
   recordFrames,
   request,
   sendClientFrame,
+  emptyTestStorage,
   startTestServer,
   waitOpen,
   withCreateBoard,
@@ -188,7 +188,7 @@ describe("S4 assets", () => {
   it.each(["original", "preview"] as const)(
     "R-09 TASK76-C02 hard rule 10: native gates %s asset reads independently of image export",
     async (variant) => {
-      const base = new PgliteStorage("memory://");
+      const base = emptyTestStorage();
       let policy: ExportPolicy = { native: "owner", image: "viewer", clipboard: "viewer" };
       const storage = withCreateBoard(base, (input) =>
         base.createBoard({ ...input, exportPolicy: policy }),

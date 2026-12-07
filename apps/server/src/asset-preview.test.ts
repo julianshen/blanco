@@ -2,12 +2,12 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { LIMITS, type ExportPolicy, type HttpBodies } from "@blanco/model";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import {
   createBoard,
   demoSession,
   expectSchema,
   request,
+  emptyTestStorage,
   startTestServer,
   withCreateBoard,
 } from "./test-support.ts";
@@ -36,7 +36,7 @@ async function withBoard(
   native: ExportPolicy["native"],
   run: (server: RunningServer, boardId: string, editor: string, viewer: string) => Promise<void>,
 ): Promise<void> {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const storage = withCreateBoard(base, (input) =>
     base.createBoard({ ...input, exportPolicy: { ...input.exportPolicy, native } }),
   );
