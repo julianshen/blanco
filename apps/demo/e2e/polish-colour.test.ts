@@ -66,26 +66,32 @@ async function stickyCenter(
 async function settledStickyCenter(
   page: Page,
 ): Promise<{ readonly x: number; readonly y: number }> {
-  await expect.poll(() => stickyCenter(page)).not.toBeNull();
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            resolve();
-          });
-        });
-      }),
-  );
-  const pt = await stickyCenter(page);
-  if (!pt) throw new Error("Missing sticky center");
+  let pt = { x: 0, y: 0 };
+  await expect
+    .poll(async () => {
+      const first = await stickyCenter(page);
+      if (!first) return false;
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          }),
+      );
+      const second = await stickyCenter(page);
+      if (first.x !== second?.x || first.y !== second.y) return false;
+      pt = second;
+      return true;
+    })
+    .toBe(true);
   return pt;
 }
 
 async function openPalette(page: Page, phone: boolean) {
   if (phone) {
     const pt = await settledStickyCenter(page);
-    await page.touchscreen.tap(pt.x, pt.y);
+    await page.getByRole("region", { name: "Whiteboard", exact: true }).tap({ position: pt });
     await page
       .getByRole("toolbar", { name: "Object actions" })
       .getByRole("button", { name: /^(Edit|Fill|Colour)$/ })
@@ -210,7 +216,7 @@ test("R-29: custom recent belongs to its board after reopening", async ({ page }
   await page.goto(first);
   await expect(saveState(page)).toHaveText("Saved locally");
   const pt = await settledStickyCenter(page);
-  await page.mouse.click(pt.x, pt.y);
+  await page.getByRole("region", { name: "Whiteboard", exact: true }).click({ position: pt });
   await openPalette(page, false);
   await expect(swatch(page, "#152237")).toBeVisible();
 });
