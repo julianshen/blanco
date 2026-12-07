@@ -46,9 +46,58 @@ async function blankSticky(page: Page) {
   return page.url();
 }
 
+async function stickyCenter(
+  page: Page,
+): Promise<{ readonly x: number; readonly y: number } | null> {
+  return page.evaluate(() => {
+    const node = window.__blancoTest?.snapshot().nodes[0];
+    const stage = document.querySelector("[data-blanco-stage]");
+    const cam = window.__blancoTest?.camera();
+    const shapes = document.querySelectorAll("[data-blanco-stage] .konvajs-content canvas")[0];
+    if (!node || !stage || !cam || !(shapes instanceof HTMLCanvasElement)) return null;
+    const box = stage.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || shapes.width <= 0 || shapes.height <= 0) return null;
+    const x = (node.pose.x + node.pose.w / 2) * cam.zoom + cam.offsetX;
+    const y = (node.pose.y + node.pose.h / 2) * cam.zoom + cam.offsetY;
+    const dpr = shapes.width / box.width;
+    const px = shapes
+      .getContext("2d")
+      ?.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data;
+    // Wait until Konva has painted the sticky at the projected coordinates (index is populated).
+    if (!px || (px[3] ?? 0) <= 200) return null;
+    return { x, y };
+  });
+}
+
+async function settledStickyCenter(
+  page: Page,
+): Promise<{ readonly x: number; readonly y: number }> {
+  let pt = { x: 0, y: 0 };
+  await expect
+    .poll(async () => {
+      const first = await stickyCenter(page);
+      if (!first) return false;
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          }),
+      );
+      const second = await stickyCenter(page);
+      if (first.x !== second?.x || first.y !== second.y) return false;
+      pt = second;
+      return true;
+    })
+    .toBe(true);
+  return pt;
+}
+
 async function openPalette(page: Page, phone: boolean) {
   if (phone) {
-    await page.touchscreen.tap(150, 242);
+    const pt = await settledStickyCenter(page);
+    await page.getByRole("region", { name: "Whiteboard", exact: true }).tap({ position: pt });
     await page
       .getByRole("toolbar", { name: "Object actions" })
       .getByRole("button", { name: /^(Edit|Fill|Colour)$/ })
@@ -172,7 +221,8 @@ test("R-29: custom recent belongs to its board after reopening", async ({ page }
   await expect(swatch(page, "#152237")).toHaveCount(0);
   await page.goto(first);
   await expect(saveState(page)).toHaveText("Saved locally");
-  await page.mouse.click(150, 242);
+  const pt = await settledStickyCenter(page);
+  await page.getByRole("region", { name: "Whiteboard", exact: true }).click({ position: pt });
   await openPalette(page, false);
   await expect(swatch(page, "#152237")).toBeVisible();
 });
