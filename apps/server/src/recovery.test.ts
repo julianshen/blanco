@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { rm } from "node:fs/promises";
 import {
   applyOps,
@@ -34,6 +34,7 @@ import {
   request,
   sendClientFrame,
   startTestServer,
+  emptyTestStorage,
   tempDatabase,
   waitOpen,
   withoutActivityNotices,
@@ -272,23 +273,9 @@ it("S3: fresh and stale clients get reset, state and ready; incremental gets the
   }
 });
 
-// The restart is a server restart, not a storage restart. Share one initialized in-memory
-// PGlite so the timeout measures recovery logic rather than database startup under load.
-let checkpointBase: PgliteStorage | undefined;
-
-beforeAll(async () => {
-  checkpointBase = new PgliteStorage("memory://");
-  await checkpointBase.init();
-});
-
-afterAll(async () => {
-  await checkpointBase?.close();
-  checkpointBase = undefined;
-});
-
 it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones", async () => {
-  const base = checkpointBase;
-  if (!base) throw new Error("Missing shared checkpoint store");
+  // The two servers share this database only for the duration of the restart test.
+  const base = emptyTestStorage();
   let server: RunningServer | undefined;
   try {
     const storage = withRetainedStorage(base);
@@ -350,7 +337,11 @@ it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipt
     expect(resurrect[0]).toMatchObject({ t: "reject", problem: { code: "DELETED" } });
     await closeSocket(reopened.socket);
   } finally {
-    await server?.close();
+    try {
+      await server?.close();
+    } finally {
+      await base.close();
+    }
   }
 });
 

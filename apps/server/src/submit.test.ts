@@ -18,6 +18,7 @@ import {
   recordFrames,
   sendClientFrame,
   startTestServer,
+  testServerFixture,
   tempDatabase,
   waitClosed,
   waitOpen,
@@ -96,21 +97,13 @@ function types(frames: readonly ServerFrame[]): string[] {
 }
 
 describe("S2 submit pipeline", () => {
+  const fixture = testServerFixture();
   let server: RunningServer;
 
-  let startup: Promise<RunningServer>;
-  async function openServer(options?: Parameters<typeof startTestServer>[0]): Promise<void> {
-    startup = startTestServer(options);
-    server = await startup;
-  }
-
-  beforeEach(() => openServer());
-
-  afterEach(async () => {
-    // Startup can complete after Vitest has timed out the setup hook.
-    const started = await startup.catch(() => undefined);
-    await started?.close();
+  beforeEach(async () => {
+    server = await fixture.start();
   });
+  afterEach(() => fixture.close());
 
   it("hard rule 9: the same submit twice commits once and replays the ack", async () => {
     const { boardId, socket } = await board(server);
@@ -153,7 +146,7 @@ describe("S2 submit pipeline", () => {
       },
     };
     await server.close();
-    await openServer({ storage });
+    server = await fixture.start({ storage });
     const { boardId, socket } = await board(server);
     const session = await demoSession(server, "ian");
     const ticket = await issueTicket(server, session.token, boardId);
@@ -241,7 +234,7 @@ describe("S2 submit pipeline", () => {
       },
     };
     await server.close();
-    await openServer({ storage });
+    server = await fixture.start({ storage });
     const owner = await demoSession(server, "ian");
     const created = await createBoard(server, owner.token, "Removed resend");
     const boardId = created.board.boardId;

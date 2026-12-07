@@ -922,8 +922,8 @@ export class PgliteStorage implements StoragePort {
   #closed = false;
   #ready = false;
 
-  constructor(dataDir: string) {
-    this.#db = new PGlite(dataDir);
+  constructor(database: string | PGlite) {
+    this.#db = typeof database === "string" ? new PGlite(database) : database;
   }
 
   async init(): Promise<void> {

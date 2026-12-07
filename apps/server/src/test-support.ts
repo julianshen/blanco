@@ -1,3 +1,5 @@
+import { emptyPostgresImage } from "./testing/postgres-fixture.config.ts";
+import { PGlite } from "@electric-sql/pglite";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,9 +12,9 @@ import type { Config } from "./config.ts";
 import type { Clock } from "./http.ts";
 import type { RunningServer } from "./server.ts";
 import { startServer } from "./server.ts";
-import type { StoragePort } from "./storage.ts";
+import { PgliteStorage, type StoragePort } from "./storage.ts";
 import type { RuleSet } from "@blanco/rules";
-import type { BodyName } from "./validation.ts";
+import { createValidators, type BodyName } from "./validation.ts";
 import type { AssetStore } from "./assets.ts";
 
 export const ALLOWED_ORIGIN = "http://allowed.example";
@@ -40,6 +42,13 @@ export function manualClock(start = 1_000_000): {
   };
 }
 
+// Each isolated test file shares the read-only inputs, never a mutable database.
+const [validators, emptyCluster] = await Promise.all([createValidators(), emptyPostgresImage()]);
+
+export function emptyTestStorage(): PgliteStorage {
+  return new PgliteStorage(new PGlite({ loadDataDir: emptyCluster }));
+}
+
 export async function startTestServer(
   options: {
     readonly config?: Partial<Config>;
@@ -50,7 +59,10 @@ export async function startTestServer(
   } = {},
 ): Promise<RunningServer> {
   const assetDir = await mkdtemp(join(tmpdir(), "blanco-assets-"));
+  const databaseUrl = options.config?.databaseUrl ?? "memory://";
+  const storage = options.storage ?? (databaseUrl === "memory://" ? emptyTestStorage() : undefined);
   return await startServer({
+    validators,
     config: {
       port: 0,
       host: "127.0.0.1",
@@ -65,10 +77,28 @@ export async function startTestServer(
       ...options.config,
     },
     ...(options.clock ? { clock: options.clock } : {}),
-    ...(options.storage ? { storage: options.storage } : {}),
+    ...(storage ? { storage } : {}),
     ...(options.rules ? { rules: options.rules } : {}),
     ...(options.assetStore ? { assetStore: options.assetStore } : {}),
   });
+}
+
+// Keep ownership of pending startup even if Vitest times out the hook awaiting it.
+export function testServerFixture(): {
+  start(options?: Parameters<typeof startTestServer>[0]): Promise<RunningServer>;
+  close(): Promise<void>;
+} {
+  let startup: Promise<RunningServer> | undefined;
+  return {
+    start(options?: Parameters<typeof startTestServer>[0]) {
+      startup = startTestServer(options);
+      return startup;
+    },
+    async close() {
+      const started = await startup?.catch(() => undefined);
+      await started?.close();
+    },
+  };
 }
 
 function delegate(base: StoragePort): StoragePort {

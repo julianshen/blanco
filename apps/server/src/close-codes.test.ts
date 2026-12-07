@@ -16,7 +16,7 @@ import {
   recordFrames,
   request,
   sendClientFrame,
-  startTestServer,
+  testServerFixture,
   waitClosed,
   waitOpen,
 } from "./test-support.ts";
@@ -60,16 +60,17 @@ async function expectProblemClose(
 }
 
 describe("OC-04 close codes and retryability", () => {
+  const fixture = testServerFixture();
   let server: RunningServer;
   let time: ReturnType<typeof manualClock>;
 
   beforeEach(async () => {
     time = manualClock();
-    server = await startTestServer({ clock: time.clock });
+    server = await fixture.start({ clock: time.clock });
   });
 
   afterEach(async () => {
-    await server.close();
+    await fixture.close();
   });
 
   it("OC-04: every problem code has a default retryable flag", () => {
