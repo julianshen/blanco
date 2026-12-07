@@ -36,10 +36,12 @@ canvas pixel reads poll (`expect.poll`); mutation-test each behaviour; full gate
 frame-time check (`tools/perf`, A-09). Deliver a patch against current `main` plus a report in
 `docs/tasks/reports/`. No commits.
 
-## Status (2026-12-07)
+## Status (2026-12-08)
 
-TASK-132 (`b78f7fc`), TASK-133a (`c503b47`) and TASK-133b (`daf1d4a`) are committed; CI is green
-on `daf1d4a`. TASK-131 is in its second review.
+All four tasks are on `main`: TASK-132 (`b78f7fc`), TASK-133a (`c503b47`), TASK-133b (`daf1d4a`) and
+TASK-131 (`fa703a2`, PR #4). TASK-131 moved to the pull request flow: OpenCode implemented it,
+Codex integrated it after OpenCode ran out of quota, and it passed two fix rounds. The hands-on
+review below closes the round.
 
 ## Hands-on reviewer checklist
 
@@ -61,6 +63,14 @@ gates and the open review 4 items, it checks:
   release. Only the release may create a transaction (hard rule 6).
 - **Sticky shadows at full detail.** Pan a dense area of stickies at 100% and compare smoothness
   with compact detail.
+- **Frame-time budget (A-09) on real hardware.** On friday's headless Chromium both `main` and
+  TASK-131 miss the p95 budgets (desktop 83 ms against 20 ms, phone 83 ms against 33 ms), and
+  the frame intervals come in whole 16.7 ms steps. Pan the 10,000-object fixture on a machine
+  with a GPU and record p50 and p95 per viewport.
+- **TASK-131 leftovers.** Frame titles are painted on the overlay, so they show above objects
+  that overlap the title band. The §3.3 hover title colour (`text.primary`) is missing. The top
+  32 px of an empty frame interior still selects the frame instead of starting a marquee (same as
+  before TASK-131).
 - **TASK-133b leftovers.** In phone More tools, the Undo tile touches the "Snap to grid" row, and
   the disabled Redo has no tile fill, so the history row looks uneven.
 
@@ -75,6 +85,7 @@ Starts after the hands-on review. Same rules as round 1.
 | Pen live preview    | The preview rebuilds the whole point list on every move, so a long stroke costs quadratic time. Append to the preview incrementally.                                                                                                                                                                                                                                               | `react`, `konva`                 |
 | Pen tap             | A tap with Pen creates nothing today (a stroke needs two distinct points). A tap leaves a round dot, as in Miro and FigJam; exported as the dot path TASK-131 added.                                                                                                                                                                                                               | `react`, `export`                |
 | PNG area limit      | `packages/export/src/png.ts` checks 16,384 px per side only. Also check total area against the strictest supported browser, or render in tiles, and name the limit in the export dialog before the user exports.                                                                                                                                                                   | `export`, `apps/demo`            |
+| Camera-timed tests  | `motion-presence-task133a.test.ts:81` samples pixels 50 ms into the Fit animation and failed once on CI (PR #4; passes 40/40 on friday). Wait on the camera's animation progress instead of a fixed clock step. Add a shared e2e helper that projects an object through the camera, so tests click objects rather than fixed coordinates.                                          | `apps/demo` e2e                  |
 | Remote drag preview | Depending on the reviewer's finding: show another member's in-progress drag through presence (never the transaction stream), throttled and expiring, so collaborators see motion before the commit.                                                                                                                                                                                | `shared-client`, `konva`, server |
 
 Source for the pen, export and drag items: the Konva sandbox examples (Free Drawing, Canvas
