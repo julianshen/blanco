@@ -46,9 +46,46 @@ async function blankSticky(page: Page) {
   return page.url();
 }
 
+async function stickyCenter(
+  page: Page,
+): Promise<{ readonly x: number; readonly y: number } | null> {
+  return page.evaluate(() => {
+    const node = window.__blancoTest?.snapshot().nodes[0];
+    const stage = document.querySelector("[data-blanco-stage]");
+    const cam = window.__blancoTest?.camera();
+    if (!node || !stage || !cam) return null;
+    const box = stage.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return null;
+    return {
+      x: box.x + (node.pose.x + node.pose.w / 2) * cam.zoom + cam.offsetX,
+      y: box.y + (node.pose.y + node.pose.h / 2) * cam.zoom + cam.offsetY,
+    };
+  });
+}
+
+async function settledStickyCenter(
+  page: Page,
+): Promise<{ readonly x: number; readonly y: number }> {
+  await expect.poll(() => stickyCenter(page)).not.toBeNull();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+  const pt = await stickyCenter(page);
+  if (!pt) throw new Error("Missing sticky center");
+  return pt;
+}
+
 async function openPalette(page: Page, phone: boolean) {
   if (phone) {
-    await page.touchscreen.tap(150, 242);
+    const pt = await settledStickyCenter(page);
+    await page.touchscreen.tap(pt.x, pt.y);
     await page
       .getByRole("toolbar", { name: "Object actions" })
       .getByRole("button", { name: /^(Edit|Fill|Colour)$/ })
@@ -172,7 +209,8 @@ test("R-29: custom recent belongs to its board after reopening", async ({ page }
   await expect(swatch(page, "#152237")).toHaveCount(0);
   await page.goto(first);
   await expect(saveState(page)).toHaveText("Saved locally");
-  await page.mouse.click(150, 242);
+  const pt = await settledStickyCenter(page);
+  await page.mouse.click(pt.x, pt.y);
   await openPalette(page, false);
   await expect(swatch(page, "#152237")).toBeVisible();
 });
