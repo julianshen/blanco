@@ -20,6 +20,7 @@ import {
   type Transform,
 } from "@blanco/geometry";
 import {
+  canvasMetrics,
   comparePaintOrder,
   type Id,
   type Point,
@@ -90,6 +91,20 @@ export function transformHandles(
   ];
 }
 
+/**
+ * Handles the guideline shows for a selection: stickies expose corners and rotate only, sections
+ * resize without rotating, and a selection narrower or shorter than 24 screen px keeps just the
+ * bottom-right handle. [§3.5]
+ */
+export function visibleHandleIds(type: string, pose: Pose, zoom: number): ReadonlySet<HandleId> {
+  if (Math.min(pose.w, pose.h) * zoom < canvasMetrics.smallSelectionThreshold)
+    return new Set<HandleId>(["se"]);
+  if (type === "core.sticky") return new Set<HandleId>(["nw", "ne", "se", "sw", "rotate"]);
+  if (type === "core.section")
+    return new Set<HandleId>(["nw", "n", "ne", "e", "se", "s", "sw", "w"]);
+  return new Set<HandleId>(["nw", "n", "ne", "e", "se", "s", "sw", "w", "rotate"]);
+}
+
 /** Nearest handle within the pointer's screen hit radius, compared in world coordinates. */
 export function hitTransformHandle(
   pose: Pose,
@@ -98,10 +113,12 @@ export function hitTransformHandle(
   metrics: TransformMetrics,
   world: Point,
   pointerType: ToolPointer["pointerType"],
+  accept?: (id: HandleId) => boolean,
 ): HandleId | null {
   const radiusWorld = (pointerType === "mouse" ? metrics.mouseHit : metrics.touchHit / 2) / zoom;
   let best: { id: HandleId; distance: number } | null = null;
   for (const handle of transformHandles(pose, zoom, metrics)) {
+    if (accept && !accept(handle.id)) continue;
     const at = applyTransform(parentWorld, handle.at);
     const distance = Math.hypot(at.x - world.x, at.y - world.y);
     if (distance <= radiusWorld && (best === null || distance < best.distance))
@@ -536,6 +553,7 @@ export function createSelectTransformTool(options: {
         !lockedNode(scene, selected) &&
         selected.type !== "core.freehand"
       ) {
+        const visible = visibleHandleIds(selected.type, selected.pose, context.view.camera.zoom);
         const handle = hitTransformHandle(
           selected.pose,
           worldTransformOfNode(scene, selected),
@@ -543,6 +561,7 @@ export function createSelectTransformTool(options: {
           options.metrics,
           pointer.world,
           pointer.pointerType,
+          (id) => visible.has(id),
         );
         if (handle) {
           const base = {
@@ -611,11 +630,39 @@ export function createSelectTransformTool(options: {
       if (!gesture) return;
       if (gesture.kind === "move") {
         const previewNodes: SceneNode[] = [];
+        const moved: { readonly node: SceneNode; readonly pose: Pose }[] = [];
         for (const item of gesture.items) {
           const movedPair = movedItem(context, item, gesture, pointer);
-          if (movedPair) previewNodes.push({ ...movedPair.node, pose: movedPair.pose });
+          if (!movedPair) continue;
+          moved.push(movedPair);
+          previewNodes.push({ ...movedPair.node, pose: movedPair.pose });
         }
-        context.setPreview({ nodes: previewNodes, edges: [] });
+        const single = moved.length === 1 ? moved[0] : undefined;
+        let dropTarget: Id | undefined;
+        if (single) {
+          const scene = context.session.snapshot().scene;
+          const nodeWorld = composeTransforms(
+            worldTransformOfParent(scene, single.node.parentId),
+            poseToTransform(single.pose),
+          );
+          const centre = applyTransform(nodeWorld, {
+            x: single.pose.w / 2,
+            y: single.pose.h / 2,
+          });
+          const target = adoptionTarget(
+            scene,
+            centre,
+            single.node.id,
+            boundsLookup(context, scene),
+          );
+          dropTarget =
+            target !== undefined && target.id !== single.node.parentId ? target.id : undefined;
+        }
+        context.setPreview({
+          nodes: previewNodes,
+          edges: [],
+          ...(dropTarget === undefined ? {} : { dropTarget }),
+        });
         return;
       }
       if (gesture.kind === "marquee") {

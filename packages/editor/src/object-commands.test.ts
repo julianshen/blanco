@@ -203,6 +203,27 @@ describe("core object commands", () => {
     expect(s.scene().nodes.find((n) => n.id === child.id)?.pose).toEqual(target);
   });
 
+  it("TASK-131: setPose keeps a section's existing rotation and rejects a new angle", () => {
+    const section = node("section", {
+      type: "core.section",
+      pose: { x: 100, y: 100, w: 480, h: 320, r: 0.4 },
+      props: {},
+    });
+    const s = setup(makeScene([section]));
+    s.execute("node.setPose", {
+      id: section.id,
+      pose: { ...section.pose, x: 140 },
+    });
+    expect(s.scene().nodes[0]?.pose).toEqual({ ...section.pose, x: 140 });
+    expect(
+      s.editor.execute(
+        "core.node.setPose",
+        { id: section.id, pose: { ...section.pose, r: 0.8 } },
+        "host",
+      ),
+    ).toMatchObject({ ok: false, problem: { code: "VALIDATION" } });
+  });
+
   it("E-02: setPose validates all coordinates and rejects inherited locks, own locks and viewers", () => {
     const parent = node("parent", { type: "core.section", locked: true });
     const child = node("child", { parentId: parent.id });

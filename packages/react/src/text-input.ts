@@ -43,6 +43,8 @@ export function bindTextInput(
     readonly presence?: ViewPresence;
     readonly decoratePresence?: boolean;
     readonly isDeleted?: () => boolean;
+    /** Select the whole value when focus opens, for replacing a default label. */
+    readonly selectAll?: boolean;
     /** Plain Enter commits the field (no newline); a trailing newline is stripped. [N13] */
     readonly enterCommits?: boolean;
   } = {},
@@ -370,7 +372,7 @@ export function bindTextInput(
   input.value = base;
   if (options.autofocus ?? true) {
     input.focus({ preventScroll: true });
-    input.setSelectionRange(base.length, base.length);
+    input.setSelectionRange(options.selectAll === true ? 0 : base.length, base.length);
   }
   saveCaret();
   input.addEventListener("beforeinput", onBeforeInput);

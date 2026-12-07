@@ -1,5 +1,11 @@
 import { applyTransform } from "@blanco/geometry";
-import type { Id, Point, Scene, SceneNode } from "@blanco/model";
+import {
+  sectionDisplayTitle,
+  type Id,
+  type Point,
+  type Scene,
+  type SceneNode,
+} from "@blanco/model";
 import type { ShapeDefinition } from "./contracts";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 import { CommandError, world } from "./object-command-data";
@@ -47,6 +53,7 @@ export function searchScene(
   const byId = new Map(scene.nodes.map((node) => [node.id, node]));
   const names = new Map<Id, string>();
   const sectionName = (node: SceneNode): string => {
+    if (node.type === "core.section") return sectionDisplayTitle(node.texts["title"]);
     const title = node.texts["title"]?.trim();
     return title?.length ? title : (names.get(node.id) ?? node.id);
   };

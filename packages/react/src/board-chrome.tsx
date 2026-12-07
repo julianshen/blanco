@@ -348,15 +348,26 @@ export function BoardRoot({
       fail(result.problem);
       return;
     }
-    if (action === "sticky" && !phoneLayout) {
+    const receipt = result.value.receipt;
+    if ((action === "sticky" || action === "section") && !phoneLayout) {
       const createdId = result.value.affected[0];
-      if (createdId !== undefined) editor.execute(EDIT_TEXT_ID, createdId, source);
+      if (createdId !== undefined) {
+        const open = (): void => {
+          editor.execute(EDIT_TEXT_ID, createdId, source);
+        };
+        if (action === "section" && receipt) {
+          void receipt.settled.then((settled) => {
+            const selected = editor.view().selection;
+            if (root.current && settled.ok && selected.length === 1 && selected[0] === createdId)
+              open();
+          });
+        } else open();
+      }
     } else if (!phoneLayout && source === "toolbar") {
       root.current
         ?.querySelector<HTMLElement>("[data-blanco-stage]")
         ?.focus({ preventScroll: true });
     }
-    const receipt = result.value.receipt;
     if (!receipt) return;
     const invocation = ++latest.current;
     setFeedback("");

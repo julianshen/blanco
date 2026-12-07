@@ -14,6 +14,7 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import type { ShapeDefinition } from "@blanco/editor";
+import { size } from "@blanco/theme";
 import type { EdgeRecord, SceneIndex } from "./scene-index";
 
 export interface HitTestInput {
@@ -55,8 +56,11 @@ function nodeDepth(node: SceneNode, nodesById: ReadonlyMap<Id, SceneNode>): numb
 export function hitTest(input: HitTestInput): readonly Id[] {
   const { index, lookup, world, toleranceCss, zoom } = input;
   const tolWorld = toleranceCss / zoom;
-  const connectorTolerance = (input.pointerType === "touch" ? 22 : 6) / zoom;
-  const queryTolerance = Math.max(tolWorld, connectorTolerance);
+  const portTolerance =
+    (input.pointerType === "touch" ? size["port.hitTouch"] : size["port.hit"]) / 2 / zoom;
+  const titleTolerance =
+    (input.pointerType === "touch" ? size["port.hitTouch"] : size["port.hit"]) / zoom;
+  const queryTolerance = Math.max(tolWorld, portTolerance, titleTolerance);
   const rect = {
     minX: world.x - queryTolerance,
     minY: world.y - queryTolerance,
@@ -80,7 +84,13 @@ export function hitTest(input: HitTestInput): readonly Id[] {
       const inv = invertTransform(rec.world);
       if (!inv.ok) continue;
       const local = applyTransform(inv.value, world);
-      if (shape.geometry.hitTest(rec.node, local, tolWorld)) {
+      const localTolerance =
+        rec.node.type === "core.freehand"
+          ? portTolerance
+          : rec.node.type === "core.section" && local.y < 0
+            ? titleTolerance
+            : tolWorld;
+      if (shape.geometry.hitTest(rec.node, local, localTolerance)) {
         nodeHits.push({
           id: rec.node.id,
           depth: nodeDepth(rec.node, nodesById),
@@ -88,7 +98,7 @@ export function hitTest(input: HitTestInput): readonly Id[] {
         });
       }
     } else {
-      const tolerance = rec.edge.type === "core.connector" ? connectorTolerance : tolWorld;
+      const tolerance = rec.edge.type === "core.connector" ? portTolerance : tolWorld;
       if (edgeHits(rec, world, tolerance))
         edgeHitsList.push({ id: rec.edge.id, order: rec.edge.order });
     }

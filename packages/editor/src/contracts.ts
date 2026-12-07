@@ -131,6 +131,8 @@ export interface ToolPointer {
 export interface Preview {
   readonly nodes: readonly SceneNode[];
   readonly edges: readonly SceneEdge[];
+  /** Section that would adopt the single dragged object at this pointer position. */
+  readonly dropTarget?: Id;
   readonly connector?:
     | { readonly kind: "ports"; readonly points: readonly Point[] }
     | {

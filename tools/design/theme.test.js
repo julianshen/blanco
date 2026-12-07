@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CORE_SHAPE_DEFAULTS } from "../../packages/rules/src/core/defaults.ts";
 import { color } from "../../packages/theme/src/tokens.ts";
 import * as theme from "../../packages/theme/src/index.ts";
-import { renderFrameMetrics, renderTheme } from "./generate-theme.mjs";
+import { renderCanvasMetrics, renderFrameMetrics, renderTheme } from "./generate-theme.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -36,6 +36,9 @@ describe("theme generation", () => {
     expect(
       fs.readFileSync(path.join(root, "packages/editor/src/frame-metrics.generated.ts"), "utf8"),
     ).toBe(await renderFrameMetrics(raw));
+    expect(
+      fs.readFileSync(path.join(root, "packages/model/src/canvas-metrics.generated.ts"), "utf8"),
+    ).toBe(await renderCanvasMetrics(raw));
     const expected = await renderTheme(raw);
     const actual = fs.readFileSync(path.join(root, "packages/theme/src/tokens.ts"), "utf8");
     expect(actual, "Run node tools/design/generate-theme.mjs").toBe(expected);

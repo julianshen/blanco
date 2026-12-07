@@ -352,3 +352,89 @@ describe("core rules connector pipeline (RV8-03)", () => {
     expect(bad.ok).toBe(false);
   });
 });
+
+describe("guideline v2 §3.2 and §3.3", () => {
+  it("Pen export converts the Konva cardinal spline to a matching SVG path", () => {
+    const svg = def("core.freehand").exportSvg?.(
+      makeNode("core.freehand", "pen", {
+        props: { points: [0, 0, 25, 20, 75, -20, 100, 0], width: 4 },
+      }),
+    );
+    expect(svg).toContain("<path");
+    expect(svg).toContain('d="M 0 0 Q');
+    expect(svg).toContain(" C ");
+    expect(svg).toContain('100 0"');
+    expect(svg).not.toContain("<polyline");
+  });
+
+  it("a two-point Pen stroke exports as a round-capped dot path", () => {
+    const svg = def("core.freehand").exportSvg?.(
+      makeNode("core.freehand", "pen", { props: { points: [10, 20, 10, 20], width: 2 } }),
+    );
+    expect(svg).toContain('d="M 10 20 L 10 20"');
+  });
+
+  it("the outside frame title selects the frame while the empty interior does not", () => {
+    const s = def("core.section");
+    const n = makeNode("core.section", "frame", { pose: { x: 0, y: 0, w: 400, h: 300, r: 0 } });
+    expect(s.geometry.hitTest(n, { x: 20, y: -10 }, 24)).toBe(true);
+    expect(s.geometry.hitTest(n, { x: 20, y: -24 }, 24)).toBe(true);
+    expect(s.geometry.hitTest(n, { x: 20, y: -25 }, 24)).toBe(false);
+    expect(s.geometry.hitTest(n, { x: 20, y: -10 }, 0)).toBe(false);
+    expect(s.geometry.hitTest(n, { x: 200, y: 150 }, 24)).toBe(false);
+  });
+});
+
+it("R-29 hard rule 10: Undo restores a deleted legacy section and an existing section cannot change angle", () => {
+  const rules = createRuleSet({ shapes: coreShapes, rules: [coreRules] });
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const n = makeNode("core.section", "s");
+  const rotated = { ...n, pose: { ...n.pose, r: 0.5 } };
+  const context = {
+    scene: makeScene([n]),
+    actorId: "author",
+    role: "editor" as const,
+    now: 1,
+    readPrivate: () => undefined,
+  };
+  const env = { requestId: "section" };
+  const original = makeScene([rotated]);
+  const deleted = runTransaction(rules.value, {
+    context: { ...context, scene: original },
+    env,
+    ops: [{ op: "node.remove", id: rotated.id }],
+  });
+  if (!deleted.ok) throw new Error(deleted.problem.message);
+  expect(deleted.value.applied.scene.nodes).toEqual([]);
+  const restored = runTransaction(rules.value, {
+    context: { ...context, scene: deleted.value.applied.scene },
+    env,
+    ops: deleted.value.applied.inverse,
+  });
+  expect(restored).toMatchObject({ ok: true, value: { applied: { scene: original } } });
+  expect(
+    runTransaction(rules.value, {
+      context,
+      env,
+      ops: [{ op: "node.place", parentId: null, order: n.order, id: n.id, pose: rotated.pose }],
+    }),
+  ).toMatchObject({
+    ok: false,
+    problem: { code: "RULE_VIOLATION", message: "Sections cannot rotate" },
+  });
+  expect(
+    runTransaction(rules.value, {
+      context: { ...context, scene: makeScene([rotated]) },
+      env,
+      ops: [
+        {
+          op: "node.place",
+          parentId: null,
+          order: n.order,
+          id: n.id,
+          pose: { ...rotated.pose, x: 42 },
+        },
+      ],
+    }),
+  ).toMatchObject({ ok: true });
+});

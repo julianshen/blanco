@@ -7,7 +7,13 @@ import {
   sectionPosition,
   type Editor,
 } from "@blanco/editor";
-import type { Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
+import {
+  sectionDisplayTitle,
+  type Id,
+  type Scene,
+  type SceneEdge,
+  type SceneNode,
+} from "@blanco/model";
 import {
   ArrowUpRight,
   Cable,
@@ -44,8 +50,7 @@ export function useSectionScene(editor: Editor): Scene {
 }
 
 export function sectionName(node: SceneNode): string {
-  const title = node.texts["title"]?.trim();
-  return title?.length ? title : "Untitled section";
+  return sectionDisplayTitle(node.texts["title"]);
 }
 
 function rowLabel(editor: Editor, item: SceneNode | SceneEdge): string {

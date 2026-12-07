@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { EDIT_TEXT_ID } from "./canvas-editing";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Session, SessionStatus, Settlement } from "@blanco/session";
@@ -302,5 +303,55 @@ it.each(["status", "scene"] as const)(
     expect(fake.submitted).toHaveLength(1);
     rendered.unmount();
     expect(statusListeners.size).toBe(0);
+  },
+);
+
+it.each(["select another object", "unmount"] as const)(
+  "R-29: a delayed Section receipt cannot reopen editing after %s",
+  async (interruption) => {
+    const fake = createFakeSession();
+    let finish!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const session: Session = {
+      ...fake.session,
+      submit(ops) {
+        const result = fake.session.submit(ops);
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          value: { ...result.value, settled: barrier.then(() => result.value.settled) },
+        };
+      },
+    };
+    let editor!: ReturnType<typeof useEditor>;
+    function Capture() {
+      editor = useEditor();
+      return null;
+    }
+    const view = render(
+      <BoardProvider session={session} plugins={plugins}>
+        <Board.Toolbar />
+        <Capture />
+      </BoardProvider>,
+    );
+    const calls = vi.spyOn(editor, "execute");
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), {
+      key: "ArrowDown",
+    });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Section" }));
+    expect(fake.submitted[0]?.ops[0]?.op).toBe("node.add");
+    if (interruption === "unmount") view.unmount();
+    else
+      act(() => {
+        editor.execute("core.select.set", { ids: ["n1"] }, "host");
+      });
+    calls.mockClear();
+    await act(async () => {
+      finish();
+      await barrier;
+    });
+    expect(calls.mock.calls.map(([id]) => id)).not.toContain(EDIT_TEXT_ID);
   },
 );

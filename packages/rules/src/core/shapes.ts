@@ -1,5 +1,5 @@
 import { distancePointToSegment } from "@blanco/geometry";
-import { STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
+import { canvasMetrics, sectionDisplayTitle, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
@@ -20,7 +20,6 @@ const STICKY_COLORS = new Set([
   "grey",
 ]);
 const SECTION_TITLE_HEIGHT = 32;
-
 function incompatibleVersion(node: SceneNode, type: string): Result<SceneNode> {
   return {
     ok: false,
@@ -153,6 +152,58 @@ function freehandPoints(node: SceneNode): readonly number[] | null {
 function freehandWidth(node: SceneNode): number {
   const w = node.props["width"];
   return typeof w === "number" && Number.isFinite(w) && w > 0 ? w : 0;
+}
+
+function controlPoints(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  tension: number,
+): readonly [number, number, number, number] {
+  const d01 = Math.hypot(x1 - x0, y1 - y0);
+  const d12 = Math.hypot(x2 - x1, y2 - y1);
+  const sum = d01 + d12;
+  if (sum === 0) return [x1, y1, x1, y1];
+  const fa = (tension * d01) / sum;
+  const fb = (tension * d12) / sum;
+  return [x1 - fa * (x2 - x0), y1 - fa * (y2 - y0), x1 + fb * (x2 - x0), y1 + fb * (y2 - y0)];
+}
+
+/**
+ * Konva's open cardinal spline (`tension: 0.35`) as equivalent SVG cubic/quadratic Béziers,
+ * so the canvas stroke and the exported vector follow the same curve. [guideline v2 §3.2]
+ */
+function cardinalSplinePath(points: readonly number[], tension = canvasMetrics.penTension): string {
+  if (points.length < 4) return "";
+  if (points.length === 4)
+    return `M ${String(points[0])} ${String(points[1])} L ${String(points[2])} ${String(points[3])}`;
+  const expanded: number[] = [];
+  for (let n = 2; n < points.length - 2; n += 2) {
+    const cp = controlPoints(
+      points[n - 2] ?? 0,
+      points[n - 1] ?? 0,
+      points[n] ?? 0,
+      points[n + 1] ?? 0,
+      points[n + 2] ?? 0,
+      points[n + 3] ?? 0,
+      tension,
+    );
+    if (Number.isNaN(cp[0])) continue;
+    expanded.push(cp[0], cp[1], points[n] ?? 0, points[n + 1] ?? 0, cp[2], cp[3]);
+  }
+  if (expanded.length < 6) return "";
+  let d = `M ${String(points[0])} ${String(points[1])} Q ${expanded.slice(0, 4).join(" ")}`;
+  let n = 4;
+  while (n < expanded.length - 2) {
+    d += ` C ${expanded.slice(n, n + 6).join(" ")}`;
+    n += 6;
+  }
+  const tail = expanded.slice(-2);
+  d += ` Q ${tail.join(" ")} ${String(points[points.length - 2])} ${String(points[points.length - 1])}`;
+  return d;
 }
 
 function freehandBounds(node: SceneNode): Pose {
@@ -374,11 +425,12 @@ const coreFreehand: ShapeDefinition = {
   accessibleName: () => "Freehand",
   exportSvg(node) {
     const pts = freehandPoints(node) ?? [];
-    const pairs: string[] = [];
-    for (let i = 0; i < pts.length; i += 2) {
-      pairs.push(`${String(pts[i] ?? 0)},${String(pts[i + 1] ?? 0)}`);
-    }
-    return `<polyline fill="none" stroke-width="${String(freehandWidth(node))}" points="${pairs.join(" ")}" />`;
+    const d =
+      pts.length === 2
+        ? `M ${String(pts[0])} ${String(pts[1])} L ${String(pts[0])} ${String(pts[1])}`
+        : cardinalSplinePath(pts);
+    if (d === "") return "";
+    return `<path d="${d}" fill="none" stroke-width="${String(freehandWidth(node))}" stroke-linecap="round" stroke-linejoin="round" />`;
   },
   fieldAccess: () => "writable",
 };
@@ -427,7 +479,8 @@ const coreSection: ShapeDefinition = {
     },
     ports: () => [],
   },
-  accessibleName: (node) => formatAccessibleName("Section", node.texts["title"]),
+  accessibleName: (node) =>
+    formatAccessibleName("Section", sectionDisplayTitle(node.texts["title"])),
   fieldAccess: () => "writable",
 };
 

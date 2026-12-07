@@ -22,7 +22,7 @@ function distance(a: Point, b: Point): number {
 }
 
 function tolerance(pointer: ToolPointer, zoom: number): number {
-  const radius = pointer.pointerType === "touch" ? size["target.min"] / 2 : size.space["2"] + 1;
+  const radius = pointer.pointerType === "touch" ? size["port.hitTouch"] / 2 : size["port.hit"] / 2;
   return radius / zoom;
 }
 

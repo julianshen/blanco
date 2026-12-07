@@ -165,6 +165,20 @@ it("RV25-01: invalid pose is held for correction after Apply", () => {
   expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
 });
 
+it("TASK-131: a section exposes position and size but no rotation control", () => {
+  const section = makeNode("s1", {
+    type: "core.section",
+    pose: { x: 1, y: 2, w: 480, h: 320, r: 0 },
+  });
+  renderInspector([section]);
+  openPosition();
+  expect(screen.getByLabelText("X")).toBeTruthy();
+  expect(screen.getByLabelText("Y")).toBeTruthy();
+  expect(screen.getByLabelText("W")).toBeTruthy();
+  expect(screen.getByLabelText("H")).toBeTruthy();
+  expect(screen.queryByLabelText("Rotation")).toBeNull();
+});
+
 it("RV25-02: untouched fractional rotation blur does not submit", () => {
   const node = makeNode("r1", {
     type: "core.rect",

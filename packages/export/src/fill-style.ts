@@ -1,4 +1,9 @@
-import { color, type ColorToken } from "@blanco/theme";
+import {
+  color,
+  MIN_STICKY_BORDER_CONTRAST,
+  MIN_TEXT_CONTRAST,
+  type ColorToken,
+} from "@blanco/theme";
 
 function rgb(hex: string): readonly number[] {
   return [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16) / 255);
@@ -12,15 +17,28 @@ function luminance(hex: string): number {
   }, 0);
 }
 
+/** WCAG relative-luminance contrast ratio between two `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const first = luminance(a);
+  const second = luminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/**
+ * Strongest legible ink for an arbitrary fill. `text.primary` and `text.onPrimary` win when one
+ * reaches 4.5:1; otherwise the last-resort `text.onCustomLight` is used. [guideline v2 §3.1]
+ */
 export function readableInk(background: string): string {
-  const surface = luminance(background);
-  const ratio = (value: string) => {
-    const ink = luminance(value);
-    return (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05);
-  };
-  return ratio(color["text.primary"]) >= ratio(color["text.onPrimary"])
-    ? color["text.primary"]
-    : color["text.onPrimary"];
+  const primary = contrastRatio(color["text.primary"], background);
+  const onPrimary = contrastRatio(color["text.onPrimary"], background);
+  if (Math.max(primary, onPrimary) >= MIN_TEXT_CONTRAST)
+    return primary >= onPrimary ? color["text.primary"] : color["text.onPrimary"];
+  return color["text.onCustomLight"];
+}
+
+/** Sticky and image resting border: only when the fill is nearly invisible on the panel. */
+export function stickyNeedsBorder(fill: string): boolean {
+  return contrastRatio(fill, color["surface.panel"]) < MIN_STICKY_BORDER_CONTRAST;
 }
 
 function blend(front: string, back: string, alpha: number): string {
@@ -58,6 +76,8 @@ interface ClosedFill {
   readonly effective: string;
   readonly hatch: boolean;
   readonly ink: string;
+  /** True when the variable backing needs an opaque fill: hatching or transparency. */
+  readonly patch: boolean;
 }
 
 export function closedFill(props: Readonly<Record<string, unknown>>): ClosedFill {
@@ -70,13 +90,15 @@ export function closedFill(props: Readonly<Record<string, unknown>>): ClosedFill
   const effective = visible
     ? blend(fill, color["surface.canvas"], opacity)
     : color["surface.canvas"];
+  const ink = readableInk(effective);
   return {
     fill,
     visible,
     opacity,
     effective,
     hatch: pattern === "hatch",
-    ink: readableInk(effective),
+    ink,
+    patch: visible && (pattern === "hatch" || opacity < 1),
   };
 }
 
@@ -84,17 +106,4 @@ export const hatchSize = 8;
 
 export function hatchLine(fill: string): string {
   return blend(readableInk(fill), fill, 0.28);
-}
-
-/** The centre patch stays inside rectangular, elliptical and diamond outlines. */
-export function labelBacking(
-  width: number,
-  height: number,
-): {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-} {
-  return { x: width / 4, y: height / 3, width: width / 2, height: height / 3 };
 }

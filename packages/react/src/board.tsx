@@ -101,6 +101,34 @@ function worldStyle(
   }
   const [a, b, c, d, x, y] = worldTransformOf(chain.reverse());
   const { zoom, offsetX, offsetY } = camera;
+  if (node.type === "core.section") {
+    const title = typography.frameTitle;
+    const height = title.size * title.lineHeight;
+    const rise = size["frame.titleGap"] + height;
+    return {
+      position: "absolute",
+      left: 0,
+      top: 0,
+      transformOrigin: "0 0",
+      transform: `matrix(${[a, b, c, d, x * zoom + offsetX - c * rise, y * zoom + offsetY - d * rise].join(",")})`,
+      width: node.pose.w * zoom,
+      height,
+      boxSizing: "border-box",
+      resize: "none",
+      overflow: "hidden",
+      padding: 0,
+      margin: 0,
+      border: 0,
+      fontFamily: font.ui,
+      fontWeight: title.weight,
+      fontSize: title.size,
+      lineHeight: title.lineHeight,
+      color: color["action.primary"],
+      background: color["surface.canvas"],
+      outline: `${String(size["selection.outline"])}px solid ${color["focus.ring"]}`,
+      outlineOffset: size["selection.outline"],
+    };
+  }
   const stickyColor = node.props["color"];
   const footer =
     node.createdBy === undefined ? 0 : typography.metadata.size * typography.metadata.lineHeight;
@@ -111,11 +139,12 @@ function worldStyle(
     transformOrigin: "0 0",
     transform: `matrix(${[a * zoom, b * zoom, c * zoom, d * zoom, x * zoom + offsetX, y * zoom + offsetY].join(",")})`,
     width: node.pose.w,
-    height: node.type === "core.section" ? size["header.height"] : node.pose.h,
+    height: node.pose.h,
     boxSizing: "border-box",
     resize: "none",
     fontFamily: font.ui,
-    fontSize: typography.body.size,
+    fontSize: typography["canvas.m"].size,
+    lineHeight: typography["canvas.m"].lineHeight,
     color: color["text.primary"],
     background: color["surface.panel"],
     border: `1px solid ${color["focus.ring"]}`,
@@ -184,6 +213,7 @@ function FieldEditor({
       },
       {
         ...(presence ? { presence, decoratePresence: false } : {}),
+        selectAll: field === "title",
         enterCommits: field === "title",
         isDeleted: () =>
           !!editor.session.drafts &&
