@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import type { SceneNode } from "@blanco/model";
 import { color } from "@blanco/theme";
+import { closedFill } from "./fill-style";
 import { nodePaint } from "./painters";
 
 const node: SceneNode = {
@@ -35,4 +36,51 @@ it.each([
   );
   expect(paints[0]?.attrs["fill"]).toBe(fill === "green" ? color["sticky.green"] : fill);
   expect(paints.find(({ kind }) => kind === "Text")?.attrs["fill"]).toBe(ink);
+});
+
+it("guideline v2 §3.1: a mid-contrast custom sticky uses black ink without a patch", () => {
+  const custom = {
+    ...node,
+    type: "core.sticky" as const,
+    props: { color: "#8a8a8a" },
+    texts: { body: "Review" },
+  };
+  const paints = nodePaint(custom, "full");
+  const ink = paints.find(({ kind }) => kind === "Text")?.attrs["fill"];
+  expect(ink).toBe(color["text.onCustomLight"]);
+  expect(
+    paints.some(
+      ({ kind, attrs }) =>
+        kind === "Rect" && attrs["fill"] === color["surface.panel"] && attrs["x"] !== 0,
+    ),
+  ).toBe(false);
+});
+
+it.each([
+  ["#152237", color["text.onPrimary"], false],
+  ["#8a8a8a", color["text.onCustomLight"], false],
+  ["#f7c562", color["text.primary"], false],
+])("guideline v2 §3.1: solid fill %s needs no patch", (fill, ink, patch) => {
+  const style = closedFill({ fill, fillPattern: "solid" });
+  expect(style.ink).toBe(ink);
+  expect(style.patch).toBe(patch);
+});
+
+it("guideline v2 §3.1: hatching and partial opacity still need a backing patch", () => {
+  expect(closedFill({ fill: "#8a8a8a", fillPattern: "hatch" }).patch).toBe(true);
+  expect(closedFill({ fill: "#8a8a8a", fillPattern: "solid", fillOpacity: 50 }).patch).toBe(true);
+});
+
+it("guideline v2 §3.1: resting sticky border appears only below 1.15:1 against the panel", () => {
+  const nearWhite = nodePaint(
+    { ...node, type: "core.sticky", props: { color: "#fff0b3" }, texts: {} },
+    "full",
+  )[0]?.attrs;
+  expect(nearWhite?.["strokeEnabled"]).toBe(true);
+  expect(nearWhite?.["stroke"]).toBe(color["border.default"]);
+  const saturated = nodePaint(
+    { ...node, type: "core.sticky", props: { color: "violet" }, texts: {} },
+    "full",
+  )[0]?.attrs;
+  expect(saturated?.["strokeEnabled"]).toBe(false);
 });

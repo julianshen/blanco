@@ -5,6 +5,7 @@ import {
   resizePose,
   rotatePose,
   transformHandles,
+  visibleHandleIds,
   worldTransformOfNode,
   type TransformMetrics,
 } from "./select-transform";
@@ -27,6 +28,13 @@ const cornersNear = (actual: Pose, expected: Pose): boolean => {
   const b = poseCorners(expected);
   return a.every((point, i) => close(point.x, b[i]!.x) < 1e-9 && close(point.y, b[i]!.y) < 1e-9);
 };
+
+it("TASK-131: sections resize but never expose a rotate handle", () => {
+  expect([...visibleHandleIds("core.section", pose(), 1)].sort()).toEqual(
+    ["e", "n", "ne", "nw", "s", "se", "sw", "w"].sort(),
+  );
+  expect([...visibleHandleIds("core.section", { ...pose(), w: 20, h: 20 }, 1)]).toEqual(["se"]);
+});
 
 it("G-17: handle layout places corners, edge midpoints and a rotate handle above the top edge", () => {
   const handles = transformHandles(pose(), 1, metrics);
@@ -165,4 +173,17 @@ const rootNode = (nodePose: Pose): Omit<SceneNode, "createdBy" | "locked"> => ({
   pose: nodePose,
   props: {},
   texts: {},
+});
+
+it("guideline v2 §3.5: stickies expose corners, and tiny selections only the bottom-right handle", () => {
+  expect([...visibleHandleIds("core.sticky", pose(), 1)].sort()).toEqual(
+    ["ne", "nw", "rotate", "se", "sw"].sort(),
+  );
+  expect([...visibleHandleIds("core.rect", pose(), 1)].sort()).toEqual(
+    ["e", "n", "ne", "nw", "rotate", "s", "se", "sw", "w"].sort(),
+  );
+  expect([...visibleHandleIds("core.rect", { ...pose(), w: 20, h: 20 }, 1)]).toEqual(["se"]);
+  expect([...visibleHandleIds("core.rect", { ...pose(), w: 30, h: 30 }, 1)]).toHaveLength(9);
+  expect([...visibleHandleIds("core.rect", { ...pose(), w: 30, h: 30 }, 0.7)]).toEqual(["se"]);
+  expect([...visibleHandleIds("core.rect", { ...pose(), w: 40, h: 40 }, 0.7)]).toHaveLength(9);
 });

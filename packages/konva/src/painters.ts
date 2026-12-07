@@ -1,18 +1,18 @@
 import type { PaintItem } from "@blanco/editor";
 import { connectorPath } from "@blanco/geometry";
 import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanco/model";
-import { color, font, size, type as typography } from "@blanco/theme";
+import { color, font, shadow, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
 import {
   closedFill,
   hatchLine,
   hatchSize,
-  labelBacking,
   readableInk,
   stickyFill,
+  stickyNeedsBorder,
 } from "./fill-style";
-import { textWidth, wrapText } from "./text-wrap";
+import { labelPatch, textWidth, wrapText } from "./text-wrap";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
 export interface Paint {
@@ -115,18 +115,19 @@ export function paintItemToPaint(item: Exclude<PaintItem, { readonly kind: "imag
 /** Natural dimensions for a click-created text block, using the painter's wrapping metrics. */
 export function textBoxSize(value: string, maxWidth: number): { w: number; h: number } {
   const padding = size.space["3"] * 2;
-  const fontSize = typography.body.size;
-  const lines = wrapText(value, maxWidth - padding, fontSize);
-  const width = lines.reduce((w, line) => Math.max(w, textWidth(line, fontSize)), 1);
+  const style = typography["canvas.m"];
+  const lines = wrapText(value, maxWidth - padding, style.size);
+  const width = lines.reduce((w, line) => Math.max(w, textWidth(line, style.size)), 1);
   return {
     w: Math.min(maxWidth, Math.ceil(width + padding)),
-    h: Math.ceil(lines.length * fontSize + padding),
+    h: Math.ceil(lines.length * style.size * style.lineHeight + padding),
   };
 }
 
 function text(value: string, w: number, h: number, wrap = true): Paint {
-  const padding = size.space["3"];
-  const lines = wrap ? wrapText(value, w - 2 * padding, typography.body.size) : [value];
+  const padding = size["shape.labelInset"];
+  const style = typography["canvas.m"];
+  const lines = wrap ? wrapText(value, w - 2 * padding, style.size) : [value];
   return {
     kind: "Text",
     attrs: {
@@ -134,8 +135,9 @@ function text(value: string, w: number, h: number, wrap = true): Paint {
       width: w,
       height: h,
       padding,
-      fontSize: typography.body.size,
+      fontSize: style.size,
       fontFamily: font.ui,
+      lineHeight: style.lineHeight,
       fill: color["text.primary"],
       verticalAlign: "middle",
       wrap: "word",
@@ -171,7 +173,6 @@ export function nodePaint(
   if (width <= 0) return paints;
   const sticky = stickyFill(node.props["color"]);
   const ink = readableInk(sticky);
-  const custom = node.props["color"];
   if (lines.length && !hideStickyBody) {
     paints.push({
       kind: "Text",
@@ -190,18 +191,19 @@ export function nodePaint(
   }
   const name = node.createdBy === undefined ? undefined : creatorName?.trim();
   if (name) {
+    const footerY = height - padding - footerHeight;
     paints.push({
       kind: "Text",
       attrs: {
         text: name,
         x: padding,
-        y: height - padding - footerHeight,
+        y: footerY,
         width,
         height: footerHeight,
         fontFamily: font.ui,
         fontSize: footer.size,
         lineHeight: footer.lineHeight,
-        fill: typeof custom === "string" && custom.startsWith("#") ? ink : color["text.secondary"],
+        fill: ink,
         wrap: "none",
       },
     });
@@ -241,8 +243,16 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
     }
     layers.push({ ...shape, attrs: { ...shape.attrs, fillEnabled: false } });
     if (detail !== "full" || !label) return layers;
-    if (style.hatch) {
-      layers.push({ kind: "Rect", attrs: { ...labelBacking(w, h), fill: style.effective } });
+    if (style.patch) {
+      const backing =
+        style.ink === color["text.onCustomLight"] ? color["surface.panel"] : style.effective;
+      layers.push({
+        kind: "Rect",
+        attrs: {
+          ...labelPatch(label, w, h, typography.note.size, size["shape.labelInset"]),
+          fill: backing,
+        },
+      });
     }
     const textPaint = text(label, w, h);
     layers.push({ ...textPaint, attrs: { ...textPaint.attrs, fill: style.ink, align: "center" } });
@@ -252,19 +262,34 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
     switch (node.type) {
       case "core.sticky": {
         const fill = stickyFill(node.props["color"]);
+        const bordered = stickyNeedsBorder(fill);
         return labelled({
           kind: "Rect",
           attrs: {
             ...base,
             fill,
             fillEnabled: true,
-            stroke: color["border.subtle"],
+            stroke: bordered ? color["border.default"] : fill,
+            strokeEnabled: bordered,
+            strokeWidth: bordered ? 1 : 0,
             cornerRadius: size.radius.sm,
+            ...(detail === "full"
+              ? {
+                  shadowColor: shadow["canvas.sticky"].color,
+                  shadowOpacity: shadow["canvas.sticky"].opacity,
+                  shadowBlur: shadow["canvas.sticky"].blur,
+                  shadowOffsetY: shadow["canvas.sticky"].offsetY,
+                  shadowForStrokeEnabled: false,
+                }
+              : {}),
           },
         });
       }
       case "core.rect":
-        return filled({ kind: "Rect", attrs: base });
+        return filled({
+          kind: "Rect",
+          attrs: { ...base, cornerRadius: size.radius.shape },
+        });
       case "core.ellipse":
         return filled({
           kind: "Ellipse",
@@ -303,26 +328,26 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
                 typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2,
               lineCap: "round",
               lineJoin: "round",
+              tension: 0.35,
             },
           },
         ];
       }
       case "core.section": {
-        const title = node.texts["title"] ?? "";
-        const painted = text(title === "" ? "Untitled section" : title, w, size["header.height"]);
         return [
-          { kind: "Rect", attrs: { ...base, fillEnabled: false, stroke: color["border.default"] } },
-          ...(detail === "full"
-            ? [
-                {
-                  ...painted,
-                  attrs: {
-                    ...painted.attrs,
-                    fill: title === "" ? color["text.secondary"] : color["text.primary"],
-                  },
-                },
-              ]
-            : []),
+          {
+            kind: "Rect",
+            attrs: {
+              ...base,
+              fill: color["surface.panel"],
+              fillEnabled: true,
+              stroke: color["border.strong"],
+              strokeEnabled: true,
+              strokeWidth: 1,
+              strokeScaleEnabled: false,
+              cornerRadius: size.radius.frame,
+            },
+          },
         ];
       }
       case "core.group":

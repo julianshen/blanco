@@ -105,7 +105,7 @@ describe("TASK-128: export fidelity for all core shapes", () => {
     expect(result.value.missing).toEqual([]);
     expect(result.value.svg).toContain('data-id="sec-1"');
     expect(result.value.svg).toContain("Planning");
-    expect(result.value.svg).toContain('fill="none"');
+    expect(result.value.svg).toContain(`fill="${colorValue("surface.panel")}"`);
     expect(result.value.svg).toContain('data-id="txt-1"');
     expect(result.value.svg).toContain("Hello vector");
     expect(result.value.svg).not.toContain("No vector exporter");

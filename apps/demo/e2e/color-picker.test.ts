@@ -167,10 +167,22 @@ test("Owner request G-18: solid and hatch rendering and one shape property per c
   await page.getByRole("button", { name: "Download", exact: true }).click();
   const png = PNG.sync.read(await readFile(await (await raster).path()));
   const at = (x: number, y: number) => png.data[(y * png.width + x) * 4 + 3];
-  // The diamond's right interior lies outside the label backing and away from its outline.
-  expect(at(1132, 182)).toBeGreaterThanOrEqual(127);
-  expect(at(1132, 182)).toBeLessThanOrEqual(128);
-  expect(at(292, 192)).toBe(255);
+  const [vbX, vbY] = /viewBox="([^"]+)"/u.exec(svg)![1]!.split(/\s+/u).map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const onPng = (x: number, y: number): readonly [number, number] => [
+    Math.round((x - vbX) * 2),
+    Math.round((y - vbY) * 2),
+  ];
+  // The diamond's right interior lies outside the 4 cu label patch and away from its outline.
+  const hatch = onPng(630 + 150, 260 + 80);
+  expect(at(...hatch)).toBeGreaterThanOrEqual(127);
+  expect(at(...hatch)).toBeLessThanOrEqual(128);
+  const patch = onPng(630 + 80, 260 + 80);
+  expect(at(...patch)).toBe(255);
 });
 
 test("Owner request G-18 Q-02: touch colour samples and Custom in the phone sheet", async ({

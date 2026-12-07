@@ -1,3 +1,5 @@
+import { size } from "@blanco/theme";
+
 const CJK =
   /[\u2e80-\u2eff\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/u;
 
@@ -18,6 +20,27 @@ export function textWidth(text: string, fontSize: number): number {
  * is wider than the line alone breaks without a hyphen. CJK text wraps per character.
  * [R-28 G-09, Q-03]
  */
+/** Rect around a centred, wrapped label, grown by `grow` on every side for a contrast patch. */
+export function labelPatch(
+  value: string,
+  boxWidth: number,
+  boxHeight: number,
+  fontSize: number,
+  padding: number,
+  grow = size["label.patchGrow"],
+): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
+  const inner = Math.max(0, boxWidth - 2 * padding);
+  const lines = wrapText(value, inner, fontSize);
+  const width = Math.max(1, ...lines.map((line) => textWidth(line, fontSize)));
+  const height = Math.max(fontSize * 1.5, lines.length * fontSize * 1.5);
+  return {
+    x: (boxWidth - width) / 2 - grow,
+    y: (boxHeight - height) / 2 - grow,
+    width: width + 2 * grow,
+    height: height + 2 * grow,
+  };
+}
+
 export function wrapText(text: string, maxWidth: number, fontSize: number): readonly string[] {
   if (!(maxWidth > 0) || !(fontSize > 0)) return text.split(/\r?\n/u);
   const lines: string[] = [];

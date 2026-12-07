@@ -452,7 +452,7 @@ export function PoseEditor({
     >
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: size.space["2"] }}>
         {poseFields
-          .filter(([field]) => !compact || field !== "r")
+          .filter(([field]) => field !== "r" || (node.type !== "core.section" && !compact))
           .map(([field, label]) => (
             <PoseInput
               key={field}

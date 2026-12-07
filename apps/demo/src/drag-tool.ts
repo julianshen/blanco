@@ -6,9 +6,9 @@ import { size } from "@blanco/theme";
 type ObservePointer = (phase: string, pointer: ToolPointer) => void;
 
 export const transformMetrics = {
-  handle: size["handle.size"],
-  mouseHit: size["handle.hit"],
-  touchHit: size["target.min"],
+  handle: size["selection.handle"],
+  mouseHit: size["selection.handleHit"],
+  touchHit: size["selection.handleHitTouch"],
   rotateGap: size["handle.rotateGap"],
 } as const;
 

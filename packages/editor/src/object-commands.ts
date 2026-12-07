@@ -475,6 +475,8 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const [node] = nodesFor(scene, [string(input["id"])]);
       if (!node) throw new CommandError("Missing node", "NOT_FOUND");
       requireUnlocked(scene, [node], context);
+      if (node.type === "core.section" && target.r !== node.pose.r)
+        throw new CommandError("Sections cannot rotate", "VALIDATION");
       const moved = target.x !== node.pose.x || target.y !== node.pose.y;
       plan.ops = [
         placed(

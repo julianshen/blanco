@@ -126,7 +126,11 @@ export function actionCommand(
       });
       return {
         id: "core.node.create",
-        input: { type, pose: { x: placed.x, y: placed.y } },
+        input: {
+          type,
+          pose: { x: placed.x, y: placed.y },
+          ...(action === "section" ? { texts: { title: "Untitled section" } } : {}),
+        },
       };
     }
   }

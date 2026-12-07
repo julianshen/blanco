@@ -56,7 +56,7 @@ function svg(body: string, w = 100): string {
 it("R-28 G-09: SVG wraps a two-word sticky between words", () => {
   const output = svg("Alpha beta");
   expect(output).toContain('<tspan x="12" dy="0">Alpha</tspan>');
-  expect(output).toContain('<tspan x="12" dy="18.2">beta</tspan>');
+  expect(output).toContain('<tspan x="12" dy="24">beta</tspan>');
 });
 
 it("R-28 G-09: SVG still breaks a single word wider than the line", () => {

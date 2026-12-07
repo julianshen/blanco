@@ -8,6 +8,7 @@ export {
   resizePose,
   rotatePose,
   transformHandles,
+  visibleHandleIds,
   worldTransformOfNode,
   type HandleId,
   type HandleLayout,

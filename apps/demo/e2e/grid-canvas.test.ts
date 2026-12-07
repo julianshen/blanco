@@ -8,6 +8,7 @@ import { launchSharedServer } from "./shared-server-process.test";
 import { identity, request, watchRoom } from "./shared-server-wire.test";
 
 const grid = (page: Page) => page.locator("[data-blanco-stage] [data-blanco-grid]");
+const major = (page: Page) => page.locator("[data-blanco-stage] [data-blanco-grid-major]");
 const stage = (page: Page) => page.locator("[data-blanco-stage]");
 const save = (page: Page) => page.getByRole("status", { name: "Save state" });
 
@@ -89,6 +90,9 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
   await page.screenshot({ path: info.outputPath("grid-view-menu-1100.png") });
   await menu.getByRole("menuitemradio", { name: "Lines" }).click();
   await expect(grid(page)).toHaveAttribute("data-blanco-grid", "lines");
+  await expect(major(page)).toHaveCSS("background-size", "64px 64px");
+  await expect(grid(page)).toHaveCSS("background-image", /rgb\(236, 235, 242\)/u);
+  await expect(major(page)).toHaveCSS("background-image", /rgb\(224, 222, 233\)/u);
   await expect.poll(() => origin(page)).toEqual([0, 0]);
   await page.screenshot({ path: info.outputPath("grid-lines-1100.png") });
   await mode(page, "None");
@@ -136,7 +140,10 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
     window.__blancoTest?.execute("core.view.zoom", { factor: 256, at: { x: 0, y: 0 } });
   });
   await expect(grid(page)).toHaveCSS("background-size", "2048px 2048px");
-  expect((await grid(page).boundingBox())?.width).toBe((await stage(page).boundingBox())?.width);
+  expect((await grid(page).boundingBox())?.width ?? 0).toBeCloseTo(
+    (await stage(page).boundingBox())?.width ?? 0,
+    3,
+  );
 });
 
 test("R-28 G-07 hard rules 6 and 12: drag preview, inspector coordinates and nudge agree", async ({
@@ -216,6 +223,7 @@ test("R-28 G-08: SVG and PNG include a grid only after explicit opt-in", async (
   expect(plainSvg.toString()).not.toContain("blanco-grid");
   const griddedSvg = await download(page, "SVG", true);
   expect(griddedSvg.toString()).toContain('fill="url(#blanco-grid)"');
+  expect(griddedSvg.toString()).toContain('fill="url(#blanco-grid-major)"');
   const plainPng = PNG.sync.read(await download(page, "PNG"));
   const gridPng = PNG.sync.read(await download(page, "PNG", true));
   expect([gridPng.width, gridPng.height]).toEqual([plainPng.width, plainPng.height]);

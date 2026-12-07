@@ -22,17 +22,17 @@ import {
   type SceneEdge,
   type SceneNode,
 } from "@blanco/model";
-import { colorValue, font, size, type as typography } from "@blanco/theme";
+import { colorValue, font, shadow, size, type as typography } from "@blanco/theme";
 import {
   closedFill,
   hatchLine,
   hatchSize,
-  labelBacking,
   readableInk,
   stickyFill,
+  stickyNeedsBorder,
   styleColor,
 } from "./fill-style";
-import { wrapText } from "./text-wrap";
+import { labelPatch, textWidth, wrapText } from "./text-wrap";
 
 const VIEWBOX_MARGIN = size.space["4"];
 const arrowLength = size.space["3"];
@@ -109,16 +109,17 @@ const TEXT_ELEMENT = /<text([^>]*)>([^<]*)<\/text>/gu;
 
 /** Wraps node text with the same word model as the canvas painter. [R-28 G-09] */
 function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
-  if (node.type === "core.sticky") return content;
-  const maxWidth = Math.max(0, local.w - 2 * size.space["3"]);
+  if (node.type === "core.sticky" || node.type === "core.section") return content;
+  const maxWidth = Math.max(0, local.w - 2 * size["shape.labelInset"]);
   if (!(maxWidth > 0)) return content;
-  const fontSize = typography.body.size;
+  const style = typography["canvas.m"];
+  const fontSize = style.size;
   return content.replace(TEXT_ELEMENT, (element, attrs: string, raw: string) => {
     const decoded = decodeXmlText(raw);
     const lines = wrapText(decoded, maxWidth, fontSize);
     if (lines.length <= 1) return element;
     const x = /\bx="([^"]*)"/u.exec(attrs)?.[1] ?? "0";
-    const lineHeight = fontSize * 1.3;
+    const lineHeight = fontSize * style.lineHeight;
     const spans = lines
       .map(
         (line, index) =>
@@ -130,13 +131,18 @@ function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
 }
 
 function gridSvg(mode: NonNullable<SvgExportRequest["includeGrid"]>, area: string): string {
-  const spacing = fmt(size["canvas.grid.spacing"]);
-  const centre = fmt(size["canvas.grid.spacing"] / 2);
-  const mark =
-    mode === "dots"
-      ? `<circle cx="${centre}" cy="${centre}" r="${fmt(size["canvas.grid.dotSize"] / 2)}" fill="${colorValue("canvas.dot")}" />`
-      : `<path d="M 0 ${centre} H ${spacing} M ${centre} 0 V ${spacing}" stroke="${colorValue("canvas.grid.line")}" stroke-width="${fmt(size["canvas.grid.lineWidth"])}" />`;
-  return `<defs><pattern id="blanco-grid" x="-${centre}" y="-${centre}" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse">${mark}</pattern></defs><rect ${area} fill="${colorValue("surface.canvas")}" /><rect ${area} fill="url(#blanco-grid)" />`;
+  const spacingValue = size["canvas.grid.spacing"];
+  const spacing = fmt(spacingValue);
+  const centre = fmt(spacingValue / 2);
+  const lineWidth = fmt(size["canvas.grid.lineWidth"]);
+  if (mode === "dots")
+    return `<defs><pattern id="blanco-grid" x="-${centre}" y="-${centre}" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse"><circle cx="${centre}" cy="${centre}" r="${fmt(size["canvas.grid.dotSize"] / 2)}" fill="${colorValue("canvas.dot")}" /></pattern></defs><rect ${area} fill="${colorValue("surface.canvas")}" /><rect ${area} fill="url(#blanco-grid)" />`;
+  const majorValue = spacingValue * 4;
+  const major = fmt(majorValue);
+  const majorCentre = fmt(majorValue / 2);
+  const line = (stroke: string, sizeValue: string, centreValue: string): string =>
+    `<path d="M 0 ${centreValue} H ${sizeValue} M ${centreValue} 0 V ${sizeValue}" stroke="${stroke}" stroke-width="${lineWidth}" />`;
+  return `<defs><pattern id="blanco-grid" x="-${centre}" y="-${centre}" width="${spacing}" height="${spacing}" patternUnits="userSpaceOnUse">${line(colorValue("canvas.grid.lineMinor"), spacing, centre)}</pattern><pattern id="blanco-grid-major" x="-${majorCentre}" y="-${majorCentre}" width="${major}" height="${major}" patternUnits="userSpaceOnUse">${line(colorValue("canvas.grid.line"), major, majorCentre)}</pattern></defs><rect ${area} fill="${colorValue("surface.canvas")}" /><rect ${area} fill="url(#blanco-grid)" /><rect ${area} fill="url(#blanco-grid-major)" />`;
 }
 
 function computeWorldTransforms(nodes: readonly SceneNode[]): ReadonlyMap<Id, Transform> {
@@ -313,22 +319,38 @@ function renderBuiltInNode(node: SceneNode, local: Pose): string | undefined {
     const body = node.texts["body"] ?? "";
     if (!body) return "";
     const padding = size.space["3"];
-    return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
+    const style = typography["canvas.m"];
+    return `<text x="${fmt(padding)}" y="${fmt(local.h / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(style.size)}" fill="${escapeXml(colorValue("text.primary"))}">${escapeXml(body)}</text>`;
   }
   if (node.type === "core.section") {
     const title = node.texts["title"] ?? "";
     const displayTitle = title === "" ? "Untitled section" : title;
-    const padding = size.space["3"];
-    const headerHeight = size["header.height"];
-    const stroke = escapeXml(colorValue("border.default"));
-    const titleFill = escapeXml(
-      title === "" ? colorValue("text.secondary") : colorValue("text.primary"),
-    );
-    const rect = `<rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="none" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" />`;
-    const textEl = `<text x="${fmt(padding)}" y="${fmt(headerHeight / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${titleFill}">${escapeXml(displayTitle)}</text>`;
-    return `${rect}${textEl}`;
+    const style = typography.frameTitle;
+    const rect = `<rect x="0" y="0" width="${fmt(local.w)}" height="${fmt(local.h)}" fill="${escapeXml(colorValue("surface.panel"))}" stroke="${escapeXml(colorValue("border.strong"))}" stroke-width="1" rx="${fmt(size.radius.frame)}" ry="${fmt(size.radius.frame)}" />`;
+    const titleEl = sectionTitleElement(displayTitle, colorValue("text.secondary"), local.w, style);
+    return `${rect}${titleEl}`;
   }
   return undefined;
+}
+
+/** Screen-size outside frame title at 100% export density; ellipsised at the frame width. */
+function sectionTitleElement(
+  value: string,
+  fill: string,
+  frameWidth: number,
+  style: (typeof typography)["frameTitle"],
+): string {
+  const height = style.size * style.lineHeight;
+  const gap = size["frame.titleGap"];
+  const maxWidth = Math.max(0, frameWidth);
+  let label = value;
+  if (textWidth(label, style.size) > maxWidth) {
+    const ellipsis = "…";
+    while (label.length > 0 && textWidth(`${label}${ellipsis}`, style.size) > maxWidth)
+      label = label.slice(0, -1);
+    label = `${label}${ellipsis}`;
+  }
+  return `<text x="0" y="${fmt(-(gap + height) + style.size)}" font-family="${escapeXml(font.ui)}" font-weight="${String(style.weight)}" font-size="${fmt(style.size)}" fill="${escapeXml(fill)}">${escapeXml(label)}</text>`;
 }
 
 function renderPlaceholder(node: SceneNode, local: Pose): string {
@@ -405,11 +427,7 @@ function stickyCreatorFooter(node: SceneNode, local: Pose, request: SvgExportReq
   const height = typography.metadata.size * typography.metadata.lineHeight;
   const width = local.w - 2 * padding;
   if (!name || width <= 0 || local.h < 2 * padding + height) return "";
-  const custom = node.props["color"];
-  const ink =
-    typeof custom === "string" && custom.startsWith("#")
-      ? readableInk(stickyFill(custom))
-      : colorValue("text.secondary");
+  const ink = readableInk(stickyFill(node.props["color"]));
   return `<svg x="${fmt(padding)}" y="${fmt(local.h - padding - height)}" width="${fmt(width)}" height="${fmt(height)}" overflow="hidden"><text x="0" y="${fmt(height / 2)}" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.metadata.size)}" style="fill:${ink}">${escapeXml(name)}</text></svg>`;
 }
 
@@ -428,10 +446,19 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     : "";
   const stroke =
     node.props["stroke"] === null ? "none" : styleColor(node.props["stroke"], "border.strong");
-  const backing = labelBacking(local.w, local.h);
+  const label = node.texts["label"] ?? "";
+  const backing = labelPatch(
+    label,
+    local.w,
+    local.h,
+    typography["canvas.m"].size,
+    size["shape.labelInset"],
+  );
+  const patchFill =
+    style.ink === colorValue("text.onCustomLight") ? colorValue("surface.panel") : style.effective;
   const patch =
-    style.hatch && node.texts["label"]
-      ? `<rect x="${fmt(backing.x)}" y="${fmt(backing.y)}" width="${fmt(backing.width)}" height="${fmt(backing.height)}" fill="${style.effective}"/>`
+    style.patch && label
+      ? `<rect x="${fmt(backing.x)}" y="${fmt(backing.y)}" width="${fmt(backing.width)}" height="${fmt(backing.height)}" fill="${patchFill}"/>`
       : "";
   return content
     .replace(
@@ -440,7 +467,7 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     )
     .replace(
       /<text(?=[\s>])/u,
-      `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography.body.size)}" fill="${style.ink}"`,
+      `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography["canvas.m"].size)}" fill="${style.ink}"`,
     );
 }
 
@@ -474,6 +501,18 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     const local = nodeLocalBounds(node, shapeDef);
     const world = worldById.get(node.id) ?? [1, 0, 0, 1, 0, 0];
     boundsList.push(nodeWorldBounds(local, world));
+    if (node.type === "core.section") {
+      const title = node.texts["title"] === "" ? "Untitled section" : (node.texts["title"] ?? "");
+      const style = typography.frameTitle;
+      const height = style.size * style.lineHeight;
+      const width = Math.min(local.w, textWidth(title, style.size));
+      boundsList.push(
+        nodeWorldBounds(
+          { x: 0, y: -(size["frame.titleGap"] + height), w: width, h: height, r: 0 },
+          world,
+        ),
+      );
+    }
 
     const image = renderImage(node, request.imageSources);
     const reason = image ? null : missingReason(node, shapeDef);
@@ -495,23 +534,30 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     let styled = content;
     if (node.type === "core.sticky") {
       const fill = stickyFill(node.props["color"]);
-      const stroke = escapeXml(colorValue("border.subtle"));
+      const ink = readableInk(fill);
+      const bordered = stickyNeedsBorder(fill);
+      const stroke = bordered
+        ? ` stroke="${escapeXml(colorValue("border.default"))}" stroke-width="1"`
+        : ' stroke="none"';
       paint = ` class="blanco-sticky" fill="${fill}"`;
       hasSticky = true;
       styled = content
         .replace(
           /<rect(?=[\s>])/u,
-          `<rect fill="${fill}" stroke="${stroke}" stroke-width="${fmt(size.space["1"] / 2)}" rx="${fmt(size.radius.sm)}" ry="${fmt(size.radius.sm)}"`,
+          `<rect filter="url(#blanco-sticky-shadow)" fill="${fill}"${stroke} rx="${fmt(size.radius.sticky)}" ry="${fmt(size.radius.sticky)}"`,
         )
         .replace('font-family="system-ui, sans-serif"', `font-family="${escapeXml(font.ui)}"`)
-        .replace(/<text(?=[\s>])/u, `<text style="fill:${readableInk(fill)}"`);
+        .replace(/<text(?=[\s>])/u, `<text style="fill:${ink}"`);
     } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
       styled = paintClosedShape(content, node, local, nodeElements.length);
     } else if (node.type === "core.freehand") {
-      styled = content.replace(
-        /<polyline(?=[\s>])/u,
-        `<polyline stroke="${escapeXml(colorValue("text.primary"))}" stroke-linecap="round" stroke-linejoin="round"`,
-      );
+      const stroke = escapeXml(colorValue("text.primary"));
+      styled = content
+        .replace(/<path(?=[\s>])/u, `<path stroke="${stroke}"`)
+        .replace(
+          /<polyline(?=[\s>])/u,
+          `<polyline stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round"`,
+        );
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
@@ -548,7 +594,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     : "";
 
   const stickyStyle = hasSticky
-    ? `<style>.blanco-sticky text { fill: ${colorValue("text.primary")}; }</style>`
+    ? `<defs><filter id="blanco-sticky-shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="${fmt(shadow["canvas.sticky"].offsetY)}" stdDeviation="${fmt(shadow["canvas.sticky"].blur / 2)}" flood-color="${shadow["canvas.sticky"].color}" flood-opacity="${fmt(shadow["canvas.sticky"].opacity)}"/></filter></defs><style>.blanco-sticky text { fill: ${colorValue("text.primary")}; }</style>`
     : "";
   const grid = request.includeGrid
     ? gridSvg(

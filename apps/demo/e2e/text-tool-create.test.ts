@@ -77,7 +77,7 @@ test("G-17: the Text tool creates on click, keeps Enter, and returns to Select",
   expect(created?.texts["body"]).toBe("Hello board");
   expect(created!.pose.w).toBeLessThan(130);
   expect(created!.pose.w).toBeGreaterThan(55);
-  expect(created!.pose.h).toBeLessThan(40);
+  expect(created!.pose.h).toBe(48);
   expect(created?.pose.x).toBeCloseTo(700 - 120, 6);
   expect(created?.pose.y).toBeCloseTo(450 - 24, 6);
   await expect(

@@ -71,7 +71,7 @@ for (const viewport of [
         image.close();
         return result;
       });
-      expect(size).toEqual({ width: 196, height: 171 });
+      expect(size).toEqual({ width: 196, height: 183 });
     });
     test("D-01: importing the same file twice gives the second board a distinct persistent title", async ({
       page,

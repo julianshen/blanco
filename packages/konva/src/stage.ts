@@ -3,13 +3,14 @@ import {
   lockedNode,
   transformHandles,
   type Camera,
+  visibleHandleIds,
   type Editor,
   type ToolPointer,
   type TransformMetrics,
 } from "@blanco/editor";
 import { applyTransform, clientToWorld, poseCorners } from "@blanco/geometry";
 import type { Point, SceneNode } from "@blanco/model";
-import { color, motion, size } from "@blanco/theme";
+import { color, font, motion, size, type as typography } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
 import { hitTest } from "./hit-test";
@@ -23,9 +24,9 @@ import { connectorEndpointDrag } from "./connector-endpoint-drag";
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 /** Handle metrics for the transform overlay; same values the host's transform tool uses. */
 export const handleMetrics: TransformMetrics = {
-  handle: size["handle.size"],
-  mouseHit: size["handle.hit"],
-  touchHit: size["target.min"],
+  handle: size["selection.handle"],
+  mouseHit: size["selection.handleHit"],
+  touchHit: size["selection.handleHitTouch"],
   rotateGap: size["handle.rotateGap"],
 };
 
@@ -498,13 +499,150 @@ export function createStage(
       } else if (record.edge.id !== endpointPreview?.edge.id)
         paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
     }
+    if (preview?.dropTarget) {
+      const target = index.get(preview.dropTarget);
+      if (target?.kind === "node") {
+        const shape = editor.shape(target.node.type);
+        const bounds = shape?.geometry.bounds(target.node) ?? {
+          ...target.node.pose,
+          x: 0,
+          y: 0,
+          r: 0,
+        };
+        const corners = poseCorners(bounds).map((point) => applyTransform(target.world, point));
+        overlay.add(
+          new Konva.Line({
+            points: corners.flatMap((point) => [point.x, point.y]),
+            closed: true,
+            fill: color["surface.primarySubtle"],
+            opacity: size["frame.dropOpacity"],
+            stroke: color["action.primary"],
+            strokeWidth: size["frame.dropStroke"],
+            strokeScaleEnabled: false,
+            listening: false,
+          }),
+        );
+      }
+    }
     if (endpointPreview)
       paint(overlay, edgePaint(endpointPreview.edge, endpointPreview.a, endpointPreview.b, "full"));
+    const zoom = view.camera.zoom;
+    interface Ring {
+      readonly minX: number;
+      readonly minY: number;
+      readonly maxX: number;
+      readonly maxY: number;
+    }
+    const addRectRing = (b: Ring, expand: number, stroke: string, width: number): void => {
+      const e = expand / zoom;
+      overlay.add(
+        new Konva.Rect({
+          x: b.minX - e,
+          y: b.minY - e,
+          width: b.maxX - b.minX + 2 * e,
+          height: b.maxY - b.minY + 2 * e,
+          stroke,
+          strokeWidth: width,
+          strokeScaleEnabled: false,
+          listening: false,
+        }),
+      );
+    };
+    const addFlanks = (b: Ring): void => {
+      addRectRing(b, size["selection.outline"], color["action.primary"], size["selection.outline"]);
+      addRectRing(b, 0.5, color["selection.halo"], 1);
+      addRectRing(b, size["selection.outline"] + 1.5, color["selection.halo"], 1);
+    };
+    const addLocalRing = (
+      world: readonly [number, number, number, number, number, number],
+      w: number,
+      h: number,
+      expand: number,
+      stroke: string,
+      width: number,
+    ): void => {
+      const e = expand / zoom;
+      const corners = [
+        { x: -e, y: -e },
+        { x: w + e, y: -e },
+        { x: w + e, y: h + e },
+        { x: -e, y: h + e },
+      ].map((point) => applyTransform(world, point));
+      overlay.add(
+        new Konva.Line({
+          points: corners.flatMap(({ x, y }) => [x, y]),
+          closed: true,
+          stroke,
+          strokeWidth: width,
+          strokeScaleEnabled: false,
+          listening: false,
+        }),
+      );
+    };
+    const addLocalFlanks = (
+      world: readonly [number, number, number, number, number, number],
+      w: number,
+      h: number,
+    ): void => {
+      addLocalRing(
+        world,
+        w,
+        h,
+        size["selection.outline"],
+        color["action.primary"],
+        size["selection.outline"],
+      );
+      addLocalRing(world, w, h, 0.5, color["selection.halo"], 1);
+      addLocalRing(world, w, h, size["selection.outline"] + 1.5, color["selection.halo"], 1);
+    };
+    const addLockBadge = (
+      rec: Extract<NonNullable<ReturnType<typeof index.get>>, { kind: "node" }>,
+    ): void => {
+      const corner = applyTransform(rec.world, { x: rec.node.pose.w, y: 0 });
+      const badge = new Konva.Group({
+        x: corner.x,
+        y: corner.y,
+        scaleX: 1 / zoom,
+        scaleY: 1 / zoom,
+        listening: false,
+      });
+      badge.add(
+        new Konva.Rect({
+          x: -size["lockBadge.size"] / 2,
+          y: -size["lockBadge.size"] / 2,
+          width: size["lockBadge.size"],
+          height: size["lockBadge.size"],
+          cornerRadius: size.radius.sm,
+          fill: color["surface.panel"],
+          stroke: color["border.strong"],
+          strokeWidth: size["selection.outlineMember"],
+        }),
+        new Konva.Arc({
+          x: 0,
+          y: size["lockBadge.shackleY"],
+          innerRadius: size["lockBadge.innerRadius"],
+          outerRadius: size["lockBadge.outerRadius"],
+          angle: 180,
+          rotation: 180,
+          fill: color["text.secondary"],
+        }),
+        new Konva.Rect({
+          x: -size["lockBadge.bodyWidth"] / 2,
+          y: size["lockBadge.shackleY"],
+          width: size["lockBadge.bodyWidth"],
+          height: size["lockBadge.bodyHeight"],
+          cornerRadius: size["lockBadge.cornerRadius"],
+          fill: color["text.secondary"],
+        }),
+      );
+      overlay.add(badge);
+    };
+    const multi = view.selection.length > 1;
+    let union: Ring | null = null;
     for (const id of view.selection) {
       const rec = index.get(id);
       if (!rec) continue;
       if (rec.kind === "edge" && rec.edge.type === "core.connector" && !connector) {
-        const handle = size.space["2"] / view.camera.zoom;
         const preview = endpointPreview?.edge.id === id ? endpointPreview : undefined;
         for (const [point, endpoint] of [
           [preview?.a ?? rec.a, preview?.edge.a ?? rec.edge.a],
@@ -513,9 +651,9 @@ export function createStage(
           overlay.add(
             new Konva.Circle({
               ...point,
-              radius: handle,
-              fill: endpoint.kind === "bound" ? color["focus.ring"] : color["surface.panel"],
-              stroke: color["focus.ring"],
+              radius: size["connector.endpointRadius"] / zoom,
+              fill: endpoint.kind === "bound" ? color["action.primary"] : color["surface.panel"],
+              stroke: color["action.primary"],
               strokeWidth: 2,
               strokeScaleEnabled: false,
               listening: false,
@@ -525,31 +663,34 @@ export function createStage(
         continue;
       }
       const b = rec.worldBounds;
+      if (multi) {
+        addRectRing(b, 0.5, color["action.primary"], size["selection.outlineMember"]);
+        union =
+          union === null
+            ? b
+            : {
+                minX: Math.min(union.minX, b.minX),
+                minY: Math.min(union.minY, b.minY),
+                maxX: Math.max(union.maxX, b.maxX),
+                maxY: Math.max(union.maxY, b.maxY),
+              };
+        if (rec.kind === "node" && lockedNode(model.scene, rec.node)) addLockBadge(rec);
+        continue;
+      }
       const showHandles =
         rec.kind === "node" &&
-        view.selection.length === 1 &&
-        editor.toolTransforms() &&
         rec.node.type !== "core.freehand" &&
+        editor.toolTransforms() &&
         !lockedNode(model.scene, rec.node);
       if (showHandles) {
-        const zoom = view.camera.zoom;
-        // Handle positions live in the node's local frame; `rec.world` maps local to world.
         const localPose = { ...rec.node.pose, x: 0, y: 0, r: 0 };
+        addLocalFlanks(rec.world, localPose.w, localPose.h);
         const toWorld = (at: { readonly x: number; readonly y: number }): Point =>
           applyTransform(rec.world, at);
-        const corners = poseCorners(localPose).map(toWorld);
-        overlay.add(
-          new Konva.Line({
-            points: corners.flatMap(({ x, y }) => [x, y]),
-            closed: true,
-            stroke: color["focus.ring"],
-            strokeWidth: size.space["1"] / 2,
-            strokeScaleEnabled: false,
-            listening: false,
-          }),
+        const allowed = visibleHandleIds(rec.node.type, rec.node.pose, zoom);
+        const handles = transformHandles(localPose, zoom, handleMetrics).filter((handle) =>
+          allowed.has(handle.id),
         );
-        const side = handleMetrics.handle / zoom;
-        const handles = transformHandles(localPose, zoom, handleMetrics);
         const rotate = handles.find((handle) => handle.id === "rotate");
         const bottomMid = handles.find((handle) => handle.id === "s");
         if (rotate && bottomMid) {
@@ -558,13 +699,14 @@ export function createStage(
           overlay.add(
             new Konva.Line({
               points: [stemFrom.x, stemFrom.y, stemTo.x, stemTo.y],
-              stroke: color["focus.ring"],
+              stroke: color["action.primary"],
               strokeWidth: 1,
               strokeScaleEnabled: false,
               listening: false,
             }),
           );
         }
+        const side = handleMetrics.handle / zoom;
         for (const handle of handles) {
           const at = toWorld(handle.at);
           if (handle.id === "rotate") {
@@ -572,10 +714,10 @@ export function createStage(
               new Konva.Circle({
                 x: at.x,
                 y: at.y,
-                radius: side / 2 + 1 / zoom,
+                radius: side / 2,
                 fill: color["surface.panel"],
-                stroke: color["focus.ring"],
-                strokeWidth: 1,
+                stroke: color["action.primary"],
+                strokeWidth: size["handle.stroke"],
                 strokeScaleEnabled: false,
                 listening: false,
               }),
@@ -588,69 +730,58 @@ export function createStage(
               y: at.y - side / 2,
               width: side,
               height: side,
+              cornerRadius: size["handle.cornerRadius"] / zoom,
               fill: color["surface.panel"],
-              stroke: color["focus.ring"],
-              strokeWidth: 1,
+              stroke: color["action.primary"],
+              strokeWidth: size["handle.stroke"],
               strokeScaleEnabled: false,
               listening: false,
             }),
           );
         }
-        continue;
-      }
-      overlay.add(
-        new Konva.Rect({
-          x: b.minX,
-          y: b.minY,
-          width: b.maxX - b.minX,
-          height: b.maxY - b.minY,
-          stroke: color["focus.ring"],
-          strokeWidth: size.space["1"] / 2,
-          strokeScaleEnabled: false,
+      } else addFlanks(b);
+      if (rec.kind === "node" && lockedNode(model.scene, rec.node)) addLockBadge(rec);
+    }
+    if (union !== null) addFlanks(union);
+    // Frame titles sit outside the frame at screen size so they stay readable when zoomed out.
+    // [guideline v2 §3.3]
+    for (const item of plan) {
+      const rec = index.get(item.id);
+      if (rec?.kind !== "node" || rec.node.type !== "core.section") continue;
+      const title = rec.node.texts["title"] ?? "";
+      const titleHeight = typography.frameTitle.size * typography.frameTitle.lineHeight;
+      const displayTitle = title.length === 0 ? "Untitled section" : title;
+      const [a, b, , , x, y] = item.world;
+      const scale = Math.hypot(a, b) || 1;
+      const groupScale = 1 / (zoom * scale);
+      const group = new Konva.Group({
+        x,
+        y,
+        rotation: (Math.atan2(b, a) * 180) / Math.PI,
+        scaleX: groupScale,
+        scaleY: groupScale,
+        listening: false,
+      });
+      group.add(
+        new Konva.Text({
+          x: 0,
+          y: -(size["frame.titleGap"] + titleHeight),
+          width: Math.max(1, rec.node.pose.w * zoom * scale),
+          height: titleHeight,
+          text: displayTitle,
+          fontSize: typography.frameTitle.size,
+          fontFamily: font.ui,
+          fontStyle: String(typography.frameTitle.weight),
+          lineHeight: typography.frameTitle.lineHeight,
+          fill: view.selection.includes(rec.node.id)
+            ? color["action.primary"]
+            : color["text.secondary"],
+          wrap: "none",
+          ellipsis: true,
           listening: false,
         }),
       );
-      if (rec.kind === "node" && lockedNode(model.scene, rec.node)) {
-        const zoom = view.camera.zoom;
-        const corner = applyTransform(rec.world, { x: rec.node.pose.w, y: 0 });
-        const badge = new Konva.Group({
-          x: corner.x,
-          y: corner.y,
-          scaleX: 1 / zoom,
-          scaleY: 1 / zoom,
-          listening: false,
-        });
-        badge.add(
-          new Konva.Rect({
-            x: -10,
-            y: -10,
-            width: 20,
-            height: 20,
-            cornerRadius: size.radius.sm,
-            fill: color["surface.panel"],
-            stroke: color["border.strong"],
-            strokeWidth: 1,
-          }),
-          new Konva.Arc({
-            x: 0,
-            y: -2,
-            innerRadius: 3,
-            outerRadius: 4.5,
-            angle: 180,
-            rotation: 180,
-            fill: color["text.secondary"],
-          }),
-          new Konva.Rect({
-            x: -5,
-            y: -2,
-            width: 10,
-            height: 7,
-            cornerRadius: 1.5,
-            fill: color["text.secondary"],
-          }),
-        );
-        overlay.add(badge);
-      }
+      overlay.add(group);
     }
     if (connector?.kind === "ports") {
       for (const point of connector.points)
@@ -718,10 +849,10 @@ export function createStage(
           ...preview.marquee,
           width: preview.marquee.w,
           height: preview.marquee.h,
-          fill: color["surface.primarySubtle"],
-          opacity: 0.5,
-          stroke: color["focus.ring"],
-          strokeWidth: size.space["1"] / 2,
+          fill: color["selection.marqueeFill"],
+          opacity: 0.08,
+          stroke: color["action.primary"],
+          strokeWidth: 1,
           strokeScaleEnabled: false,
           listening: false,
         }),

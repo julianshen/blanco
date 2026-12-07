@@ -18,3 +18,6 @@ export type MotionToken = keyof typeof motion;
 export function colorValue(name: ColorToken): string {
   return color[name];
 }
+
+/** WCAG minimum contrast ratio for normal-size text. */
+export const MIN_TEXT_CONTRAST = 4.5;

@@ -1,4 +1,5 @@
 import type { Scene } from "@blanco/model";
+import { color, size } from "@blanco/theme";
 import { expect, it } from "vitest";
 import { exportSvg } from "./svg";
 
@@ -45,12 +46,27 @@ it("R-28 G-08: image export is plain by default and opt-in grid sits behind the 
     });
     if (!withGrid.ok) throw new Error(withGrid.problem.message);
     const { svg } = withGrid.value;
-    expect(svg).toContain(
-      'id="blanco-grid" x="-8" y="-8" width="16" height="16" patternUnits="userSpaceOnUse"',
-    );
-    expect(svg).toContain(mode === "dots" ? 'r="0.75"' : 'stroke-width="1"');
-    const at = svg.indexOf('fill="url(#blanco-grid)"');
-    expect(at).toBeGreaterThan(0);
-    expect(at).toBeLessThan(svg.indexOf('data-id="reference"'));
+    expect(svg).toContain('fill="' + color["surface.canvas"] + '"');
+    if (mode === "dots") {
+      expect(svg).toContain(
+        'id="blanco-grid" x="-8" y="-8" width="16" height="16" patternUnits="userSpaceOnUse"',
+      );
+      expect(svg).toContain('r="0.75"');
+    } else {
+      expect(svg).toContain(
+        `id="blanco-grid" x="-8" y="-8" width="${String(size["canvas.grid.spacing"])}" height="${String(size["canvas.grid.spacing"])}" patternUnits="userSpaceOnUse"`,
+      );
+      expect(svg).toContain(
+        `id="blanco-grid-major" x="-32" y="-32" width="${String(size["canvas.grid.spacing"] * 4)}" height="${String(size["canvas.grid.spacing"] * 4)}" patternUnits="userSpaceOnUse"`,
+      );
+      expect(svg).toContain(`stroke="${color["canvas.grid.lineMinor"]}"`);
+      expect(svg).toContain(`stroke="${color["canvas.grid.line"]}"`);
+      expect(svg).toContain(`stroke-width="${String(size["canvas.grid.lineWidth"])}"`);
+      const minor = svg.indexOf('fill="url(#blanco-grid)"');
+      const major = svg.indexOf('fill="url(#blanco-grid-major)"');
+      expect(minor).toBeGreaterThan(0);
+      expect(major).toBeGreaterThan(minor);
+      expect(major).toBeLessThan(svg.indexOf('data-id="reference"'));
+    }
   }
 });

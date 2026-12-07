@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { SceneNode } from "@blanco/model";
-import { color, font, type as typography } from "@blanco/theme";
+import { color, font, size, type as typography } from "@blanco/theme";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 const node: SceneNode = {
   id: "n",
@@ -90,10 +90,9 @@ it("TASK-35: paintItemToPaint resolves theme tokens and falls back to text.prima
   });
 });
 
-it("TASK-135: Text paints for core.text, core.section, core.rect, core.sticky, and paintItemToPaint use font.ui", () => {
+it("TASK-135: Text paints for core.text, core.rect, core.sticky, and paintItemToPaint use font.ui", () => {
   const nodes: SceneNode[] = [
     { ...node, id: "t1", type: "core.text", props: {}, texts: { body: "Text" } },
-    { ...node, id: "s1", type: "core.section", props: {}, texts: { title: "Section" } },
     { ...node, id: "r1", type: "core.rect", props: {}, texts: { label: "Rect" } },
     { ...node, id: "k1", type: "core.sticky", props: { color: "yellow" }, texts: { body: "Note" } },
   ];
@@ -114,4 +113,20 @@ it("TASK-135: Text paints for core.text, core.section, core.rect, core.sticky, a
   });
   expect(itemText.kind).toBe("Text");
   expect(itemText.attrs["fontFamily"]).toBe(font.ui);
+});
+
+it("guideline v2 §3.3: a frame paints one panel rect with a 1 px strong border and no inner title", () => {
+  const paints = nodePaint(
+    { ...node, id: "sec", type: "core.section", props: {}, texts: { title: "Planning" } },
+    "full",
+  );
+  expect(paints).toHaveLength(1);
+  expect(paints[0]?.kind).toBe("Rect");
+  expect(paints[0]?.attrs).toMatchObject({
+    fill: color["surface.panel"],
+    stroke: color["border.strong"],
+    strokeWidth: 1,
+    strokeScaleEnabled: false,
+    cornerRadius: size.radius.frame,
+  });
 });
