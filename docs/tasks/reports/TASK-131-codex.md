@@ -146,3 +146,14 @@ Reviewed against `8133911`. All measurements below used the Linux checkout on Fr
 | 12     | Two follow-ups remain. Overlay titles paint above objects that overlap the title band. The hover title colour specified in §3.3 is absent.                                                                                                                                                                                                                                                                                                              |
 
 The baseline runs against `8133911` and isolated mutations are in `/tmp/blanco-task131-evidence/fix1/`. The browser mutations broke the rectangle drag, high-zoom alignment, stem alpha, white halos and marquee opacity. Unit mutations removed rectangle rounding, title bounds fallback, receipt guard and the authority check. Other mutations substituted the old corner, inset, font metrics, line heights, border thresholds, Pen tensions, selection cutoff, hit tolerances and a stale generated metric. Each triggered its intended regression assertion. The border test uses grey paper because yellow fell on the same side of both thresholds. A first stem mutation run lost the canvas while opening the page. The repeated mutation failed at the intended zero-alpha assertion (`mut-stem2.log`).
+
+### Fix round 1 gate
+
+| Friday command                                                              | Result                                                                                    |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `NODE_OPTIONS=--max-old-space-size=8192 VITEST_MAX_WORKERS=3 npm run check` | Format, lint and typecheck passed. 1560 unit tests passed.                                |
+| `npm run e2e -w apps/demo`                                                  | 422 passed. The marquee-opacity test added after suite discovery passed separately (1/1). |
+| `npm run e2e:shared -w apps/demo`                                           | 33 passed.                                                                                |
+| `npm run e2e:offline -w apps/demo`                                          | 4 passed.                                                                                 |
+
+All browser gates ran without retries. The two local Playwright port overrides were excluded from the commits.
