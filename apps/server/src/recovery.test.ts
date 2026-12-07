@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { rm } from "node:fs/promises";
 import {
   applyOps,
@@ -18,7 +18,6 @@ import { coreShapes } from "@blanco/rules";
 import { kanbanShapes } from "@blanco/plugin-kanban/rules";
 import { workshopShapes } from "@blanco/plugin-workshop/rules";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import type { CommitRecord, HistoryLink } from "./storage.ts";
 import { shouldCheckpoint } from "./recovery.ts";
 import { createServerRuleSet } from "./rules.ts";
@@ -34,6 +33,7 @@ import {
   request,
   sendClientFrame,
   startTestServer,
+  emptyTestStorage,
   tempDatabase,
   waitOpen,
   withoutActivityNotices,
@@ -272,23 +272,9 @@ it("S3: fresh and stale clients get reset, state and ready; incremental gets the
   }
 });
 
-// The restart is a server restart, not a storage restart. Share one initialized in-memory
-// PGlite so the timeout measures recovery logic rather than database startup under load.
-let checkpointBase: PgliteStorage | undefined;
-
-beforeAll(async () => {
-  checkpointBase = new PgliteStorage("memory://");
-  await checkpointBase.init();
-});
-
-afterAll(async () => {
-  await checkpointBase?.close();
-  checkpointBase = undefined;
-});
-
 it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipts and tombstones", async () => {
-  const base = checkpointBase;
-  if (!base) throw new Error("Missing shared checkpoint store");
+  // The two servers share this database only for the duration of the restart test.
+  const base = emptyTestStorage();
   let server: RunningServer | undefined;
   try {
     const storage = withRetainedStorage(base);
@@ -350,7 +336,11 @@ it("S3: checkpoint threshold, digest, restart from checkpoint plus tail, receipt
     expect(resurrect[0]).toMatchObject({ t: "reject", problem: { code: "DELETED" } });
     await closeSocket(reopened.socket);
   } finally {
-    await server?.close();
+    try {
+      await server?.close();
+    } finally {
+      await base.close();
+    }
   }
 });
 
@@ -1124,7 +1114,7 @@ it("TASK56-04: an atomic two-card WIP swap can be undone as one transaction", as
 });
 
 it("TASK56-05: a checkpoint whose durable replay differs from the live scene is refused", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const storage = withCommit(base, async (input) =>
     input.seq === 1 ? base.commit({ ...input, ops: [] }) : base.commit(input),
   );
@@ -1156,7 +1146,7 @@ it("TASK56-05: a checkpoint whose durable replay differs from the live scene is 
 });
 
 it("TASK56-06: an atomic history commit rolls back when its link cannot be written", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let fail = true;
   const wrapped = withCommit(base, async (input) => {
     const link = (input as { historyLink?: HistoryLink }).historyLink;
@@ -1533,7 +1523,7 @@ it.each(["text", "endpoint"] as const)(
 );
 
 it("TASK56-10: a deletion-undo checkpoint stays hidden until verified without changing its durable ack", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const delegated = withCommit(base, (input) => base.commit(input));
   let signalEntered!: () => void;
   let release!: () => void;
@@ -1614,7 +1604,7 @@ it("TASK56-10: a deletion-undo checkpoint stays hidden until verified without ch
 });
 
 it("TASK56-12: a digest match cannot hide a missing stored sequence", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const delegated = withCommit(base, (input) => base.commit(input));
   const storage = {
     ...delegated,
@@ -2487,7 +2477,7 @@ it("R-25 U-02 R-19: vote and retract batches invert accepted effects in order", 
 });
 
 it("R-25 U-02: Workshop compensation metadata and ledger are absent from public output", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   const ledgerKey = "blanco.workshop.budget:round:yuki";
   const startingSpent = 813_759_421;
   const delegate = withCommit(base, (input) => base.commit(input));

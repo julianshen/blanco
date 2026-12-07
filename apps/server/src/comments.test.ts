@@ -14,12 +14,13 @@ import {
   recordFrames,
   request,
   sendClientFrame,
-  startTestServer,
+  testServerFixture,
   waitOpen,
 } from "./test-support.ts";
 
 const time = manualClock();
 const { clock } = time;
+const fixture = testServerFixture();
 let server: RunningServer;
 let owner: string;
 let editor: string;
@@ -28,7 +29,7 @@ let viewer: string;
 
 beforeAll(async () => {
   const base = createServerRuleSet();
-  server = await startTestServer({
+  server = await fixture.start({
     clock,
     rules: {
       ...base,
@@ -63,7 +64,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
-  await server.close();
+  await fixture.close();
 });
 
 async function room(): Promise<string> {

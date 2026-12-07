@@ -1,7 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { LIMITS } from "@blanco/model";
 import type { Problem } from "@blanco/model";
-import { PgliteStorage } from "./storage.ts";
 import {
   ALLOWED_ORIGIN,
   attemptUpgrade,
@@ -17,6 +16,7 @@ import {
   recordFrames,
   request,
   sendClientFrame,
+  emptyTestStorage,
   startTestServer,
   waitClosed,
   waitOpen,
@@ -33,7 +33,7 @@ async function gatedCreateServer(): Promise<{
   readonly server: Awaited<ReturnType<typeof startTestServer>>;
   release(): void;
 }> {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let arrivals = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -92,7 +92,7 @@ it("TASK49-01: concurrent creates with different bodies return one board and ID_
 });
 
 it("TASK49-02: a second hello never produces a second ready", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let calls = 0;
   let firstEntered!: () => void;
   const first = new Promise<void>((resolve) => {
@@ -142,7 +142,7 @@ it("TASK49-02: a second hello never produces a second ready", async () => {
 });
 
 it("TASK49-09: a socket closed during the gated handshake leaves no room entry", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let firstEntered!: () => void;
   const first = new Promise<void>((resolve) => {
     firstEntered = resolve;
@@ -216,7 +216,7 @@ it("TASK49-03: a disallowed Origin gets HTTP 403, never 101", async () => {
 });
 
 it("TASK49-04: a socket-storage fault is sanitized and only closes that socket", async () => {
-  const base = new PgliteStorage("memory://");
+  const base = emptyTestStorage();
   let fault = false;
   const faulty = withConsumeTicket(base, async (hash, boardId, now) => {
     if (fault) throw new Error("INTERNAL_MARKER");

@@ -21,6 +21,7 @@ import {
   request,
   sendClientFrame,
   startTestServer,
+  testServerFixture,
   tempDatabase,
   waitClosed,
   waitOpen,
@@ -121,16 +122,17 @@ async function runIsolation(
 }
 
 describe("TASK-49 demo server skeleton", () => {
+  const fixture = testServerFixture();
   let server: RunningServer;
   let time: ReturnType<typeof manualClock>;
 
   beforeEach(async () => {
     time = manualClock();
-    server = await startTestServer({ clock: time.clock });
+    server = await fixture.start({ clock: time.clock });
   });
 
   afterEach(async () => {
-    await server.close();
+    await fixture.close();
   });
 
   it("B-01: health reports status only", async () => {

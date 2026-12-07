@@ -3,7 +3,6 @@ import { coreShapes } from "@blanco/rules";
 import { expect, it, vi } from "vitest";
 import { buildCheckpoint } from "./recovery.ts";
 import type { RunningServer } from "./server.ts";
-import { PgliteStorage } from "./storage.ts";
 import {
   closeSocket,
   connect,
@@ -13,6 +12,7 @@ import {
   recordFrames,
   request,
   sendClientFrame,
+  emptyTestStorage,
   startTestServer,
   waitOpen,
   withoutActivityNotices,
@@ -192,7 +192,7 @@ it.each([120, 3_200])(
 );
 
 it("R-11, arch p18: catch-up replaces a checkpoint older than the rebalance", async () => {
-  const storage = new PgliteStorage("memory://");
+  const storage = emptyTestStorage();
   const server = await startTestServer({ storage });
   try {
     const { boardId, epoch, owner, member, wide } = await seedBoard(server, 120);

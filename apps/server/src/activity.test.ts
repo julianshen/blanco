@@ -12,10 +12,11 @@ import {
   recordFrames,
   request,
   sendClientFrame,
-  startTestServer,
+  testServerFixture,
   waitOpen,
 } from "./test-support.ts";
 
+const fixture = testServerFixture();
 let server: RunningServer;
 let owner: string;
 let editor: string;
@@ -23,7 +24,7 @@ let commenter: string;
 let viewer: string;
 
 beforeAll(async () => {
-  server = await startTestServer();
+  server = await fixture.start();
   const sessions = await Promise.all(
     ["ian", "yuki", "commenter", "viewer"].map((id) => demoSession(server, id)),
   );
@@ -36,7 +37,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
-  await server.close();
+  await fixture.close();
 });
 
 async function board() {
