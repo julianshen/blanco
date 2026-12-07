@@ -87,7 +87,7 @@ export function Notifications({
     const element = lane.current,
       board = element?.closest<HTMLElement>("[data-blanco-board]");
     if (!element || !board?.clientWidth) return;
-    return observePlacement(board, element, () => {
+    const stop = observePlacement(board, element, () => {
       const viewport = board.getBoundingClientRect(),
         width = element.offsetWidth,
         height = element.offsetHeight;
@@ -97,11 +97,13 @@ export function Notifications({
       const open = !!board.querySelector(
         '.blanco-dock [aria-expanded="true"],.blanco-phone-sheet,.blanco-phone-menu,[data-blanco-phone-more][aria-expanded="true"]',
       );
+      const toastGap = board.hasAttribute("data-blanco-phone") ? size.space["2"] : size.space["3"];
+      board.style.setProperty("--phone-notice-clearance", String(height + toastGap) + "px");
       const target = {
         x: viewport.x + (viewport.width - width) / 2,
         y: open
           ? viewport.y + size["chrome.inset"] + size.space["3"]
-          : Math.min(viewport.bottom, ...docks.map((r) => r.top)) - height - size.space["3"],
+          : Math.min(viewport.bottom, ...docks.map((r) => r.top)) - height - toastGap,
         width,
         height,
       };
@@ -109,6 +111,10 @@ export function Notifications({
       element.style.left = String((result?.x ?? target.x) - viewport.x) + "px";
       element.style.top = String((result?.y ?? target.y) - viewport.y) + "px";
     });
+    return () => {
+      stop();
+      board.style.removeProperty("--phone-notice-clearance");
+    };
   }, [notices.length]);
   return (
     <NotificationContext.Provider value={notify}>

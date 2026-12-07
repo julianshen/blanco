@@ -62,6 +62,9 @@ export function PhoneSheet({
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
   const { sheet, focusText, editingSticky } = phone.read();
+  const [editingField, setEditingField] = useState(false);
+  const editing = sheet === "full" || (sheet === "half" && (keyboard || editingField));
+  const shortEditor = editing && viewportHeight < size["sheet.shortHeight"];
   const name = node
     ? (editor.shape(node.type)?.accessibleName(node) ?? node.type)
     : edge
@@ -84,9 +87,10 @@ export function PhoneSheet({
     if (!keyboard && target) revealWorkspace(editor, root, target);
   }, [dialog, editor, focusText, hidden, keyboard, phone, sheet, target]);
   useLayoutEffect(() => {
-    if (dialog && keyboard) scrollField(dialog);
-  }, [dialog, keyboard, viewportHeight]);
+    if (dialog && (keyboard || shortEditor)) scrollField(dialog);
+  }, [dialog, keyboard, shortEditor, viewportHeight]);
   const back = (): void => {
+    setEditingField(false);
     phone.back();
     if (phone.read().sheet === "closed") restoreFocus();
   };
@@ -115,10 +119,13 @@ export function PhoneSheet({
       <section
         ref={setDialog}
         className="blanco-phone-sheet"
+        data-short-editor={shortEditor || undefined}
         data-height={sheet}
         data-editing-sticky={editingSticky || undefined}
-        onFocusCapture={() => {
-          if (dialog && keyboard) scrollField(dialog);
+        onFocusCapture={(event) => {
+          if (event.target.matches("input, textarea, select, [contenteditable='true']"))
+            setEditingField(true);
+          if (dialog && (keyboard || shortEditor)) scrollField(dialog);
         }}
         onInputCapture={(event) => {
           const field = event.target;
@@ -179,7 +186,7 @@ export function PhoneSheet({
           />
         </header>
         {node && <AttributionLine editor={editor} nodes={[node]} store={attribution} />}
-        <div className="blanco-phone-body" hidden={sheet === "peek" && !keyboard}>
+        <div className="blanco-phone-body" hidden={sheet === "peek"}>
           <InspectorContent
             selection={[target]}
             surface="sheet"

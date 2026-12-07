@@ -45,7 +45,7 @@ import type { CommandSource, Editor } from "@blanco/editor";
 import type { Problem, Result, Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
-import { gridStep } from "@blanco/geometry";
+import { nudgeStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
 import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
@@ -593,7 +593,7 @@ export function BoardRoot({
                 .map(({ id }) => id);
               if (!ids.length) return;
               event.preventDefault();
-              const step = grid?.snap ? gridStep : event.shiftKey ? 10 : 1;
+              const step = nudgeStep(grid, event.shiftKey);
               const moved = editor.execute(
                 "core.node.move",
                 { ids, delta: { x: x * step, y: y * step } },

@@ -76,12 +76,12 @@ export function GridViewMenu(): ReactNode {
   );
 }
 
-export function PhoneGridView(): ReactNode {
+export function PhoneGridView({ children }: { readonly children?: ReactNode }): ReactNode {
   const { grid, choose, toggle } = useGrid();
   return (
     <section className="blanco-phone-view" aria-label="View">
       <h3>View</h3>
-      <div role="group" aria-label="Grid">
+      <div className="blanco-phone-grid-options" role="group" aria-label="Grid">
         {choices.map(([mode, label]) => (
           <button
             className={grid.mode === mode ? "blanco-phone-grid-current" : undefined}
@@ -99,6 +99,7 @@ export function PhoneGridView(): ReactNode {
       <button type="button" role="switch" aria-checked={grid.snap} onClick={toggle}>
         Snap to grid <span aria-hidden="true">{grid.snap ? "On" : "Off"}</span>
       </button>
+      {children}
     </section>
   );
 }

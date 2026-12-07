@@ -12,6 +12,10 @@ export interface GridPreferences {
 export const defaultGrid = Object.freeze({ mode: "dots", snap: false } satisfies GridPreferences);
 export const gridStep = 16;
 
+export function nudgeStep(grid: GridPreferences | undefined, shift = false): number {
+  return grid?.snap ? gridStep : shift ? 10 : 1;
+}
+
 /** Keep display thinning independent of the fixed world-space snapping interval. */
 export function gridGap(zoom: number, spacing: number): number {
   let gap = zoom * spacing;

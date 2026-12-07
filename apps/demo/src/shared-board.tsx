@@ -1,3 +1,4 @@
+import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import type { HttpBodies, Problem } from "@blanco/model";
 import { BoardCamera } from "./board-camera";
@@ -367,8 +368,14 @@ function SharedHeader({
             : undefined
         }
         primaryAction={
-          <button type="button" className="demo-header-primary" onClick={openShare}>
-            Share
+          <button
+            type="button"
+            className="demo-header-primary"
+            aria-label="Share"
+            onClick={openShare}
+          >
+            <Share2 aria-hidden="true" size={size["icon.size"]} strokeWidth={size["icon.stroke"]} />
+            <span>Share</span>
           </button>
         }
         dismissPrimaryPanel={dismissShare}

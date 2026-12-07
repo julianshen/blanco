@@ -1,3 +1,4 @@
+import { size } from "@blanco/theme";
 import AxeBuilder from "@axe-core/playwright";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -1698,5 +1699,107 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
     await Promise.all([page.close(), guest.close(), phone.close()]);
     await backend?.stop();
     await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test.describe("R-29 phone header", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("Share is an accessible 44 px icon action on a synced board", async ({
+    page,
+    service,
+  }, info) => {
+    const { token } = await identity(service.server, "ian");
+    const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+      token,
+      key: "phone-header-board",
+      body: { title: "Shared notes" },
+    });
+    await page.goto(`${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=ian`);
+    const header = page.locator("header.blanco-header");
+    const share = header.getByRole("button", { name: "Share", exact: true });
+    await share.waitFor();
+    await page.screenshot({ path: info.outputPath("phone-share-action.png") });
+    await expect(header.getByRole("status", { name: "Save state" })).toHaveText("Synced");
+    await expect(share.locator("svg")).toBeVisible();
+    const box = await share.boundingBox();
+    expect(box?.width).toBe(size["target.min"]);
+    expect(box?.height).toBe(size["target.min"]);
+    await share.tap();
+    await expect(page.getByRole("dialog", { name: "Share", exact: true })).toBeVisible();
+  });
+});
+
+test("R-29: remote avatars and the canvas cursor name clear the floating phone header", async ({
+  browser,
+  service,
+}, info) => {
+  const room = await membersFixture(service, "phone-presence-header");
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const peer = await join(desktop, service, room, "yuki");
+    const receiver = await join(phone, service, room, "ian");
+    const stage = phone.getByRole("region", { name: "Whiteboard" });
+    await stage.hover({ position: { x: 120, y: 280 } });
+    // The desktop header begins below this point. The same canvas point falls behind the phone pill.
+    const senderStage = desktop.getByRole("region", { name: "Whiteboard" });
+    await senderStage.hover({ position: { x: 160, y: 3 } });
+    const avatar = phone.locator('.blanco-phone-presence [data-blanco-avatar="yuki"]');
+    await expect(avatar).toBeVisible();
+    const header = await phone.locator("header.blanco-header").boundingBox();
+    const button = await avatar.boundingBox();
+    const screen = await stage.boundingBox();
+    if (!header || !button || !screen) throw Error("Missing phone layout");
+
+    const cursor = () => presenceFrom(receiver.received, "yuki").at(-1)?.value?.cursor;
+    const camera = () => presenceFrom(peer.received, "ian").at(-1)?.value?.view;
+    await expect.poll(cursor).toBeTruthy();
+    await expect.poll(camera).toBeTruthy();
+    const point = cursor()!;
+    const view = camera()!;
+    const x = screen.width / 2 + (point.x - view.center.x) * view.zoom;
+    const y = screen.height / 2 + (point.y - view.center.y) * view.zoom;
+    const headerBottom = header.y + header.height;
+    expect(y + screen.y).toBeLessThan(headerBottom);
+    expect(x + screen.x).toBeGreaterThan(header.x);
+    expect(x + screen.x + 40).toBeLessThan(header.x + header.width);
+
+    const rgb = await avatar.evaluate((el) =>
+      getComputedStyle(el).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number),
+    );
+    const overlay = stage.locator(".konvajs-content canvas").last();
+    // The arrow ends at cursor x+18; pixels past +22 can only belong to Yuki's name chip on this empty board.
+    const chipTop = () =>
+      overlay.evaluate(
+        (canvas: HTMLCanvasElement, { x, rgb }) => {
+          const rect = canvas.getBoundingClientRect();
+          const sx = canvas.width / rect.width,
+            sy = canvas.height / rect.height;
+          const left = Math.ceil((x + 22) * sx);
+          const width = Math.max(1, Math.floor(7 * sx));
+          const context = canvas.getContext("2d");
+          if (!context) throw Error("Missing presence canvas context");
+          const pixels = context.getImageData(left, 0, width, canvas.height).data;
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (
+              pixels[i + 3]! >= 220 &&
+              rgb.every((channel, j) => Math.abs(pixels[i + j]! - channel) <= 4)
+            )
+              return rect.y + Math.floor(i / 4 / width) / sy;
+          }
+          return -1;
+        },
+        { x, rgb },
+      );
+    await expect.poll(chipTop).toBeGreaterThanOrEqual(0);
+    await phone.screenshot({ path: info.outputPath("phone-peer-cursor.png") });
+    expect.soft(button.y).toBeGreaterThanOrEqual(headerBottom);
+    await expect.poll(chipTop).toBeGreaterThanOrEqual(headerBottom);
+  } finally {
+    await Promise.all([phone.close(), desktop.close()]);
   }
 });

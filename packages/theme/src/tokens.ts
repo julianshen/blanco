@@ -127,6 +127,8 @@ export const size = {
   "colourPicker.width": 240,
   "colourPicker.planeHeight": 160,
   "colourPicker.swatchTouch": 28,
+  "sheet.createTile": 72,
+  "sheet.handleWidth": 36,
   "sheet.shortHeight": 480,
 } as const;
 

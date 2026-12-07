@@ -60,6 +60,8 @@ export interface StageOptions {
   /** Fires once per rebuild of the scene-derived index, order and transforms. [TASK-41] */
   readonly onIndexBuild?: () => void;
   readonly presence?: StagePresence;
+  /** Screen pixels covered by host chrome at the top of the stage; applies to presence labels only. */
+  readonly presenceTopInset?: () => number;
   readonly onViewport?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onProblem?: (nodeId: string, error: unknown) => void;
   readonly creatorName?: (memberId: string) => string | undefined;
@@ -190,7 +192,13 @@ export function createStage(
   let instantCamera = false;
   const redrawPresence = (): void => {
     if (!disposed && presence)
-      drawPresence(presence.layer, presence.source.read(), index, displayCamera, viewport);
+      drawPresence(
+        presence.layer,
+        presence.source.read(),
+        index,
+        displayCamera,
+        options.presenceTopInset ? { ...viewport, topInset: options.presenceTopInset() } : viewport,
+      );
   };
   const presenceFrames = createFrameLoop(redrawPresence);
   const stopPresence = presence?.source.subscribe(() => {

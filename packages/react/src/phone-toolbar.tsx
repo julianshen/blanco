@@ -1,3 +1,4 @@
+import { nudgeStep } from "@blanco/geometry";
 import { Input } from "./ui/fields";
 import { fitWorkspace, revealWorkspace } from "./workspace-camera";
 import {
@@ -93,6 +94,10 @@ function readPhoneAvailability(editor: Editor) {
     sticky: editor.availability("core.node.create", { type: "core.sticky" }),
     duplicate: editor.availability("core.node.duplicate", { ids }),
     delete: editor.availability("core.node.delete", { ids }),
+    move: editor.availability("core.node.move", {
+      ids,
+      delta: { x: nudgeStep(editor.view().grid), y: 0 },
+    }),
     align: editor.availability("core.arrange.align", { ids, mode: "left" }),
     group: editor.availability("core.group.create", { ids }),
   };
@@ -207,12 +212,19 @@ const titles: Readonly<Record<PhoneMenu, string>> = {
 function MoveBy({
   ids,
   reason,
-  apply,
+  move,
+  close,
 }: {
   readonly ids: readonly Id[];
   readonly reason: string | undefined;
-  readonly apply: (ids: readonly Id[], x: number, y: number) => void;
+  readonly move: (ids: readonly Id[], x: number, y: number) => boolean;
+  readonly close: () => void;
 }): ReactNode {
+  const { editor } = useBoardContext();
+  const distance = useSyncExternalStore(
+    useCallback((listener) => editor.subscribeView(listener), [editor]),
+    () => nudgeStep(editor.view().grid),
+  );
   const [selection] = useState(ids);
   const [dx, setDx] = useState("0");
   const [dy, setDy] = useState("0");
@@ -226,31 +238,55 @@ function MoveBy({
       className="blanco-phone-menu"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!blocked && valid && (x !== 0 || y !== 0)) apply(selection, x, y);
+        if (!blocked && valid && (x !== 0 || y !== 0) && move(selection, x, y)) close();
       }}
     >
-      <label>
-        X offset
-        <Input
-          type="number"
-          step="any"
-          value={dx}
-          onChange={(event) => {
-            setDx(event.currentTarget.value);
-          }}
-        />
-      </label>
-      <label>
-        Y offset
-        <Input
-          type="number"
-          step="any"
-          value={dy}
-          onChange={(event) => {
-            setDy(event.currentTarget.value);
-          }}
-        />
-      </label>
+      <fieldset className="blanco-phone-nudges" disabled={blocked !== undefined}>
+        <legend>
+          Nudge by {distance}
+          {distance === 1 ? "" : " (grid)"}
+        </legend>
+        {(
+          [
+            ["left", ArrowLeft, -1, 0],
+            ["right", ArrowRight, 1, 0],
+            ["up", ArrowUp, 0, -1],
+            ["down", ArrowDown, 0, 1],
+          ] as const
+        ).map(([direction, icon, stepX, stepY]) => (
+          <Button
+            key={direction}
+            aria-label={`Nudge ${direction} by ${String(distance)}`}
+            onClick={() => move(selection, stepX * distance, stepY * distance)}
+          >
+            <Icon icon={icon} />
+          </Button>
+        ))}
+      </fieldset>
+      <div className="blanco-phone-offsets">
+        <label>
+          <span>X offset</span>
+          <Input
+            type="number"
+            step="any"
+            value={dx}
+            onChange={(event) => {
+              setDx(event.currentTarget.value);
+            }}
+          />
+        </label>
+        <label>
+          <span>Y offset</span>
+          <Input
+            type="number"
+            step="any"
+            value={dy}
+            onChange={(event) => {
+              setDy(event.currentTarget.value);
+            }}
+          />
+        </label>
+      </div>
       {blocked && <p role="status">{blocked}</p>}
       <button type="submit" disabled={blocked !== undefined || !valid || (x === 0 && y === 0)}>
         Apply
@@ -317,11 +353,31 @@ function PhoneMenuSheet({
   };
   let entries: ReactNode;
   switch (menu) {
-    case "more":
+    case "more": {
+      const history = (
+        <div className="blanco-phone-tool-grid" role="group" aria-label="History">
+          {(["Undo", "Redo"] as const).map((label) => {
+            const id = `core.history.${label.toLowerCase()}`;
+            const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
+            return (
+              <PhoneToolButton
+                key={id}
+                icon={label === "Undo" ? Undo2 : Redo2}
+                label={label}
+                reason={reasonFor(status)}
+                onClick={() => {
+                  if (run(id, {})) phone.update({ menu: null });
+                }}
+              />
+            );
+          })}
+        </div>
+      );
       entries = (
         <>
           {(canvasTools || insertActions) && (
-            <section className="blanco-phone-menu-group" aria-label="Creation tools">
+            <section className="blanco-phone-menu-group blanco-phone-create" aria-label="Create">
+              <h3>Create</h3>
               <div className="blanco-phone-tool-grid">
                 {canvasTools && (
                   <>
@@ -424,23 +480,8 @@ function PhoneMenuSheet({
               </div>
             </section>
           )}
-          {canvasTools && <PhoneGridView />}
-          <section className="blanco-phone-tool-grid" aria-label="History">
-            {(["Undo", "Redo"] as const).map((label) => {
-              const id = `core.history.${label.toLowerCase()}`;
-              const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
-              return (
-                <PhoneToolButton
-                  key={id}
-                  icon={label === "Undo" ? Undo2 : Redo2}
-                  label={label}
-                  reason={reasonFor(status)}
-                  onClick={() => {
-                    if (run(id, {})) phone.update({ menu: null });
-                  }}
-                />
-              );
-            })}
+          {canvasTools ? <PhoneGridView>{history}</PhoneGridView> : history}
+          <section className="blanco-phone-tool-grid" aria-label="Navigation">
             {canvasTools && (
               <PhoneToolButton
                 icon={BoxSelect}
@@ -527,6 +568,7 @@ function PhoneMenuSheet({
         </>
       );
       break;
+    }
     case "selection":
       entries = selected && (
         <>
@@ -538,6 +580,14 @@ function PhoneMenuSheet({
           >
             Details
           </Button>
+          <PhoneActionButton
+            reason={writeReason ?? reasonFor(availability?.move)}
+            onClick={() => {
+              phone.update({ menu: "move" });
+            }}
+          >
+            Move by
+          </PhoneActionButton>
           <PhoneActionButton
             reason={reasonFor(availability?.duplicate)}
             onClick={() => {
@@ -635,12 +685,13 @@ function PhoneMenuSheet({
       entries = (
         <MoveBy
           ids={ids}
-          reason={writeReason}
-          apply={(selection, x, y) => {
-            if (run("core.node.move", { ids: [...selection], delta: { x, y } })) {
-              phone.update({ menu: null });
-              focusBoard();
-            }
+          reason={writeReason ?? reasonFor(availability?.move)}
+          move={(selection, x, y) =>
+            run("core.node.move", { ids: [...selection], delta: { x, y } })
+          }
+          close={() => {
+            phone.update({ menu: null });
+            focusBoard();
           }}
         />
       );
@@ -688,7 +739,13 @@ function PhoneMenuSheet({
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (escaped.current) opener.current?.focus({ preventScroll: true });
+        if (escaped.current) {
+          const target =
+            menu === "move"
+              ? container.current?.querySelector<HTMLElement>("[data-move-trigger]")
+              : opener.current;
+          target?.focus({ preventScroll: true });
+        }
       }}
       onEscapeKeyDown={(event) => {
         event.preventDefault();
@@ -697,7 +754,7 @@ function PhoneMenuSheet({
         escaped.current = phone.read().menu === null;
       }}
     >
-      <section className="blanco-phone-sheet" data-height="half">
+      <section className="blanco-phone-sheet" data-height="half" data-phone-menu={menu}>
         <header className="blanco-phone-sheet-title">
           <Button
             variant="ghost"
@@ -833,6 +890,7 @@ function PhoneTools({
       ref={root}
       style={style}
       data-keyboard={keyboard}
+      data-moving={state.menu === "move" || undefined}
       data-selection-bar={selectionBar || undefined}
     >
       {state.message && (
@@ -901,7 +959,8 @@ function PhoneTools({
                 Arrange
               </PhoneActionButton>
               <PhoneActionButton
-                reason={ids.length ? undefined : "Select an object to move"}
+                data-move-trigger
+                reason={ids.length ? reasonFor(availability?.move) : "Select an object to move"}
                 onClick={() => {
                   phone.update({ menu: "move" });
                 }}
@@ -1028,6 +1087,7 @@ function PhoneTools({
                 <button
                   type="button"
                   aria-label="More selection actions"
+                  data-move-trigger
                   onClick={() => {
                     phone.update({ menu: "selection" });
                   }}

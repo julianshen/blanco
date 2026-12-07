@@ -6,9 +6,11 @@ export const phoneCss = `
   --phone-space: ${String(size.space["2"])}px;
   --phone-pad: ${String(size.space["3"])}px;
   --phone-radius: ${String(size.radius.xl)}px;
-  --phone-bar-height: calc(
-    var(--phone-target) + 4 * var(--phone-space) + env(safe-area-inset-bottom, 0px)
-  );
+  --phone-fit-width: ${String(size["dock.heightPhone"])}px;
+  --phone-bar-height: calc(${String(size["dock.heightPhone"])}px + 2 * var(--phone-space) + env(safe-area-inset-bottom, 0px));
+}
+[data-blanco-phone] :is(button, a[href], summary, [role="button"], [role="switch"]) {
+  -webkit-tap-highlight-color: ${color["action.primary"]}33;
 }
 [data-blanco-phone] .blanco-header {
   flex-wrap: nowrap;
@@ -69,12 +71,19 @@ export const phoneCss = `
   font-size: ${String(type.title.size)}px;
 }
 .blanco-phone .blanco-phone-dock {
+  inset-inline-start: calc(var(--phone-space) + env(safe-area-inset-left, 0px));
+  inset-inline-end: calc(var(--phone-space) + env(safe-area-inset-right, 0px));
+  inset-block-end: calc(var(--phone-space) + env(safe-area-inset-bottom, 0px));
+  block-size: ${String(size["dock.heightPhone"])}px;
+  padding-block: 0;
+  align-items: center;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 }
 .blanco-phone .blanco-phone-dock > button {
-  block-size: var(--phone-target);
+  position: relative;
+  block-size: ${String(size["dock.heightTouch"])}px;
   display: grid;
   padding-block: 0;
   padding-inline: 2px;
@@ -87,7 +96,9 @@ export const phoneCss = `
   background: ${color["surface.panel"]};
 }
 .blanco-phone-fit {
-  inset-inline-end: max(var(--phone-pad), env(safe-area-inset-right, 0px));
+  inset-inline-end: calc(var(--phone-space) + env(safe-area-inset-right, 0px));
+  inline-size: var(--phone-fit-width);
+  justify-content: center;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -99,18 +110,24 @@ export const phoneCss = `
   border-radius: var(--phone-radius);
 }
 .blanco-phone-selection {
-  inset-inline: max(var(--phone-space), env(safe-area-inset-left, 0px)) max(var(--phone-space), env(safe-area-inset-right, 0px));
+  inset-inline: calc(var(--phone-space) + env(safe-area-inset-left, 0px)) calc(var(--phone-space) + env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+  block-size: ${String(size["dock.heightTouch"])}px;
   display: flex;
   gap: 4px;
   padding: 4px;
   border-radius: var(--phone-radius);
 }
-.blanco-phone-selection > button { flex: 1; }
-.blanco-phone[data-selection-bar="true"] .blanco-phone-fit {
-  /* M10: Fit stays a 44 px target next to the selection bar instead of being hidden. */
-  inset-block-end: calc(var(--phone-bar-height) + var(--phone-target) + 12px);
+/* Allocate space from each label's width before sharing the space left beside Fit. */
+.blanco-phone .blanco-phone-selection > button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+  padding-inline: ${String(size.space["1"])}px;
 }
-.blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu)) {
+.blanco-phone:has(.blanco-phone-fit) .blanco-phone-selection {
+  inset-inline-end: calc(2 * var(--phone-space) + var(--phone-fit-width) + env(safe-area-inset-right, 0px));
+}
+.blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu), [data-short-editor]) {
   inset-block-end: calc(var(--phone-bar-height) + 2 * var(--phone-target) + 16px);
 }
 .blanco-phone :is(button, a, input, textarea, select, summary, [role="button"], [role="option"]) {
@@ -174,7 +191,7 @@ export const phoneCss = `
   display: block;
   border-radius: ${String(size.radius.pill)}px;
   background: ${color["text.secondary"]};
-  width: var(--phone-target);
+  width: ${String(size["sheet.handleWidth"])}px;
   height: ${String(size.space["1"])}px;
 }
 .blanco-phone-sheet-title {
@@ -220,6 +237,30 @@ export const phoneCss = `
   gap: var(--phone-space);
   padding: var(--phone-pad);
 }
+.blanco-phone[data-moving] :is(.blanco-phone-bar, .blanco-phone-fit, .blanco-phone-selection) {
+  display: none;
+}
+.blanco-phone[data-moving] .blanco-phone-sheet {
+  inset-block-end: max(var(--phone-space), env(safe-area-inset-bottom, 0px));
+}
+.blanco-phone-offsets {
+  display: grid;
+  gap: var(--phone-space);
+}
+.blanco-phone-offsets > label {
+  display: grid;
+  gap: var(--phone-space);
+}
+.blanco-phone-offsets input { min-width: 0; width: 100%; }
+.blanco-phone-nudges {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--phone-space);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.blanco-phone-nudges legend { margin-block-end: var(--phone-space); }
 .blanco-phone-menu-group {
   display: grid;
   gap: var(--phone-space);
@@ -378,8 +419,26 @@ export const phoneCss = `
 }
 .blanco-phone-shapes { display: grid; gap: var(--phone-space); }
 .blanco-phone-shapes[open] > .blanco-phone-tool-grid { grid-column: 1 / -1; }
-.blanco-phone-view h3 { font-size: ${String(type.bodyStrong.size)}px; margin: 0; }
-.blanco-phone-view [role="group"] {
+.blanco-phone-create > .blanco-phone-tool-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.blanco-phone-create > .blanco-phone-tool-grid > .blanco-phone-tool,
+.blanco-phone-create > .blanco-phone-tool-grid > .blanco-phone-insert-action,
+.blanco-phone-create .blanco-phone-shapes > summary {
+  box-sizing: border-box;
+  block-size: ${String(size["sheet.createTile"])}px;
+  padding-inline: ${String(size.space["1"])}px;
+}
+.blanco-phone-create .blanco-phone-tool:has(.blanco-phone-tool-reason) {
+  block-size: auto;
+  min-block-size: ${String(size["sheet.createTile"])}px;
+}
+.blanco-phone-create .blanco-phone-tool-label, .blanco-phone-create .blanco-phone-insert-action > button {
+  font-size: ${String(type.dockLabel.size)}px; line-height: ${String(type.dockLabel.lineHeight)};
+  font-weight: ${String(type.dockLabel.weight)};
+}
+.blanco-phone-create .blanco-phone-shapes[open] { grid-column: 1 / -1; }
+.blanco-phone-create .blanco-phone-shapes[open] > .blanco-phone-tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.blanco-phone-create h3, .blanco-phone-view h3 { font-size: ${String(type.bodyStrong.size)}px; margin: 0; }
+.blanco-phone-view .blanco-phone-grid-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
@@ -389,7 +448,7 @@ export const phoneCss = `
   border-radius: ${String(size.radius.md)}px;
   background: ${color["surface.sunken"]};
 }
-.blanco-phone-view [role="group"] > button {
+.blanco-phone-view .blanco-phone-grid-options > button {
   min-height: var(--phone-target);
   border: 0;
   border-radius: ${String(size.radius.sm)}px;
@@ -469,10 +528,21 @@ export const phoneCss = `
 .blanco-phone .blanco-phone-dock > button:is([aria-pressed="true"], [aria-expanded="true"]) {
   border: 0;
   background: ${color["surface.primarySubtle"]};
-  color: ${color["text.link"]};
+  color: ${color["action.primary"]};
+}
+.blanco-phone .blanco-phone-dock > button:is([aria-pressed="true"], [aria-expanded="true"]) .blanco-ui-icon { color: ${color["action.primary"]}; }
+.blanco-phone .blanco-phone-dock > button:is([aria-pressed="true"], [aria-expanded="true"])::after {
+  content: "";
+  position: absolute;
+  inset-block-end: ${String(size.space["1"])}px;
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: ${String(size.space["5"])}px;
+  block-size: ${String(size["selection.outline"])}px;
+  border-radius: ${String(size.radius.pill)}px;
+  background: ${color["action.primary"]};
 }
 @media (height < 500px) and (orientation: landscape) {
-  [data-blanco-phone] { --phone-bar-height: calc(var(--phone-target) + 18px + env(safe-area-inset-bottom, 0px)); }
   .blanco-phone-bar { padding: 4px; }
   .blanco-phone-sheet:not([data-height="peek"]) {
     max-height: calc(var(--phone-visual-height) - var(--phone-bar-height));
@@ -480,5 +550,14 @@ export const phoneCss = `
   .blanco-phone[data-keyboard="true"] .blanco-phone-sheet {
     max-height: var(--phone-visual-height);
   }
+}
+.blanco-phone .blanco-phone-sheet[data-phone-menu="more"] {
+  max-height: calc(min(100%, var(--phone-visual-height)) - var(--phone-bar-height) - ${String(size["header.height"])}px - 2 * var(--phone-space) - env(safe-area-inset-top, 0px) - var(--phone-notice-clearance, 0px));
+}
+.blanco-phone .blanco-phone-sheet[data-short-editor] {
+  height: min(100%, var(--phone-visual-height));
+  max-height: min(100%, var(--phone-visual-height));
+  inset-block-end: var(--phone-keyboard);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
 }
 `;

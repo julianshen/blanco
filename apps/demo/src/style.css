@@ -83,6 +83,23 @@ body,
   font-weight: var(--blanco-button-weight);
   cursor: pointer;
 }
+.blanco-header .demo-header-primary > svg {
+  display: none;
+}
+[data-blanco-phone] .blanco-header .demo-header-primary {
+  display: grid;
+  place-items: center;
+  inline-size: var(--blanco-ui-target);
+  block-size: var(--blanco-ui-target);
+  padding: 0;
+  border-radius: 50%;
+}
+[data-blanco-phone] .blanco-header .demo-header-primary > svg {
+  display: block;
+}
+[data-blanco-phone] .blanco-header .demo-header-primary > span {
+  display: none;
+}
 .demo-header-primary.demo-local-export {
   background: transparent;
   color: inherit;

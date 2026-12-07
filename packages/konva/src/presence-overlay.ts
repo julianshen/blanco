@@ -19,6 +19,7 @@ export interface StagePresence {
 }
 
 export interface PresenceViewport {
+  readonly topInset?: number;
   readonly width: number;
   readonly height: number;
 }
@@ -45,10 +46,18 @@ const overlaps = (
   a.y < b.y + b.height + gap &&
   a.y + a.height + gap > b.y;
 
-const clampCoord = (value: number, extent: number, limit: number, margin: number): number => {
+const clampCoord = (
+  value: number,
+  extent: number,
+  limit: number,
+  margin: number,
+  inset = 0,
+): number => {
   if (limit <= 0) return value;
-  const min = limit > margin * 2 + extent ? margin : 0;
-  const max = Math.max(min, limit - (limit > margin * 2 + extent ? margin : 0) - extent);
+  const start = Math.max(0, Math.min(inset, limit - extent));
+  const gap = limit - start > margin * 2 + extent ? margin : 0;
+  const min = start + gap;
+  const max = Math.max(min, limit - gap - extent);
   return Math.max(min, Math.min(max, value));
 };
 
@@ -97,7 +106,7 @@ export function drawPresence(
   const placeTag = (at: Point, text: string, fill: string, above = false): void => {
     const { label, width, height } = makeChip(text, fill, color["text.onPrimary"], "presence-chip");
     const x = clampCoord(at.x, width, view.width, margin);
-    let y = clampCoord(above ? at.y - height : at.y, height, view.height, margin);
+    let y = clampCoord(above ? at.y - height : at.y, height, view.height, margin, view.topInset);
 
     let rootHit: PlacedChip | undefined;
     let stackDepth = 1;
@@ -136,7 +145,7 @@ export function drawPresence(
           "presence-overflow",
         );
         const bx = clampCoord(rootHit.x + rootHit.width + gap, badge.width, view.width, margin);
-        const by = clampCoord(rootHit.y, badge.height, view.height, margin);
+        const by = clampCoord(rootHit.y, badge.height, view.height, margin, view.topInset);
         badge.label.position({ x: bx, y: by });
         rootHit.overflowLabel = badge.label;
         layer.add(badge.label);

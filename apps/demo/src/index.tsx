@@ -1,3 +1,4 @@
+import { Download } from "lucide-react";
 import {
   collectRuleSet,
   type Camera,
@@ -16,7 +17,7 @@ import {
 import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor, type GridPreferenceStore } from "@blanco/react";
 import type { Session } from "@blanco/session";
-import { color, font } from "@blanco/theme";
+import { color, font, size } from "@blanco/theme";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -583,13 +584,19 @@ function Demo({
           <button
             ref={exportTrigger}
             className="demo-header-primary demo-local-export"
+            aria-label="Export"
             type="button"
             onClick={() => {
               if (fileAction === "picture") setFileAction(undefined);
               else openFileAction("picture", exportTrigger.current);
             }}
           >
-            Export
+            <Download
+              aria-hidden="true"
+              size={size["icon.size"]}
+              strokeWidth={size["icon.stroke"]}
+            />
+            <span>Export</span>
           </button>
         }
         dismissPrimaryPanel={() => {

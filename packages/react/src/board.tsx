@@ -18,6 +18,7 @@ import { color, font, size, type as typography } from "@blanco/theme";
 import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
+import { boardElements } from "./board-dom";
 import { editableNode, EDIT_TEXT_ID, TEXT_TOOL_ID } from "./canvas-editing";
 import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
@@ -359,6 +360,21 @@ function Canvas({
       ...(presence
         ? {
             presence,
+            ...(phoneLayout
+              ? {
+                  presenceTopInset: () => {
+                    const board = element.closest<HTMLElement>("[data-blanco-board]");
+                    const header = boardElements(board, ".blanco-header")[0];
+                    return header
+                      ? Math.max(
+                          0,
+                          header.getBoundingClientRect().bottom -
+                            element.getBoundingClientRect().top,
+                        )
+                      : 0;
+                  },
+                }
+              : {}),
             onViewport: (viewport) => {
               presence.viewport(viewport);
             },

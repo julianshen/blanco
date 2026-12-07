@@ -131,10 +131,18 @@ export const chromeCss = `
 .blanco-document-kind { color: ${color["text.secondary"]}; font-size: ${String(type.caption.size)}px; }
 .blanco-header-actions .blanco-header-search { padding: 0; }
 [data-blanco-board][data-blanco-phone] .blanco-header {
+  /* Keep space for host content in normal flow. Full-board canvases can extend beneath the pill. */
+  position: relative;
+  inset-block-start: calc(${String(size.space["2"])}px + env(safe-area-inset-top, 0px));
+  margin-block-end: calc(${String(size.space["2"] * 2)}px + env(safe-area-inset-top, 0px));
+  margin-inline-start: calc(${String(size.space["2"])}px + env(safe-area-inset-left, 0px));
+  margin-inline-end: calc(${String(size.space["2"])}px + env(safe-area-inset-right, 0px));
   flex-wrap: nowrap;
-  padding-block: 0;
-  min-block-size: calc(${String(size["header.height"])}px + env(safe-area-inset-top, 0px));
-  padding-block-start: env(safe-area-inset-top, 0px);
+  padding: 0 ${String(size.space["1"])}px;
+  min-block-size: ${String(size["header.height"])}px;
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.pill)}px;
+  box-shadow: ${shadow.float};
 }
 [data-blanco-phone] .blanco-header-logo {
   block-size: ${String(size["target.min"])}px;
@@ -154,9 +162,7 @@ export const chromeCss = `
 }
 [data-blanco-phone] .blanco-header-actions .blanco-save { min-inline-size: 0; }
 [data-blanco-phone] .blanco-header-actions .blanco-save {
-  inline-size: var(--blanco-ui-target);
-  min-inline-size: var(--blanco-ui-target);
-  max-inline-size: var(--blanco-ui-target);
+  inline-size: ${String(size.space["2"])}px;
   padding: 0;
   justify-content: center;
   background: transparent;
@@ -176,7 +182,7 @@ export const chromeCss = `
 .blanco-save > span { overflow: hidden; text-overflow: ellipsis; }
 .blanco-phone-presence {
   position: absolute;
-  inset-block-start: calc(${String(size["header.height"])}px + env(safe-area-inset-top, 0px) + ${String(size.space["2"])}px);
+  inset-block-start: calc(${String(size["header.height"])}px + env(safe-area-inset-top, 0px) + ${String(size.space["2"] * 2)}px);
   inset-inline-end: ${String(size.space["3"])}px;
   z-index: 3;
 }
@@ -233,6 +239,11 @@ export const chromeCss = `
 .blanco-dock {
   inset-inline-start: 50%;
   transform: translateX(-50%);
+}
+[data-blanco-tablet] .blanco-dock {
+  box-sizing: border-box;
+  block-size: ${String(size["dock.heightTouch"])}px;
+  padding-block: 0;
 }
 @media (${String(breakpoint.tablet.min)}px <= width < ${String(breakpoint.tablet.min + 240)}px) {
   .blanco-dock {
