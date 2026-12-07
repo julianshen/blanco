@@ -196,5 +196,6 @@ export type SceneDefect = (typeof SCENE_DEFECTS)[number];
 /** Display name for a frame without a stored title. [R-29 §3.3] */
 export const UNTITLED_SECTION = "Untitled section";
 export function sectionDisplayTitle(title: string | undefined): string {
-  return title?.length ? title : UNTITLED_SECTION;
+  const trimmed = title?.trim();
+  return trimmed?.length ? trimmed : UNTITLED_SECTION;
 }

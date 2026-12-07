@@ -1,5 +1,5 @@
 import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
-import { ROLES } from "@blanco/model";
+import { ROLES, sectionDisplayTitle } from "@blanco/model";
 import type { Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
@@ -400,7 +400,7 @@ export function ExportDialog({
                   setSection(n.id);
                 }}
               >
-                {n.texts["title"]?.trim() ? n.texts["title"] : "Untitled section"}
+                {sectionDisplayTitle(n.texts["title"])}
               </Button>
             ))}
           </div>

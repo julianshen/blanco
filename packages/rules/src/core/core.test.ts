@@ -385,7 +385,7 @@ describe("guideline v2 §3.2 and §3.3", () => {
   });
 });
 
-it("R-29 hard rule 10: a raw section add or pose write cannot introduce rotation", () => {
+it("R-29 hard rule 10: Undo restores a deleted legacy section and an existing section cannot change angle", () => {
   const rules = createRuleSet({ shapes: coreShapes, rules: [coreRules] });
   if (!rules.ok) throw new Error(rules.problem.message);
   const n = makeNode("core.section", "s");
@@ -398,20 +398,30 @@ it("R-29 hard rule 10: a raw section add or pose write cannot introduce rotation
     readPrivate: () => undefined,
   };
   const env = { requestId: "section" };
-  expect(
-    runTransaction(rules.value, {
-      context: { ...context, scene: makeScene() },
-      env,
-      ops: [{ op: "node.add", node: rotated }],
-    }),
-  ).toMatchObject({ ok: false });
+  const original = makeScene([rotated]);
+  const deleted = runTransaction(rules.value, {
+    context: { ...context, scene: original },
+    env,
+    ops: [{ op: "node.remove", id: rotated.id }],
+  });
+  if (!deleted.ok) throw new Error(deleted.problem.message);
+  expect(deleted.value.applied.scene.nodes).toEqual([]);
+  const restored = runTransaction(rules.value, {
+    context: { ...context, scene: deleted.value.applied.scene },
+    env,
+    ops: deleted.value.applied.inverse,
+  });
+  expect(restored).toMatchObject({ ok: true, value: { applied: { scene: original } } });
   expect(
     runTransaction(rules.value, {
       context,
       env,
       ops: [{ op: "node.place", parentId: null, order: n.order, id: n.id, pose: rotated.pose }],
     }),
-  ).toMatchObject({ ok: false });
+  ).toMatchObject({
+    ok: false,
+    problem: { code: "RULE_VIOLATION", message: "Sections cannot rotate" },
+  });
   expect(
     runTransaction(rules.value, {
       context: { ...context, scene: makeScene([rotated]) },

@@ -50,8 +50,7 @@ export function useSectionScene(editor: Editor): Scene {
 }
 
 export function sectionName(node: SceneNode): string {
-  const title = node.texts["title"]?.trim();
-  return sectionDisplayTitle(title);
+  return sectionDisplayTitle(node.texts["title"]);
 }
 
 function rowLabel(editor: Editor, item: SceneNode | SceneEdge): string {

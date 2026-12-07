@@ -1,5 +1,5 @@
 import { distancePointToSegment } from "@blanco/geometry";
-import { canvasMetrics, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
+import { canvasMetrics, sectionDisplayTitle, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
@@ -479,7 +479,8 @@ const coreSection: ShapeDefinition = {
     },
     ports: () => [],
   },
-  accessibleName: (node) => formatAccessibleName("Section", node.texts["title"]),
+  accessibleName: (node) =>
+    formatAccessibleName("Section", sectionDisplayTitle(node.texts["title"])),
   fieldAccess: () => "writable",
 };
 
