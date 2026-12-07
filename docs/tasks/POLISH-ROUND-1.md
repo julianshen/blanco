@@ -35,3 +35,49 @@ canvas pixel reads poll (`expect.poll`); mutation-test each behaviour; full gate
 `--retries`; colours and sizes only from `@blanco/theme`. TASK-131 also passes the 10,000-object
 frame-time check (`tools/perf`, A-09). Deliver a patch against current `main` plus a report in
 `docs/tasks/reports/`. No commits.
+
+## Status (2026-12-07)
+
+TASK-132 (`b78f7fc`), TASK-133a (`c503b47`) and TASK-133b (`daf1d4a`) are committed; CI is green
+on `daf1d4a`. TASK-131 is in its second review.
+
+## Hands-on reviewer checklist
+
+The review that closes this round re-scores Blanco against Miro and FigJam (Chromium, 1440 × 900
+and 390 × 844, real mouse, keyboard and touch emulation). In addition to the guideline v2 §8
+gates and the open review 4 items, it checks:
+
+- **Long pen stroke.** Draw a stroke of several seconds on the 10,000-object fixture: the live
+  stroke keeps up with the pointer, and pan stays smooth after it is committed. Record the
+  stroke's stored point count.
+- **Pen tap.** A single tap with Pen active leaves a dot (Miro and FigJam do), or the report
+  states that it creates nothing.
+- **Large PNG export.** Export a board whose PNG is wide but under 16,384 px per side, at the
+  largest scale offered. Safari and iOS limit a canvas by area (about 16.7 million pixels; not
+  verified here), so note whether the export succeeds or names the limit. Physical Safari is not
+  verified on Chromium.
+- **Remote drag in progress.** With two editors on a shared board, one drags a sticky without
+  releasing: say whether the other sees the object move, a presence hint, or nothing until
+  release. Only the release may create a transaction (hard rule 6).
+- **Sticky shadows at full detail.** Pan a dense area of stickies at 100% and compare smoothness
+  with compact detail.
+- **TASK-133b leftovers.** In phone More tools, the Undo tile touches the "Snap to grid" row, and
+  the disabled Redo has no tile fill, so the history row looks uneven.
+
+## Polish round 2 (planned)
+
+Starts after the hands-on review. Same rules as round 1.
+
+| Item                | Change                                                                                                                                                                                                                                                                                                                                                                             | Packages                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| N15                 | Obstacle-avoiding connector routing                                                                                                                                                                                                                                                                                                                                                | `editor`                         |
+| Pen point thinning  | The pen stores every pointer-move point (`packages/react/src/chrome-actions.ts`, `penTool`). Thin the stroke once on commit with a pure, unit-tested function in `packages/geometry` (distance threshold or Ramer–Douglas–Peucker in canvas units, independent of zoom), so one gesture is still one transaction with fewer points. Canvas and SVG output must still match (§3.2). | `geometry`, `react`              |
+| Pen live preview    | The preview rebuilds the whole point list on every move, so a long stroke costs quadratic time. Append to the preview incrementally.                                                                                                                                                                                                                                               | `react`, `konva`                 |
+| Pen tap             | A tap with Pen creates nothing today (a stroke needs two distinct points). A tap leaves a round dot, as in Miro and FigJam; exported as the dot path TASK-131 added.                                                                                                                                                                                                               | `react`, `export`                |
+| PNG area limit      | `packages/export/src/png.ts` checks 16,384 px per side only. Also check total area against the strictest supported browser, or render in tiles, and name the limit in the export dialog before the user exports.                                                                                                                                                                   | `export`, `apps/demo`            |
+| Remote drag preview | Depending on the reviewer's finding: show another member's in-progress drag through presence (never the transaction stream), throttled and expiring, so collaborators see motion before the commit.                                                                                                                                                                                | `shared-client`, `konva`, server |
+
+Source for the pen, export and drag items: the Konva sandbox examples (Free Drawing, Canvas
+Editor, Multiplayer Whiteboard, Infinite Canvas, Window Frame Designer; `konvajs/site`,
+`content/docs/sandbox/`), reviewed 2026-12-07. Blanco's wheel zoom, grid layers and transaction
+model already go beyond those examples; nothing there replaces them.
