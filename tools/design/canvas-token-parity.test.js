@@ -84,7 +84,7 @@ it("R-29: text sizing, painting and SVG use the text inset", () => {
 });
 
 it("R-29: a theme border contrast change applies to sticky paint and export", () => {
-  const node = { ...base, type: "core.sticky", props: { color: "yellow" } };
+  const node = { ...base, type: "core.sticky", props: { color: "#808080" } };
   expect(nodePaint(node, "full")[0].attrs.strokeEnabled).toBe(true);
   expect(svg(node)).toMatch(/<rect[^>]*stroke-width="1"/u);
 });
