@@ -53,13 +53,19 @@ async function stickyCenter(
     const node = window.__blancoTest?.snapshot().nodes[0];
     const stage = document.querySelector("[data-blanco-stage]");
     const cam = window.__blancoTest?.camera();
-    if (!node || !stage || !cam) return null;
+    const shapes = document.querySelectorAll("[data-blanco-stage] .konvajs-content canvas")[0];
+    if (!node || !stage || !cam || !(shapes instanceof HTMLCanvasElement)) return null;
     const box = stage.getBoundingClientRect();
-    if (box.width <= 0 || box.height <= 0) return null;
-    return {
-      x: box.x + (node.pose.x + node.pose.w / 2) * cam.zoom + cam.offsetX,
-      y: box.y + (node.pose.y + node.pose.h / 2) * cam.zoom + cam.offsetY,
-    };
+    if (box.width <= 0 || box.height <= 0 || shapes.width <= 0 || shapes.height <= 0) return null;
+    const x = (node.pose.x + node.pose.w / 2) * cam.zoom + cam.offsetX;
+    const y = (node.pose.y + node.pose.h / 2) * cam.zoom + cam.offsetY;
+    const dpr = shapes.width / box.width;
+    const px = shapes
+      .getContext("2d")
+      ?.getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data;
+    // Wait until Konva has painted the sticky at the projected coordinates (index is populated).
+    if (!px || (px[3] ?? 0) <= 200) return null;
+    return { x, y };
   });
 }
 
