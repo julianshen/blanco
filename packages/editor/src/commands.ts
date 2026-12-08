@@ -205,14 +205,18 @@ function computeFitTargetBounds(
   return unionBounds(boxes);
 }
 
-function frameCamera(context: CommandContext, id: Id): Camera | null {
+function frameCamera(
+  context: CommandContext,
+  id: Id,
+  maxZoom: number = canvasMetrics.zoomMax,
+): Camera | null {
   const { viewport } = context;
   if (!viewport || viewport.width <= 0 || viewport.height <= 0) return null;
   const scene = context.session.snapshot().scene;
   const byId = new Map(scene.nodes.map((node) => [node.id, node]));
   const node = byId.get(id);
   const bounds = node && nodeWorldBounds(context, node, byId);
-  if (bounds) return fitCamera(bounds, viewport, 1);
+  if (bounds) return fitCamera(bounds, viewport, maxZoom);
   const center = searchTargetCenter(scene, id, (type) => context.shape(type));
   if (!center) return null;
   const { zoom } = context.view.camera;
@@ -470,7 +474,7 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input) || typeof input["id"] !== "string")
           return validationError("Frame requires an object ID");
         const id = input["id"];
-        const camera = frameCamera(context, id);
+        const camera = frameCamera(context, id, 1);
         if (!camera || !validCamera(camera)) return validationError("Object cannot be framed");
         context.setView({ camera, selection: [id] });
         return { ok: true, value: { affected: [] } };
