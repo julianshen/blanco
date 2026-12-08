@@ -59,9 +59,9 @@ test("N7: outline Move to frame lands in free space inside the frame", async ({ 
     .poll(async () => (await state(page)).scene.nodes.find(({ id }) => id === rect.id)!.parentId)
     .toBe(section.id);
   const moved = (await state(page)).scene.nodes.find(({ id }) => id === rect.id)!;
-  // Inside the frame (the pose is frame-local), below its title strip, clear of the member.
+  // Inside the frame (the pose is frame-local), inset from edges, clear of the member.
   expect(moved.pose.x).toBeGreaterThanOrEqual(0);
-  expect(moved.pose.y).toBeGreaterThanOrEqual(32);
+  expect(moved.pose.y).toBeGreaterThanOrEqual(16);
   expect(moved.pose.x + moved.pose.w).toBeLessThanOrEqual(section.pose.w);
   expect(moved.pose.y + moved.pose.h).toBeLessThanOrEqual(section.pose.h);
   for (const member of (await state(page)).scene.nodes.filter(

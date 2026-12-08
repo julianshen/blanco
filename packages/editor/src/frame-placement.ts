@@ -42,10 +42,10 @@ function place(
 ): { x: number; y: number; height?: number } {
   const width = subject.maxX - subject.minX;
   const height = subject.maxY - subject.minY;
-  const { inset, gap, titleBand } = frameMetrics;
+  const { inset, gap } = frameMetrics;
   const content = {
     minX: inset,
-    minY: titleBand + inset,
+    minY: inset,
     maxX: frame.w - inset,
     maxY: frame.h - inset,
   };
@@ -65,7 +65,7 @@ function place(
   const freeRows = occupied
     .map(({ maxY }) => Math.max(content.minY, maxY + gap))
     .sort((a, b) => a - b);
-  const rows = new Set([...memberRows, content.minY, ...freeRows]);
+  const rows = [...new Set([...memberRows, content.minY, ...freeRows])].sort((a, b) => a - b);
   const ordered = [...occupied].sort((a, b) => a.minX - b.minX);
   for (const y of rows) {
     if (y + height > content.maxY) continue;

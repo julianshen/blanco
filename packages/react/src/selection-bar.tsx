@@ -24,6 +24,7 @@ import { useSelectionPlacement, type Area } from "./floating-placement";
 import { CONNECTOR } from "./connector-gesture";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
+import { revealWorkspace } from "./workspace-camera";
 import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
@@ -655,10 +656,14 @@ export function SelectionBar(): ReactNode {
                 !available.available,
                 () => {
                   returnToStage.current = true;
-                  announce(
-                    `Moved to ${sectionName(section)}`,
-                    editor.execute(MOVE_TO_FRAME, input, "menu"),
-                  );
+                  const result = editor.execute(MOVE_TO_FRAME, input, "menu");
+                  announce(`Moved to ${sectionName(section)}`, result);
+                  if (result.ok) {
+                    const board = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+                    requestAnimationFrame(() => {
+                      revealWorkspace(editor, board, input.id);
+                    });
+                  }
                 },
                 available.available ? undefined : available.reason,
               );

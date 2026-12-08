@@ -35,7 +35,7 @@ import {
 import { Button, Icon, type Glyph } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import type { Availability, Editor } from "@blanco/editor";
-import type { Id, JsonValue, Scene, SceneNode } from "@blanco/model";
+import { canvasMetrics, type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
   useCallback,
@@ -334,6 +334,10 @@ function PhoneMenuSheet({
   readonly pluginTools: NonNullable<PhoneToolbarProps["phonePluginTools"]>;
 }): ReactNode {
   const search = useSearchState();
+  const zoom = useSyncExternalStore(
+    (listener) => editor.subscribeView(listener),
+    () => editor.view().camera.zoom,
+  );
   const sections = useSections();
   const mode = phone.read().mode;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -525,6 +529,7 @@ function PhoneMenuSheet({
               <PhoneToolButton
                 icon={ZoomIn}
                 label="Zoom in"
+                reason={zoom >= canvasMetrics.zoomMax ? "At maximum zoom" : undefined}
                 onClick={() => {
                   run("core.view.zoom", { factor: zoomInFactor });
                 }}
@@ -532,6 +537,7 @@ function PhoneMenuSheet({
               <PhoneToolButton
                 icon={ZoomOut}
                 label="Zoom out"
+                reason={zoom <= canvasMetrics.zoomMin ? "At minimum zoom" : undefined}
                 onClick={() => {
                   run("core.view.zoom", { factor: 1 / zoomInFactor });
                 }}

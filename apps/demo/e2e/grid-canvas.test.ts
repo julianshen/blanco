@@ -137,13 +137,10 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
   await expect(page.getByLabel("Zoom level")).toHaveText("50%");
 
   await page.evaluate(() => {
-    window.__blancoTest?.execute("core.view.zoom", { factor: 256, at: { x: 0, y: 0 } });
+    window.__blancoTest?.execute("core.view.zoom", { factor: 8, at: { x: 0, y: 0 } });
   });
-  await expect(grid(page)).toHaveCSS("background-size", "2048px 2048px");
-  const bounds = await stage(page).boundingBox();
-  await expect.poll(() => grid(page).boundingBox()).toEqual(bounds);
-  await expect(major(page)).toHaveCSS("transform", "none");
-  await expect.poll(() => major(page).boundingBox()).toEqual(bounds);
+  await expect(page.getByLabel("Zoom level")).toHaveText("400%");
+  await expect(grid(page)).toHaveCSS("background-size", "64px 64px");
   const expectedPhase = () =>
     page.evaluate(() => {
       const { offsetX, offsetY, zoom } = window.__blancoTest!.camera();
@@ -152,7 +149,7 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
     });
   await expect.poll(() => origin(page, major(page))).toEqual(await expectedPhase());
   await page.evaluate(() => {
-    window.__blancoTest!.execute("core.view.zoom", { factor: 1 / 128, at: { x: 0, y: 0 } });
+    window.__blancoTest!.execute("core.view.zoom", { factor: 1 / 4, at: { x: 0, y: 0 } });
   });
   await expect(major(page)).not.toHaveCSS("transform", "none");
   await expect.poll(() => origin(page, major(page))).toEqual(await expectedPhase());

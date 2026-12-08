@@ -58,11 +58,11 @@ test("M4: Move to frame places the object in the content area with a gap from me
     )
     .toBe(section.id);
   const moved = (await state(page)).scene.nodes.find(({ type }) => type === "core.rect")!;
-  // The pose is section-local: inside the content area (below the title band, inset from the
-  // frame edges) with at least a 24-unit gap from the member.
+  // The pose is section-local: inside the content area (inset from the frame edges, no empty
+  // title band) with at least a 24-unit gap from the member.
   const member = (await state(page)).scene.nodes.find(({ type }) => type === "core.sticky")!;
   expect(moved.pose.x).toBeGreaterThanOrEqual(16);
-  expect(moved.pose.y).toBeGreaterThanOrEqual(48);
+  expect(moved.pose.y).toBeGreaterThanOrEqual(16);
   expect(moved.pose.x + moved.pose.w).toBeLessThanOrEqual(640 - 16);
   expect(moved.pose.y + moved.pose.h).toBeLessThanOrEqual(420 - 16);
   const gapOverlap =
@@ -71,5 +71,5 @@ test("M4: Move to frame places the object in the content area with a gap from me
     moved.pose.y < member.pose.y + member.pose.h + 24 &&
     member.pose.y - 24 < moved.pose.y + moved.pose.h;
   expect(gapOverlap).toBe(false);
-  expect(moved.pose.y).toBe(member.pose.y);
+  expect(moved.pose.y).toBe(16);
 });

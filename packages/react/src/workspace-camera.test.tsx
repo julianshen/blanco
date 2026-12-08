@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { createEditor } from "@blanco/editor";
+import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
+import { revealWorkspace } from "./workspace-camera";
+
+describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
+  it("pans vertically just enough to bring a moved object above the dock while preserving zoom", () => {
+    const moved = makeNode("moved", {
+      type: "core.sticky",
+      pose: { x: 200, y: 760, w: 160, h: 120, r: 0 },
+    });
+    const fake = createFakeSession({ scene: makeScene([moved]) });
+    const editor = createEditor(fake.session, { plugins: [], newId: () => "n" });
+    editor.setViewport({ width: 1200, height: 900 });
+    editor.execute(
+      "core.view.set",
+      { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: ["moved"] },
+      "host",
+    );
+
+    const board = document.createElement("div");
+    board.setAttribute("data-blanco-board", "");
+    const stage = document.createElement("div");
+    stage.setAttribute("data-blanco-stage", "");
+    Object.defineProperty(stage, "clientWidth", { value: 1200 });
+    Object.defineProperty(stage, "clientHeight", { value: 900 });
+    vi.spyOn(stage, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 1200,
+      bottom: 900,
+      width: 1200,
+      height: 900,
+      toJSON: () => ({}),
+    });
+    const dock = document.createElement("div");
+    dock.className = "blanco-dock";
+    vi.spyOn(dock, "getClientRects").mockReturnValue([
+      { x: 400, y: 820, left: 400, top: 820, right: 800, bottom: 884, width: 400, height: 64 },
+    ] as unknown as DOMRectList);
+    vi.spyOn(dock, "getBoundingClientRect").mockReturnValue({
+      x: 400,
+      y: 820,
+      left: 400,
+      top: 820,
+      right: 800,
+      bottom: 884,
+      width: 400,
+      height: 64,
+      toJSON: () => ({}),
+    });
+    board.append(stage, dock);
+    document.body.append(board);
+
+    revealWorkspace(editor, board, "moved");
+    const cam = editor.view().camera;
+    expect(cam.zoom).toBe(1);
+    expect(cam.offsetX).toBe(0);
+    // Moved bottom (760 + 120 = 880) must now be <= dock top (820).
+    expect(880 + cam.offsetY).toBeLessThanOrEqual(820);
+    board.remove();
+    editor.dispose();
+  });
+});

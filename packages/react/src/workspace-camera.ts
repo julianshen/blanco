@@ -259,18 +259,44 @@ export function revealWorkspace(
   }
   if (!bounds) return;
   const { camera, selection } = editor.view();
+  const screenLeft = bounds.minX * camera.zoom + camera.offsetX;
+  const screenRight = bounds.maxX * camera.zoom + camera.offsetX;
+  const screenTop = bounds.minY * camera.zoom + camera.offsetY;
+  const screenBottom = bounds.maxY * camera.zoom + camera.offsetY;
   if (
-    bounds.minX * camera.zoom + camera.offsetX >= 0 &&
-    bounds.maxX * camera.zoom + camera.offsetX <= area.right &&
-    bounds.minY * camera.zoom + camera.offsetY >= area.top &&
-    bounds.maxY * camera.zoom + camera.offsetY <= area.bottom
+    screenLeft >= 0 &&
+    screenRight <= area.right &&
+    screenTop >= area.top &&
+    screenBottom <= area.bottom
   )
     return;
-  const fitted = fitCamera(
-    bounds,
-    { width: area.right, height: area.bottom - area.top },
-    restored ? 1 : camera.zoom,
-  );
+  const objW = screenRight - screenLeft;
+  const objH = screenBottom - screenTop;
+  const availW = area.right;
+  const availH = area.bottom - area.top;
+  if (id && objW <= availW && objH <= availH) {
+    const padX = Math.min(16, (availW - objW) / 2);
+    const padY = Math.min(16, (availH - objH) / 2);
+    const offsetX =
+      screenLeft < padX
+        ? camera.offsetX + (padX - screenLeft)
+        : screenRight > area.right - padX
+          ? camera.offsetX - (screenRight - (area.right - padX))
+          : camera.offsetX;
+    const offsetY =
+      screenTop < area.top + padY
+        ? camera.offsetY + (area.top + padY - screenTop)
+        : screenBottom > area.bottom - padY
+          ? camera.offsetY - (screenBottom - (area.bottom - padY))
+          : camera.offsetY;
+    editor.execute(
+      "core.view.set",
+      { camera: { zoom: camera.zoom, offsetX, offsetY }, selection: [...selection] },
+      "menu",
+    );
+    return;
+  }
+  const fitted = fitCamera(bounds, { width: availW, height: availH }, restored ? 1 : camera.zoom);
   editor.execute(
     "core.view.set",
     {

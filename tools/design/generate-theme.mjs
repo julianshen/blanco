@@ -50,6 +50,8 @@ export async function renderCanvasMetrics(tokens) {
   const metrics = {
     penTension: tokens.size["pen.tension"].value,
     smallSelectionThreshold: tokens.size["selection.smallThreshold"].value,
+    zoomMin: tokens.size["camera.zoomMin"].value,
+    zoomMax: tokens.size["camera.zoomMax"].value,
   };
   return prettier.format(
     "// Generated from docs/design/tokens.json. Do not edit.\nexport const canvasMetrics = " +

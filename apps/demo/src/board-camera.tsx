@@ -1,5 +1,19 @@
+import { clampCamera, type Camera } from "@blanco/editor";
 import { useEditor, revealWorkspace } from "@blanco/react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+
+function storedCamera(value: unknown): Camera | null {
+  if (!value || typeof value !== "object") return null;
+  const { zoom, offsetX, offsetY } = value as Record<string, unknown>;
+  return typeof zoom === "number" &&
+    Number.isFinite(zoom) &&
+    typeof offsetX === "number" &&
+    Number.isFinite(offsetX) &&
+    typeof offsetY === "number" &&
+    Number.isFinite(offsetY)
+    ? { zoom, offsetX, offsetY }
+    : null;
+}
 
 /** Camera preferences belong to this browser, board, member and pane. */
 export function BoardCamera({
@@ -13,9 +27,15 @@ export function BoardCamera({
   const editor = useEditor();
   useLayoutEffect(() => {
     const key = "blanco.camera." + storageKey;
+    const board = marker.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
     let initialized = false;
+    let initComplete = false;
+    let userSet = false;
+    let userInteracted = false;
+    let fallbackCamera = "";
     let previous = "";
     function save(): void {
+      if (!userSet) return;
       const next = JSON.stringify(editor.view().camera);
       if (next === previous) return;
       previous = next;
@@ -28,25 +48,18 @@ export function BoardCamera({
     function initialize(): void {
       if (initialized || !editor.viewport() || (shared && !editor.session.snapshot().epoch)) return;
       initialized = true;
+      const viewport = editor.viewport();
       let restored = false;
       try {
         const saved = localStorage.getItem(key);
-        if (saved) {
-          const camera: unknown = JSON.parse(saved);
-          if (
-            camera &&
-            typeof camera === "object" &&
-            "zoom" in camera &&
-            typeof camera.zoom === "number" &&
-            "offsetX" in camera &&
-            typeof camera.offsetX === "number" &&
-            "offsetY" in camera &&
-            typeof camera.offsetY === "number"
-          ) {
+        if (saved && viewport) {
+          const camera = storedCamera(JSON.parse(saved));
+          if (camera) {
+            const clamped = clampCamera(camera, viewport);
             restored = editor.execute(
               "core.view.set",
               {
-                camera: { zoom: camera.zoom, offsetX: camera.offsetX, offsetY: camera.offsetY },
+                camera: { zoom: clamped.zoom, offsetX: clamped.offsetX, offsetY: clamped.offsetY },
                 selection: [...editor.view().selection],
               },
               "host",
@@ -58,21 +71,45 @@ export function BoardCamera({
       }
       if (!editor.view().selection.length && !editor.view().presentation)
         revealWorkspace(editor, marker.current, undefined, restored);
-      save();
+      fallbackCamera = JSON.stringify(editor.view().camera);
+      initComplete = true;
     }
+    // The K7 fallback computes a camera the user did not choose; only a user-driven camera change
+    // (not mere selection changes) makes the camera durable.
+    const markUserInteracted = (): void => {
+      if (!initComplete) return;
+      userInteracted = true;
+    };
+    board?.addEventListener("wheel", markUserInteracted, { capture: true, passive: true });
+    board?.addEventListener("pointerdown", markUserInteracted, true);
+    board?.addEventListener("touchstart", markUserInteracted, { capture: true, passive: true });
+    board?.addEventListener("keydown", markUserInteracted, true);
     const frame = requestAnimationFrame(initialize);
     const stopScene = editor.session.subscribe(initialize);
     const stopAvailability = editor.subscribeAvailability(initialize);
     const stopView = editor.subscribeView(() => {
-      if (!initialized && (editor.view().selection.length || editor.view().presentation))
-        initialized = true;
-      if (initialized) save();
+      if (!initComplete) {
+        if (!initialized && (editor.view().selection.length || editor.view().presentation)) {
+          initialized = true;
+          fallbackCamera = JSON.stringify(editor.view().camera);
+          initComplete = true;
+        }
+        return;
+      }
+      if (!userSet && userInteracted && JSON.stringify(editor.view().camera) !== fallbackCamera) {
+        userSet = true;
+      }
+      save();
     });
     return () => {
       cancelAnimationFrame(frame);
       stopView();
       stopScene();
       stopAvailability();
+      board?.removeEventListener("wheel", markUserInteracted, { capture: true });
+      board?.removeEventListener("pointerdown", markUserInteracted, true);
+      board?.removeEventListener("touchstart", markUserInteracted, { capture: true });
+      board?.removeEventListener("keydown", markUserInteracted, true);
     };
   }, [editor, storageKey, shared]);
   return <span hidden ref={marker} />;

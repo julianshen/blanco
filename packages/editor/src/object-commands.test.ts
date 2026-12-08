@@ -862,3 +862,141 @@ it("TASK52-01: a pasted fragment cannot create unregistered node shapes", () => 
   expect(submit).not.toHaveBeenCalled();
   expect(s.scene().nodes).toEqual([]);
 });
+
+it("P3: template insert at pointer centres on the pointer inside visible bounds in one transaction", () => {
+  const original = node("orig", { pose: { x: 50, y: 50, w: 100, h: 80, r: 0 } });
+  const s = setup(makeScene([original]));
+  s.editor.setViewport({ width: 1200, height: 800 });
+  const submit = vi.spyOn(s.session, "submit");
+  const fragment = {
+    nodes: [{ ...original, pose: { ...original.pose }, assetIds: [...original.assetIds] }],
+    edges: [],
+  };
+  const result = s.editor.execute(
+    "core.template.insert",
+    {
+      fragment,
+      at: { x: 600, y: 400 },
+      visible: { minX: 0, minY: 60, maxX: 1200, maxY: 740 },
+    },
+    "keyboard",
+  );
+  expect(result.ok).toBe(true);
+  expect(submit).toHaveBeenCalledTimes(1);
+  const pasted = s.scene().nodes.find((n) => n.id !== original.id)!;
+  expect(pasted.pose.x + pasted.pose.w / 2).toBeCloseTo(600, 0);
+  expect(pasted.pose.y + pasted.pose.h / 2).toBeCloseTo(400, 0);
+});
+
+it("P19: a new section avoids bound connector paths and keeps a gridStep gap", () => {
+  const a = node("a", { pose: { x: 0, y: 200, w: 80, h: 60, r: 0 } });
+  const b = node("b", { pose: { x: 500, y: 200, w: 80, h: 60, r: 0 } });
+  const s = setup({
+    ...makeScene([a, b]),
+    edges: [
+      {
+        id: "e1",
+        type: "core.connector",
+        v: 1,
+        order: "c",
+        a: { kind: "bound", target: "a", portId: "e", fallback: { x: 0, y: 0 } },
+        b: { kind: "bound", target: "b", portId: "w", fallback: { x: 0, y: 0 } },
+        props: {},
+        texts: {},
+      },
+    ],
+  });
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 150, y: 130, w: 200, h: 160, r: 0 } },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  // Connector runs horizontally at y=230 between x=80 and x=500; section must clear it by gridStep (16).
+  const expanded = {
+    minX: created.pose.x - 16,
+    minY: created.pose.y - 16,
+    maxX: created.pose.x + created.pose.w + 16,
+    maxY: created.pose.y + created.pose.h + 16,
+  };
+  const crossesConnector =
+    expanded.maxX >= 80 && expanded.minX <= 500 && expanded.maxY >= 230 && expanded.minY <= 230;
+  expect(crossesConnector).toBe(false);
+});
+
+it("TASK-136 fix2 (2): pasting onto an empty destination board does not treat source bounds as occupied", () => {
+  const source = node("orig", { pose: { x: 400, y: 300, w: 120, h: 80, r: 0 } });
+  const destination = setup(makeScene([]));
+  destination.editor.setViewport({ width: 1200, height: 800 });
+  const fragment = {
+    nodes: [{ ...source, pose: { ...source.pose }, assetIds: [...source.assetIds] }],
+    edges: [],
+  };
+  const res = destination.editor.execute(
+    "core.template.insert",
+    {
+      fragment,
+      at: { x: 460, y: 340 },
+      visible: { minX: 0, minY: 60, maxX: 1200, maxY: 740 },
+    },
+    "keyboard",
+  );
+  expect(res.ok).toBe(true);
+  const pasted = destination.scene().nodes[0]!;
+  expect(pasted.pose.x).toBe(400);
+  expect(pasted.pose.y).toBe(300);
+});
+
+it("TASK-136 fix2 (3): snapped section placement preserves the one-grid-step connector gap", () => {
+  const s = setup({
+    ...makeScene([]),
+    edges: [
+      {
+        id: "e1",
+        type: "core.connector",
+        v: 1,
+        order: "c",
+        a: { kind: "point", x: 0, y: 197 },
+        b: { kind: "point", x: 600, y: 197 },
+        props: {},
+        texts: {},
+      },
+    ],
+  });
+  s.editor.setGrid({ mode: "dots", snap: true });
+  // Connector at y=197, section at y=214: unsnapped gap is 17 (>= 16), but snapping 214 -> 208
+  // leaves only an 11px gap unless placement snaps before checking clearance.
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 105, y: 214, w: 200, h: 160, r: 0 } },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  const gapY = Math.max(197 - (created.pose.y + created.pose.h), created.pose.y - 197);
+  expect(gapY).toBeGreaterThanOrEqual(16);
+});
+
+it("TASK-136 fix2 (4): section placement avoids a long connector beyond MAX_RINGS", () => {
+  const edges = Array.from({ length: 51 }, (_, i) => ({
+    id: `long-${String(i)}`,
+    type: "core.connector",
+    v: 1,
+    order: `c${String(i).padStart(2, "0")}`,
+    a: { kind: "point" as const, x: -3000, y: -2500 + i * 100 },
+    b: { kind: "point" as const, x: 3000, y: -2500 + i * 100 },
+    props: {},
+    texts: {},
+  }));
+  const s = setup({ ...makeScene([]), edges });
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 0, y: 0, w: 200, h: 160, r: 0 } },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  // All 100 rings (<= 2400px) cross the connectors; fallback must clear past x=3000 + 16.
+  expect(created.pose.x).toBeGreaterThanOrEqual(3016);
+});

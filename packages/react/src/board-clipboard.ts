@@ -5,10 +5,11 @@ import {
   type CommandOutcome,
   type Editor,
 } from "@blanco/editor";
-import { reparentPose, worldTransformOf } from "@blanco/geometry";
+import { reparentPose, screenToWorld, worldTransformOf, type Bounds } from "@blanco/geometry";
 import type {
   Id,
   JsonValue,
+  Point,
   Pose,
   Problem,
   Result,
@@ -16,6 +17,7 @@ import type {
   SceneEdge,
   SceneNode,
 } from "@blanco/model";
+import { workspace } from "./workspace-camera";
 
 const FRAGMENT_FORMAT = "blanco-fragment";
 
@@ -105,11 +107,61 @@ export async function copySelectionToClipboard(
   return true;
 }
 
+export interface PastePointer {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface PastePlacement {
+  /** Client coordinates of the last pointer position over the board, if any. */
+  readonly pointer?: PastePointer | null;
+  /** The board root, used to measure the view that the chrome leaves free. */
+  readonly board?: Element | null;
+}
+
+function usableView(editor: Editor, board: Element | null | undefined): Bounds | null {
+  const area = workspace(board ?? null);
+  if (!area) return null;
+  const { zoom, offsetX, offsetY } = editor.view().camera;
+  return {
+    minX: (0 - offsetX) / zoom,
+    minY: (area.top - offsetY) / zoom,
+    maxX: (area.right - offsetX) / zoom,
+    maxY: (area.bottom - offsetY) / zoom,
+  };
+}
+
+function pasteCentre(
+  editor: Editor,
+  board: Element | null | undefined,
+  pointer: PastePointer | null | undefined,
+  visible: Bounds | null,
+): Point {
+  const area = workspace(board ?? null);
+  if (area && pointer) {
+    const rect = area.stage.getBoundingClientRect();
+    const x = pointer.x - rect.left;
+    const y = pointer.y - rect.top;
+    if (x >= 0 && y >= 0 && x <= rect.width && y <= rect.height) {
+      const world = screenToWorld(editor.view().camera, { x, y });
+      if (world.ok) return world.value;
+    }
+  }
+  if (visible)
+    return { x: (visible.minX + visible.maxX) / 2, y: (visible.minY + visible.maxY) / 2 };
+  const viewport = editor.viewport() ?? { width: 0, height: 0 };
+  return {
+    x: (viewport.width / 2 - editor.view().camera.offsetX) / editor.view().camera.zoom,
+    y: (viewport.height / 2 - editor.view().camera.offsetY) / editor.view().camera.zoom,
+  };
+}
+
 /** Paste a Blanco fragment or plain-text stickies from the clipboard without covering originals. */
 export async function pasteFromClipboard(
   editor: Editor,
   fallbackRef: { readonly current: string | null },
   onProblem?: (problem: Problem) => void,
+  placement: PastePlacement = {},
 ): Promise<void> {
   let raw: string | null;
   try {
@@ -121,13 +173,25 @@ export async function pasteFromClipboard(
 
   const scene = editor.session.snapshot().scene;
   const activeGroup = editor.view().groupPath.at(-1) ?? null;
+  const visible = usableView(editor, placement.board);
+  const at = pasteCentre(editor, placement.board, placement.pointer, visible);
   const fragment = parseClipboardFragment(raw);
   if (fragment) {
     const result = editor.execute(
       "core.template.insert",
       {
         fragment: { nodes: fragment.nodes, edges: fragment.edges } as unknown as JsonValue,
-        placeNearOriginal: true,
+        at: { x: at.x, y: at.y },
+        ...(visible
+          ? {
+              visible: {
+                minX: visible.minX,
+                minY: visible.minY,
+                maxX: visible.maxX,
+                maxY: visible.maxY,
+              },
+            }
+          : {}),
       },
       "keyboard",
     );
@@ -136,17 +200,12 @@ export async function pasteFromClipboard(
   }
 
   if (raw.trim().length > 0) {
-    const view = editor.view();
-    const viewport = editor.viewport() ?? { width: 0, height: 0 };
-    const centre = {
-      x: (viewport.width / 2 - view.camera.offsetX) / view.camera.zoom,
-      y: (viewport.height / 2 - view.camera.offsetY) / view.camera.zoom,
-    };
     const stickySize = editor.shape("core.sticky")?.defaults().pose ?? { w: 160, h: 160 };
     const placed = freeInsertPose(scene, {
       parentId: activeGroup,
-      centre,
+      centre: at,
       size: { w: stickySize.w, h: stickySize.h },
+      ...(activeGroup === null && visible ? { visible } : {}),
     });
     const result = editor.execute(
       "core.paste.stickies",

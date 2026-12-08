@@ -44,7 +44,7 @@ import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
-import type { Problem, Result, Role } from "@blanco/model";
+import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
 import { nudgeStep } from "@blanco/geometry";
@@ -52,7 +52,12 @@ import { useAvailabilitySnapshot } from "./availability";
 import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
 import { fitWorkspace, revealWorkspace, usePanelReveal } from "./workspace-camera";
-import { copySelectionToClipboard, deleteSelection, pasteFromClipboard } from "./board-clipboard";
+import {
+  copySelectionToClipboard,
+  deleteSelection,
+  pasteFromClipboard,
+  type PastePointer,
+} from "./board-clipboard";
 import { activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
 import { EDIT_TEXT_ID } from "./canvas-editing";
 import {
@@ -176,6 +181,7 @@ export function BoardRoot({
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
+  const lastPointer = useRef<PastePointer | null>(null);
   usePanelReveal(editor, root);
   const hostPanelVisible = useHostPanelVisible(root);
   const comment = useRef<(() => void) | null>(null);
@@ -415,8 +421,22 @@ export function BoardRoot({
         data-blanco-phone={phoneLayout ? "" : undefined}
         data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
+        onPointerMoveCapture={(event) => {
+          lastPointer.current =
+            event.target instanceof Element && event.target.closest("[data-blanco-stage]") !== null
+              ? { x: event.clientX, y: event.clientY }
+              : null;
+        }}
+        onPointerLeave={() => {
+          lastPointer.current = null;
+        }}
         onPointerDownCapture={(event) => {
           keyboard.clear();
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-stage]") !== null
+          )
+            lastPointer.current = { x: event.clientX, y: event.clientY };
           if (
             !phoneLayout &&
             spaceHeld.current &&
@@ -613,7 +633,10 @@ export function BoardRoot({
             }
             if (writable && lower === "v") {
               event.preventDefault();
-              void pasteFromClipboard(editor, clipboardFallback, reportFailure);
+              void pasteFromClipboard(editor, clipboardFallback, reportFailure, {
+                pointer: lastPointer.current,
+                board: root.current,
+              });
               return;
             }
           }
@@ -1478,6 +1501,7 @@ function DesktopToolbar({
               icon={Minus}
               shortcut="−"
               shortcutStyle="parentheses"
+              reason={zoom <= canvasMetrics.zoomMin ? "At minimum zoom" : undefined}
               onClick={() => {
                 editor.execute("core.view.zoom", { factor: 1 / zoomInFactor }, "toolbar");
                 focusStage();
@@ -1489,6 +1513,7 @@ function DesktopToolbar({
               icon={Plus}
               shortcut="+"
               shortcutStyle="parentheses"
+              reason={zoom >= canvasMetrics.zoomMax ? "At maximum zoom" : undefined}
               onClick={() => {
                 editor.execute("core.view.zoom", { factor: zoomInFactor }, "toolbar");
                 focusStage();

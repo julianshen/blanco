@@ -28,4 +28,4 @@ export {
   resolveConnectorEndpoints,
 } from "./connector-routing";
 export { copiedNodeIds, copiedEdges } from "./copy-selection";
-export { fitCamera } from "./camera-fit";
+export { clampCamera, clampZoom, fitCamera } from "./camera-fit";
