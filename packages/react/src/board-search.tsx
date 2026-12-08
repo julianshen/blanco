@@ -218,11 +218,7 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Escape") {
-        if (
-          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
-          board?.querySelector("[role='dialog'], [role='menu'], dialog[open]")
-        )
-          return;
+        if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return;
         event.preventDefault();
         event.stopPropagation();
         search.finish();
@@ -230,11 +226,7 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (
-          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
-          board?.querySelector("[role='dialog'], [role='menu'], dialog[open]")
-        )
-          return;
+        if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return;
         if (!isBody && target !== board && !target.matches("[data-blanco-stage]")) return;
         if (!isBody && target.closest(interactiveSelector)) return;
         event.preventDefault();
@@ -243,13 +235,13 @@ export function SearchOverlay({
       }
     };
     board?.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     const stopScene = editor.session.subscribe(() => {
       if (editor.session.snapshot().seq !== startSeq) search.finish();
     });
     return () => {
       board?.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       stopScene();
     };
   }, [editor, match, root, search]);
