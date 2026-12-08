@@ -65,8 +65,15 @@ test("P10, P12, P24: Unlock button unlocks, disabled Redo uses muted ink, shortc
   const redoIconColor = await redo.locator("svg").evaluate((el) => getComputedStyle(el).color);
   expect(redoIconColor).toBe(hexToRgb(color["text.secondary"]));
 
+  const stage = page.locator("[data-blanco-stage]");
+  for (let step = 0; step < 45; step++) {
+    await page.keyboard.press("Tab");
+    if (await stage.evaluate((element) => document.activeElement === element)) break;
+  }
+  await expect(stage).toBeFocused();
   await page.keyboard.press("?");
-  const sheet = page.getByRole("dialog");
+  const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(sheet).toBeVisible();
   await expect(sheet.getByText("Fit", { exact: true })).toBeVisible();
   await expect(sheet.getByText("Zoom to 100%", { exact: true })).toBeVisible();
   await expect(sheet.getByText("Frame", { exact: true })).toBeVisible();
