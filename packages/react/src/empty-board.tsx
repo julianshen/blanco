@@ -62,7 +62,7 @@ const emptyCss = `
   color: ${color["text.onPrimary"]};
 }
 [data-blanco-phone] .blanco-empty {
-  padding-block-start: calc(${String(size["header.height"])}px + env(safe-area-inset-top, 0px) + ${String(size.space["4"])}px);
+  padding-block-start: calc(${String(size["header.height"] + size.space["2"] + size.space["4"])}px + env(safe-area-inset-top, 0px));
 }
 `;
 

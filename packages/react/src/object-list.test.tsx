@@ -62,3 +62,31 @@ it("RV25-09: object list follows compareOrder, not array order", () => {
     "Rectangle: B",
   ]);
 });
+
+it("P17: outline names a connector by its endpoints (Idea → Plan)", () => {
+  const idea = makeNode("idea", { type: "core.sticky", order: "a1", texts: { body: "Idea" } });
+  const plan = makeNode("plan", { type: "core.sticky", order: "a2", texts: { body: "Plan" } });
+  const scene = {
+    ...makeScene([idea, plan]),
+    edges: [
+      {
+        id: "c1",
+        type: "core.connector",
+        v: 1,
+        order: "a3",
+        a: { kind: "bound" as const, target: "idea", portId: "e", fallback: { x: 160, y: 80 } },
+        b: { kind: "bound" as const, target: "plan", portId: "w", fallback: { x: 0, y: 80 } },
+        props: {},
+        texts: {},
+      },
+    ],
+  };
+  const fake = createFakeSession({ scene });
+  render(
+    <BoardProvider session={fake.session} plugins={[]}>
+      <Board.ObjectList />
+    </BoardProvider>,
+  );
+  const options = screen.getAllByRole("option");
+  expect(options.map((o) => o.getAttribute("aria-label"))).toContain("Idea → Plan");
+});

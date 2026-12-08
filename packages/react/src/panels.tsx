@@ -135,8 +135,6 @@ const labelStyle: CSSProperties = {
   gap: size.space["1"],
   fontSize: typography.label.size,
   fontWeight: typography.label.weight,
-  letterSpacing: `${String(typography.label.tracking)}em`,
-  textTransform: "uppercase",
   color: color["text.secondary"],
 };
 const sectionStyle: CSSProperties = { display: "grid", gap: size.space["2"] };
@@ -179,8 +177,6 @@ const disclosureButtonStyle: CSSProperties = {
   font: "inherit",
   fontSize: typography.label.size,
   fontWeight: typography.label.weight,
-  letterSpacing: `${String(typography.label.tracking)}em`,
-  textTransform: "uppercase",
   cursor: "pointer",
 };
 const inspectorCss = `
@@ -199,8 +195,6 @@ const inspectorCss = `
 .blanco-phone-sheet .blanco-inspector-panel label {
   font-size: ${String(typography.label.size)}px;
   font-weight: ${String(typography.label.weight)};
-  letter-spacing: ${String(typography.label.tracking)}em;
-  text-transform: uppercase;
   color: ${color["text.secondary"]};
 }
 .blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
@@ -560,7 +554,7 @@ function TextField({
   return (
     <>
       <label style={labelStyle}>
-        <span>{label}</span>
+        <span>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
         <textarea
           ref={input as React.RefObject<HTMLTextAreaElement>}
           aria-label={label}
@@ -598,6 +592,68 @@ function UnknownPlaceholder({ node }: { node: SceneNode }) {
       >
         {JSON.stringify(node, null, 2)}
       </pre>
+    </div>
+  );
+}
+
+function AlignField({
+  editor,
+  nodeId,
+  label,
+  value,
+  disabled,
+}: {
+  readonly editor: Editor;
+  readonly nodeId: Id;
+  readonly label: string;
+  readonly value: JsonValue;
+  readonly disabled: boolean;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const alignments = [
+    ["left", "Left"],
+    ["center", "Centre"],
+    ["right", "Right"],
+  ] as const;
+  return (
+    <div style={labelStyle}>
+      <span>{label}</span>
+      <div
+        role="group"
+        aria-label={label}
+        style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: size.space["1"] }}
+      >
+        {alignments.map(([mode, text]) => (
+          <Button
+            key={mode}
+            variant="secondary"
+            aria-pressed={value === mode}
+            disabled={disabled}
+            onClick={() => {
+              const result = editor.execute(
+                "core.field.set",
+                { target: "node", id: nodeId, path: ["align"], value: mode },
+                "host",
+              );
+              if (!result.ok) {
+                setError(problemMessage(result.problem));
+                return;
+              }
+              setError(null);
+              void result.value.receipt?.settled.then((settled) => {
+                if (!settled.ok) setError(problemMessage(settled.problem));
+              });
+            }}
+          >
+            {text}
+          </Button>
+        ))}
+      </div>
+      {error && (
+        <span role="status" style={{ color: color["text.danger"] }}>
+          {error}
+        </span>
+      )}
     </div>
   );
 }
@@ -704,7 +760,7 @@ function ScalarPropField({
   return (
     <>
       <label style={labelStyle}>
-        <span>{propKey}</span>
+        <span>{propKey.charAt(0).toUpperCase() + propKey.slice(1)}</span>
         <Input
           ref={input}
           data-blanco-inspector-field={`prop:${propKey}`}
@@ -856,7 +912,21 @@ function DefaultInspector({
                 {Object.entries(node.props).map(([k, v]) => {
                   if ((k === "fillPattern" || k === "fillOpacity") && closedShape(node))
                     return null;
+                  if (node.type === "core.freehand" && k === "points") return null;
                   const access = shape.fieldAccess([k]);
+                  const propLabel = k.charAt(0).toUpperCase() + k.slice(1);
+                  if (node.type === "core.text" && k === "align") {
+                    return (
+                      <AlignField
+                        key={k}
+                        editor={editor}
+                        nodeId={node.id}
+                        label={propLabel}
+                        value={v}
+                        disabled={!nodeWritable || access !== "writable"}
+                      />
+                    );
+                  }
                   const scalar =
                     typeof v === "string" ||
                     typeof v === "number" ||
@@ -892,7 +962,7 @@ function DefaultInspector({
                   }
                   return (
                     <div key={k} style={labelStyle}>
-                      <span>{k}</span>
+                      <span>{propLabel}</span>
                       <div>
                         {access === "command-only" ? "Command-only field" : "Read-only field"}
                       </div>

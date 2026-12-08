@@ -53,13 +53,36 @@ export function sectionName(node: SceneNode): string {
   return sectionDisplayTitle(node.texts["title"]);
 }
 
-function rowLabel(editor: Editor, item: SceneNode | SceneEdge): string {
+function endpointLabel(
+  editor: Editor,
+  nodes: readonly SceneNode[],
+  endpoint: SceneEdge["a"],
+): string {
+  if (endpoint.kind !== "bound") return "Free point";
+  const node = nodes.find((n) => n.id === endpoint.target);
+  if (!node) return "Object";
+  const text = (["title", "label", "body", "alt"] as const)
+    .map((key) => node.texts[key]?.trim())
+    .find((value) => Boolean(value));
+  if (text) return text;
+  return editor.shape(node.type)?.accessibleName(node) ?? "Object";
+}
+
+function rowLabel(
+  editor: Editor,
+  nodes: readonly SceneNode[],
+  item: SceneNode | SceneEdge,
+): string {
   if ("pose" in item) {
     if (item.type === "core.section" && item.v === 1) return `Section: ${sectionName(item)}`;
     const definition = editor.shape(item.type);
     if (definition?.v === item.v) return definition.accessibleName(item);
   } else if (item.type === "core.connector" && item.v === 1) {
     const label = item.texts["label"]?.trim();
+    if (item.a.kind === "bound" || item.b.kind === "bound") {
+      const endpoints = `${endpointLabel(editor, nodes, item.a)} → ${endpointLabel(editor, nodes, item.b)}`;
+      return label?.length ? `${label} (${endpoints})` : endpoints;
+    }
     return label?.length ? `Connector: ${label}` : "Connector";
   }
   return `${item.type}: ${item.id}`;
@@ -312,7 +335,7 @@ export function SectionList({
                     </div>
                   )}
                   {entries.map(({ item, at }) => {
-                    const label = rowLabel(editor, item);
+                    const label = rowLabel(editor, scene.nodes, item);
                     const jump = item === section;
                     const position = at
                       ? `X ${String(Math.round(at.x))}, Y ${String(Math.round(at.y))}`

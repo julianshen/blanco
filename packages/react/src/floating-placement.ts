@@ -1,4 +1,6 @@
-import { useLayoutEffect, useState, type RefObject, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject, type CSSProperties } from "react";
+import type { Editor } from "@blanco/editor";
+import { createSceneIndex } from "@blanco/konva";
 import { size } from "@blanco/theme";
 import { boardElements } from "./board-dom";
 
@@ -381,4 +383,200 @@ export function useMenuPlacement(
     );
   }, [anchor, element, placement, selection]);
   return element ? layout : undefined;
+}
+
+/** Places a floating navigation chip among bounded candidates using spatial index queries. */
+export function placeClearChip(
+  boardBox: Area,
+  chipSize: { readonly width: number; readonly height: number },
+  clearance: number,
+  chromeObstacles: readonly Area[],
+  index: Pick<ReturnType<typeof createSceneIndex>, "query" | "get">,
+  camera: { readonly zoom: number; readonly offsetX: number; readonly offsetY: number },
+  stageBox: Area | undefined,
+  targetIds: ReadonlySet<string> = new Set(),
+): { readonly x: number; readonly y: number } | undefined {
+  const { width, height } = chipSize;
+  if (boardBox.width < width + inset * 2 || boardBox.height < height + clearance + inset * 2)
+    return undefined;
+  const minX = boardBox.x + inset;
+  const maxX = boardBox.x + boardBox.width - width - inset;
+  const minY = boardBox.y + clearance + inset;
+  const maxY = boardBox.y + boardBox.height - height - inset;
+  const clampX = (x: number) => Math.max(minX, Math.min(maxX, x));
+  const clampY = (y: number) => Math.max(minY, Math.min(maxY, y));
+  const cx = clampX(boardBox.x + (boardBox.width - width) / 2);
+  const midY = clampY(boardBox.y + (boardBox.height - height) / 2);
+  const rawCandidates = [
+    { x: cx, y: minY },
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: cx, y: maxY },
+    { x: minX, y: maxY },
+    { x: maxX, y: maxY },
+    { x: minX, y: midY },
+    { x: maxX, y: midY },
+  ];
+  if (stageBox && camera.zoom > 0 && targetIds.size > 0) {
+    let minLeft = Number.POSITIVE_INFINITY;
+    let minTop = Number.POSITIVE_INFINITY;
+    let maxRight = Number.NEGATIVE_INFINITY;
+    let maxBottom = Number.NEGATIVE_INFINITY;
+    for (const id of targetIds) {
+      const record = index.get(id);
+      if (!record) continue;
+      minLeft = Math.min(
+        minLeft,
+        record.worldBounds.minX * camera.zoom + camera.offsetX + stageBox.x,
+      );
+      minTop = Math.min(
+        minTop,
+        record.worldBounds.minY * camera.zoom + camera.offsetY + stageBox.y,
+      );
+      maxRight = Math.max(
+        maxRight,
+        record.worldBounds.maxX * camera.zoom + camera.offsetX + stageBox.x,
+      );
+      maxBottom = Math.max(
+        maxBottom,
+        record.worldBounds.maxY * camera.zoom + camera.offsetY + stageBox.y,
+      );
+    }
+    if (Number.isFinite(minLeft)) {
+      const matchMidY = clampY((minTop + maxBottom - height) / 2);
+      rawCandidates.push(
+        { x: cx, y: clampY(minTop - height - gap - 1) },
+        { x: cx, y: clampY(maxBottom + gap + 1) },
+        { x: clampX(minLeft - width - gap - 1), y: matchMidY },
+        { x: clampX(maxRight + gap + 1), y: matchMidY },
+      );
+    }
+  }
+  const seen = new Set<string>();
+  const candidates = rawCandidates.filter(({ x, y }) => {
+    const key = `${String(Math.round(x))},${String(Math.round(y))}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const preferred = { x: cx, y: minY };
+  let best:
+    | {
+        readonly x: number;
+        readonly y: number;
+        readonly chromeOverlap: number;
+        readonly targetOverlap: number;
+        readonly otherHits: number;
+        readonly dist: number;
+      }
+    | undefined;
+
+  for (const cand of candidates) {
+    const rect: Area = { x: cand.x, y: cand.y, width, height };
+    const chromeOverlap = chromeObstacles.some((wall) => collides(rect, wall)) ? 1 : 0;
+    let targetOverlap = 0;
+    let otherHits = 0;
+    if (stageBox && camera.zoom > 0) {
+      const hits = index.query({
+        minX: (cand.x - gap - stageBox.x - camera.offsetX) / camera.zoom,
+        minY: (cand.y - gap - stageBox.y - camera.offsetY) / camera.zoom,
+        maxX: (cand.x + width + gap - stageBox.x - camera.offsetX) / camera.zoom,
+        maxY: (cand.y + height + gap - stageBox.y - camera.offsetY) / camera.zoom,
+      });
+      for (const hit of hits) {
+        if (targetIds.has(hit.id)) targetOverlap = 1;
+        else otherHits++;
+      }
+    }
+    const dist = Math.hypot(cand.x - preferred.x, cand.y - preferred.y);
+    if (
+      !best ||
+      chromeOverlap < best.chromeOverlap ||
+      (chromeOverlap === best.chromeOverlap &&
+        (targetOverlap < best.targetOverlap ||
+          (targetOverlap === best.targetOverlap &&
+            (otherHits < best.otherHits || (otherHits === best.otherHits && dist < best.dist)))))
+    ) {
+      best = { x: cand.x, y: cand.y, chromeOverlap, targetOverlap, otherHits, dist };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : undefined;
+}
+
+/** Places a floating navigation chip so it clears chrome and visible board objects. */
+export function useClearChipPlacement(
+  chip: RefObject<HTMLElement | null>,
+  root: RefObject<HTMLDivElement | null>,
+  editor: Editor,
+  visible: boolean,
+  clearance: number,
+  targetIds?: ReadonlySet<string>,
+): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties>();
+  const targetIdsRef = useRef(targetIds);
+  targetIdsRef.current = targetIds;
+  const measureRef = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    const element = chip.current;
+    const board = root.current;
+    if (!visible || !element || !board) return;
+    const index = createSceneIndex((type) => editor.shape(type));
+    index.update(editor.session.snapshot().scene);
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    const measure = () => {
+      const boardBox = board.getBoundingClientRect();
+      if (!boardBox.width || !boardBox.height || !element.offsetWidth || !element.offsetHeight)
+        return;
+      const stage = boardElements(board, "[data-blanco-stage]")[0]?.getBoundingClientRect();
+      const placed = placeClearChip(
+        boardBox,
+        { width: element.offsetWidth, height: element.offsetHeight },
+        clearance,
+        occupiedBounds(board, element),
+        index,
+        editor.view().camera,
+        stage,
+        targetIdsRef.current,
+      );
+      if (!placed) return;
+      const left = Math.round(placed.x - boardBox.x);
+      const top = Math.round(placed.y - boardBox.y);
+      setStyle((old) =>
+        old?.left === left && old.top === top
+          ? old
+          : {
+              insetInlineStart: left,
+              insetBlockStart: top,
+              insetBlockEnd: "auto",
+              translate: "none",
+              left,
+              top,
+            },
+      );
+    };
+    measureRef.current = measure;
+    const disconnect = observePlacement(board, element, measure);
+    const stopScene = editor.session.subscribe(() => {
+      index.update(editor.session.snapshot().scene);
+      measure();
+    });
+    const stopView = editor.subscribeView(() => {
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      settleTimer = setTimeout(measure, 80);
+    });
+    return () => {
+      measureRef.current = undefined;
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      disconnect();
+      stopScene();
+      stopView();
+      index.dispose();
+    };
+  }, [chip, clearance, editor, root, visible]);
+  useLayoutEffect(() => {
+    targetIdsRef.current = targetIds;
+    if (visible) measureRef.current?.();
+  }, [targetIds, visible]);
+  return visible ? style : undefined;
 }

@@ -63,6 +63,95 @@ export function activeShortcut(
     : ((remapped === undefined ? null : parse(remapped)) ?? parse(tools[action].shortcut));
 }
 
+export interface KeymapEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly key: string;
+  readonly desktopOnly?: boolean;
+  readonly matches?: (event: {
+    readonly key: string;
+    readonly ctrlKey: boolean;
+    readonly metaKey: boolean;
+    readonly altKey: boolean;
+    readonly shiftKey: boolean;
+  }) => boolean;
+}
+
+const noModifiers = (event: {
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+}) => !event.ctrlKey && !event.metaKey && !event.altKey;
+
+/** Single source of truth for board-level keyboard shortcuts and the shortcut sheet. */
+export const BOARD_KEYMAP: readonly KeymapEntry[] = [
+  { id: "next-object", label: "Next object", key: "Tab / → / ↓" },
+  { id: "prev-object", label: "Previous object", key: "Shift+Tab / ← / ↑" },
+  { id: "edit-object", label: "Edit focused object", key: "Enter" },
+  { id: "select-all", label: "Select all objects", key: "Ctrl/Cmd+A" },
+  { id: "delete", label: "Delete selection", key: "Delete / Backspace" },
+  { id: "duplicate", label: "Duplicate selection", key: "Ctrl/Cmd+D" },
+  { id: "copy", label: "Copy selection", key: "Ctrl/Cmd+C" },
+  { id: "cut", label: "Cut selection", key: "Ctrl/Cmd+X" },
+  { id: "paste", label: "Paste", key: "Ctrl/Cmd+V" },
+  { id: "pan-temp", label: "Pan temporarily", key: "Space + Drag" },
+  { id: "selection-bar", label: "Selection controls", key: "Alt+Enter" },
+  { id: "nudge", label: "Nudge pointer selection", key: "Arrow keys" },
+  {
+    id: "nudge-10",
+    label: "Nudge (Shift: larger step; one grid step with Snap)",
+    key: "Shift+Arrow",
+  },
+  {
+    id: "search",
+    label: "Search board",
+    key: "/",
+    matches: (e) => noModifiers(e) && e.key === "/",
+  },
+  {
+    id: "zoom",
+    label: "Zoom in or out",
+    key: "+ / −",
+    desktopOnly: true,
+    matches: (e) => noModifiers(e) && (e.key === "+" || e.key === "-"),
+  },
+  {
+    id: "zoom-100",
+    label: "Zoom to 100%",
+    key: "0",
+    desktopOnly: true,
+    matches: (e) => noModifiers(e) && e.key === "0",
+  },
+  {
+    id: "fit",
+    label: "Fit",
+    key: "Shift+1",
+    desktopOnly: true,
+    matches: (e) => noModifiers(e) && e.shiftKey && (e.key === "1" || e.key === "!"),
+  },
+  {
+    id: "shortcuts",
+    label: "Keyboard shortcuts",
+    key: "?",
+    matches: (e) => noModifiers(e) && e.key === "?",
+  },
+];
+
+export function matchBoardKey(
+  event: {
+    readonly key: string;
+    readonly ctrlKey: boolean;
+    readonly metaKey: boolean;
+    readonly altKey: boolean;
+    readonly shiftKey: boolean;
+  },
+  phoneLayout: boolean,
+): KeymapEntry | undefined {
+  return BOARD_KEYMAP.find(
+    (entry) => (!entry.desktopOnly || !phoneLayout) && entry.matches?.(event) === true,
+  );
+}
+
 export function isTextInput(target: Element): boolean {
   const editable = target.closest("[contenteditable]");
   return (

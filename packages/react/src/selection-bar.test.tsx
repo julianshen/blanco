@@ -233,3 +233,18 @@ it("R-28, G-13: a multi-selection exposes Align and its distribute commands", as
   expect(within(menu).getByRole("menuitem", { name: "Left" })).toBeTruthy();
   expect(within(menu).getByRole("menuitem", { name: "Distribute horizontally" })).toBeTruthy();
 });
+
+it("P10 & P12: lock button unlocks and disabled selection menu items have aria-disabled", () => {
+  const locked = makeNode("locked-1", { type: "core.sticky", locked: true });
+  const { fake } = renderBar([locked]);
+  const unlock = screen.getByRole("button", { name: "Unlock" });
+  expect(unlock.getAttribute("title")).toBe("Unlock");
+  fireEvent.click(unlock);
+  expect(fake.submitted.some((s) => s.ops.some((op) => op.op === "node.lock" && !op.locked))).toBe(
+    true,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Selection actions" }));
+  const del = screen.getByRole("menuitem", { name: /Delete/u });
+  expect(del.getAttribute("aria-disabled")).toBe("true");
+});

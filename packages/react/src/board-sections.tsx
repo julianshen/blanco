@@ -28,6 +28,7 @@ import {
 } from "react";
 import { frameWorkspace } from "./workspace-camera";
 import { boardElements, useHeaderClearance } from "./board-dom";
+import { useClearChipPlacement } from "./floating-placement";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { useFocusTargets } from "./focus-targets";
 import { SectionList, sectionName, useSectionScene } from "./section-list";
@@ -250,11 +251,21 @@ export function SectionsOverlay({
   const focusTargets = useFocusTargets();
   const heading = useRef<HTMLHeadingElement>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const focusedRef = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const panelTitle = useId();
   const isOutline = sections.panel === "outline";
   const focused = sections.mode === "focused" ? sections.target : null;
+  const focusedIds = useMemo(() => (focused ? new Set([focused]) : undefined), [focused]);
+  const focusedStyle = useClearChipPlacement(
+    focusedRef,
+    root,
+    editor,
+    sections.mode === "focused",
+    clearance,
+    focusedIds,
+  );
 
   useLayoutEffect(() => {
     if (sections.mode === "present") {
@@ -262,13 +273,23 @@ export function SectionsOverlay({
     }
   }, [sections.mode]);
 
+  const reframes = useRef(0);
   useEffect(() => {
+    reframes.current = 0;
     if (!focused) return;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
     if (stage) return frameWorkspace(editor, stage, focused);
     editor.execute("core.select.set", { ids: [focused] }, "menu");
     if (!focusTargets?.focus(editor, focused)) back.current?.focus();
   }, [editor, focusTargets, focused, root]);
+
+  useEffect(() => {
+    if (!focused || !focusedStyle || reframes.current >= 4) return;
+    reframes.current += 1;
+    const stage = boardElements(root.current, "[data-blanco-stage]")[0];
+    if (!stage) return;
+    return frameWorkspace(editor, stage, focused);
+  }, [editor, focused, focusedStyle, root]);
 
   useLayoutEffect(() => {
     if (!phone && sections.mode === "list")
@@ -278,8 +299,14 @@ export function SectionsOverlay({
   if (sections.mode === "focused") {
     return (
       <div
+        ref={focusedRef}
         className="blanco-sections-focused"
-        style={{ "--blanco-outline-clearance": `${String(clearance)}px` } as CSSProperties}
+        style={
+          {
+            "--blanco-outline-clearance": `${String(clearance)}px`,
+            ...focusedStyle,
+          } as CSSProperties
+        }
       >
         <button type="button" ref={back} onClick={sections.list}>
           {isOutline ? "Back to outline" : "Back to sections"}

@@ -274,7 +274,7 @@ async function mount(): Promise<void> {
         bytes.set(record.sha256, new Uint8Array(await record.blob.arrayBuffer()));
       }
     }
-    return saveEditableFile(saved.value.scene, bytes);
+    return saveEditableFile({ ...saved.value.scene, title: entry.value.record.title }, bytes);
   };
   const start = (message?: string): void => {
     root.render(

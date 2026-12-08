@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Plugin } from "@blanco/editor";
 import type { SceneNode } from "@blanco/model";
 import { Board } from "./board";
@@ -413,4 +413,54 @@ it("TASK60-03: a local edit clears only the affected object's remote caption", (
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("P14: freehand hides points, text align is a segmented control, no uppercase labels, no duplicate white swatch", () => {
+  const stroke = makeNode("f1", {
+    type: "core.freehand",
+    props: { points: [0, 0, 10, 10], width: 2 },
+  });
+  renderInspector([stroke]);
+  expect(screen.queryByText(/points/i)).toBeNull();
+  expect(screen.queryByText(/read-only field/i)).toBeNull();
+  cleanup();
+
+  const text = makeNode("t1", {
+    type: "core.text",
+    props: { align: "left" },
+    texts: { body: "Hello" },
+  });
+  renderInspector([text]);
+  const alignGroup = screen.getByRole("group", { name: "Align" });
+  expect(
+    within(alignGroup).getByRole("button", { name: "Left" }).getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(within(alignGroup).getByRole("button", { name: "Centre" })).toBeTruthy();
+  expect(within(alignGroup).getByRole("button", { name: "Right" })).toBeTruthy();
+  cleanup();
+
+  localStorage.setItem("blanco.recent-custom-colours.board-1", JSON.stringify(["#ffffff"]));
+  const rect = makeNode("r1", { type: "core.rect", props: { fill: "surface.panel" } });
+  renderInspector([rect]);
+  const fillGroup = screen.getByRole("group", { name: "fill colour" });
+  const whiteButtons = within(fillGroup)
+    .getAllByRole("button")
+    .filter((btn) => /white|#ffffff/iu.test(btn.getAttribute("aria-label") ?? ""));
+  expect(whiteButtons.length).toBe(1);
+});
+
+it("TASK-139 fix4 (4): rejected align change surfaces the problem message", () => {
+  const text = makeNode("t1", {
+    type: "core.text",
+    props: { align: "left" },
+    texts: { body: "Hello" },
+  });
+  const { submitSpy } = renderInspector([text]);
+  submitSpy.mockReturnValueOnce({
+    ok: false,
+    problem: { code: "CONFLICT", message: "Align rejected", requestId: "r", retryable: false },
+  });
+  const alignGroup = screen.getByRole("group", { name: "Align" });
+  fireEvent.click(within(alignGroup).getByRole("button", { name: "Centre" }));
+  expect(screen.getAllByRole("status").some((s) => s.textContent === "Align rejected")).toBe(true);
 });

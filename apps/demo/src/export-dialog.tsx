@@ -504,7 +504,7 @@ export function ExportDialog({
           style={{ display: "flex", flexWrap: "wrap", gap: size.space["2"], justifyContent: "end" }}
         >
           <Button variant="secondary" onClick={close}>
-            Close board files
+            Close
           </Button>
           {canCopy && (
             <Button disabled={busy || !prepared} onClick={() => void write("copy")}>

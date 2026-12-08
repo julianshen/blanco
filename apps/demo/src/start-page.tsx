@@ -132,7 +132,7 @@ function BoardDialog({
       }}
     >
       <h2 id="board-dialog-title">
-        {selection.kind === "rename" ? `Rename ${title}` : `Clear ${title}?`}
+        {selection.kind === "rename" ? `Rename ${title}` : `Delete ${title}?`}
       </h2>
       {selection.kind === "rename" ? (
         <form
@@ -189,7 +189,7 @@ function BoardDialog({
                 run(clear, true);
               }}
             >
-              Clear board
+              Delete board
             </button>
           </div>
         </>
@@ -290,21 +290,6 @@ export function StartPage(props: StartPageProps): ReactNode {
             file before closing.
           </p>
         )}
-        <section aria-labelledby="examples">
-          <h2 id="examples">Examples</h2>
-          <div className="examples-grid">
-            {examples.map((example) => (
-              <ExampleCard
-                key={example.id}
-                example={example}
-                disabled={busy}
-                open={() => {
-                  open(() => props.create(example));
-                }}
-              />
-            ))}
-          </div>
-        </section>
         <section aria-labelledby="your-boards">
           <h2 id="your-boards">Your boards</h2>
           {boards?.length ? (
@@ -330,7 +315,7 @@ export function StartPage(props: StartPageProps): ReactNode {
                         setSelection({ kind: "clear", board });
                       }}
                     >
-                      Clear
+                      Delete board…
                     </button>
                   </div>
                 </li>
@@ -341,6 +326,21 @@ export function StartPage(props: StartPageProps): ReactNode {
               <p>{boards ? "Boards you create are saved in this browser." : "Opening…"}</p>
             )
           )}
+        </section>
+        <section aria-labelledby="examples">
+          <h2 id="examples">Examples</h2>
+          <div className="examples-grid">
+            {examples.map((example) => (
+              <ExampleCard
+                key={example.id}
+                example={example}
+                disabled={busy}
+                open={() => {
+                  open(() => props.create(example));
+                }}
+              />
+            ))}
+          </div>
         </section>
       </main>
       {selection && (

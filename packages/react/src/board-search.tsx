@@ -9,6 +9,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -21,6 +22,8 @@ import {
 } from "react";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { boardElements, useHeaderClearance } from "./board-dom";
+import { isTextInput } from "./board-shortcuts";
+import { useClearChipPlacement } from "./floating-placement";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
 
@@ -34,6 +37,7 @@ interface SearchController {
   readonly open: () => void;
   readonly finish: () => void;
   readonly choose: (match: SearchMatch, query: string) => void;
+  readonly step?: (by: 1 | -1) => void;
   readonly back: () => void;
   readonly dismiss?: () => void;
 }
@@ -104,6 +108,16 @@ export function useSearchController(
     choose(match, query) {
       setState({ kind: "result", match, query });
     },
+    step(by) {
+      if (state?.kind !== "result") return;
+      const matches = searchScene(editor.session.snapshot().scene, state.query, (type) =>
+        editor.shape(type),
+      );
+      if (!matches.length) return;
+      const index = matches.findIndex((item) => item.id === state.match.id);
+      const next = matches[(index + by + matches.length) % matches.length];
+      if (next) setState({ kind: "result", match: next, query: state.query });
+    },
     back: () => {
       close(true);
     },
@@ -135,6 +149,20 @@ function sectionLabel(section: string | null): string {
   return section === null ? "No section" : `Section: ${section}`;
 }
 
+export function isOverlayBlockingSearch(target: Element): boolean {
+  if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return true;
+  const doc = target.ownerDocument;
+  for (const modal of doc.querySelectorAll("[role='dialog'][aria-modal='true']")) {
+    if (modal.hasAttribute("hidden") || modal.getAttribute("aria-hidden") === "true") continue;
+    const style = doc.defaultView?.getComputedStyle(modal);
+    if (style && (style.display === "none" || style.visibility === "hidden")) continue;
+    if (modal.contains(doc.activeElement) || !modal.closest("[hidden], [aria-hidden='true']")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function SearchOverlay({
   editor,
   root,
@@ -148,10 +176,93 @@ export function SearchOverlay({
   const match = search.state?.kind === "result" ? search.state.match : null;
   const focusTargets = useFocusTargets();
   const back = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
   const clear = useHeaderClearance(root);
+  const targetIds = useMemo(() => (match ? new Set([match.id]) : undefined), [match]);
+  const chipStyle = useClearChipPlacement(
+    resultRef,
+    root,
+    editor,
+    Boolean(match),
+    clear,
+    targetIds,
+  );
   const position = { "--search-header-bottom": `${String(clear)}px` } as CSSProperties;
 
+  useEffect(() => {
+    const board = root.current;
+    if (!board) return;
+    const markActive = () => {
+      for (const item of board.ownerDocument.querySelectorAll("[data-blanco-board]")) {
+        if (item !== board) item.removeAttribute("data-blanco-active");
+      }
+      board.setAttribute("data-blanco-active", "");
+    };
+    if (match) markActive();
+    board.addEventListener("focusin", markActive, true);
+    board.addEventListener("pointerdown", markActive, true);
+    return () => {
+      board.removeEventListener("focusin", markActive, true);
+      board.removeEventListener("pointerdown", markActive, true);
+    };
+  }, [match, root]);
+
+  useEffect(() => {
+    if (!match) return;
+    const board = root.current;
+    const startSeq = editor.session.snapshot().seq;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-blanco-stage]")) {
+        search.finish();
+      }
+    };
+    const interactiveSelector =
+      "button, a, input, textarea, select, [role='button'], [role='menuitem'], [role='option'], [role='switch'], [role='dialog']";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (isTextInput(target)) return;
+      const doc = board?.ownerDocument;
+      const isBody = target === doc?.body || target === doc?.documentElement;
+      const inBoard = board?.contains(target) ?? false;
+      if (isBody) {
+        if (!board?.hasAttribute("data-blanco-active")) return;
+      } else if (!inBoard) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (isOverlayBlockingSearch(target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        search.finish();
+        board?.querySelector<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (isOverlayBlockingSearch(target)) return;
+        if (!isBody && target !== board && !target.matches("[data-blanco-stage]")) return;
+        if (!isBody && target.closest(interactiveSelector)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        search.step?.(event.shiftKey ? -1 : 1);
+      }
+    };
+    board?.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    const stopScene = editor.session.subscribe(() => {
+      if (editor.session.snapshot().seq !== startSeq) search.finish();
+    });
+    return () => {
+      board?.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+      stopScene();
+    };
+  }, [editor, match, root, search]);
+
+  const reframes = useRef(0);
   useLayoutEffect(() => {
+    reframes.current = 0;
     if (!match) return;
     stopFollowing?.();
     const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
@@ -163,6 +274,14 @@ export function SearchOverlay({
     }
     return frameWorkspace(editor, canvas, match.id);
   }, [editor, focusTargets, match, root, stopFollowing]);
+
+  useLayoutEffect(() => {
+    if (!match || !chipStyle || reframes.current >= 4) return;
+    reframes.current += 1;
+    const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
+    if (!canvas) return;
+    return frameWorkspace(editor, canvas, match.id);
+  }, [chipStyle, editor, match, root]);
 
   const scene = useSyncExternalStore(
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
@@ -177,7 +296,12 @@ export function SearchOverlay({
       if (next) search.choose(next, query);
     };
     return (
-      <section className="blanco-search-result" style={position} aria-label="Search result">
+      <section
+        ref={resultRef}
+        className="blanco-search-result"
+        style={chipStyle ? { ...position, ...chipStyle } : position}
+        aria-label="Search result"
+      >
         <button type="button" ref={back} onClick={search.back}>
           Back
         </button>
@@ -204,6 +328,11 @@ export function SearchOverlay({
           </>
         )}
         <div role="status">
+          <span>
+            {index >= 0
+              ? `${String(index + 1)} of ${String(matches.length)}`
+              : `0 of ${String(matches.length)}`}
+          </span>
           <Button variant="ghost" aria-label="Show search results" onClick={search.open}>
             {match.name}
           </Button>

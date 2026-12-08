@@ -44,6 +44,8 @@ export const pickerCss = `
 }
 .blanco-color-options, .blanco-colour-actions { display: flex; gap: ${String(size.space["1"])}px; flex-wrap: wrap; }
 .blanco-color-options button {
+  display: inline-flex; align-items: center; justify-content: center; gap: ${String(size.space["1"])}px;
+  padding-inline: ${String(size.space["2"])}px;
   font: inherit; color: inherit; cursor: pointer; min-height: var(--blanco-ui-target);
   min-width: var(--blanco-ui-target); border: ${hairline} solid ${color["border.control"]}; border-radius: ${String(size.radius.md)}px;
   background: ${color["surface.panel"]};
