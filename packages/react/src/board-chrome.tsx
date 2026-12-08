@@ -493,7 +493,10 @@ export function BoardRoot({
             return;
           }
           if (search.state?.kind === "result") {
-            if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) {
+            if (
+              target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
+              root.current?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
+            ) {
               return;
             }
             if (event.key === "Escape") {

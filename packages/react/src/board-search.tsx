@@ -218,7 +218,11 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Escape") {
-        if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return;
+        if (
+          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
+          board?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
+        )
+          return;
         event.preventDefault();
         event.stopPropagation();
         search.finish();
@@ -226,7 +230,11 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return;
+        if (
+          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
+          board?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
+        )
+          return;
         if (!isBody && target !== board && !target.matches("[data-blanco-stage]")) return;
         if (!isBody && target.closest(interactiveSelector)) return;
         event.preventDefault();
