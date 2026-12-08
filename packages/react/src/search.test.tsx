@@ -146,3 +146,28 @@ it("TASK-139 fix4 (1): Enter on a focused button activates it instead of steppin
   expect(one.getByRole("region", { name: "Search result" }).textContent).toContain("2 of 2");
   expect(two.getByRole("region", { name: "Search result" }).textContent).toContain("1 of 2");
 });
+
+it("TASK-139 fix5 (4): Escape inside a dialog or menu does not close the search result bar", () => {
+  const n1 = makeNode("s1", { type: "core.sticky", texts: { body: "Alpha" } });
+  const n2 = makeNode("s2", { type: "core.sticky", texts: { body: "Alpha two" } });
+  const { session } = createFakeSession({ scene: makeScene([n1, n2]) });
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Header />
+      <div data-blanco-stage="" tabIndex={0} />
+      <div role="dialog" aria-label="Export">
+        <button type="button">Close</button>
+      </div>
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const input = screen.getByRole("combobox", { name: "Search board" });
+  fireEvent.change(input, { target: { value: "Alpha" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByRole("region", { name: "Search result" }).textContent).toContain("1 of 2");
+
+  const closeBtn = screen.getByRole("button", { name: "Close" });
+  closeBtn.focus();
+  fireEvent.keyDown(closeBtn, { key: "Escape" });
+  expect(screen.getByRole("region", { name: "Search result" }).textContent).toContain("1 of 2");
+});

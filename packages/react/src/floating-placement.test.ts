@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import { createElement, useRef } from "react";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSceneIndex } from "@blanco/konva";
-import { collectRuleSet } from "@blanco/editor";
-import { makeNode, makeScene } from "./test-fake-session";
-import { placeClearChip } from "./floating-placement";
+import { collectRuleSet, type Editor } from "@blanco/editor";
+import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
+import { placeClearChip, useClearChipPlacement } from "./floating-placement";
+
+afterEach(cleanup);
 
 const rules = collectRuleSet([]);
 if (!rules.ok) throw new Error(rules.problem.message);
@@ -36,7 +41,7 @@ describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
 
     expect(placed).toBeDefined();
     expect(elapsed).toBeLessThan(5);
-    expect(querySpy.mock.calls.length).toBeLessThanOrEqual(8);
+    expect(querySpy.mock.calls.length).toBeLessThanOrEqual(12);
     index.dispose();
   });
 
@@ -75,5 +80,69 @@ describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
       expect(overlapsMatch).toBe(false);
     }
     index.dispose();
+  });
+});
+
+describe("TASK-139 fix5 (1 & 2): match-adjacent candidates and persistent scene index", () => {
+  it("places a chip in the clear strip below a full-width match and above the dock on 390x844", () => {
+    const match = makeNode("match", {
+      type: "core.sticky",
+      pose: { x: 0, y: 70, w: 390, h: 430, r: 0 },
+    });
+    const index = createSceneIndex(shape);
+    index.update(makeScene([match]));
+
+    const boardBox = { x: 0, y: 0, width: 390, height: 844 };
+    const chipSize = { width: 240, height: 48 };
+    const dock = { x: 0, y: 772, width: 390, height: 72 };
+    const placed = placeClearChip(
+      boardBox,
+      chipSize,
+      60,
+      [dock],
+      index,
+      { zoom: 1, offsetX: 0, offsetY: 0 },
+      boardBox,
+      new Set(["match"]),
+    );
+
+    expect(placed).toBeDefined();
+    if (placed) {
+      expect(placed.y).toBeGreaterThanOrEqual(500);
+      expect(placed.y + chipSize.height).toBeLessThanOrEqual(772);
+    }
+    index.dispose();
+  });
+
+  it("reuses the scene index across targetIds changes without rebuilding", () => {
+    const a = makeNode("a", { type: "core.sticky", pose: { x: 40, y: 80, w: 120, h: 120, r: 0 } });
+    const b = makeNode("b", { type: "core.sticky", pose: { x: 40, y: 300, w: 120, h: 120, r: 0 } });
+    const fake = createFakeSession({ scene: makeScene([a, b]) });
+    const shapeSpy = vi.fn(shape);
+    const editor = {
+      shape: shapeSpy,
+      session: fake.session,
+      view: () => ({ camera: { zoom: 1, offsetX: 0, offsetY: 0 } }),
+      subscribeView: () => vi.fn(),
+    } as unknown as Editor;
+
+    function Harness({ targetIds }: { readonly targetIds: ReadonlySet<string> }) {
+      const rootRef = useRef<HTMLDivElement | null>(null);
+      const chipRef = useRef<HTMLDivElement | null>(null);
+      useClearChipPlacement(chipRef, rootRef, editor, true, 60, targetIds);
+      return createElement(
+        "div",
+        { ref: rootRef },
+        createElement("div", { "data-blanco-stage": "" }),
+        createElement("div", { ref: chipRef }),
+      );
+    }
+
+    const { rerender } = render(createElement(Harness, { targetIds: new Set(["a"]) }));
+    const initialCalls = shapeSpy.mock.calls.length;
+    expect(initialCalls).toBeGreaterThan(0);
+
+    rerender(createElement(Harness, { targetIds: new Set(["b"]) }));
+    expect(shapeSpy.mock.calls.length).toBe(initialCalls);
   });
 });

@@ -390,3 +390,9 @@ it("P16 & P24: More menu items all have icons, and shortcut sheet lists Fit, Zoo
   fireEvent.keyDown(stage, { key: "/" });
   expect(screen.getByRole("dialog", { name: "Search board" })).toBeTruthy();
 });
+
+it("TASK-139 fix5 (3): Shift+Arrow shortcut label accurately describes both Snap off and Snap on", () => {
+  const entry = BOARD_KEYMAP.find((item) => item.id === "nudge-10");
+  expect(entry?.label).toMatch(/Snap/i);
+  expect(entry?.label).toMatch(/grid step/i);
+});

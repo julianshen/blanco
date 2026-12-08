@@ -97,7 +97,11 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
   { id: "pan-temp", label: "Pan temporarily", key: "Space + Drag" },
   { id: "selection-bar", label: "Selection controls", key: "Alt+Enter" },
   { id: "nudge", label: "Nudge pointer selection", key: "Arrow keys" },
-  { id: "nudge-10", label: "Nudge by a larger step", key: "Shift+Arrow" },
+  {
+    id: "nudge-10",
+    label: "Nudge (Shift: larger step; one grid step with Snap)",
+    key: "Shift+Arrow",
+  },
   {
     id: "search",
     label: "Search board",
