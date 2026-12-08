@@ -596,6 +596,68 @@ function UnknownPlaceholder({ node }: { node: SceneNode }) {
   );
 }
 
+function AlignField({
+  editor,
+  nodeId,
+  label,
+  value,
+  disabled,
+}: {
+  readonly editor: Editor;
+  readonly nodeId: Id;
+  readonly label: string;
+  readonly value: JsonValue;
+  readonly disabled: boolean;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const alignments = [
+    ["left", "Left"],
+    ["center", "Centre"],
+    ["right", "Right"],
+  ] as const;
+  return (
+    <div style={labelStyle}>
+      <span>{label}</span>
+      <div
+        role="group"
+        aria-label={label}
+        style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: size.space["1"] }}
+      >
+        {alignments.map(([mode, text]) => (
+          <Button
+            key={mode}
+            variant="secondary"
+            aria-pressed={value === mode}
+            disabled={disabled}
+            onClick={() => {
+              const result = editor.execute(
+                "core.field.set",
+                { target: "node", id: nodeId, path: ["align"], value: mode },
+                "host",
+              );
+              if (!result.ok) {
+                setError(problemMessage(result.problem));
+                return;
+              }
+              setError(null);
+              void result.value.receipt?.settled.then((settled) => {
+                if (!settled.ok) setError(problemMessage(settled.problem));
+              });
+            }}
+          >
+            {text}
+          </Button>
+        ))}
+      </div>
+      {error && (
+        <span role="status" style={{ color: color["text.danger"] }}>
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function ColorField({
   editor,
   node,
@@ -854,42 +916,15 @@ function DefaultInspector({
                   const access = shape.fieldAccess([k]);
                   const propLabel = k.charAt(0).toUpperCase() + k.slice(1);
                   if (node.type === "core.text" && k === "align") {
-                    const alignments = [
-                      ["left", "Left"],
-                      ["center", "Centre"],
-                      ["right", "Right"],
-                    ] as const;
                     return (
-                      <div key={k} style={labelStyle}>
-                        <span>{propLabel}</span>
-                        <div
-                          role="group"
-                          aria-label={propLabel}
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "repeat(3, 1fr)",
-                            gap: size.space["1"],
-                          }}
-                        >
-                          {alignments.map(([mode, text]) => (
-                            <Button
-                              key={mode}
-                              variant="secondary"
-                              aria-pressed={v === mode}
-                              disabled={!nodeWritable || access !== "writable"}
-                              onClick={() => {
-                                editor.execute(
-                                  "core.field.set",
-                                  { target: "node", id: node.id, path: ["align"], value: mode },
-                                  "host",
-                                );
-                              }}
-                            >
-                              {text}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
+                      <AlignField
+                        key={k}
+                        editor={editor}
+                        nodeId={node.id}
+                        label={propLabel}
+                        value={v}
+                        disabled={!nodeWritable || access !== "writable"}
+                      />
                     );
                   }
                   const scalar =

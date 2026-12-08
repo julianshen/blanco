@@ -448,3 +448,19 @@ it("P14: freehand hides points, text align is a segmented control, no uppercase 
     .filter((btn) => /white|#ffffff/iu.test(btn.getAttribute("aria-label") ?? ""));
   expect(whiteButtons.length).toBe(1);
 });
+
+it("TASK-139 fix4 (4): rejected align change surfaces the problem message", () => {
+  const text = makeNode("t1", {
+    type: "core.text",
+    props: { align: "left" },
+    texts: { body: "Hello" },
+  });
+  const { submitSpy } = renderInspector([text]);
+  submitSpy.mockReturnValueOnce({
+    ok: false,
+    problem: { code: "CONFLICT", message: "Align rejected", requestId: "r", retryable: false },
+  });
+  const alignGroup = screen.getByRole("group", { name: "Align" });
+  fireEvent.click(within(alignGroup).getByRole("button", { name: "Centre" }));
+  expect(screen.getAllByRole("status").some((s) => s.textContent === "Align rejected")).toBe(true);
+});

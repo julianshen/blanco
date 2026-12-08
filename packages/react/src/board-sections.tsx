@@ -257,12 +257,14 @@ export function SectionsOverlay({
   const panelTitle = useId();
   const isOutline = sections.panel === "outline";
   const focused = sections.mode === "focused" ? sections.target : null;
+  const focusedIds = useMemo(() => (focused ? new Set([focused]) : undefined), [focused]);
   const focusedStyle = useClearChipPlacement(
     focusedRef,
     root,
     editor,
     sections.mode === "focused",
     clearance,
+    focusedIds,
   );
 
   useLayoutEffect(() => {

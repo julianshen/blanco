@@ -34,8 +34,8 @@
 
 ## Exports
 
-- `packages/react/src/floating-placement.ts`: `useClearChipPlacement` positions `.blanco-search-result` (P5) and `.blanco-sections-focused` (P18) using `freePlace` against floating chrome and scene object bounds.
-- `packages/react/src/shortcut-sheet.tsx`: `BOARD_KEYMAP` and `boardShortcutRows` generate the shortcut sheet rows directly from the board keymap and `tools` (P24).
+- `packages/react/src/floating-placement.ts`: `placeClearChip` and `useClearChipPlacement` position `.blanco-search-result` (P5) and `.blanco-sections-focused` (P18) across bounded candidates using `index.query` and a view-settle timer.
+- `packages/react/src/board-shortcuts.ts` / `shortcut-sheet.tsx`: `BOARD_KEYMAP`, `matchBoardKey`, and `boardShortcutRows` drive both keyboard dispatch and the shortcut sheet rows (P24).
 
 ## Commands
 
@@ -72,4 +72,5 @@ None.
 
 ## Not verified
 
-- The three Playwright browser suites (`e2e`, `e2e:offline`, `e2e:shared`), `apps/demo/e2e/chrome-polish-task139.test.ts`, and desktop/phone before-and-after screenshots could not be run from this Mac runner: `ssh friday` failed with `No user exists for uid 501` (`hc` unavailable), and local headless Chromium failed to launch with `FATAL:base/apple/mach_port_rendezvous_mac.cc:159 Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: unknown error code (141)`.
+- Follow-up (minor): `packages/react/src/color-picker.tsx` hides recent custom hexes matching palette samples, while swatch active state still compares the stored value.
+- The three Playwright browser suites (`e2e`, `e2e:offline`, `e2e:shared`), `apps/demo/e2e/chrome-polish-task139.test.ts`, and desktop/phone before-and-after screenshots could not be run from this Mac runner: `ssh friday` failed with `No user exists for uid 501` (`hc` unavailable), and local Chromium failed to launch with `FATAL:base/apple/mach_port_rendezvous_mac.cc:159 Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: unknown error code (141)`.

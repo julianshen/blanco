@@ -164,8 +164,34 @@ export function SearchOverlay({
   const back = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLElement>(null);
   const clear = useHeaderClearance(root);
-  const chipStyle = useClearChipPlacement(resultRef, root, editor, Boolean(match), clear);
+  const targetIds = useMemo(() => (match ? new Set([match.id]) : undefined), [match]);
+  const chipStyle = useClearChipPlacement(
+    resultRef,
+    root,
+    editor,
+    Boolean(match),
+    clear,
+    targetIds,
+  );
   const position = { "--search-header-bottom": `${String(clear)}px` } as CSSProperties;
+
+  useEffect(() => {
+    const board = root.current;
+    if (!board) return;
+    const markActive = () => {
+      for (const item of board.ownerDocument.querySelectorAll("[data-blanco-board]")) {
+        if (item !== board) item.removeAttribute("data-blanco-active");
+      }
+      board.setAttribute("data-blanco-active", "");
+    };
+    if (match) markActive();
+    board.addEventListener("focusin", markActive, true);
+    board.addEventListener("pointerdown", markActive, true);
+    return () => {
+      board.removeEventListener("focusin", markActive, true);
+      board.removeEventListener("pointerdown", markActive, true);
+    };
+  }, [match, root]);
 
   useEffect(() => {
     if (!match) return;
@@ -176,20 +202,23 @@ export function SearchOverlay({
         search.finish();
       }
     };
+    const interactiveSelector =
+      "button, a, input, textarea, select, [role='button'], [role='menuitem'], [role='option'], [role='switch'], [role='dialog']";
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.isComposing) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (isTextInput(target) || target.closest(".blanco-search-result button")) return;
+      if (isTextInput(target)) return;
       const doc = board?.ownerDocument;
-      if (
-        board &&
-        !board.contains(target) &&
-        target !== doc?.body &&
-        target !== doc?.documentElement
-      )
+      const isBody = target === doc?.body || target === doc?.documentElement;
+      const inBoard = board?.contains(target) ?? false;
+      if (isBody) {
+        if (!board?.hasAttribute("data-blanco-active")) return;
+      } else if (!inBoard) {
         return;
+      }
       if (event.key === "Escape") {
+        if (target.closest("[role='dialog']")) return;
         event.preventDefault();
         event.stopPropagation();
         search.finish();
@@ -197,6 +226,8 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (!isBody && target !== board && !target.matches("[data-blanco-stage]")) return;
+        if (!isBody && target.closest(interactiveSelector)) return;
         event.preventDefault();
         event.stopPropagation();
         search.step?.(event.shiftKey ? -1 : 1);

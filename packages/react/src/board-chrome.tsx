@@ -506,7 +506,10 @@ export function BoardRoot({
               !event.ctrlKey &&
               !event.metaKey &&
               !event.altKey &&
-              !target.closest(".blanco-search-result button")
+              (target === event.currentTarget || target.matches("[data-blanco-stage]")) &&
+              !target.closest(
+                "button, a, input, textarea, select, [role='button'], [role='menuitem'], [role='option'], [role='switch'], [role='dialog']",
+              )
             ) {
               event.preventDefault();
               search.step?.(event.shiftKey ? -1 : 1);
