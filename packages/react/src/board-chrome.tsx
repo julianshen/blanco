@@ -19,6 +19,8 @@ import {
 import {
   Diamond,
   Ellipsis,
+  Frame,
+  Image,
   ListTree,
   MessageCircle,
   Minus,
@@ -490,6 +492,27 @@ export function BoardRoot({
             }
             return;
           }
+          if (search.state?.kind === "result") {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              search.finish();
+              root.current?.querySelector<HTMLElement>("[data-blanco-stage]")?.focus({
+                preventScroll: true,
+              });
+              return;
+            }
+            if (
+              event.key === "Enter" &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !target.closest(".blanco-search-result button")
+            ) {
+              event.preventDefault();
+              search.step?.(event.shiftKey ? -1 : 1);
+              return;
+            }
+          }
           if (sections.mode === "focused" && event.key === "Escape") {
             event.preventDefault();
             sections.list();
@@ -635,18 +658,32 @@ export function BoardRoot({
             !event.altKey &&
             !event.ctrlKey &&
             !event.metaKey &&
-            (event.key === "+" || event.key === "-")
+            (event.key === "+" || event.key === "-" || event.key === "0")
           ) {
             event.preventDefault();
-            const result = editor.execute(
-              "core.view.zoom",
-              { factor: event.key === "+" ? zoomInFactor : 1 / zoomInFactor },
-              "keyboard",
-            );
+            const factor =
+              event.key === "0"
+                ? 1 / editor.view().camera.zoom
+                : event.key === "+"
+                  ? zoomInFactor
+                  : 1 / zoomInFactor;
+            const result = editor.execute("core.view.zoom", { factor }, "keyboard");
             if (!result.ok) {
               setProblem(result.problem);
               onProblem?.(result.problem);
             }
+            return;
+          }
+          if (
+            !phoneLayout &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            event.shiftKey &&
+            (event.key === "1" || event.key === "!")
+          ) {
+            event.preventDefault();
+            fitWorkspace(editor, root.current, "board");
             return;
           }
           const action = actionNames.find((action) =>
@@ -1389,7 +1426,10 @@ function DesktopToolbar({
                         insertImage();
                       }}
                     >
-                      <Button variant="ghost">Insert image</Button>
+                      <Button variant="ghost">
+                        <Icon icon={Image} />
+                        Insert image
+                      </Button>
                     </MenuItem>
                   )}
                   {!insertOnly && (
@@ -1400,7 +1440,10 @@ function DesktopToolbar({
                         run("section", "toolbar");
                       }}
                     >
-                      <Button variant="ghost">Section</Button>
+                      <Button variant="ghost">
+                        <Icon icon={Frame} />
+                        Section
+                      </Button>
                     </MenuItem>
                   )}
                   {insertEntries.map(({ label, onSelect, disabled }) => (
@@ -1412,7 +1455,10 @@ function DesktopToolbar({
                         onSelect();
                       }}
                     >
-                      <Button variant="ghost">{label}</Button>
+                      <Button variant="ghost">
+                        <Icon icon={Plus} />
+                        {label}
+                      </Button>
                     </MenuItem>
                   ))}
                 </>

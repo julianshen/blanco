@@ -9,6 +9,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -21,6 +22,7 @@ import {
 } from "react";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { boardElements, useHeaderClearance } from "./board-dom";
+import { useClearChipPlacement } from "./floating-placement";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
 
@@ -34,6 +36,7 @@ interface SearchController {
   readonly open: () => void;
   readonly finish: () => void;
   readonly choose: (match: SearchMatch, query: string) => void;
+  readonly step?: (by: 1 | -1) => void;
   readonly back: () => void;
   readonly dismiss?: () => void;
 }
@@ -104,6 +107,16 @@ export function useSearchController(
     choose(match, query) {
       setState({ kind: "result", match, query });
     },
+    step(by) {
+      if (state?.kind !== "result") return;
+      const matches = searchScene(editor.session.snapshot().scene, state.query, (type) =>
+        editor.shape(type),
+      );
+      if (!matches.length) return;
+      const index = matches.findIndex((item) => item.id === state.match.id);
+      const next = matches[(index + by + matches.length) % matches.length];
+      if (next) setState({ kind: "result", match: next, query: state.query });
+    },
     back: () => {
       close(true);
     },
@@ -148,8 +161,29 @@ export function SearchOverlay({
   const match = search.state?.kind === "result" ? search.state.match : null;
   const focusTargets = useFocusTargets();
   const back = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
   const clear = useHeaderClearance(root);
+  const chipStyle = useClearChipPlacement(resultRef, root, editor, Boolean(match), clear);
   const position = { "--search-header-bottom": `${String(clear)}px` } as CSSProperties;
+
+  useEffect(() => {
+    if (!match) return;
+    const board = root.current;
+    const startSeq = editor.session.snapshot().seq;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest("[data-blanco-stage]")) {
+        search.finish();
+      }
+    };
+    board?.addEventListener("pointerdown", onPointerDown, true);
+    const stopScene = editor.session.subscribe(() => {
+      if (editor.session.snapshot().seq !== startSeq) search.finish();
+    });
+    return () => {
+      board?.removeEventListener("pointerdown", onPointerDown, true);
+      stopScene();
+    };
+  }, [editor, match, root, search]);
 
   useLayoutEffect(() => {
     if (!match) return;
@@ -177,7 +211,12 @@ export function SearchOverlay({
       if (next) search.choose(next, query);
     };
     return (
-      <section className="blanco-search-result" style={position} aria-label="Search result">
+      <section
+        ref={resultRef}
+        className="blanco-search-result"
+        style={chipStyle ? { ...position, ...chipStyle } : position}
+        aria-label="Search result"
+      >
         <button type="button" ref={back} onClick={search.back}>
           Back
         </button>
@@ -204,6 +243,11 @@ export function SearchOverlay({
           </>
         )}
         <div role="status">
+          <span>
+            {index >= 0
+              ? `${String(index + 1)} of ${String(matches.length)}`
+              : `0 of ${String(matches.length)}`}
+          </span>
           <Button variant="ghost" aria-label="Show search results" onClick={search.open}>
             {match.name}
           </Button>

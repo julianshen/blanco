@@ -42,3 +42,37 @@ it("R-28 TASK-124a: the phone save state keeps its accessible name", () => {
   mount();
   expect(screen.getByRole("status", { name: "Save state" }).textContent).toBe("Synced");
 });
+
+it("P21 & TASK-133b: Actions sheet Details is a row, Delete is destructive, disabled Redo keeps tile fill", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const node = {
+    id: "n1",
+    type: "core.sticky",
+    v: 1,
+    parentId: null,
+    order: "a",
+    pose: { x: 0, y: 0, w: 160, h: 160, r: 0 },
+    props: { color: "yellow" },
+    texts: { body: "Hi" },
+    assetIds: [],
+  };
+  const fake = createFakeSession({ scene: makeScene([node]) });
+  const SelectAndActions = () => {
+    return (
+      <BoardProvider session={fake.session} plugins={[]}>
+        <Board.Header />
+        <Board.Toolbar />
+      </BoardProvider>
+    );
+  };
+  render(<SelectAndActions />);
+  const styles = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  expect(styles).not.toMatch(
+    /\.blanco-phone-tool\[aria-disabled="true"\]\s*\{[^}]*background:\s*transparent/u,
+  );
+  expect(styles).toMatch(/\.blanco-phone-view\s*\{[^}]*gap:\s*var\(--phone-space\)/u);
+});

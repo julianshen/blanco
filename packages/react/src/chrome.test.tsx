@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Session, SessionStatus, Settlement } from "@blanco/session";
 import { Board } from "./board";
 import { BoardProvider } from "./board-provider";
-import { createFakeSession } from "./test-fake-session";
+import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 import { useEditor } from "./hooks";
 
 afterEach(cleanup);
@@ -355,3 +355,27 @@ it.each(["select another object", "unmount"] as const)(
     expect(calls.mock.calls.map(([id]) => id)).not.toContain(EDIT_TEXT_ID);
   },
 );
+
+it("P16 & P24: More menu items all have icons, and shortcut sheet lists Fit, Zoom to 100%, and Frame", () => {
+  const { session } = createFakeSession({ scene: makeScene([makeNode("n")]) });
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Header />
+      <Board.Toolbar />
+      <div data-blanco-stage="" tabIndex={0} />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  const menu = screen.getByRole("menu", { name: "More tools" });
+  const items = within(menu).getAllByRole("menuitem");
+  expect(items.length).toBeGreaterThan(1);
+  for (const item of items) {
+    expect(item.querySelector("svg")).not.toBeNull();
+  }
+
+  fireEvent.keyDown(document.querySelector("[data-blanco-stage]")!, { key: "?" });
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("Fit")).toBeTruthy();
+  expect(within(dialog).getByText("Zoom to 100%")).toBeTruthy();
+  expect(within(dialog).getByText("Frame")).toBeTruthy();
+});

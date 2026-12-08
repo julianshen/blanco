@@ -117,12 +117,14 @@ type MoreAvailability = ReturnType<typeof readMoreAvailability>;
 function PhoneActionButton({
   reason,
   visibleReason,
+  variant,
   children,
   ...props
 }: {
   readonly reason?: string | undefined;
   /** Show the reason as visible text inside the control, not only for assistive tech. [M3] */
   readonly visibleReason?: boolean | undefined;
+  readonly variant?: "secondary" | "danger" | undefined;
   readonly children: ReactNode;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -133,6 +135,7 @@ function PhoneActionButton({
     <>
       <Button
         {...props}
+        {...(variant ? { variant } : {})}
         type="button"
         disabled={reason !== undefined}
         title={reason}
@@ -572,14 +575,13 @@ function PhoneMenuSheet({
     case "selection":
       entries = selected && (
         <>
-          <Button
-            variant="ghost"
+          <PhoneActionButton
             onClick={() => {
               phone.details(selected.id);
             }}
           >
             Details
-          </Button>
+          </PhoneActionButton>
           <PhoneActionButton
             reason={writeReason ?? reasonFor(availability?.move)}
             onClick={() => {
@@ -611,6 +613,7 @@ function PhoneMenuSheet({
             {selected.locked ? "Unlock" : "Lock"}
           </PhoneActionButton>
           <PhoneActionButton
+            variant="danger"
             reason={reasonFor(availability?.delete)}
             onClick={() => {
               finish("core.node.delete", { ids }, `Deleted ${objectCount(ids.length)}`);
@@ -976,6 +979,7 @@ function PhoneTools({
                 Duplicate
               </PhoneActionButton>
               <PhoneActionButton
+                variant="danger"
                 reason={reasonFor(availability?.delete)}
                 onClick={() => {
                   run("core.node.delete", { ids }, `Deleted ${objectCount(ids.length)}`);

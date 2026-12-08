@@ -71,6 +71,11 @@ it("R-28, G-10: disabled controls have no background fill in the shared button C
   expect(document.getElementById(reason ?? "")?.textContent).toContain(
     "This board does not keep history",
   );
+  expect(redo.getAttribute("data-variant")).toBe("ghost");
+  const styles = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  expect(styles).toMatch(
+    /\.blanco-ui-button:is\(:disabled, \[aria-disabled="true"\], \[data-disabled\]\)\s*\{\s*color:\s*#676478;/u,
+  );
 });
 
 it("R-28, G-10: the Fill menu has no heading for a single colour", () => {

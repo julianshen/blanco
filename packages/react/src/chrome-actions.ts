@@ -38,11 +38,11 @@ export const tools = {
   text: { name: "Text", icon: "T", shortcut: "T" },
   connector: { name: "Connector", icon: "↗", shortcut: "C" },
   pen: { name: "Pen", icon: "✎", shortcut: "D" },
-  section: { name: "Section", icon: "", shortcut: "" },
+  section: { name: "Section", icon: "", shortcut: "F" },
   escape: { name: "Exit current mode", icon: "↪", shortcut: "Esc" },
   undo: { name: "Undo", icon: "↶", shortcut: "Ctrl/Cmd+Z" },
   redo: { name: "Redo", icon: "↷", shortcut: "Ctrl/Cmd+Shift+Z" },
-  fit: { name: "Fit", icon: "⛶", shortcut: "" },
+  fit: { name: "Fit", icon: "⛶", shortcut: "Shift+1" },
   fitSelection: { name: "Fit selection", icon: "", shortcut: "" },
 } as const;
 export type Action = keyof typeof tools;

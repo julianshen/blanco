@@ -276,6 +276,11 @@ export const phoneCss = `
   background: ${color["surface.panel"]};
   color: ${color["text.primary"]};
 }
+.blanco-phone .blanco-ui-button[data-variant="danger"] {
+  border: 1px solid ${color["border.subtle"]};
+  background: ${color["surface.dangerSubtle"]};
+  color: ${color["text.danger"]};
+}
 .blanco-phone .blanco-ui-button:is(:disabled, [aria-disabled="true"]) {
   border-color: ${color["border.subtle"]};
   background: transparent;
@@ -337,7 +342,6 @@ export const phoneCss = `
   color: ${color["text.link"]};
 }
 .blanco-phone-tool[aria-disabled="true"] {
-  background: transparent;
   color: ${color["text.secondary"]};
 }
 .blanco-phone-tool[aria-disabled="true"] .blanco-ui-icon {
@@ -438,6 +442,10 @@ export const phoneCss = `
 .blanco-phone-create .blanco-phone-shapes[open] { grid-column: 1 / -1; }
 .blanco-phone-create .blanco-phone-shapes[open] > .blanco-phone-tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .blanco-phone-create h3, .blanco-phone-view h3 { font-size: ${String(type.bodyStrong.size)}px; margin: 0; }
+.blanco-phone-view {
+  display: grid;
+  gap: var(--phone-space);
+}
 .blanco-phone-view .blanco-phone-grid-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

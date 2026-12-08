@@ -102,6 +102,10 @@ const selectionBarCss = `
   text-align: start;
   cursor: pointer;
 }
+.blanco-selection-swatch:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  color: ${color["text.secondary"]};
+  cursor: default;
+}
 .blanco-selection-mixed {
   margin: 0;
   padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
@@ -161,7 +165,12 @@ function menuItem(
 ) {
   return (
     <MenuItem key={key} disabled={disabled} onSelect={onSelect}>
-      <button type="button" disabled={disabled} title={reason} className="blanco-selection-swatch">
+      <button
+        type="button"
+        aria-disabled={disabled || undefined}
+        title={reason}
+        className="blanco-selection-swatch"
+      >
         {children}
       </button>
     </MenuItem>
@@ -421,20 +430,23 @@ export function SelectionBar(): ReactNode {
       <style aria-hidden="true">{selectionBarCss}</style>
       {connectionFocus}
       {nodes.length > 0 && allLocked && (
-        <span
+        <Button
+          variant="ghost"
           data-blanco-lock-indicator=""
-          role="img"
-          aria-label="Locked"
-          title="Locked"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            paddingInline: size.space["2"],
-            color: color["text.secondary"],
+          aria-label="Unlock"
+          title="Unlock"
+          aria-disabled={!lock.available || undefined}
+          onClick={() => {
+            if (!lock.available) return;
+            returnToStage.current = true;
+            announce(
+              `Unlocked ${objects(ids.length)}`,
+              editor.execute("core.lock.set", { ids, locked: false }, "menu"),
+            );
           }}
         >
           <Icon icon={Lock} />
-        </span>
+        </Button>
       )}
       {fillable && (
         <Menu

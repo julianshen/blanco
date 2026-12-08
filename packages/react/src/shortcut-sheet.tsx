@@ -5,7 +5,7 @@ import { tools, type Action } from "./chrome-actions";
 import { Button } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
 
-const canvasRows = [
+export const BOARD_KEYMAP = [
   ["Next object", "Tab / → / ↓"],
   ["Previous object", "Shift+Tab / ← / ↑"],
   ["Edit focused object", "Enter"],
@@ -21,8 +21,21 @@ const canvasRows = [
   ["Nudge by 10", "Shift+Arrow"],
   ["Search board", "/"],
   ["Zoom in or out", "+ / −"],
+  ["Zoom to 100%", "0"],
   ["Keyboard shortcuts", "?"],
 ] as const;
+
+export function boardShortcutRows(
+  shortcuts: Readonly<Record<string, string>> | undefined,
+  comments: boolean,
+): readonly (readonly [string, string])[] {
+  const actions = (Object.keys(tools) as Action[]).flatMap((action) => {
+    const shortcut = activeShortcut(action, shortcuts);
+    const label = action === "section" ? "Frame" : tools[action].name;
+    return shortcut ? [[label, shortcut.text] as const] : [];
+  });
+  return [...BOARD_KEYMAP, ...actions, ...(comments ? ([["Comment", "M"]] as const) : [])];
+}
 
 export function ShortcutSheet({
   root,
@@ -39,11 +52,7 @@ export function ShortcutSheet({
   readonly shortcuts: Readonly<Record<string, string>> | undefined;
   readonly comments: boolean;
 }): ReactNode {
-  const actions = (Object.keys(tools) as Action[]).flatMap((action) => {
-    const shortcut = activeShortcut(action, shortcuts);
-    return shortcut ? [[tools[action].name, shortcut.text] as const] : [];
-  });
-  const rows = [...canvasRows, ...actions, ...(comments ? ([["Comment", "M"]] as const) : [])];
+  const rows = boardShortcutRows(shortcuts, comments);
   return (
     <Dialog
       scrim

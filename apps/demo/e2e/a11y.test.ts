@@ -72,7 +72,7 @@ test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 9 examples, inspe
 
   // 5. Clear dialog on start page
   await page.goto("/");
-  const clearBtn = page.getByRole("button", { name: "Clear", exact: true }).first();
+  const clearBtn = page.getByRole("button", { name: "Delete board…", exact: true }).first();
   await clearBtn.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await scanAxe(page, "clear-dialog", violations);

@@ -61,15 +61,15 @@ test("D-04: edited examples are private copies and clearing one leaves another b
   const saved = page
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: "Edited city board" }) });
-  await saved.getByRole("button", { name: "Clear" }).click();
-  const dialog = page.getByRole("dialog", { name: "Clear Edited city board?" });
+  await saved.getByRole("button", { name: "Delete board…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Edited city board?" });
   await expect(dialog).toContainText(/saved content/i);
   const [backup] = await Promise.all([
     page.waitForEvent("download"),
     dialog.getByRole("button", { name: "Save editable file" }).click(),
   ]);
   expect(backup.suggestedFilename()).toBe("Edited city board.blanco");
-  await dialog.getByRole("button", { name: "Clear board" }).click();
+  await dialog.getByRole("button", { name: "Delete board" }).click();
   await expect(saved).toHaveCount(0);
   await expect(page.getByRole("link", { name: "City Guide Launch", exact: true })).toBeVisible();
   await page.goto(originalUrl);
@@ -88,9 +88,9 @@ test("D-04: clear respects an active board's writer lease", async ({ context, pa
   const row = gallery
     .getByRole("listitem")
     .filter({ has: gallery.getByRole("link", { name: "Untitled board" }) });
-  await row.getByRole("button", { name: "Clear" }).click();
+  await row.getByRole("button", { name: "Delete board…" }).click();
   const dialog = gallery.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Clear board" }).click();
+  await dialog.getByRole("button", { name: "Delete board" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("This board is open in another tab");
   expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(1);
 
@@ -98,7 +98,7 @@ test("D-04: clear respects an active board's writer lease", async ({ context, pa
   await expect
     .poll(() => gallery.evaluate(async () => (await navigator.locks.query()).held?.length ?? 0))
     .toBe(0);
-  await dialog.getByRole("button", { name: "Clear board" }).click();
+  await dialog.getByRole("button", { name: "Delete board" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(row).toHaveCount(0);
 });

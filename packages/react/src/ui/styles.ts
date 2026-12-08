@@ -51,19 +51,19 @@ export const uiCss = `
   background: transparent;
   color: ${color["text.primary"]};
 }
-[data-blanco-board] .blanco-ui-button[data-variant="ghost"]:not([aria-disabled="true"], :disabled):is(:hover, :active, [data-state="open"], [data-highlighted]) {
+[data-blanco-board] .blanco-ui-button[data-variant="ghost"]:not([aria-disabled="true"], :disabled, [data-disabled]):is(:hover, :active, [data-state="open"], [data-highlighted]) {
   background: ${color["action.ghostHover"]};
 }
 [data-blanco-board] .blanco-ui-button[aria-pressed="true"] {
   background: ${color["surface.primarySubtle"]};
   color: ${color["text.link"]};
 }
-[data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"]) {
+[data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
   color: ${color["text.secondary"]};
   background: transparent;
   cursor: default;
 }
-[data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"]) .blanco-ui-icon {
+[data-blanco-board] .blanco-ui-button:is(:disabled, [aria-disabled="true"], [data-disabled]) .blanco-ui-icon {
   color: ${color["text.secondary"]};
 }
 [data-blanco-board] .blanco-ui-button:focus-visible {
@@ -99,7 +99,7 @@ export const uiCss = `
   outline-width: 2px;
   outline-offset: ${String(size.space["1"] / 2)}px;
 }
-[data-blanco-board] .blanco-ui-icon { flex: none; color: ${color["border.strong"]}; }
+[data-blanco-board] .blanco-ui-icon { flex: none; color: ${color["text.primary"]}; }
 [data-blanco-board] .blanco-ui-tooltip,
 [data-blanco-board] .blanco-ui-menu {
   z-index: 8;

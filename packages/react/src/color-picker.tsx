@@ -160,7 +160,12 @@ export function ColorPicker({
   }, [editing]);
   const palette = kind === "sticky" ? stickyPalette : shapePalette;
   const extras = kind === "sticky" ? [] : kind === "stroke" ? strokeExtras : shapeExtras;
-  const recents = supportsCustom ? recentColors(boardId) : [];
+  const existingSamples = new Set(
+    [...palette, ...extras].map((entry) => entry.sample.toLowerCase()),
+  );
+  const recents = supportsCustom
+    ? recentColors(boardId).filter((hex) => !existingSamples.has(hex.toLowerCase()))
+    : [];
   const selected =
     palette.find(({ value }) => value === current)?.name ??
     (current === undefined

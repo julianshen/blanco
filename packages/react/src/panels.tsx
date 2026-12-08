@@ -135,8 +135,6 @@ const labelStyle: CSSProperties = {
   gap: size.space["1"],
   fontSize: typography.label.size,
   fontWeight: typography.label.weight,
-  letterSpacing: `${String(typography.label.tracking)}em`,
-  textTransform: "uppercase",
   color: color["text.secondary"],
 };
 const sectionStyle: CSSProperties = { display: "grid", gap: size.space["2"] };
@@ -179,8 +177,6 @@ const disclosureButtonStyle: CSSProperties = {
   font: "inherit",
   fontSize: typography.label.size,
   fontWeight: typography.label.weight,
-  letterSpacing: `${String(typography.label.tracking)}em`,
-  textTransform: "uppercase",
   cursor: "pointer",
 };
 const inspectorCss = `
@@ -199,8 +195,6 @@ const inspectorCss = `
 .blanco-phone-sheet .blanco-inspector-panel label {
   font-size: ${String(typography.label.size)}px;
   font-weight: ${String(typography.label.weight)};
-  letter-spacing: ${String(typography.label.tracking)}em;
-  text-transform: uppercase;
   color: ${color["text.secondary"]};
 }
 .blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
@@ -560,7 +554,7 @@ function TextField({
   return (
     <>
       <label style={labelStyle}>
-        <span>{label}</span>
+        <span>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
         <textarea
           ref={input as React.RefObject<HTMLTextAreaElement>}
           aria-label={label}
@@ -704,7 +698,7 @@ function ScalarPropField({
   return (
     <>
       <label style={labelStyle}>
-        <span>{propKey}</span>
+        <span>{propKey.charAt(0).toUpperCase() + propKey.slice(1)}</span>
         <Input
           ref={input}
           data-blanco-inspector-field={`prop:${propKey}`}
@@ -856,7 +850,48 @@ function DefaultInspector({
                 {Object.entries(node.props).map(([k, v]) => {
                   if ((k === "fillPattern" || k === "fillOpacity") && closedShape(node))
                     return null;
+                  if (node.type === "core.freehand" && k === "points") return null;
                   const access = shape.fieldAccess([k]);
+                  const propLabel = k.charAt(0).toUpperCase() + k.slice(1);
+                  if (node.type === "core.text" && k === "align") {
+                    const alignments = [
+                      ["left", "Left"],
+                      ["center", "Center"],
+                      ["right", "Right"],
+                    ] as const;
+                    return (
+                      <div key={k} style={labelStyle}>
+                        <span>{propLabel}</span>
+                        <div
+                          role="group"
+                          aria-label={propLabel}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(3, 1fr)",
+                            gap: size.space["1"],
+                          }}
+                        >
+                          {alignments.map(([mode, text]) => (
+                            <Button
+                              key={mode}
+                              variant="secondary"
+                              aria-pressed={v === mode}
+                              disabled={!nodeWritable || access !== "writable"}
+                              onClick={() => {
+                                editor.execute(
+                                  "core.field.set",
+                                  { target: "node", id: node.id, path: ["align"], value: mode },
+                                  "host",
+                                );
+                              }}
+                            >
+                              {text}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
                   const scalar =
                     typeof v === "string" ||
                     typeof v === "number" ||
@@ -892,7 +927,7 @@ function DefaultInspector({
                   }
                   return (
                     <div key={k} style={labelStyle}>
-                      <span>{k}</span>
+                      <span>{propLabel}</span>
                       <div>
                         {access === "command-only" ? "Command-only field" : "Read-only field"}
                       </div>

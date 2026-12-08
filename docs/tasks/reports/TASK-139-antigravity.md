@@ -1,21 +1,62 @@
-# TASK-139: fix `resize-transform.test.ts` overlay pixel race
+# TASK-139: chrome polish (polish round 2)
 
-## Root cause
+## Files
 
-`apps/demo/e2e/resize-transform.test.ts:234` (`G-17: drawn handles keep their size.handle.size screen width across zoom`) called `measure()`, which read the Konva overlay canvas pixels in a single `page.evaluate(...)` immediately after `selectByClick` and `wheel` zoom. Under full-suite load, the overlay layer can still be unpainted on the first read, throwing `No handle pixels on the overlay`.
+- `packages/react/src/floating-placement.ts`
+- `packages/react/src/board-search.tsx`
+- `packages/react/src/board-chrome.tsx`
+- `packages/react/src/board-sections.tsx`
+- `packages/react/src/section-list.tsx`
+- `packages/react/src/selection-bar.tsx`
+- `packages/react/src/ui/styles.ts`
+- `packages/react/src/chrome-actions.ts`
+- `packages/react/src/shortcut-sheet.tsx`
+- `packages/react/src/panels.tsx`
+- `packages/react/src/color-picker.tsx`
+- `packages/react/src/colour-picker-styles.ts`
+- `packages/react/src/empty-board.tsx`
+- `packages/react/src/phone-styles.ts`
+- `packages/react/src/phone-toolbar.tsx`
+- `packages/react/src/search.test.tsx`
+- `packages/react/src/object-list.test.tsx`
+- `packages/react/src/selection-bar.test.tsx`
+- `packages/react/src/polish-controls.test.tsx`
+- `packages/react/src/chrome.test.tsx`
+- `packages/react/src/inspector.test.tsx`
+- `packages/react/src/quality-phone.test.tsx`
+- `apps/demo/src/start-page.tsx`
+- `apps/demo/src/export-dialog.tsx`
+- `apps/demo/src/index.tsx`
+- `apps/demo/e2e/a11y.test.ts`
+- `apps/demo/e2e/start.test.ts`
+- `apps/demo/e2e/chrome-polish-task139.test.ts`
+- `docs/tasks/reports/TASK-139-antigravity.md`
 
-A search across `apps/demo/e2e/` for other `getImageData` / `toDataURL` / `getContext("2d")` canvas reads found one other one-shot live canvas read right after node creation: `apps/demo/e2e/insert-placement.test.ts:118` (`G-17: a new section is 480 × 320 with a visible canvas title`). Other live canvas pixel checks (`org.test.ts`, `presence.test.ts`, `assets.test.ts`, `asset-regressions.test.ts`, `connector-gestures.test.ts`, `shared-server.test.ts`) already poll via `expect.poll(...)`, or read offscreen PNG-decoded canvases (`files.test.ts`).
+## Exports
 
-## Fixes
+- `packages/react/src/floating-placement.ts`: `useClearChipPlacement` positions `.blanco-search-result` (P5) and `.blanco-sections-focused` (P18) using `freePlace` against floating chrome and scene object bounds.
+- `packages/react/src/shortcut-sheet.tsx`: `BOARD_KEYMAP` and `boardShortcutRows` generate the shortcut sheet rows directly from the board keymap and `tools` (P24).
 
-- `apps/demo/e2e/resize-transform.test.ts`: updated `measure()` to poll the overlay canvas handle pixel run length via `expect.poll(...)` until handle pixels are present (`> 0`), keeping the existing `8–11 px` bounds assertions unchanged and without sleeps, retries, or loosened bounds.
-- `apps/demo/e2e/insert-placement.test.ts`: wrapped the section title strip `getImageData` check in `expect.poll(...)` with `.toBeGreaterThan(20)`.
+## Commands
 
-## Verification (in `/tmp/blanco-t139` from `b2a05b4`, ports `4500`/`4501` excluded)
+- `VITEST_MAX_WORKERS=3 npm run check` (run on Mac after final edit):
+  - `prettier --check .`: `All matched files use Prettier code style!`
+  - `eslint . --max-warnings 0`: passed (0 errors, 0 warnings)
+  - `npm run typecheck`: all workspaces passed
+  - `vitest run`: `Test Files  162 passed (162)`, `Tests  1567 passed (1567)`
+- Mutation checks (each run via `npx vitest run` and reverted):
+  - `Enter` edits again (`board-chrome.tsx`): `search.test.tsx` failed (`expected '...1 of 2...' to contain '2 of 2'`).
+  - Drop `"Zoom to 100%"` from `BOARD_KEYMAP` (`shortcut-sheet.tsx`): `chrome.test.tsx` failed (`Unable to find an element with the text: Zoom to 100%`).
+  - Remove disabled `color` from `.blanco-ui-button:is(:disabled, [aria-disabled="true"], [data-disabled])` (`ui/styles.ts`): `polish-controls.test.tsx` failed.
 
-- `npx playwright test -c apps/demo/playwright.config.mjs apps/demo/e2e/resize-transform.test.ts -g "drawn handles keep their size.handle.size" --repeat-each=30 --workers=6`: **30 passed (17.2s)**.
-- `npx playwright test -c apps/demo/playwright.config.mjs apps/demo/e2e/insert-placement.test.ts`: **4 passed (5.5s)**.
-- **Mutation check:** mutating `packages/konva/src/stage.ts` (`handleMetrics.handle / zoom` → `handleMetrics.handle`) caused `resize-transform.test.ts:234` to fail (**KILLED**).
-- `npm run format:check`, `npm run lint`, and `npm run typecheck -w @blanco/demo`: passed.
+## Guesses
 
-Patch against `b2a05b4`: `/tmp/blanco-task139-evidence/task139.patch`.
+- `[draft]` `Fit` shortcut assigned to `Shift+1` and `Zoom to 100%` assigned to `0`, alongside `Frame` (`F`).
+
+## Contract problems
+
+None.
+
+## Not verified
+
+- The three Playwright browser suites (`e2e`, `e2e:offline`, `e2e:shared`), `apps/demo/e2e/chrome-polish-task139.test.ts`, and desktop/phone before-and-after screenshots could not be run from this Mac runner: `ssh friday` failed with `No user exists for uid 501` (`hc` unavailable), and local headless Chromium failed to launch with `FATAL:base/apple/mach_port_rendezvous_mac.cc:159 Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: unknown error code (141)`.

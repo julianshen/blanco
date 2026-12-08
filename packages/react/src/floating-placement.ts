@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState, type RefObject, type CSSProperties } from "react";
+import type { Editor } from "@blanco/editor";
+import { createSceneIndex } from "@blanco/konva";
 import { size } from "@blanco/theme";
 import { boardElements } from "./board-dom";
 
@@ -381,4 +383,75 @@ export function useMenuPlacement(
     );
   }, [anchor, element, placement, selection]);
   return element ? layout : undefined;
+}
+
+/** Places a floating navigation chip so it clears chrome and visible board objects. */
+export function useClearChipPlacement(
+  chip: RefObject<HTMLElement | null>,
+  root: RefObject<HTMLDivElement | null>,
+  editor: Editor,
+  visible: boolean,
+  clearance: number,
+): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    const element = chip.current;
+    const board = root.current;
+    if (!visible || !element || !board) return;
+    const measure = () => {
+      const boardBox = board.getBoundingClientRect();
+      if (!boardBox.width || !boardBox.height || !element.offsetWidth || !element.offsetHeight)
+        return;
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
+      const preferred: Area = {
+        x: boardBox.x + (boardBox.width - width) / 2,
+        y: boardBox.y + clearance + inset,
+        width,
+        height,
+      };
+      const stage = boardElements(board, "[data-blanco-stage]")[0]?.getBoundingClientRect();
+      const obstacles: Area[] = [...occupiedBounds(board, element)];
+      if (stage) {
+        const { zoom, offsetX, offsetY } = editor.view().camera;
+        const index = createSceneIndex((type) => editor.shape(type));
+        index.update(editor.session.snapshot().scene);
+        for (const id of [...index.nodeIds(), ...index.edgeIds()]) {
+          const bounds = index.get(id)?.worldBounds;
+          if (!bounds) continue;
+          const x = stage.x + bounds.minX * zoom + offsetX;
+          const y = stage.y + bounds.minY * zoom + offsetY;
+          const w = (bounds.maxX - bounds.minX) * zoom;
+          const h = (bounds.maxY - bounds.minY) * zoom;
+          if (w > 0 && h > 0) obstacles.push({ x, y, width: w, height: h });
+        }
+        index.dispose();
+      }
+      const placed = freePlace(boardBox, preferred, obstacles);
+      if (!placed) return;
+      const left = Math.round(placed.x - boardBox.x);
+      const top = Math.round(placed.y - boardBox.y);
+      setStyle((old) =>
+        old?.left === left && old.top === top
+          ? old
+          : {
+              insetInlineStart: left,
+              insetBlockStart: top,
+              insetBlockEnd: "auto",
+              translate: "none",
+              left,
+              top,
+            },
+      );
+    };
+    const disconnect = observePlacement(board, element, measure);
+    const stopScene = editor.session.subscribe(measure);
+    const stopView = editor.subscribeView(measure);
+    return () => {
+      disconnect();
+      stopScene();
+      stopView();
+    };
+  }, [chip, clearance, editor, root, visible]);
+  return visible ? style : undefined;
 }

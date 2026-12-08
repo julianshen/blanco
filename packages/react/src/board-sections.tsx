@@ -28,6 +28,7 @@ import {
 } from "react";
 import { frameWorkspace } from "./workspace-camera";
 import { boardElements, useHeaderClearance } from "./board-dom";
+import { useClearChipPlacement } from "./floating-placement";
 import { usePhoneLayout, useVisualArea } from "./phone-layout";
 import { useFocusTargets } from "./focus-targets";
 import { SectionList, sectionName, useSectionScene } from "./section-list";
@@ -250,11 +251,19 @@ export function SectionsOverlay({
   const focusTargets = useFocusTargets();
   const heading = useRef<HTMLHeadingElement>(null);
   const back = useRef<HTMLButtonElement>(null);
+  const focusedRef = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const panelTitle = useId();
   const isOutline = sections.panel === "outline";
   const focused = sections.mode === "focused" ? sections.target : null;
+  const focusedStyle = useClearChipPlacement(
+    focusedRef,
+    root,
+    editor,
+    sections.mode === "focused",
+    clearance,
+  );
 
   useLayoutEffect(() => {
     if (sections.mode === "present") {
@@ -278,8 +287,14 @@ export function SectionsOverlay({
   if (sections.mode === "focused") {
     return (
       <div
+        ref={focusedRef}
         className="blanco-sections-focused"
-        style={{ "--blanco-outline-clearance": `${String(clearance)}px` } as CSSProperties}
+        style={
+          {
+            "--blanco-outline-clearance": `${String(clearance)}px`,
+            ...focusedStyle,
+          } as CSSProperties
+        }
       >
         <button type="button" ref={back} onClick={sections.list}>
           {isOutline ? "Back to outline" : "Back to sections"}
