@@ -1,5 +1,6 @@
 import { createTestId } from "./test-fake-session";
-import { GEOMETRY_MAX_MAGNITUDE, GEOMETRY_MAX_ZOOM, GEOMETRY_MIN_ZOOM } from "@blanco/geometry";
+import { GEOMETRY_MAX_MAGNITUDE } from "@blanco/geometry";
+import { canvasMetrics } from "@blanco/model";
 import { expect, it } from "vitest";
 import { createEditor } from "./create-editor";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
@@ -432,8 +433,8 @@ it("EV7-08 E-01: camera domain boundaries are enforced without changing history 
     if (!result.ok) expect(result.problem.code).toBe("VALIDATION");
   }
   for (const [factor, expected] of [
-    [1e100, GEOMETRY_MAX_ZOOM],
-    [1e-100, GEOMETRY_MIN_ZOOM],
+    [1e100, canvasMetrics.zoomMax],
+    [1e-100, canvasMetrics.zoomMin],
   ]) {
     expect(
       editor.execute("core.view.zoom", { factor: factor!, at: { x: 1, y: 1 } }, "host").ok,

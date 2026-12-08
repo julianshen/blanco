@@ -3,9 +3,7 @@ import { createObjectCommands } from "./object-commands";
 import { moveToFrameCommand } from "./frame-placement";
 import { createAssetInsertCommand } from "./asset-commands";
 import {
-  GEOMETRY_MAX_ZOOM,
   GEOMETRY_MAX_MAGNITUDE,
-  GEOMETRY_MIN_ZOOM,
   pointsBounds,
   poseCorners,
   unionBounds,
@@ -13,7 +11,7 @@ import {
   applyTransform,
   type Bounds,
 } from "@blanco/geometry";
-import type { Id, JsonValue, Pose, Result, SceneNode } from "@blanco/model";
+import { canvasMetrics, type Id, type JsonValue, type Pose, type Result, type SceneNode } from "@blanco/model";
 import type {
   Availability,
   Camera,
@@ -128,8 +126,8 @@ export function validateCoreInput(
 function validCamera(camera: Camera): boolean {
   return (
     Number.isFinite(camera.zoom) &&
-    camera.zoom >= GEOMETRY_MIN_ZOOM &&
-    camera.zoom <= GEOMETRY_MAX_ZOOM &&
+    camera.zoom >= canvasMetrics.zoomMin &&
+    camera.zoom <= canvasMetrics.zoomMax &&
     Number.isFinite(camera.offsetX) &&
     Math.abs(camera.offsetX) <= GEOMETRY_MAX_MAGNITUDE &&
     Number.isFinite(camera.offsetY) &&
@@ -207,7 +205,7 @@ function frameCamera(context: CommandContext, id: Id): Camera | null {
   const byId = new Map(scene.nodes.map((node) => [node.id, node]));
   const node = byId.get(id);
   const bounds = node && nodeWorldBounds(context, node, byId);
-  if (bounds) return fitCamera(bounds, viewport);
+  if (bounds) return fitCamera(bounds, viewport, 1);
   const center = searchTargetCenter(scene, id, (type) => context.shape(type));
   if (!center) return null;
   const { zoom } = context.view.camera;

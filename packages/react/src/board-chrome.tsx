@@ -415,8 +415,20 @@ export function BoardRoot({
         data-blanco-phone={phoneLayout ? "" : undefined}
         data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
+        onPointerMoveCapture={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-stage]") !== null
+          )
+            lastPointer.current = { x: event.clientX, y: event.clientY };
+        }}
         onPointerDownCapture={(event) => {
           keyboard.clear();
+          if (
+            event.target instanceof Element &&
+            event.target.closest("[data-blanco-stage]") !== null
+          )
+            lastPointer.current = { x: event.clientX, y: event.clientY };
           if (
             !phoneLayout &&
             spaceHeld.current &&
@@ -613,7 +625,10 @@ export function BoardRoot({
             }
             if (writable && lower === "v") {
               event.preventDefault();
-              void pasteFromClipboard(editor, clipboardFallback, reportFailure);
+              void pasteFromClipboard(editor, clipboardFallback, reportFailure, {
+                pointer: lastPointer.current,
+                board: root.current,
+              });
               return;
             }
           }

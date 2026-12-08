@@ -132,6 +132,8 @@ export const size = {
   "selection.haloStroke": 1,
   "selection.marqueeOpacity": 0.08,
   "selection.smallThreshold": 24,
+  "camera.zoomMin": 0.01,
+  "camera.zoomMax": 4,
   "pen.tension": 0.35,
   "sticky.borderContrast": 1.15,
   "selection.outline": 2,

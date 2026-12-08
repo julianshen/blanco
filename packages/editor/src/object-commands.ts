@@ -16,10 +16,12 @@ import {
   poseToTransform,
   snapGridEndpoint,
   snapGridPoint,
+  type Bounds,
 } from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
+import { endpointPosition } from "./connector-routing";
 import { freeInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
 import type { Camera, CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
@@ -195,6 +197,7 @@ function copyPlacement(
   nodes: readonly SceneNode[],
   edges: readonly SceneEdge[],
   parents: ReadonlySet<string | null>,
+  target?: { readonly at?: Point; readonly visible?: Bounds },
 ): { delta: Point; camera?: Camera } {
   const ends = pointsBounds(
     edges.flatMap(({ a, b }) => [a, b].map((e) => (e.kind === "bound" ? e.fallback : e))),
@@ -206,12 +209,13 @@ function copyPlacement(
   if (!bounds) throw new CommandError("Empty selection");
   const { zoom, offsetX, offsetY } = context.view.camera;
   const viewport = context.viewport;
-  const visible = viewport && {
+  const viewVisible = viewport && {
     minX: -offsetX / zoom,
     minY: -offsetY / zoom,
     maxX: (viewport.width - offsetX) / zoom,
     maxY: (viewport.height - offsetY) / zoom,
   };
+  const visible = target?.visible ?? viewVisible;
   const w = Math.max(1, bounds.maxX - bounds.minX),
     h = Math.max(1, bounds.maxY - bounds.minY);
   const scene = context.session.snapshot().scene;
@@ -219,9 +223,23 @@ function copyPlacement(
     .filter((n) => parents.has(n.parentId))
     .map((n) => box(context, scene, n));
   occupied.push(bounds);
-  // Prefer the source's neighbourhood, clamped into this view when pasting across boards.
-  const x = visible ? Math.max(visible.minX, Math.min(bounds.minX, visible.maxX - w)) : bounds.minX;
-  const y = visible ? Math.max(visible.minY, Math.min(bounds.minY, visible.maxY - h)) : bounds.minY;
+  // A paste is centred on the pointer, or on the usable view when the pointer is elsewhere.
+  const targetVisible = target?.visible;
+  const at =
+    target?.at ??
+    (targetVisible
+      ? { x: (targetVisible.minX + targetVisible.maxX) / 2, y: (targetVisible.minY + targetVisible.maxY) / 2 }
+      : undefined);
+  const x = at
+    ? at.x - w / 2
+    : visible
+      ? Math.max(visible.minX, Math.min(bounds.minX, visible.maxX - w))
+      : bounds.minX;
+  const y = at
+    ? at.y - h / 2
+    : visible
+      ? Math.max(visible.minY, Math.min(bounds.minY, visible.maxY - h))
+      : bounds.minY;
   const origin = context.view.grid?.snap ? snapGridPoint({ x, y }) : { x, y };
   const p = freeInsertPose(scene, {
     parentId: null,
@@ -252,6 +270,7 @@ function copyPlan(
   offset: Point | null,
   destination: Scene,
   template: boolean,
+  placementTarget?: { readonly at?: Point; readonly visible?: Bounds },
 ): Plan {
   const chosen = copiedNodeIds(source, ids);
   const remaining = nodesFor(source, [...chosen]);
@@ -286,6 +305,7 @@ function copyPlan(
         ordered,
         edges,
         template || !parents.size ? new Set([currentGroup]) : parents,
+        placementTarget,
       );
   const { delta } = placement;
   const remap = new Map(ordered.map((n) => [n.id, context.newId()]));
@@ -381,6 +401,41 @@ function copyPlan(
     ...(placement.camera ? { camera: placement.camera } : {}),
   };
 }
+function boundsInput(value: JsonValue | undefined): Bounds | undefined {
+  if (!isRecord(value)) return undefined;
+  const { minX, minY, maxX, maxY } = value;
+  if (
+    !isFiniteNumber(minX) ||
+    !isFiniteNumber(minY) ||
+    !isFiniteNumber(maxX) ||
+    !isFiniteNumber(maxY) ||
+    maxX <= minX ||
+    maxY <= minY
+  )
+    return undefined;
+  return { minX, minY, maxX, maxY };
+}
+function sectionPlacement(
+  context: CommandContext,
+  scene: Scene,
+  parentId: string | null,
+  pose: Pose,
+): Pose {
+  if (parentId !== null) return pose;
+  return freeInsertPose(scene, {
+    parentId,
+    centre: { x: pose.x + pose.w / 2, y: pose.y + pose.h / 2 },
+    size: { w: pose.w, h: pose.h },
+    occupied: scene.nodes
+      .filter((node) => node.parentId === parentId)
+      .map((node) => box(context, scene, node)),
+    avoid: scene.edges.map((edge) => ({
+      a: endpointPosition(edge.a),
+      b: endpointPosition(edge.b),
+    })),
+    gap: gridStep,
+  });
+}
 function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const input = record(value),
     scene = context.session.snapshot().scene;
@@ -396,9 +451,11 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         parentId,
         lastKey(scene, parentId),
       );
+      const pose =
+        node.type === "core.section" ? sectionPlacement(context, scene, parentId, node.pose) : node.pose;
       plan.ops.push({
         op: "node.add",
-        node: { ...node, pose: snapPlacement(context, scene, node.type, parentId, node.pose) },
+        node: { ...node, pose: snapPlacement(context, scene, node.type, parentId, pose) },
       });
       plan.selection = [node.id];
       break;
@@ -526,6 +583,8 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene);
       const anchor = input["placeNearOriginal"] === true ? null : point(input["position"]);
       const position = anchor && (context.view.grid?.snap ? snapGridPoint(anchor) : anchor);
+      const at = input["at"] === undefined ? undefined : point(input["at"]);
+      const visible = boundsInput(input["visible"]);
       if (!fragment.nodes.length && !fragment.edges.length)
         throw new CommandError("Empty template", "RULE_VIOLATION");
       const bounds = unionBounds(fragment.nodes.map((n) => box(context, fragment, n)));
@@ -542,6 +601,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         position && { x: position.x - minX, y: position.y - minY },
         scene,
         true,
+        at || visible ? { ...(at ? { at } : {}), ...(visible ? { visible } : {}) } : undefined,
       );
     }
     case "core.node.reparent": {

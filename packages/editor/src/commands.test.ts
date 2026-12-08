@@ -1,6 +1,7 @@
 import { createTestId } from "./test-fake-session";
 import { describe, expect, it } from "vitest";
-import { GEOMETRY_MAX_ZOOM, GEOMETRY_MIN_ZOOM, screenToWorld } from "@blanco/geometry";
+import { screenToWorld } from "@blanco/geometry";
+import { canvasMetrics } from "@blanco/model";
 import { createEditor } from "./create-editor";
 import type { Plugin } from "./contracts";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
@@ -32,10 +33,10 @@ describe("built-in commands and read-only enforcement", () => {
 
     // Clamp at max and min zoom bounds.
     editor.execute("core.view.zoom", { factor: 1e12, at }, "toolbar");
-    expect(editor.view().camera.zoom).toBe(GEOMETRY_MAX_ZOOM);
+    expect(editor.view().camera.zoom).toBe(canvasMetrics.zoomMax);
 
     editor.execute("core.view.zoom", { factor: 1e-18, at }, "toolbar");
-    expect(editor.view().camera.zoom).toBe(GEOMETRY_MIN_ZOOM);
+    expect(editor.view().camera.zoom).toBe(canvasMetrics.zoomMin);
   });
 
   it("E-01, E-02: fit, previous, select, tool, and group enter/exit commands behave accurately", () => {

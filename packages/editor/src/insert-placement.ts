@@ -4,8 +4,13 @@
  * never lands on top of existing content. Source: bug round 1 (G-17, guide p6).
  */
 
-import { poseBounds, boundsIntersects, type Bounds } from "@blanco/geometry";
-import type { Pose, Scene } from "@blanco/model";
+import {
+  poseBounds,
+  boundsIntersects,
+  segmentIntersectsPose,
+  type Bounds,
+} from "@blanco/geometry";
+import type { Point, Pose, Scene } from "@blanco/model";
 
 export interface InsertSpot {
   /** Centre the shape should occupy, in parent space. */
@@ -19,6 +24,10 @@ export interface InsertSpot {
   /** Copy placement can supply world-space obstacles and a preferred visible area. */
   readonly occupied?: readonly Bounds[];
   readonly visible?: Bounds;
+  /** Keep at least this much space from every obstacle and connector. */
+  readonly gap?: number;
+  /** Connector paths the shape must not cross. */
+  readonly avoid?: readonly { readonly a: Point; readonly b: Point }[];
 }
 
 const DEFAULT_STEP = 24;
@@ -41,9 +50,27 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
   const occupied =
     spot.occupied ??
     scene.nodes.filter((n) => n.parentId === spot.parentId).map((n) => poseBounds(n.pose));
+  const gap = spot.gap ?? 0;
+  const avoid = spot.avoid ?? [];
   const clear = (pose: Pose): boolean => {
     const bounds = poseBounds(pose);
-    return !occupied.some((b) => boundsIntersects(bounds, b));
+    const inflated: Bounds = {
+      minX: bounds.minX - gap,
+      minY: bounds.minY - gap,
+      maxX: bounds.maxX + gap,
+      maxY: bounds.maxY + gap,
+    };
+    const expanded: Pose = {
+      x: inflated.minX,
+      y: inflated.minY,
+      w: inflated.maxX - inflated.minX,
+      h: inflated.maxY - inflated.minY,
+      r: 0,
+    };
+    return (
+      !occupied.some((b) => boundsIntersects(inflated, b)) &&
+      !avoid.some((segment) => segmentIntersectsPose(segment, expanded))
+    );
   };
   const visible = (p: Pose): boolean =>
     !spot.visible ||
