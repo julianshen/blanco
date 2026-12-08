@@ -4,12 +4,14 @@ import type {
   JsonValue,
   Op,
   Point,
+  Pose,
   Result,
   Scene,
   SceneEdge,
   SceneNode,
 } from "@blanco/model";
 import {
+  connectorPath,
   gridStep,
   pointsBounds,
   unionBounds,
@@ -21,7 +23,7 @@ import {
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
-import { endpointPosition } from "./connector-routing";
+import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 import { freeInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
 import type { Camera, CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
@@ -228,7 +230,10 @@ function copyPlacement(
   const at =
     target?.at ??
     (targetVisible
-      ? { x: (targetVisible.minX + targetVisible.maxX) / 2, y: (targetVisible.minY + targetVisible.maxY) / 2 }
+      ? {
+          x: (targetVisible.minX + targetVisible.maxX) / 2,
+          y: (targetVisible.minY + targetVisible.maxY) / 2,
+        }
       : undefined);
   const x = at
     ? at.x - w / 2
@@ -251,6 +256,7 @@ function copyPlacement(
   });
   const delta = { x: p.x - bounds.minX, y: p.y - bounds.minY };
   if (
+    viewport &&
     visible &&
     (p.x < visible.minX || p.y < visible.minY || p.x + w > visible.maxX || p.y + h > visible.maxY)
   ) {
@@ -401,6 +407,12 @@ function copyPlan(
     ...(placement.camera ? { camera: placement.camera } : {}),
   };
 }
+function isRecord(value: JsonValue | undefined): value is Readonly<Record<string, JsonValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isFiniteNumber(value: JsonValue | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
 function boundsInput(value: JsonValue | undefined): Bounds | undefined {
   if (!isRecord(value)) return undefined;
   const { minX, minY, maxX, maxY } = value;
@@ -422,6 +434,22 @@ function sectionPlacement(
   pose: Pose,
 ): Pose {
   if (parentId !== null) return pose;
+  const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+  const avoid = scene.edges.flatMap((edge) => {
+    const [a, b] = resolveConnectorEndpoints(edge, (id) => {
+      const node = byId.get(id);
+      const shape = node && context.shape(node.type);
+      return node && shape?.v === node.v
+        ? { node, world: world(scene, node.id), shape }
+        : undefined;
+    });
+    const path = connectorPath(
+      endpointPosition(a),
+      endpointPosition(b),
+      edge.props["route"] === "elbow",
+    );
+    return path.slice(1).map((end, index) => ({ a: path[index] ?? end, b: end }));
+  });
   return freeInsertPose(scene, {
     parentId,
     centre: { x: pose.x + pose.w / 2, y: pose.y + pose.h / 2 },
@@ -429,10 +457,7 @@ function sectionPlacement(
     occupied: scene.nodes
       .filter((node) => node.parentId === parentId)
       .map((node) => box(context, scene, node)),
-    avoid: scene.edges.map((edge) => ({
-      a: endpointPosition(edge.a),
-      b: endpointPosition(edge.b),
-    })),
+    avoid,
     gap: gridStep,
   });
 }
@@ -452,7 +477,9 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         lastKey(scene, parentId),
       );
       const pose =
-        node.type === "core.section" ? sectionPlacement(context, scene, parentId, node.pose) : node.pose;
+        node.type === "core.section"
+          ? sectionPlacement(context, scene, parentId, node.pose)
+          : node.pose;
       plan.ops.push({
         op: "node.add",
         node: { ...node, pose: snapPlacement(context, scene, node.type, parentId, pose) },
@@ -581,9 +608,12 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
     }
     case "core.template.insert": {
       const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene);
-      const anchor = input["placeNearOriginal"] === true ? null : point(input["position"]);
-      const position = anchor && (context.view.grid?.snap ? snapGridPoint(anchor) : anchor);
       const at = input["at"] === undefined ? undefined : point(input["at"]);
+      const anchor =
+        input["placeNearOriginal"] === true || (at !== undefined && input["position"] === undefined)
+          ? null
+          : point(input["position"]);
+      const position = anchor && (context.view.grid?.snap ? snapGridPoint(anchor) : anchor);
       const visible = boundsInput(input["visible"]);
       if (!fragment.nodes.length && !fragment.edges.length)
         throw new CommandError("Empty template", "RULE_VIOLATION");

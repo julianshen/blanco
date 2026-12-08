@@ -11,7 +11,14 @@ import {
   applyTransform,
   type Bounds,
 } from "@blanco/geometry";
-import { canvasMetrics, type Id, type JsonValue, type Pose, type Result, type SceneNode } from "@blanco/model";
+import {
+  canvasMetrics,
+  type Id,
+  type JsonValue,
+  type Pose,
+  type Result,
+  type SceneNode,
+} from "@blanco/model";
 import type {
   Availability,
   Camera,

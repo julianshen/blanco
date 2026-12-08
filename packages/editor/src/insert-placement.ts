@@ -4,12 +4,7 @@
  * never lands on top of existing content. Source: bug round 1 (G-17, guide p6).
  */
 
-import {
-  poseBounds,
-  boundsIntersects,
-  segmentIntersectsPose,
-  type Bounds,
-} from "@blanco/geometry";
+import { poseBounds, boundsIntersects, segmentIntersectsPose, type Bounds } from "@blanco/geometry";
 import type { Point, Pose, Scene } from "@blanco/model";
 
 export interface InsertSpot {

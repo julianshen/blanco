@@ -52,10 +52,11 @@ export function BoardCamera({
         if (saved && viewport) {
           const camera = storedCamera(JSON.parse(saved));
           if (camera) {
+            const clamped = clampCamera(camera, viewport);
             restored = editor.execute(
               "core.view.set",
               {
-                camera: clampCamera(camera, viewport),
+                camera: { zoom: clamped.zoom, offsetX: clamped.offsetX, offsetY: clamped.offsetY },
                 selection: [...editor.view().selection],
               },
               "host",

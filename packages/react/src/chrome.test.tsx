@@ -396,3 +396,40 @@ it("TASK-139 fix5 (3): Shift+Arrow shortcut label accurately describes both Snap
   expect(entry?.label).toMatch(/Snap/i);
   expect(entry?.label).toMatch(/grid step/i);
 });
+
+it("P1: Zoom in is disabled at 400% and Zoom out is disabled at 1%", () => {
+  const { session } = createFakeSession();
+  let captured: ReturnType<typeof useEditor> | null = null;
+  function Probe() {
+    captured = useEditor();
+    return null;
+  }
+  render(
+    <BoardProvider session={session} plugins={plugins}>
+      <Board.Toolbar />
+      <Probe />
+    </BoardProvider>,
+  );
+  const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+  const zoomOut = screen.getByRole("button", { name: "Zoom out" });
+
+  act(() => {
+    captured!.execute(
+      "core.view.set",
+      { camera: { zoom: 4, offsetX: 0, offsetY: 0 }, selection: [] },
+      "host",
+    );
+  });
+  expect(zoomIn.getAttribute("aria-disabled")).toBe("true");
+  expect(zoomOut.getAttribute("aria-disabled")).toBeNull();
+
+  act(() => {
+    captured!.execute(
+      "core.view.set",
+      { camera: { zoom: 0.01, offsetX: 0, offsetY: 0 }, selection: [] },
+      "host",
+    );
+  });
+  expect(zoomOut.getAttribute("aria-disabled")).toBe("true");
+  expect(zoomIn.getAttribute("aria-disabled")).toBeNull();
+});

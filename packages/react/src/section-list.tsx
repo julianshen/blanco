@@ -38,6 +38,7 @@ import {
 } from "react";
 import { useBoardContext } from "./board-provider";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
+import { revealWorkspace } from "./workspace-camera";
 import { useSelection } from "./hooks";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
@@ -268,6 +269,10 @@ export function SectionList({
       pendingFocus.current = null;
       setProblem(result.problem.message);
     } else {
+      const element = refs.current.get(id) ?? searchInput?.current ?? null;
+      requestAnimationFrame(() => {
+        revealWorkspace(editor, element, id);
+      });
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) setProblem(settled.problem.message);
       });

@@ -1,80 +1,40 @@
-# TASK-136: keyboard editing (N1, N8, N9, N10, N14)
+# TASK-136: Camera and placement
 
-## Baseline reproduction (`8bcbeb7`)
+Branch: `task/136` (rebased onto `origin/main` at `3d146a4`).
 
-Added real mouse and keyboard regression tests in `apps/demo/e2e/keyboard-editing-task136.test.ts`
-and ran them against `8bcbeb7` in a detached worktree (`/tmp/blanco-t136`, ports `4500`/`4501`):
+## Kept from OpenCode (`4d1a1aa`)
 
-- **N1:** `Delete` on a selected sticky left `["left", "right"]` instead of `["right"]`.
-- **N8:** `ControlOrMeta+d` on a selected rectangle left node count at `2` instead of `3`.
-- **N9:** Clicking `Sticky note` in the toolbar did not open `Edit text`.
-- **N10:** Holding `Space` and dragging with `Text` selected did not change `camera().offsetX`/`offsetY`.
-- **N14:** Pressing `Escape` after closing `FieldEditor` left `["left"]` selected instead of `[]`.
+- `docs/design/tokens.json`, `tools/design/generate-theme.mjs`, `packages/model/src/canvas-metrics.generated.ts`, `packages/theme/src/tokens.ts`: `camera.zoomMin` (`0.01`) and `camera.zoomMax` (`4`) tokens and generated metrics.
+- `packages/editor/src/camera-fit.ts`, `packages/editor/src/commands.ts`, `packages/editor/src/camera-range.test.ts`: `clampZoom`, `clampCamera`, `fitCamera` range clamping, and `camera-range.test.ts`.
+- `apps/demo/src/board-camera.tsx`: `userSet` guard so the K7 fallback camera is not written to `localStorage`, and clamping restored cameras around viewport centre.
+- `packages/react/src/board-clipboard.ts` & `packages/editor/src/insert-placement.ts`: `usableView`, `pasteCentre`, and `gap`/`avoid` support in `freeInsertPose`.
 
-## Fixes
+## Additional Fixes & Completions
 
-1. **N1 (`Delete` / `Backspace`):**
-   - Added `deleteSelection(editor)` in `packages/react/src/board-clipboard.ts` and wired `Delete` and
-     `Backspace` in `packages/react/src/board-chrome.tsx` (`BoardRoot` `onKeyDown`) when `writable`,
-     focus is on `[data-blanco-stage]` (including `[data-blanco-keyboard-object]`), and
-     `isTextInput(target)` is `false`. One press executes one undoable `core.node.delete` (or
-     `core.edge.delete` when only edges are selected) and clears the keyboard object focus ring
-     when deleting from `[data-blanco-keyboard-object]`.
-   - **Shared handler note for TASK-138 (Codex):** `deleteSelection(editor)` in
-     `packages/react/src/board-clipboard.ts` owns the `Delete` / `Backspace` handler and already
-     dispatches `core.edge.delete` when only edges are selected; TASK-138 can extend
-     `deleteSelection` if mixed node+edge selection or connector-cascade adjustments are needed.
-2. **N8 (`Cmd/Ctrl+D`, `Cmd/Ctrl+C`, `Cmd/Ctrl+X`, `Cmd/Ctrl+V`):**
-   - Wired `Cmd/Ctrl+D` (`core.node.duplicate`) and `Cmd/Ctrl+C` / `X` / `V` in
-     `packages/react/src/board-chrome.tsx` via `copySelectionToClipboard` and `pasteFromClipboard`
-     in `packages/react/src/board-clipboard.ts`.
-   - Copy serializes the selected subgraph (selected nodes + descendants with root-normalized world
-     poses for copied children whose parent is unselected, plus bound/selected edges) as a
-     `blanco-fragment` JSON payload to `navigator.clipboard.writeText` (with a per-board `useRef`
-     fallback). Paste reads `navigator.clipboard.readText()`, computes non-overlapping placement via
-     `freeInsertPose`, and inserts via `core.template.insert` (or `core.paste.stickies` for plain
-     text), preserving subgraph ID remapping without covering originals.
-3. **N9 (Sticky toolbar insert opens editor; shortcuts blocked in editor):**
-   - In `packages/react/src/board-chrome.tsx` (`run`), creating a `core.sticky` on desktop
-     (`!phoneLayout`) immediately executes `EDIT_TEXT_ID` on the created node ID, moving focus into
-     `FieldEditor`. Single-key tool shortcuts remain blocked while `isTextInput(target)` is true.
-   - Updated 6 pre-existing e2e tests (`a11y.test.ts`, `connector-gestures.test.ts`,
-     `inspector-card.test.ts`, `layout-guide.test.ts`, `stage.test.ts`, `ui-font.test.ts`) to press
-     `Escape` after clicking `Sticky note` when the test expects the sticky editor to be closed
-     before dragging, tabbing, or opening `Selection style`.
-4. **N10 (`Space` + drag pan):**
-   - Pressing `Space` while focus is on `[data-blanco-stage]` (`!phoneLayout`, `!isTextInput`)
-     switches temporarily to `core.pan` and restores the previous tool on `window` `keyup` (`Space`)
-     or `blur`. Inside a text editor, `Space` types a space normally.
-5. **N14 (`Escape` hierarchy) and `?` shortcut sheet:**
-   - Updated `actionCommand` for `"escape"` in `packages/react/src/chrome-actions.ts`: exits a
-     non-select tool first, then clears non-empty selection (`core.select.set({ ids: [] })`), then
-     exits an active group (`core.group.exit`). (`text-input.ts` already closes `FieldEditor` first
-     without clearing selection.)
-   - Added `Delete selection`, `Duplicate selection`, `Copy selection`, `Cut selection`, `Paste`,
-     and `Pan temporarily` to `packages/react/src/shortcut-sheet.tsx`.
+1. **Zoom range UI limits (`P1`)**
+   - `packages/react/src/board-chrome.tsx` & `packages/react/src/phone-toolbar.tsx`: Disabled `Zoom in` at `canvasMetrics.zoomMax` (400%) and `Zoom out` at `canvasMetrics.zoomMin` (1%) using `reason`.
+   - `packages/editor/src/camera-fit.ts`: Typed `maxZoom: number = canvasMetrics.zoomMax` so callers passing `1` or dynamic zoom compile cleanly.
+2. **Paste at pointer (`P3`)**
+   - `packages/react/src/board-chrome.tsx`: Declared `lastPointer` ref, cleared `lastPointer.current` when pointer leaves `[data-blanco-stage]` or `[data-blanco-board]`.
+   - `packages/editor/src/object-commands.ts`: Fixed `core.template.insert` so `at` without `position` does not throw, and guarded `fitCamera` with `viewport`.
+3. **Move to frame camera pan (`P7`)**
+   - `packages/react/src/workspace-camera.ts`: Updated `revealWorkspace` to pan just enough at the current zoom when a moved object fits inside the usable workspace, preserving zoom and clearing `.blanco-dock` / `.blanco-header`.
+   - `packages/react/src/selection-bar.tsx` & `packages/react/src/section-list.tsx`: Trigger `revealWorkspace` in `requestAnimationFrame` after `MOVE_TO_FRAME`.
+4. **Section placement & Move to frame layout (`P19`)**
+   - `packages/editor/src/object-commands.ts`: Resolved bound and elbow connector paths via `resolveConnectorEndpoints` + `connectorPath` in `sectionPlacement` so new sections avoid all connectors with a `gridStep` (16) gap.
+   - `packages/editor/src/frame-placement.ts`: Removed `titleBand` from `minY` (`minY: inset`) and sorted `rows` ascending so Move to frame lays out from the frame's top-left inner padding with even gaps and no empty top band.
 
-## Mutation testing
+## Tests & Mutations
 
-All 5 targeted mutations were killed by `apps/demo/e2e/keyboard-editing-task136.test.ts`:
-
-- **N1:** `deleteSelection` returning `null` early → killed by `N1:` test.
-- **N8:** `pasteFromClipboard` placing at `{ x: bounds.minX, y: bounds.minY }` instead of
-  `freeInsertPose` → killed by `N8:` test.
-- **N9:** Skipping `EDIT_TEXT_ID` after `sticky` insert → killed by `N9:` test.
-- **N10:** Skipping tool restore on `Space` `keyup` → killed by `N10:` test.
-- **N14:** Removing `core.select.set({ ids: [] })` from `escape` → killed by `N14` test.
-
-## Verification
-
-| Check                                                                    | Result                                                                                                   |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `VITEST_MAX_WORKERS=3 npm run check`                                     | Passed (`format:check`, `lint` 0 warnings, `typecheck`, `155` test files / `1507` tests)                 |
-| `npx playwright test ... apps/demo/e2e/keyboard-editing-task136.test.ts` | `5 passed (3.5s)`                                                                                        |
-| `npm run e2e -w apps/demo` (port `4500`)                                 | `283 passed, 1 failed` (`e2e/resize-transform.test.ts:234` overlay-canvas check at 200% zoom, unrelated) |
-| `npm run e2e:shared -w apps/demo`                                        | `31 passed`                                                                                              |
-| `npm run e2e:offline -w apps/demo` (port `4501`)                         | `4 passed (4.2s)`                                                                                        |
-
-Evidence screenshots in `/tmp/blanco-task136-evidence/`: `N1-delete-backspace.png`,
-`N8-copy-paste.png`, `N9-sticky-edit-focus.png`, `N10-space-pan.png`, `N14-shortcut-sheet.png`.
-Patch against `8bcbeb7`: `/tmp/blanco-task136-evidence/task136.patch`.
+- Unit tests:
+  - `packages/editor/src/camera-range.test.ts` (5/5)
+  - `packages/editor/src/object-commands.test.ts` (`P3` paste at pointer, `P19` section avoiding bound connector)
+  - `packages/editor/src/frames-panels-placement.test.ts` (`N7`, `G-19`, `M4`, `P19`)
+  - `packages/react/src/chrome.test.tsx` (`P1` Zoom in/out disabled at 400%/1%)
+  - `packages/react/src/workspace-camera.test.tsx` (`P7` `revealWorkspace` pan)
+  - `apps/demo/src/board-camera.test.tsx` (`P11` K7 fallback not saved)
+- Mutations verified:
+  - Removed `clampZoom` from `core.view.zoom` in `packages/editor/src/commands.ts` -> `camera-range.test.ts` failed (`3.814697265625` vs `4`).
+  - Ignored `at` in `copyPlacement` in `packages/editor/src/object-commands.ts` -> `object-commands.test.ts` (`P3`) failed (`100` vs `600`).
+  - Removed `if (!userSet) return;` in `apps/demo/src/board-camera.tsx` -> `board-camera.test.tsx` (`P11`) failed (`localStorage` wrote fallback camera).
+- Browser tests (`apps/demo/e2e/camera-placement-task136.test.ts`): pending `friday` run.

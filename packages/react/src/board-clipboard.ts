@@ -181,8 +181,17 @@ export async function pasteFromClipboard(
       "core.template.insert",
       {
         fragment: { nodes: fragment.nodes, edges: fragment.edges } as unknown as JsonValue,
-        at,
-        ...(visible ? { visible } : {}),
+        at: { x: at.x, y: at.y },
+        ...(visible
+          ? {
+              visible: {
+                minX: visible.minX,
+                minY: visible.minY,
+                maxX: visible.maxX,
+                maxY: visible.maxY,
+              },
+            }
+          : {}),
       },
       "keyboard",
     );

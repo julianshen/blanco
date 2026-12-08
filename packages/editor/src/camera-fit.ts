@@ -8,7 +8,7 @@ export function clampZoom(zoom: number): number {
 export function fitCamera(
   bounds: Bounds,
   viewport: NonNullable<CommandContext["viewport"]>,
-  maxZoom = canvasMetrics.zoomMax,
+  maxZoom: number = canvasMetrics.zoomMax,
 ): Camera {
   const availW = Math.max(1, viewport.width - 2 * FIT_MARGIN_CSS);
   const availH = Math.max(1, viewport.height - 2 * FIT_MARGIN_CSS);

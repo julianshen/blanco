@@ -50,7 +50,7 @@ it("N7: a converted position that covers a member is re-placed in free space", (
   expect(op).toMatchObject({ op: "node.place", id: "move", parentId: "frame" });
   const pose = (op as { pose: { x: number; y: number; w: number; h: number } }).pose;
   expect(pose.x).toBeGreaterThanOrEqual(0);
-  expect(pose.y).toBeGreaterThanOrEqual(32);
+  expect(pose.y).toBeGreaterThanOrEqual(16);
   expect(pose.x + pose.w).toBeLessThanOrEqual(350);
   expect(pose.y + pose.h).toBeLessThanOrEqual(250);
   const overlaps = pose.x < 100 && 0 < pose.x + pose.w && pose.y < 92 && 32 < pose.y + pose.h;
@@ -69,15 +69,15 @@ it("G-19: reparenting preserves a position already inside the frame", () => {
   editor.dispose();
 });
 
-it("G-19, M4: the first available row sits in the content area with the member gap", () => {
+it("G-19, M4, P19: the first available row sits at the frame top-left inner padding without an empty top band", () => {
   const { editor, submitted } = setup(20, 20);
   expect(editor.execute("core.node.moveToFrame", { id: "move", parent: "frame" }, "menu").ok).toBe(
     true,
   );
   expect(submitted).toHaveLength(1);
-  // Content area: title band 32 + inset 16, and a 24-unit gap past the member.
+  // Content area starts at inset 16 (section title is outside), with a 24-unit gap past the member.
   expect(submitted[0]?.ops).toMatchObject([
-    { op: "node.place", id: "move", parentId: "frame", pose: { x: 124, y: 48 } },
+    { op: "node.place", id: "move", parentId: "frame", pose: { x: 124, y: 16 } },
   ]);
   editor.dispose();
 });
