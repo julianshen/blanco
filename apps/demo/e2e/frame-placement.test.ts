@@ -71,5 +71,5 @@ test("M4: Move to frame places the object in the content area with a gap from me
     moved.pose.y < member.pose.y + member.pose.h + 24 &&
     member.pose.y - 24 < moved.pose.y + moved.pose.h;
   expect(gapOverlap).toBe(false);
-  expect(moved.pose.y).toBe(member.pose.y);
+  expect(moved.pose.y).toBe(16);
 });

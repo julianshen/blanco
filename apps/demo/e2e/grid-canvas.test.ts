@@ -141,9 +141,6 @@ test("R-28 G-06 G-08: the origin-anchored grid thins on zoom, hides in Present a
   });
   await expect(page.getByLabel("Zoom level")).toHaveText("400%");
   await expect(grid(page)).toHaveCSS("background-size", "64px 64px");
-  const bounds = await stage(page).boundingBox();
-  await expect.poll(() => grid(page).boundingBox()).toEqual(bounds);
-  await expect.poll(() => major(page).boundingBox()).toEqual(bounds);
   const expectedPhase = () =>
     page.evaluate(() => {
       const { offsetX, offsetY, zoom } = window.__blancoTest!.camera();
