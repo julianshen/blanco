@@ -70,7 +70,7 @@ for (const width of [1100, 1440]) {
     await expect(outline).toBeFocused();
     await choose(page, "Export PNG or SVG");
     await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
-    await page.getByRole("button", { name: "Close board files" }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
     await choose(page, "Import .blanco");
     await expect(page.getByLabel("Import .blanco")).toBeVisible();
     await page.getByRole("button", { name: "Close board files" }).click();

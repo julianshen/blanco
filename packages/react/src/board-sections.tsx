@@ -273,13 +273,23 @@ export function SectionsOverlay({
     }
   }, [sections.mode]);
 
+  const reframes = useRef(0);
   useEffect(() => {
+    reframes.current = 0;
     if (!focused) return;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
     if (stage) return frameWorkspace(editor, stage, focused);
     editor.execute("core.select.set", { ids: [focused] }, "menu");
     if (!focusTargets?.focus(editor, focused)) back.current?.focus();
   }, [editor, focusTargets, focused, root]);
+
+  useEffect(() => {
+    if (!focused || !focusedStyle || reframes.current >= 2) return;
+    reframes.current += 1;
+    const stage = boardElements(root.current, "[data-blanco-stage]")[0];
+    if (!stage) return;
+    return frameWorkspace(editor, stage, focused);
+  }, [editor, focused, focusedStyle, root]);
 
   useLayoutEffect(() => {
     if (!phone && sections.mode === "list")

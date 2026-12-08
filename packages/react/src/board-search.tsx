@@ -260,7 +260,9 @@ export function SearchOverlay({
     };
   }, [editor, match, root, search]);
 
+  const reframes = useRef(0);
   useLayoutEffect(() => {
+    reframes.current = 0;
     if (!match) return;
     stopFollowing?.();
     const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
@@ -272,6 +274,14 @@ export function SearchOverlay({
     }
     return frameWorkspace(editor, canvas, match.id);
   }, [editor, focusTargets, match, root, stopFollowing]);
+
+  useLayoutEffect(() => {
+    if (!match || !chipStyle || reframes.current >= 2) return;
+    reframes.current += 1;
+    const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
+    if (!canvas) return;
+    return frameWorkspace(editor, canvas, match.id);
+  }, [chipStyle, editor, match, root]);
 
   const scene = useSyncExternalStore(
     useCallback((listener) => editor.session.subscribe(listener), [editor]),
