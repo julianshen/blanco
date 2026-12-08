@@ -183,7 +183,7 @@ test("P11: phone visit does not overwrite desktop camera with K7 fallback", asyn
   await desktop.evaluate(() => {
     window.__blancoTest?.execute("core.node.create", {
       type: "core.sticky",
-      pose: { x: 200, y: 200, w: 160, h: 160, r: 0 },
+      pose: { x: 800, y: 200, w: 160, h: 160, r: 0 },
       texts: { body: "Anchor" },
     });
   });

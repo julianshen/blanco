@@ -11,7 +11,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-function createStubSession(): Session {
+function createStubSession(initialEpoch = 1): Session & { setEpoch: (epoch: number) => void } {
   const scene: Scene = {
     format: "blanco",
     version: 1,
@@ -36,7 +36,7 @@ function createStubSession(): Session {
   const snap = {
     boardId: "board-1",
     seq: 1,
-    epoch: 1,
+    epoch: initialEpoch,
     scene,
     undoCount: 0,
     redoCount: 0,
@@ -46,6 +46,9 @@ function createStubSession(): Session {
     redoHistoryCount: 0,
   };
   const status: SessionStatus = { kind: "local", durable: true };
+  const listeners = new Set<
+    (change: { snapshot: typeof snap; affected: string[]; source: string }) => void
+  >();
   const unsub = (): void => {
     vi.fn()();
   };
@@ -56,7 +59,20 @@ function createStubSession(): Session {
     capabilities: [],
     snapshot: () => snap,
     status: () => status,
-    subscribe: noop,
+    subscribe: (
+      listener: (change: { snapshot: typeof snap; affected: string[]; source: string }) => void,
+    ) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setEpoch: (epoch: number) => {
+      snap.epoch = epoch;
+      for (const listener of listeners) {
+        listener({ snapshot: snap, affected: [], source: "remote" });
+      }
+    },
     subscribeStatus: noop,
     subscribeRole: noop,
     submit: () => ({ ok: false, problem: { code: "UNSUPPORTED", message: "Stub" } }),
@@ -68,7 +84,7 @@ function createStubSession(): Session {
       get: () => Promise.resolve({ ok: false, problem: { code: "UNSUPPORTED", message: "Stub" } }),
     },
     close: () => Promise.resolve(),
-  } as unknown as Session;
+  } as unknown as Session & { setEpoch: (epoch: number) => void };
 }
 
 describe("P11: BoardCamera does not save K7 fallback camera", () => {
@@ -118,6 +134,50 @@ describe("P11: BoardCamera does not save K7 fallback camera", () => {
         ).toBe(true);
       });
       expect(localStorage.getItem("blanco.camera.test-k7")).not.toBeNull();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it("ignores taps before shared board epoch initialization completes so K7 fallback cannot overwrite saved camera", () => {
+    const savedDesktop = JSON.stringify({ zoom: 2, offsetX: -100, offsetY: -50 });
+    localStorage.setItem("blanco.camera.test-shared-race", savedDesktop);
+    const session = createStubSession(0);
+    function Probe() {
+      const editor = useEditor();
+      editor.setViewport({ width: 390, height: 844 });
+      return null;
+    }
+    const queued: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queued.push(cb);
+      return queued.length;
+    });
+    try {
+      const { container } = render(
+        <BoardProvider session={session} plugins={[]}>
+          <Probe />
+          <div data-blanco-stage="" />
+          <BoardCamera storageKey="test-shared-race" shared />
+        </BoardProvider>,
+      );
+      const stage = container.querySelector("[data-blanco-stage]")!;
+      Object.defineProperty(stage, "clientWidth", { value: 390 });
+      Object.defineProperty(stage, "clientHeight", { value: 844 });
+
+      // Initial rAF runs while epoch === 0; initialization has not completed yet.
+      act(() => {
+        for (const cb of queued) cb(0);
+      });
+      // User taps the board while still waiting for the shared epoch.
+      act(() => {
+        stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      // Epoch arrives and initialize() runs K7 fallback (sticky at 2000,2000 is outside 390x844).
+      act(() => {
+        session.setEpoch(1);
+      });
+      expect(localStorage.getItem("blanco.camera.test-shared-race")).toBe(savedDesktop);
     } finally {
       raf.mockRestore();
     }

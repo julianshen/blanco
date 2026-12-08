@@ -957,23 +957,24 @@ it("TASK-136 fix2 (3): snapped section placement preserves the one-grid-step con
         type: "core.connector",
         v: 1,
         order: "c",
-        a: { kind: "point", x: 0, y: 200 },
-        b: { kind: "point", x: 600, y: 200 },
+        a: { kind: "point", x: 0, y: 197 },
+        b: { kind: "point", x: 600, y: 197 },
         props: {},
         texts: {},
       },
     ],
   });
   s.editor.setGrid({ mode: "dots", snap: true });
-  // Place section at y=105 (unsnapped ring could land at y=217 -> snaps to 208, only 8px from y=200!).
+  // Connector at y=197, section at y=214: unsnapped gap is 17 (>= 16), but snapping 214 -> 208
+  // leaves only an 11px gap unless placement snaps before checking clearance.
   const res = s.editor.execute(
     "core.node.create",
-    { type: "core.section", pose: { x: 105, y: 105, w: 200, h: 160, r: 0 } },
+    { type: "core.section", pose: { x: 105, y: 214, w: 200, h: 160, r: 0 } },
     "toolbar",
   );
   expect(res.ok).toBe(true);
   const created = s.scene().nodes.find((n) => n.type === "core.section")!;
-  const gapY = Math.max(200 - (created.pose.y + created.pose.h), created.pose.y - 200);
+  const gapY = Math.max(197 - (created.pose.y + created.pose.h), created.pose.y - 197);
   expect(gapY).toBeGreaterThanOrEqual(16);
 });
 

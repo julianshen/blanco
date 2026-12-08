@@ -29,6 +29,7 @@ export function BoardCamera({
     const key = "blanco.camera." + storageKey;
     const board = marker.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
     let initialized = false;
+    let initComplete = false;
     let userSet = false;
     let userInteracted = false;
     let fallbackCamera = "";
@@ -71,10 +72,12 @@ export function BoardCamera({
       if (!editor.view().selection.length && !editor.view().presentation)
         revealWorkspace(editor, marker.current, undefined, restored);
       fallbackCamera = JSON.stringify(editor.view().camera);
+      initComplete = true;
     }
     // The K7 fallback computes a camera the user did not choose; only a user-driven camera change
     // (not mere selection changes) makes the camera durable.
     const markUserInteracted = (): void => {
+      if (!initComplete) return;
       userInteracted = true;
     };
     board?.addEventListener("wheel", markUserInteracted, { capture: true, passive: true });
@@ -85,14 +88,18 @@ export function BoardCamera({
     const stopScene = editor.session.subscribe(initialize);
     const stopAvailability = editor.subscribeAvailability(initialize);
     const stopView = editor.subscribeView(() => {
-      if (!initialized && (editor.view().selection.length || editor.view().presentation))
-        initialized = true;
-      if (initialized) {
-        if (!userSet && userInteracted && JSON.stringify(editor.view().camera) !== fallbackCamera) {
-          userSet = true;
+      if (!initComplete) {
+        if (!initialized && (editor.view().selection.length || editor.view().presentation)) {
+          initialized = true;
+          fallbackCamera = JSON.stringify(editor.view().camera);
+          initComplete = true;
         }
-        save();
+        return;
       }
+      if (!userSet && userInteracted && JSON.stringify(editor.view().camera) !== fallbackCamera) {
+        userSet = true;
+      }
+      save();
     });
     return () => {
       cancelAnimationFrame(frame);
