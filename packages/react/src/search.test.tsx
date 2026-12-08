@@ -171,3 +171,31 @@ it("TASK-139 fix5 (4): Escape inside a dialog or menu does not close the search 
   fireEvent.keyDown(closeBtn, { key: "Escape" });
   expect(screen.getByRole("region", { name: "Search result" }).textContent).toContain("1 of 2");
 });
+
+it("TASK-139 final: a hidden mounted modal dialog does not disable search Enter or Escape", () => {
+  const n1 = makeNode("s1", { type: "core.sticky", texts: { body: "Alpha" } });
+  const n2 = makeNode("s2", { type: "core.sticky", texts: { body: "Alpha two" } });
+  const { session } = createFakeSession({ scene: makeScene([n1, n2]) });
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Header />
+      <div data-blanco-stage="" tabIndex={0} />
+      <div role="dialog" aria-modal="true" hidden>
+        <button type="button">Hidden close</button>
+      </div>
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const input = screen.getByRole("combobox", { name: "Search board" });
+  fireEvent.change(input, { target: { value: "Alpha" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getByRole("region", { name: "Search result" }).textContent).toContain("1 of 2");
+
+  const stage = document.querySelector<HTMLElement>("[data-blanco-stage]")!;
+  stage.focus();
+  fireEvent.keyDown(stage, { key: "Enter" });
+  expect(screen.getByRole("region", { name: "Search result" }).textContent).toContain("2 of 2");
+
+  fireEvent.keyDown(stage, { key: "Escape" });
+  expect(screen.queryByRole("region", { name: "Search result" })).toBeNull();
+});

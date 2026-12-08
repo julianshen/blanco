@@ -62,7 +62,7 @@ None.
 
 - `"Blank board"` (`button`): `apps/demo/src/start-page.tsx:255-263`
 - `"Save state"` (`status`): `apps/demo/e2e/demo-example.config.ts:9` (`packages/react/src/board-chrome.tsx`)
-- `"Search"` (`button`), `"Search board"` (`combobox`), `"Search result"` (`region`): `packages/react/src/board-search.tsx:119-135,218-221,314-322`
+- `"Search"` (`button`), `"Search board"` (`combobox`), `"Search result"` (`region`): `packages/react/src/board-search.tsx:119-135,218-221,314-322` (note: activating `Export` invokes `beforePanel("primary", dismissPrimaryPanel)` in `packages/react/src/board-chrome.tsx`, which clears the search result bar by design)
 - `/^Redo/` (`button`, `aria-disabled="true"`): `packages/react/src/chrome-actions.ts:44`, `packages/react/src/board-chrome.tsx:1318-1325`, `packages/react/src/ui/button.tsx:76-78`
 - `"Fit"`, `"Zoom to 100%"`, `"Frame"`, `"Close"` (`dialog`): `packages/react/src/board-shortcuts.ts:106-126`, `packages/react/src/shortcut-sheet.tsx:16-100`
 - `"Unlock"` (`button`): `packages/react/src/selection-bar.tsx:432-447`

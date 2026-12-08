@@ -149,6 +149,20 @@ function sectionLabel(section: string | null): string {
   return section === null ? "No section" : `Section: ${section}`;
 }
 
+export function isOverlayBlockingSearch(target: Element): boolean {
+  if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return true;
+  const doc = target.ownerDocument;
+  for (const modal of doc.querySelectorAll("[role='dialog'][aria-modal='true']")) {
+    if (modal.hasAttribute("hidden") || modal.getAttribute("aria-hidden") === "true") continue;
+    const style = doc.defaultView?.getComputedStyle(modal);
+    if (style && (style.display === "none" || style.visibility === "hidden")) continue;
+    if (modal.contains(doc.activeElement) || !modal.closest("[hidden], [aria-hidden='true']")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function SearchOverlay({
   editor,
   root,
@@ -218,11 +232,7 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Escape") {
-        if (
-          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
-          board?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
-        )
-          return;
+        if (isOverlayBlockingSearch(target)) return;
         event.preventDefault();
         event.stopPropagation();
         search.finish();
@@ -230,11 +240,7 @@ export function SearchOverlay({
         return;
       }
       if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        if (
-          target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
-          board?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
-        )
-          return;
+        if (isOverlayBlockingSearch(target)) return;
         if (!isBody && target !== board && !target.matches("[data-blanco-stage]")) return;
         if (!isBody && target.closest(interactiveSelector)) return;
         event.preventDefault();

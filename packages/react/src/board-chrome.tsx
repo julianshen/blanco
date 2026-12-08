@@ -72,6 +72,7 @@ import { PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import { usePhoneLayout } from "./phone-layout";
 import { phoneCss } from "./phone-styles";
 import {
+  isOverlayBlockingSearch,
   SearchContext,
   SearchOverlay,
   searchKey,
@@ -493,10 +494,7 @@ export function BoardRoot({
             return;
           }
           if (search.state?.kind === "result") {
-            if (
-              target.closest("[role='dialog'], [role='menu'], [role='listbox']") ||
-              root.current?.ownerDocument.querySelector("[role='dialog'][aria-modal='true']")
-            ) {
+            if (isOverlayBlockingSearch(target)) {
               return;
             }
             if (event.key === "Escape") {
