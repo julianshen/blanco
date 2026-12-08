@@ -57,9 +57,11 @@ test("P5: Search Enter/Shift+Enter steps matches without editing, shows n of N, 
   }
   await expect(exportBtn).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(resultBar).toContainText("1 of 2");
+  const exportDialog = page.getByRole("dialog", { name: /Export/ });
+  await expect(exportDialog).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(exportDialog).toHaveCount(0);
+  await expect(resultBar).toContainText("1 of 2");
 
   await page.keyboard.press("Escape");
   await expect(resultBar).toHaveCount(0);
