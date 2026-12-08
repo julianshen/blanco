@@ -11,6 +11,7 @@ import type {
   SceneNode,
 } from "@blanco/model";
 import {
+  composeTransforms,
   connectorPath,
   gridStep,
   pointsBounds,
@@ -19,6 +20,7 @@ import {
   snapGridEndpoint,
   snapGridPoint,
   type Bounds,
+  type Transform,
 } from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
@@ -224,7 +226,6 @@ function copyPlacement(
   const occupied = scene.nodes
     .filter((n) => parents.has(n.parentId))
     .map((n) => box(context, scene, n));
-  occupied.push(bounds);
   // A paste is centred on the pointer, or on the usable view when the pointer is elsewhere.
   const targetVisible = target?.visible;
   const at =
@@ -435,13 +436,24 @@ function sectionPlacement(
 ): Pose {
   if (parentId !== null) return pose;
   const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+  const worldCache = new Map<string, Transform>();
+  const fallbackWorld = poseToTransform({ x: 0, y: 0, w: 0, h: 0, r: 0 });
+  const worldOf = (id: string): Transform => {
+    const cached = worldCache.get(id);
+    if (cached) return cached;
+    const node = byId.get(id);
+    if (!node) return fallbackWorld;
+    const local = poseToTransform(node.pose);
+    const result =
+      node.parentId === null ? local : composeTransforms(worldOf(node.parentId), local);
+    worldCache.set(id, result);
+    return result;
+  };
   const avoid = scene.edges.flatMap((edge) => {
     const [a, b] = resolveConnectorEndpoints(edge, (id) => {
       const node = byId.get(id);
       const shape = node && context.shape(node.type);
-      return node && shape?.v === node.v
-        ? { node, world: world(scene, node.id), shape }
-        : undefined;
+      return node && shape?.v === node.v ? { node, world: worldOf(node.id), shape } : undefined;
     });
     const path = connectorPath(
       endpointPosition(a),
@@ -450,10 +462,14 @@ function sectionPlacement(
     );
     return path.slice(1).map((end, index) => ({ a: path[index] ?? end, b: end }));
   });
+  const startPose = context.view.grid?.snap
+    ? snapPlacement(context, scene, "core.section", parentId, pose)
+    : pose;
   return freeInsertPose(scene, {
     parentId,
-    centre: { x: pose.x + pose.w / 2, y: pose.y + pose.h / 2 },
-    size: { w: pose.w, h: pose.h },
+    ...(context.view.grid?.snap ? { step: gridStep } : {}),
+    centre: { x: startPose.x + startPose.w / 2, y: startPose.y + startPose.h / 2 },
+    size: { w: startPose.w, h: startPose.h },
     occupied: scene.nodes
       .filter((node) => node.parentId === parentId)
       .map((node) => box(context, scene, node)),

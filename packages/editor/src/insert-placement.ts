@@ -118,9 +118,32 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
     }
   }
   if (firstClear) return firstClear;
-  if (spot.occupied) {
-    const right = spot.occupied.reduce((max, b) => Math.max(max, b.maxX), base.x);
-    return { ...base, x: right + step };
+  if (occupied.length > 0 || avoid.length > 0) {
+    const allBounds: Bounds[] = [
+      ...occupied,
+      ...avoid.map(({ a, b }) => ({
+        minX: Math.min(a.x, b.x),
+        minY: Math.min(a.y, b.y),
+        maxX: Math.max(a.x, b.x),
+        maxY: Math.max(a.y, b.y),
+      })),
+    ];
+    const maxX = allBounds.reduce((max, b) => Math.max(max, b.maxX), base.x);
+    const maxY = allBounds.reduce((max, b) => Math.max(max, b.maxY), base.y);
+    const minX = allBounds.reduce((min, b) => Math.min(min, b.minX), base.x);
+    const minY = allBounds.reduce((min, b) => Math.min(min, b.minY), base.y);
+    const snap = (v: number, up: boolean) =>
+      spot.step === undefined ? v : up ? Math.ceil(v / step) * step : Math.floor(v / step) * step;
+    const fallbacks: Pose[] = [
+      { ...base, x: snap(maxX + gap + 1, true) },
+      { ...base, y: snap(maxY + gap + 1, true) },
+      { ...base, x: snap(minX - gap - 1 - base.w, false) },
+      { ...base, y: snap(minY - gap - 1 - base.h, false) },
+    ];
+    for (const candidate of fallbacks) {
+      if (clear(candidate)) return candidate;
+    }
+    return fallbacks[0] ?? base;
   }
   return base;
 }

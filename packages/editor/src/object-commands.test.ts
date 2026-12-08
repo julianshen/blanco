@@ -924,3 +924,78 @@ it("P19: a new section avoids bound connector paths and keeps a gridStep gap", (
     expanded.maxX >= 80 && expanded.minX <= 500 && expanded.maxY >= 230 && expanded.minY <= 230;
   expect(crossesConnector).toBe(false);
 });
+
+it("TASK-136 fix2 (2): pasting onto an empty destination board does not treat source bounds as occupied", () => {
+  const source = node("orig", { pose: { x: 400, y: 300, w: 120, h: 80, r: 0 } });
+  const destination = setup(makeScene([]));
+  destination.editor.setViewport({ width: 1200, height: 800 });
+  const fragment = {
+    nodes: [{ ...source, pose: { ...source.pose }, assetIds: [...source.assetIds] }],
+    edges: [],
+  };
+  const res = destination.editor.execute(
+    "core.template.insert",
+    {
+      fragment,
+      at: { x: 460, y: 340 },
+      visible: { minX: 0, minY: 60, maxX: 1200, maxY: 740 },
+    },
+    "keyboard",
+  );
+  expect(res.ok).toBe(true);
+  const pasted = destination.scene().nodes[0]!;
+  expect(pasted.pose.x).toBe(400);
+  expect(pasted.pose.y).toBe(300);
+});
+
+it("TASK-136 fix2 (3): snapped section placement preserves the one-grid-step connector gap", () => {
+  const s = setup({
+    ...makeScene([]),
+    edges: [
+      {
+        id: "e1",
+        type: "core.connector",
+        v: 1,
+        order: "c",
+        a: { kind: "point", x: 0, y: 200 },
+        b: { kind: "point", x: 600, y: 200 },
+        props: {},
+        texts: {},
+      },
+    ],
+  });
+  s.editor.setGrid({ mode: "dots", snap: true });
+  // Place section at y=105 (unsnapped ring could land at y=217 -> snaps to 208, only 8px from y=200!).
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 105, y: 105, w: 200, h: 160, r: 0 } },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  const gapY = Math.max(200 - (created.pose.y + created.pose.h), created.pose.y - 200);
+  expect(gapY).toBeGreaterThanOrEqual(16);
+});
+
+it("TASK-136 fix2 (4): section placement avoids a long connector beyond MAX_RINGS", () => {
+  const edges = Array.from({ length: 51 }, (_, i) => ({
+    id: `long-${String(i)}`,
+    type: "core.connector",
+    v: 1,
+    order: `c${String(i).padStart(2, "0")}`,
+    a: { kind: "point" as const, x: -3000, y: -2500 + i * 100 },
+    b: { kind: "point" as const, x: 3000, y: -2500 + i * 100 },
+    props: {},
+    texts: {},
+  }));
+  const s = setup({ ...makeScene([]), edges });
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 0, y: 0, w: 200, h: 160, r: 0 } },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  // All 100 rings (<= 2400px) cross the connectors; fallback must clear past x=3000 + 16.
+  expect(created.pose.x).toBeGreaterThanOrEqual(3016);
+});

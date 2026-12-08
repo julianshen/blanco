@@ -103,6 +103,13 @@ describe("P11: BoardCamera does not save K7 fallback camera", () => {
       // K7 fallback camera must NOT be persisted to localStorage.
       expect(localStorage.getItem("blanco.camera.test-k7")).toBeNull();
 
+      // Tapping a sticky (pointerdown + selection change without moving camera) must NOT save fallback.
+      act(() => {
+        stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        captured!.execute("core.select.set", { ids: ["n1"] }, "touch");
+      });
+      expect(localStorage.getItem("blanco.camera.test-k7")).toBeNull();
+
       act(() => {
         stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
         expect(
