@@ -55,7 +55,8 @@ test("P3: Ctrl+V with pointer over empty spot centres copy within 24px and clear
     });
   });
 
-  await expect(page.getByRole("button", { name: /Source sticky/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Selection actions" })).toBeVisible();
+  await page.locator("[data-blanco-stage]").focus();
   await page.keyboard.press("Control+c");
 
   const targetX = 720;
@@ -128,7 +129,7 @@ test("P7: Move to frame growth keeps moved object visible and clear of the dock"
     });
   });
 
-  await page.getByRole("button", { name: /Moved sticky/ }).click();
+  await expect(page.getByRole("button", { name: "Selection actions" })).toBeVisible();
   await page.getByRole("button", { name: "Selection actions" }).click();
   await page.getByRole("menuitem", { name: "Target frame" }).click();
 

@@ -37,4 +37,5 @@ Branch: `task/136` (rebased onto `origin/main` at `3d146a4`).
   - Removed `clampZoom` from `core.view.zoom` in `packages/editor/src/commands.ts` -> `camera-range.test.ts` failed (`3.814697265625` vs `4`).
   - Ignored `at` in `copyPlacement` in `packages/editor/src/object-commands.ts` -> `object-commands.test.ts` (`P3`) failed (`100` vs `600`).
   - Removed `if (!userSet) return;` in `apps/demo/src/board-camera.tsx` -> `board-camera.test.tsx` (`P11`) failed (`localStorage` wrote fallback camera).
-- Browser tests (`apps/demo/e2e/camera-placement-task136.test.ts`): pending `friday` run.
+- Browser tests (`apps/demo/e2e/camera-placement-task136.test.ts`):
+  - Verified selectors: `"Blank board"` (`apps/demo/src/start-page.tsx:262`), `"Save state"` (`packages/react/src/board-chrome.tsx:1000`), `"Zoom level"` / `"Zoom in"` / `"Zoom out"` (`packages/react/src/board-chrome.tsx:1498-1518`), `"Selection actions"` (`packages/react/src/selection-bar.tsx:625`), `menuitem` `sectionName(section)` (`packages/react/src/selection-bar.tsx:651`).
