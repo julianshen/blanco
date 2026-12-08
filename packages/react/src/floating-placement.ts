@@ -398,6 +398,9 @@ export function useClearChipPlacement(
     const element = chip.current;
     const board = root.current;
     if (!visible || !element || !board) return;
+    const index = createSceneIndex((type) => editor.shape(type));
+    index.update(editor.session.snapshot().scene);
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
     const measure = () => {
       const boardBox = board.getBoundingClientRect();
       if (!boardBox.width || !boardBox.height || !element.offsetWidth || !element.offsetHeight)
@@ -414,9 +417,13 @@ export function useClearChipPlacement(
       const obstacles: Area[] = [...occupiedBounds(board, element)];
       if (stage) {
         const { zoom, offsetX, offsetY } = editor.view().camera;
-        const index = createSceneIndex((type) => editor.shape(type));
-        index.update(editor.session.snapshot().scene);
-        for (const id of [...index.nodeIds(), ...index.edgeIds()]) {
+        const viewportWorld = {
+          minX: -offsetX / zoom,
+          minY: -offsetY / zoom,
+          maxX: (stage.width - offsetX) / zoom,
+          maxY: (stage.height - offsetY) / zoom,
+        };
+        for (const { id } of index.query(viewportWorld)) {
           const bounds = index.get(id)?.worldBounds;
           if (!bounds) continue;
           const x = stage.x + bounds.minX * zoom + offsetX;
@@ -425,7 +432,6 @@ export function useClearChipPlacement(
           const h = (bounds.maxY - bounds.minY) * zoom;
           if (w > 0 && h > 0) obstacles.push({ x, y, width: w, height: h });
         }
-        index.dispose();
       }
       const placed = freePlace(boardBox, preferred, obstacles);
       if (!placed) return;
@@ -445,12 +451,20 @@ export function useClearChipPlacement(
       );
     };
     const disconnect = observePlacement(board, element, measure);
-    const stopScene = editor.session.subscribe(measure);
-    const stopView = editor.subscribeView(measure);
+    const stopScene = editor.session.subscribe(() => {
+      index.update(editor.session.snapshot().scene);
+      measure();
+    });
+    const stopView = editor.subscribeView(() => {
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      settleTimer = setTimeout(measure, 80);
+    });
     return () => {
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
       disconnect();
       stopScene();
       stopView();
+      index.dispose();
     };
   }, [chip, clearance, editor, root, visible]);
   return visible ? style : undefined;

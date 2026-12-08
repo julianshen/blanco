@@ -22,6 +22,7 @@ import {
 } from "react";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { boardElements, useHeaderClearance } from "./board-dom";
+import { isTextInput } from "./board-shortcuts";
 import { useClearChipPlacement } from "./floating-placement";
 import { useFocusTargets } from "./focus-targets";
 import { useVisualArea } from "./phone-layout";
@@ -175,12 +176,40 @@ export function SearchOverlay({
         search.finish();
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (isTextInput(target) || target.closest(".blanco-search-result button")) return;
+      const doc = board?.ownerDocument;
+      if (
+        board &&
+        !board.contains(target) &&
+        target !== doc?.body &&
+        target !== doc?.documentElement
+      )
+        return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        search.finish();
+        board?.querySelector<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        search.step?.(event.shiftKey ? -1 : 1);
+      }
+    };
     board?.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
     const stopScene = editor.session.subscribe(() => {
       if (editor.session.snapshot().seq !== startSeq) search.finish();
     });
     return () => {
       board?.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
       stopScene();
     };
   }, [editor, match, root, search]);

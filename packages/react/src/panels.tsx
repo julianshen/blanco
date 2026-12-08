@@ -856,7 +856,7 @@ function DefaultInspector({
                   if (node.type === "core.text" && k === "align") {
                     const alignments = [
                       ["left", "Left"],
-                      ["center", "Center"],
+                      ["center", "Centre"],
                       ["right", "Right"],
                     ] as const;
                     return (

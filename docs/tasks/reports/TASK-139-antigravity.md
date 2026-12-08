@@ -52,6 +52,7 @@
 ## Guesses
 
 - `[draft]` `Fit` shortcut assigned to `Shift+1` and `Zoom to 100%` assigned to `0`, alongside `Frame` (`F`).
+- Inspector field labels use `charAt(0).toUpperCase()` on raw field keys to keep sentence case without changing `aria-label` contracts.
 
 ## Contract problems
 

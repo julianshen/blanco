@@ -435,7 +435,7 @@ it("P14: freehand hides points, text align is a segmented control, no uppercase 
   expect(
     within(alignGroup).getByRole("button", { name: "Left" }).getAttribute("aria-pressed"),
   ).toBe("true");
-  expect(within(alignGroup).getByRole("button", { name: "Center" })).toBeTruthy();
+  expect(within(alignGroup).getByRole("button", { name: "Centre" })).toBeTruthy();
   expect(within(alignGroup).getByRole("button", { name: "Right" })).toBeTruthy();
   cleanup();
 

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Session, SessionStatus, Settlement } from "@blanco/session";
 import { Board } from "./board";
 import { BoardProvider } from "./board-provider";
+import { BOARD_KEYMAP } from "./board-shortcuts";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 import { useEditor } from "./hooks";
 
@@ -373,9 +374,19 @@ it("P16 & P24: More menu items all have icons, and shortcut sheet lists Fit, Zoo
     expect(item.querySelector("svg")).not.toBeNull();
   }
 
-  fireEvent.keyDown(document.querySelector("[data-blanco-stage]")!, { key: "?" });
+  const stage = document.querySelector("[data-blanco-stage]")!;
+  fireEvent.keyDown(stage, { key: "?" });
   const dialog = screen.getByRole("dialog");
-  expect(within(dialog).getByText("Fit")).toBeTruthy();
-  expect(within(dialog).getByText("Zoom to 100%")).toBeTruthy();
-  expect(within(dialog).getByText("Frame")).toBeTruthy();
+  const list = dialog.querySelector("dl")!;
+  for (const entry of BOARD_KEYMAP) {
+    expect(within(list).getByText(entry.label)).toBeTruthy();
+  }
+  expect(within(list).getByText("Frame")).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+  fireEvent.keyDown(stage, { key: "+" });
+  fireEvent.keyDown(stage, { key: "0" });
+  fireEvent.keyDown(stage, { key: "1", shiftKey: true });
+  fireEvent.keyDown(stage, { key: "/" });
+  expect(screen.getByRole("dialog", { name: "Search board" })).toBeTruthy();
 });

@@ -53,7 +53,7 @@ import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
 import { fitWorkspace, revealWorkspace, usePanelReveal } from "./workspace-camera";
 import { copySelectionToClipboard, deleteSelection, pasteFromClipboard } from "./board-clipboard";
-import { activeShortcut, isTextInput } from "./board-shortcuts";
+import { activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
 import { EDIT_TEXT_ID } from "./canvas-editing";
 import {
   actionCommand,
@@ -74,8 +74,8 @@ import { phoneCss } from "./phone-styles";
 import {
   SearchContext,
   SearchOverlay,
-  useSearchState,
   searchKey,
+  useSearchState,
   useSearchController,
 } from "./board-search";
 import {
@@ -518,7 +518,8 @@ export function BoardRoot({
             sections.list();
             return;
           }
-          if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === "?") {
+          const boardKey = matchBoardKey(event, phoneLayout);
+          if (boardKey?.id === "shortcuts") {
             event.preventDefault();
             openShortcuts();
             return;
@@ -641,10 +642,7 @@ export function BoardRoot({
             }
           }
           if (
-            event.key === searchKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
+            boardKey?.id === "search" &&
             !actionNames.some((action) =>
               activeShortcut(action, shortcuts)?.matches(event.nativeEvent),
             )
@@ -653,16 +651,10 @@ export function BoardRoot({
             search.open();
             return;
           }
-          if (
-            !phoneLayout &&
-            !event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            (event.key === "+" || event.key === "-" || event.key === "0")
-          ) {
+          if (boardKey?.id === "zoom" || boardKey?.id === "zoom-100") {
             event.preventDefault();
             const factor =
-              event.key === "0"
+              boardKey.id === "zoom-100"
                 ? 1 / editor.view().camera.zoom
                 : event.key === "+"
                   ? zoomInFactor
@@ -674,14 +666,7 @@ export function BoardRoot({
             }
             return;
           }
-          if (
-            !phoneLayout &&
-            !event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            event.shiftKey &&
-            (event.key === "1" || event.key === "!")
-          ) {
+          if (boardKey?.id === "fit") {
             event.preventDefault();
             fitWorkspace(editor, root.current, "board");
             return;
