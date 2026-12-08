@@ -58,6 +58,18 @@
 
 None.
 
+## Verified E2E Role/Name Selectors
+
+- `"Blank board"` (`button`): `apps/demo/src/start-page.tsx:255-263`
+- `"Save state"` (`status`): `apps/demo/e2e/demo-example.config.ts:9` (`packages/react/src/board-chrome.tsx`)
+- `"Search"` (`button`), `"Search board"` (`combobox`), `"Search result"` (`region`): `packages/react/src/board-search.tsx:119-135,218-221,314-322`
+- `/^Redo/` (`button`, `aria-disabled="true"`): `packages/react/src/chrome-actions.ts:44`, `packages/react/src/board-chrome.tsx:1318-1325`, `packages/react/src/ui/button.tsx:76-78`
+- `"Fit"`, `"Zoom to 100%"`, `"Frame"`, `"Close"` (`dialog`): `packages/react/src/board-shortcuts.ts:106-126`, `packages/react/src/shortcut-sheet.tsx:16-100`
+- `"Unlock"` (`button`): `packages/react/src/selection-bar.tsx:432-447`
+- Phone `"More"` (`button`), `"More tools"` (`dialog`), `"Snap to grid"` (`switch`), `/Undo/` (`button`): `packages/react/src/phone-toolbar.tsx:177-190,206,362-368,1049-1057`, `packages/react/src/board-grid.tsx:99-101`
+- Phone `"More selection actions"` (`button`), `"Selection actions"` (`dialog`), `"Delete"` (`button`): `packages/react/src/phone-toolbar.tsx:207,615-624,1090-1100`
+- `"Your boards"` (`heading`): `apps/demo/src/start-page.tsx:294`
+
 ## Not verified
 
 - The three Playwright browser suites (`e2e`, `e2e:offline`, `e2e:shared`), `apps/demo/e2e/chrome-polish-task139.test.ts`, and desktop/phone before-and-after screenshots could not be run from this Mac runner: `ssh friday` failed with `No user exists for uid 501` (`hc` unavailable), and local headless Chromium failed to launch with `FATAL:base/apple/mach_port_rendezvous_mac.cc:159 Check failed: kr == KERN_SUCCESS. bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer: unknown error code (141)`.

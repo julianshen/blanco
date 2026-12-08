@@ -9,7 +9,7 @@ function hexToRgb(hex: string): string {
 
 async function blankBoard(page: Page, phone = false): Promise<void> {
   await page.goto("/");
-  const create = page.getByRole("button", { name: "New board", exact: true });
+  const create = page.getByRole("button", { name: "Blank board", exact: true });
   if (phone) await create.tap();
   else await create.click();
   await expect(saveState(page)).toHaveText("Saved locally");
@@ -96,9 +96,10 @@ test("P21 & TASK-133b: phone Actions Delete is destructive and More tools Undo c
   const page = await context.newPage();
   await blankBoard(page, true);
 
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  const snap = page.getByRole("switch", { name: "Snap to grid" });
-  const undo = page.getByRole("button", { name: /^Undo/u });
+  await page.getByRole("button", { name: "More", exact: true }).tap();
+  const moreSheet = page.getByRole("dialog", { name: "More tools" });
+  const snap = moreSheet.getByRole("switch", { name: "Snap to grid" });
+  const undo = moreSheet.getByRole("button", { name: /Undo/u });
   const snapBox = await snap.boundingBox();
   const undoBox = await undo.boundingBox();
   if (!snapBox || !undoBox) throw new Error("Missing Snap or Undo bounds");
@@ -113,8 +114,9 @@ test("P21 & TASK-133b: phone Actions Delete is destructive and More tools Undo c
     const id = window.__blancoTest?.snapshot().nodes[0]?.id;
     if (id) window.__blancoTest?.execute("core.select.set", { ids: [id] });
   });
-  await page.getByRole("button", { name: "More selection actions" }).click();
-  const del = page.getByRole("button", { name: "Delete", exact: true });
+  await page.getByRole("button", { name: "More selection actions" }).tap();
+  const actionsSheet = page.getByRole("dialog", { name: "Selection actions" });
+  const del = actionsSheet.getByRole("button", { name: "Delete", exact: true });
   const delColor = await del.evaluate((el) => getComputedStyle(el).color);
   expect(delColor).toBe(hexToRgb(color["text.danger"]));
   await context.close();
