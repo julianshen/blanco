@@ -276,7 +276,7 @@ export function SearchOverlay({
   }, [editor, focusTargets, match, root, stopFollowing]);
 
   useLayoutEffect(() => {
-    if (!match || !chipStyle || reframes.current >= 2) return;
+    if (!match || !chipStyle || reframes.current >= 4) return;
     reframes.current += 1;
     const canvas = boardElements(root.current, "[data-blanco-stage]")[0];
     if (!canvas) return;

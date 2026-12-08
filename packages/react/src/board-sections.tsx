@@ -284,7 +284,7 @@ export function SectionsOverlay({
   }, [editor, focusTargets, focused, root]);
 
   useEffect(() => {
-    if (!focused || !focusedStyle || reframes.current >= 2) return;
+    if (!focused || !focusedStyle || reframes.current >= 4) return;
     reframes.current += 1;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
     if (!stage) return;
