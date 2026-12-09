@@ -1,5 +1,6 @@
 import type { Preview, ShapeDefinition, ShapePainter } from "@blanco/editor";
-import type { Id, Scene } from "@blanco/model";
+import { poseToTransform, type Transform } from "@blanco/geometry";
+import type { Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
 import { createSceneIndex, type SceneIndex } from "./scene-index";
 import {
   buildRenderModel,
@@ -9,6 +10,42 @@ import {
   type RenderModel,
   type RenderView,
 } from "./render-plan";
+
+function overlayMap<K, V>(base: ReadonlyMap<K, V>, extra: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  if (extra.size === 0) return base;
+  return {
+    get size() {
+      let count = base.size;
+      for (const k of extra.keys()) if (!base.has(k)) count++;
+      return count;
+    },
+    has: (k) => extra.has(k) || base.has(k),
+    get: (k) => (extra.has(k) ? extra.get(k) : base.get(k)),
+    forEach(cb, thisArg) {
+      base.forEach((v, k) => {
+        if (!extra.has(k)) cb.call(thisArg, v, k, this);
+      });
+      extra.forEach((v, k) => {
+        cb.call(thisArg, v, k, this);
+      });
+    },
+    *entries(): MapIterator<[K, V]> {
+      for (const [k, v] of base) if (!extra.has(k)) yield [k, v];
+      yield* extra.entries();
+    },
+    *keys(): MapIterator<K> {
+      for (const k of base.keys()) if (!extra.has(k)) yield k;
+      yield* extra.keys();
+    },
+    *values(): MapIterator<V> {
+      for (const [k, v] of base) if (!extra.has(k)) yield v;
+      yield* extra.values();
+    },
+    [Symbol.iterator]() {
+      return this.entries();
+    },
+  };
+}
 
 export interface RenderCacheOptions {
   readonly lookup: (type: string) => ShapeDefinition | undefined;
@@ -32,6 +69,7 @@ export interface RenderCache {
  */
 export function createRenderCache(options: RenderCacheOptions): RenderCache {
   const index = createSceneIndex(options.lookup);
+  let baseModel: RenderModel | null = null;
   let model: RenderModel | null = null;
   let scene: Scene | null = null;
   let seq: number | null = null;
@@ -59,19 +97,72 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
       const regsChanged = model !== null && registrationsChanged();
       const sceneChanged = model === null || nextScene !== scene || nextSeq !== seq || regsChanged;
       if (model !== null && !sceneChanged && nextPreview === preview) return model;
-      const nextModel = buildRenderModel({ scene: nextScene, preview: nextPreview });
-      const sceneNodeIds = new Set(nextScene.nodes.map((n) => n.id));
-      const sceneEdgeIds = new Set(nextScene.edges.map((e) => e.id));
-      const overrideNodes = nextPreview
-        ? nextPreview.nodes.filter((n) => sceneNodeIds.has(n.id))
-        : [];
-      const overrideEdges = nextPreview
-        ? nextPreview.edges.filter((e) => sceneEdgeIds.has(e.id))
-        : [];
-      const nextOverrides: Id[] = [
-        ...overrideNodes.map((n) => n.id),
-        ...overrideEdges.map((e) => e.id),
-      ];
+      if (sceneChanged || baseModel === null) {
+        baseModel = buildRenderModel({ scene: nextScene, preview: null });
+      }
+      const nextOverrides: Id[] = [];
+      const overrideNodes: SceneNode[] = [];
+      const overrideEdges: SceneEdge[] = [];
+      if (nextPreview) {
+        for (const n of nextPreview.nodes) {
+          if (baseModel.nodesById.has(n.id)) {
+            nextOverrides.push(n.id);
+            overrideNodes.push(n);
+          }
+        }
+        for (const e of nextPreview.edges) {
+          if (baseModel.edgesById.has(e.id)) {
+            nextOverrides.push(e.id);
+            overrideEdges.push(e);
+          }
+        }
+      }
+      let nextModel: RenderModel;
+      if (!nextPreview) {
+        nextModel = baseModel;
+      } else if (nextOverrides.length === 0) {
+        const extraNodes = new Map<Id, SceneNode>();
+        const extraEdges = new Map<Id, SceneEdge>();
+        const extraWorlds = new Map<Id, Transform>();
+        const extraNodeRanks = new Map<Id, number>();
+        const extraEdgeRanks = new Map<Id, number>();
+        const previewNodeIds = new Set<Id>();
+        const previewEdgeIds = new Set<Id>();
+        const baseNodeCount = baseModel.orderedNodes.length;
+        const baseEdgeCount = baseModel.orderedEdges.length;
+        for (let i = 0; i < nextPreview.nodes.length; i++) {
+          const n = nextPreview.nodes[i];
+          if (!n) continue;
+          extraNodes.set(n.id, n);
+          extraWorlds.set(n.id, poseToTransform(n.pose));
+          extraNodeRanks.set(n.id, baseNodeCount + i);
+          previewNodeIds.add(n.id);
+        }
+        for (let i = 0; i < nextPreview.edges.length; i++) {
+          const e = nextPreview.edges[i];
+          if (!e) continue;
+          extraEdges.set(e.id, e);
+          extraEdgeRanks.set(e.id, baseEdgeCount + i);
+          previewEdgeIds.add(e.id);
+        }
+        nextModel = {
+          scene: baseModel.scene,
+          preview: nextPreview,
+          nodesById: overlayMap(baseModel.nodesById, extraNodes),
+          edgesById: overlayMap(baseModel.edgesById, extraEdges),
+          orderedNodes: [...baseModel.orderedNodes, ...nextPreview.nodes],
+          orderedEdges: [...baseModel.orderedEdges, ...nextPreview.edges],
+          worldById: overlayMap(baseModel.worldById, extraWorlds),
+          nodeRank: overlayMap(baseModel.nodeRank, extraNodeRanks),
+          edgeRank: overlayMap(baseModel.edgeRank, extraEdgeRanks),
+          previewNodeIds,
+          previewEdgeIds,
+          previewDirtyNodes: previewNodeIds,
+          types: [...new Set([...baseModel.types, ...nextPreview.nodes.map((n) => n.type)])],
+        };
+      } else {
+        nextModel = buildRenderModel({ scene: nextScene, preview: nextPreview });
+      }
       const sceneToIndex =
         nextOverrides.length === 0
           ? nextScene
@@ -103,6 +194,7 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
       if (disposed) return;
       disposed = true;
       index.dispose();
+      baseModel = null;
       model = null;
       scene = null;
       preview = undefined;
