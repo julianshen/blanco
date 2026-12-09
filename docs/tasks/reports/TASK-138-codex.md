@@ -1,4 +1,52 @@
-# TASK-138 — Connector editing
+# TASK-138 — Frames and canvas
+
+Base `8d6b663`. The item commits, in brief order, are `2260e96`, `75f7096`, `3a13b2a`, `8d2703a`, `cc32d2d`, `b4fb549` and `8657299`. Follow-up commits cover the actual stage traversal, four existing frame-selection gestures, long-sticky SVG parity and fixed-height text in the 10k fixture. The stage edits concern frame titles, their hover state and the selected-frame border. The PNG painter and preview-edge path were outside this change.
+
+## Results
+
+| Item                  | Before and after                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P6 stacking           | A sticky above a frame left 124 title-colour pixels visible on the base. The branch leaves zero. The stage unit test checks the actual Konva draw order. Each frame paints its own title at screen-size typography.                                                                                                                                                                  |
+| P6 hover              | The base produced zero primary-colour title pixels on hover. Moving onto the outside title or empty interior now paints the title with `text.primary`. Moving away restores the resting colour.                                                                                                                                                                                      |
+| P6 marquee            | Starting ten units inside the top edge used to move the frame. The same drag selects the enclosed rectangle and leaves the frame pose unchanged. An outside title or selected border can still grab the frame.                                                                                                                                                                       |
+| Screenshot 133        | Copying a frame and pasting it at the pointer paints its title above the pasted frame on both the base and the branch. In the review sequence (`035-text.mjs`, `036-text2.mjs`), “Q3 planning notes” came from the Text tool. Screenshot 133 shows a multi-object selection. The added browser test specifically checks the pasted frame's own title.                                |
+| P9 export             | Fixed-height text, rectangle, ellipse and diamond labels share width, line height, line cap and final ellipsis across canvas and SVG. PNG uses this SVG. Downloaded SVG and the live canvas also agree line for line on a long sticky. Sticky bodies retain R-28 G-14's grow-down behaviour, including the last word. This differs from the brief's example of an ellipsised sticky. |
+| P13 editor            | The shape label's painted ink moved toward the upper-left when editing began. The pixel test checks the centre before and after double-clicking. Rectangles, ellipses and diamonds now centre the editable field in the painted box.                                                                                                                                                 |
+| P15 named connections | Touching stickies produced a zero-length connection. Named connections prefer a pair with space for the arrow and endpoint handles, including fully overlapping objects. Explicit ports retain their identity. A browser test measures the target text's start edge and the resulting connector's screen length.                                                                     |
+| M10 phone Fit         | At the same fallback camera the sticky text appeared and the rectangle label disappeared. A shared projected-font-size threshold now governs both. Unit tests straddle the threshold.                                                                                                                                                                                                |
+
+## Regression evidence
+
+The focused file is `apps/demo/e2e/frames-canvas-task138.test.ts`. On `8d6b663`, seven cases failed and the pasted-frame case passed. The latter already behaved correctly on the base. All pixel assertions poll the rendered result. The baseline screenshots use a failure hook and soft assertions on export so both images can be captured.
+
+| Mutation                                       | Test that detects it                                                               |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Add the frame title to the overlay again       | Stage cache returns `Above, Below` instead of `Below, Above`.                      |
+| Restore the interior hit strip                 | The core section geometry test reports a hit at interior y = 16.                   |
+| Use resting ink during hover                   | The browser cannot find primary-colour pixels over the hovered title.              |
+| Paint the title below the frame                | The pasted-frame browser test cannot find the pasted title above its top edge.     |
+| Return every wrapped line regardless of height | The shallow-label SVG contains hidden words and loses its ellipsis.                |
+| Disable the centred editor wrapper             | The browser finds the editing ink outside its original centre.                     |
+| Ignore port shortfall                          | Touching and coincident port tests return length zero against the 24-unit minimum. |
+| Centre the destination list                    | The real destination text's left edge misses the button padding.                   |
+| Restore the previous detail rule               | Shape labels disappear at zooms 0.25 and 0.35 in the render-plan test.             |
+
+Before and after captures are under `/tmp/blanco-task138-frames-evidence/`. Each pair has suffixes `-before.png` and `-after.png`. Desktop (1440 × 900): `title-order`, `title-hover`, `frame-marquee`, `pasted-frame`, `export-crop`, `shape-label-editor`, `touching-connector`. Phone (390 × 844): `phone-fit`. The export screenshot shows the downloaded SVG.
+
+## Gate
+
+| Command                                   | Result                                                                      |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| `VITEST_MAX_WORKERS=3 npm run check`      | Format, lint and typecheck passed. All 1,620 tests passed across 169 files. |
+| `npm run e2e -w apps/demo -- --workers=3` | 448 passed in 7.5 minutes.                                                  |
+| `npm run e2e:shared -w apps/demo`         | 33 passed in 8.1 minutes.                                                   |
+| `npm run e2e:offline -w apps/demo`        | 4 passed in 12.2 seconds.                                                   |
+
+The focused file passed all eight cases in 19.4 seconds. All browser suites ran on Linux (friday), without retries. The remote checkout used ports 4538 and 4539 and a regenerated seed-39 fixture. The before/after images and raw logs are in the evidence directory above.
+
+---
+
+## Earlier TASK-138 — Connector editing
 
 The original patch was based on `8bcbeb7`. Each gate ran in a disposable detached worktree. The connector bar and TASK-136 keyboard dispatch now share `core.node.delete`. TASK-137 owns the Select gesture, which still receives pointer sequences outside selected connector handles.
 
