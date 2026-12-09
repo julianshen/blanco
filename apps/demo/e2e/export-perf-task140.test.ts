@@ -5,7 +5,10 @@ import { openExample, phoneViewport } from "./demo-example.config";
 
 async function openExport(page: Page, phone: boolean): Promise<void> {
   if (phone) {
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page
+      .locator("header.blanco-header")
+      .getByRole("button", { name: "Board actions", exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Export PNG or SVG" }).click();
   } else {
     await page.getByRole("button", { name: "Export", exact: true }).click();
