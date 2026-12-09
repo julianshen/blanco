@@ -949,11 +949,11 @@ function PhoneTools({
                   aria-hidden="true"
                   style={{
                     display: "inline-block",
-                    width: 14,
-                    height: 14,
+                    width: size.space["4"],
+                    height: size.space["4"],
                     borderRadius: "50%",
                     background: colorChoice(penStyle.stroke).sample,
-                    border: "1px solid currentColor",
+                    border: `${String(size.space["1"] / 4)}px solid currentColor`,
                   }}
                 />
                 Colour

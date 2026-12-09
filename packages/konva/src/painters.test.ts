@@ -163,4 +163,40 @@ it("TASK-137: freehand paints a single-point dot as a Circle and uses stroke col
   );
   expect(line[0]?.kind).toBe("Line");
   expect(line[0]?.attrs["stroke"]).toBe(color["accent.purple"]);
+
+  const hexLine = nodePaint(
+    {
+      ...node,
+      id: "hex-line",
+      type: "core.freehand",
+      props: { points: [0, 0, 20, 20], width: 4, stroke: "#ff0000" },
+    },
+    "full",
+  );
+  expect(hexLine[0]?.attrs["stroke"]).toBe("#ff0000");
+});
+
+it("TASK-137 fix1 (5): nodePaint processes growing freehand points in O(1) amortised per move", () => {
+  const backing: number[] = [];
+  let reads = 0;
+  const proxy = new Proxy(backing, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && /^\d+$/u.test(prop)) {
+        reads++;
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  const freehand: SceneNode = {
+    ...node,
+    id: "grow",
+    type: "core.freehand",
+    props: { points: proxy, width: 2 },
+  };
+  for (let i = 0; i < 200; i++) {
+    backing.push(i * 2, i);
+    nodePaint(freehand, "full");
+  }
+  // 400 numbers appended; O(n) reads should be well under 2,000 (vs ~80,000 for O(n^2)).
+  expect(reads).toBeLessThan(2000);
 });

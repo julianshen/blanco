@@ -300,6 +300,7 @@ export function createPhoneInteraction(
       {
         type,
         pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
+        exact: true,
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
       },
       "touch",
@@ -335,8 +336,15 @@ export function createPhoneInteraction(
   };
   const tap = (id: Id | undefined, point: Point): void => {
     if (state.mode === "sticky") createAt("core.sticky", point, true);
-    else if (state.mode === "place" && state.placeType) createAt(state.placeType, point, true);
-    else if (state.mode === "multiple") {
+    else if (state.mode === "place" && state.placeType) {
+      if (state.placeType === "core.text" && id !== undefined) {
+        mode("select");
+        if (canWrite()) inspect(id, true);
+        else select(id);
+      } else {
+        createAt(state.placeType, point, true);
+      }
+    } else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
       const { nodes, edges } = getEditor().session.snapshot().scene;

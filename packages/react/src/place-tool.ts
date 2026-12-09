@@ -141,8 +141,13 @@ export function createPlaceTool(
         }
       }
       if (!saved || !writable()) return;
+      const moved =
+        saved.moved ||
+        Math.hypot(pointer.world.x - saved.start.x, pointer.world.y - saved.start.y) *
+          context.view.camera.zoom >=
+          DRAG_THRESHOLD_PX;
       const size = defaultSize(context.shape(type)?.defaults().pose);
-      const pose: PlacePose = saved.moved
+      const pose: PlacePose = moved
         ? {
             x: Math.min(saved.start.x, pointer.world.x),
             y: Math.min(saved.start.y, pointer.world.y),
@@ -155,7 +160,7 @@ export function createPlaceTool(
             w: size.w,
             h: size.h,
           };
-      place(type, pose, saved.moved);
+      place(type, pose, moved);
     },
     cancel(context) {
       drag = null;

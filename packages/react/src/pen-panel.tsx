@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";
-import { color } from "@blanco/theme";
+import { color, size } from "@blanco/theme";
 import { ColorPicker } from "./color-picker";
 import { PEN_WIDTHS, type PenPreferences } from "./pen-options";
 import { Button } from "./ui/button";
@@ -29,7 +29,7 @@ export function PenWidthControl({
             className="blanco-pen-width-preview"
             aria-hidden="true"
             style={{
-              width: 14,
+              width: size.space["4"],
               height: entry.value,
               borderRadius: entry.value,
               background: "currentColor",

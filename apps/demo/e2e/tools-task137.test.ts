@@ -131,6 +131,11 @@ test("Enter with Shapes armed places one rectangle in view clear of existing obj
 
   await page.locator("[data-blanco-stage]").focus();
   await page.keyboard.press("r");
+  await expect(page.getByRole("button", { name: /^Shapes/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(1);
   await page.keyboard.press("Enter");
 
   await expect
@@ -216,6 +221,16 @@ test("Phone (390x844): tap Sticky tile, tap canvas -> one sticky with editor ope
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);
   await expect(page.locator("[data-blanco-board] textarea")).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Rectangle" }).tap();
+  await expect(page.getByText("Tap to place a rectangle")).toBeVisible();
+  expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(1);
+  await page.touchscreen.tap(195, 520);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
+    .toBe(2);
   await context.close();
 });
 

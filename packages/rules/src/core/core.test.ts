@@ -207,8 +207,22 @@ describe("core.freehand", () => {
     ).toEqual([]);
     expect(
       s.validate(
+        makeNode("core.freehand", "c1b", {
+          props: { points: [0, 0, 10, 10], width: 2, stroke: "#ff0000" },
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      s.validate(
         makeNode("core.freehand", "c2", {
           props: { points: [0, 0, 10, 10], width: 2, stroke: 123 },
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      s.validate(
+        makeNode("core.freehand", "c3", {
+          props: { points: [0, 0, 10, 10], width: 2, stroke: "not-a-color" },
         }),
       ).length,
     ).toBeGreaterThan(0);

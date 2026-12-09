@@ -329,7 +329,7 @@ export const chromeCss = `
 }
 .blanco-place-hint [role="switch"] {
   min-height: ${String(size.space["6"])}px;
-  padding: 2px ${String(size.space["2"])}px;
+  padding: ${String(size.space["1"] / 2)}px ${String(size.space["2"])}px;
   border-radius: ${String(size.radius.pill)}px;
   border: ${String(thin)}px solid ${color["border.default"]};
   background: ${color["surface.panel"]};

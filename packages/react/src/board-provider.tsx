@@ -16,7 +16,14 @@ import {
   type Editor,
   type Plugin,
 } from "@blanco/editor";
-import type { GridPreferences } from "@blanco/geometry";
+import {
+  composeTransforms,
+  invertTransform,
+  poseToTransform,
+  transformToPose,
+  type GridPreferences,
+} from "@blanco/geometry";
+import { nodeTransform } from "./phone-geometry";
 import {
   UNTITLED_SECTION,
   type Cleanup,
@@ -72,6 +79,7 @@ interface BoardContextValue {
     pose: Pick<PlacePose, "x" | "y"> & Partial<Pick<PlacePose, "w" | "h">>,
     dragged: boolean,
     source: CommandSource,
+    space?: "world" | "local",
   ) => Result<{
     readonly affected: readonly Id[];
     readonly receipt?: { readonly settled: Promise<Result<unknown>> };
@@ -217,12 +225,38 @@ function createInstance(
   );
   const connector = createConnectorGesture(() => editor, selectTool);
   let newAutoText: Id | null = null;
-  const placeNode: BoardContextValue["placeNode"] = (type, pose, dragged, source) => {
+  const placeNode: BoardContextValue["placeNode"] = (
+    type,
+    pose,
+    dragged,
+    source,
+    space = "world",
+  ) => {
+    const parentId = editor.view().groupPath.at(-1) ?? null;
+    let localPose: Pick<PlacePose, "x" | "y"> &
+      Partial<Pick<PlacePose, "w" | "h">> & { r?: number } = pose;
+    if (space === "world" && parentId !== null) {
+      const inverse = invertTransform(
+        nodeTransform(editor.session.snapshot().scene.nodes, parentId),
+      );
+      if (inverse.ok) {
+        const w = pose.w ?? editor.shape(type)?.defaults().pose.w ?? 160;
+        const h = pose.h ?? editor.shape(type)?.defaults().pose.h ?? 160;
+        const transformed = transformToPose(
+          composeTransforms(inverse.value, poseToTransform({ x: pose.x, y: pose.y, w, h, r: 0 })),
+          { w, h },
+        );
+        if (transformed.ok) {
+          localPose = type === "core.section" ? { ...transformed.value, r: 0 } : transformed.value;
+        }
+      }
+    }
     const created = editor.execute(
       "core.node.create",
       {
         type,
-        pose,
+        pose: localPose,
+        ...(source !== "keyboard" ? { exact: true } : {}),
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
       },
       source,

@@ -64,3 +64,16 @@ Base: `main` at `5c3d89e`. Branch: `task/137`.
   - Reverting `stroke` colour in `export/src/svg.ts` fails `export-fidelity-svg.test.ts` (`stroke="#b6d8ed"`).
   - Reverting `actionCommand` to `core.node.create` fails `place-tool.test.tsx` (`actionCommand arms sticky`).
   - Reverting `placeTypeForTool` guard in `board.tsx` fails `e2e/tools-task137.test.ts` (`Enter with Shapes armed`).
+
+### 4. Fix Round 1
+
+- **Group-local coordinate conversion (`packages/react/src/board-provider.tsx`, `packages/react/src/board-chrome.tsx`)**: `placeNode` converts world pose to the active `groupPath` local frame via `invertTransform` + `composeTransforms` + `transformToPose` (keeping `r: 0` for `core.section`), and `Enter` transforms the workspace centre into `activeGroup` local coordinates before calling `freeInsertPose` and `placeNode(..., "local")`.
+- **Exact section pointer placement (`packages/editor/src/object-commands.ts`, `board-provider.tsx`, `phone-interaction.ts`)**: Pointer and touch placements pass `exact: true` so `core.node.create` skips `sectionPlacement` collision avoidance when the user indicates a position; only keyboard `Enter` uses the free-spot search.
+- **Quick drag sizing (`packages/react/src/place-tool.ts`)**: `onPointerUp` computes `moved` from release vs start coordinates (`Math.hypot(...) * zoom >= DRAG_THRESHOLD_PX`) even if no intermediate `onPointerMove` rendered.
+- **Phone Text tap & external keyboard `Enter` (`packages/react/src/phone-interaction.ts`, `packages/react/src/board-chrome.tsx`)**: With `core.text` armed on phone, tapping an existing node opens it for editing/selection instead of creating a duplicate; `Enter` placement in `board-chrome.tsx` works on phone layouts as well.
+- **O(1) amortised Konva freehand preview (`packages/konva/src/painters.ts`)**: Passes validated `node.props["points"]` directly when `Array.isArray` instead of filtering/copying the growing array on every rendered move (with zero module-scope state).
+- **Freehand `stroke` custom hex parity (`packages/rules/src/core/shapes.ts`, `packages/konva/src/painters.ts`)**: `core.freehand` `stroke` validation accepts `null`, `supportedFillTokens`, or `isCustomColor` (matching Konva `styleColor` and SVG/PNG export).
+- **Section active state & theme tokens (`packages/react/src/board-chrome.tsx`, `pen-panel.tsx`, `phone-toolbar.tsx`, `chrome-styles.ts`)**: Arming Section marks `More` (`aria-pressed`) and `Section` (`aria-current="true"`), and replaced literal px values with `size.space` tokens.
+- **E2E discriminators (`apps/demo/e2e/tools-task137.test.ts`)**: Asserts `nodes.length === 1` after `r` before `Enter` in the Shapes test, and tests phone `More` -> `Rectangle` arming (`"Tap to place a rectangle"`) + tap in the Phone test.
+
+All new unit tests in `packages/editor/src/object-commands.test.ts`, `packages/konva/src/painters.test.ts`, `packages/rules/src/core/core.test.ts`, and `packages/react/src/place-tool.test.tsx` were run before the fixes and confirmed to fail before passing after the fixes.

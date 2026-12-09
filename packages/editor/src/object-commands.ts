@@ -493,7 +493,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         lastKey(scene, parentId),
       );
       const pose =
-        node.type === "core.section"
+        node.type === "core.section" && input["exact"] !== true
           ? sectionPlacement(context, scene, parentId, node.pose)
           : node.pose;
       plan.ops.push({

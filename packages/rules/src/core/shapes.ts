@@ -400,8 +400,16 @@ const coreFreehand: ShapeDefinition = {
     if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) {
       issues.push({ path: ["width"], message: "width must be a positive finite number" });
     }
-    if ("stroke" in node.props && !isTokenOrNull(node.props["stroke"])) {
-      issues.push({ path: ["stroke"], message: "stroke must be a token name or null" });
+    if (
+      "stroke" in node.props &&
+      node.props["stroke"] !== null &&
+      !isCustomColor(node.props["stroke"]) &&
+      !(typeof node.props["stroke"] === "string" && supportedFillTokens.has(node.props["stroke"]))
+    ) {
+      issues.push({
+        path: ["stroke"],
+        message: "stroke must be a colour token, a lower-case #rrggbb colour, or null",
+      });
     }
     return issues;
   },
