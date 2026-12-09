@@ -86,7 +86,7 @@ test("P23: PNG export shows size, warns on iPhone/iPad limit, refuses above hard
 test("P23 phone: Export dialog captures normal, warning, and refused states at 390x844", async ({
   page,
 }, info) => {
-  await page.setViewportSize(phoneViewport);
+  await page.setViewportSize(phoneViewport.viewport);
   await openExample(page, "Kanban task board", true);
 
   await openExport(page, true);

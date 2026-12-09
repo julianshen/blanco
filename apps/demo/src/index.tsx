@@ -298,7 +298,7 @@ async function mount(): Promise<void> {
           snapshot: () => editor.session.snapshot().scene,
           camera: () => editor.view().camera,
           cameraSettled: () =>
-            document.querySelector<HTMLElement>("[data-blanco-stage]")?.dataset.cameraSettled ===
+            document.querySelector<HTMLElement>("[data-blanco-stage]")?.dataset["cameraSettled"] ===
             "true",
           selection: () => editor.view().selection,
           execute(commandId, input, source = "host") {

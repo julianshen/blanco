@@ -405,7 +405,7 @@ export function createStage(
       }
       redrawPresence();
     }
-    container.dataset.cameraSettled = cameraAnim === null ? "true" : "false";
+    container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
     grid.update({ ...view, camera: displayCamera });
     const model = updateIndex();
     const preview = model.preview;
@@ -1165,7 +1165,7 @@ export function createStage(
         target.offsetX !== displayCamera.offsetX ||
         target.offsetY !== displayCamera.offsetY
       ) {
-        container.dataset.cameraSettled = "false";
+        container.dataset["cameraSettled"] = "false";
       }
       frames.request();
     }),
@@ -1181,7 +1181,7 @@ export function createStage(
       }
     }),
   ];
-  container.dataset.cameraSettled = "true";
+  container.dataset["cameraSettled"] = "true";
   frames.request();
   return {
     dispose() {
@@ -1219,7 +1219,7 @@ export function createStage(
       stage.destroy();
       grid.dispose();
       mount.remove();
-      delete container.dataset.cameraSettled;
+      delete container.dataset["cameraSettled"];
       container.style.touchAction = oldTouchAction;
     },
   };
