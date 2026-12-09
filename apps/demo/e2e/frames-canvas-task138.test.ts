@@ -145,9 +145,14 @@ test("P9: downloaded shape label ends at the same ellipsis as the visible canvas
       pose: { x: 270, y: 250, w: 138, h: 58, r: 0 },
       texts: { label: "Visible words followed by several invisible lines" },
     });
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 510, y: 310, w: 160, h: 160, r: 0 },
+      texts: { body: "Growing sticky " + "wraps onto another line ".repeat(12) + "last word" },
+    });
   });
-  const painted = () =>
-    page.evaluate(() => {
+  const painted = (prefix: string) =>
+    page.evaluate((start) => {
       const k = (
         window as Window & {
           Konva?: { stages: { find(selector: string): { text(): string }[] }[] };
@@ -156,9 +161,9 @@ test("P9: downloaded shape label ends at the same ellipsis as the visible canvas
       return k?.stages
         .flatMap((s) => s.find("Text"))
         .map((t) => t.text())
-        .find((s) => s.startsWith("Visible"));
-    });
-  await expect.poll(painted).toMatch(/…$/u);
+        .find((s) => s.startsWith(start));
+    }, prefix);
+  await expect.poll(() => painted("Visible")).toMatch(/…$/u);
   await page.screenshot({ path: test.info().outputPath("label-crop.png") });
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page
@@ -170,7 +175,14 @@ test("P9: downloaded shape label ends at the same ellipsis as the visible canvas
   const path = await (await download).path();
   if (!path) throw new Error("Missing SVG download");
   const svg = await readFile(path, "utf8");
-  expect(svg).toContain(">" + String(await painted()) + "<");
+  expect(svg).toContain(">" + String(await painted("Visible")) + "<");
+  const sticky = await painted("Growing");
+  expect(sticky).toMatch(/last word$/u);
+  const exported = await page.context().newPage();
+  await exported.goto("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+  const lines = exported.locator("text").filter({ hasText: "Growing" }).locator("tspan");
+  expect(await lines.allTextContents()).toEqual(sticky?.split("\n"));
+  await exported.screenshot({ path: test.info().outputPath("export-crop.png") });
   expect(svg).not.toContain("invisible");
 });
 
