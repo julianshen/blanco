@@ -20,6 +20,7 @@ import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { boardElements } from "./board-dom";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
+import { placeTypeForTool } from "./place-tool";
 import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
 import { ObjectList } from "./section-list";
@@ -530,6 +531,8 @@ function Canvas({
         }}
         onKeyDown={(event) => {
           if (
+            event.defaultPrevented ||
+            placeTypeForTool(editor.view().tool) !== null ||
             phoneLayout ||
             !writable ||
             event.nativeEvent.isComposing ||
