@@ -54,9 +54,11 @@ it("D-05: shortcuts are remapped within one board and leave native text and comp
   expect(first.submitted).toHaveLength(0);
   fireEvent.compositionEnd(area);
   fireEvent.keyDown(area, { key: "j", altKey: true });
+  fireEvent.keyDown(area, { key: "Enter" });
   expect(first.submitted[0]?.ops[0]?.op).toBe("node.add");
   expect(second.submitted).toHaveLength(0);
   fireEvent.keyDown(two.getByLabelText(second.session.boardId), { key: "n" });
+  fireEvent.keyDown(two.getByLabelText(second.session.boardId), { key: "Enter" });
   expect(second.submitted).toHaveLength(1);
   expect(first.submitted).toHaveLength(1);
 });
@@ -211,6 +213,7 @@ it("hard rule 8: a quota failure is announced even after the pending write rolls
   render(mount(session));
   expect(screen.getByRole("status").textContent).toBe("Saved locally");
   fireEvent.click(screen.getByRole("button", { name: "Sticky note" }));
+  fireEvent.keyDown(screen.getByLabelText(fake.session.boardId), { key: "Enter" });
   await screen.findByText("Local storage full");
   expect(screen.getByRole("status").textContent).toBe("Local storage full");
 });
@@ -227,6 +230,7 @@ it("D-05: removing one provider leaves the other provider's shortcuts active", (
     </>,
   );
   fireEvent.keyDown(screen.getAllByLabelText(first.session.boardId)[0]!, { key: "n" });
+  fireEvent.keyDown(screen.getAllByLabelText(first.session.boardId)[0]!, { key: "Enter" });
   rendered.rerender(
     <>
       {null}
@@ -234,6 +238,7 @@ it("D-05: removing one provider leaves the other provider's shortcuts active", (
     </>,
   );
   fireEvent.keyDown(screen.getByLabelText(second.session.boardId), { key: "n" });
+  fireEvent.keyDown(screen.getByLabelText(second.session.boardId), { key: "Enter" });
   expect(first.submitted).toHaveLength(1);
   expect(second.submitted).toHaveLength(1);
 });
@@ -296,6 +301,7 @@ it.each(["status", "scene"] as const)(
     update("owner");
     expect(screen.queryByText("View only")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sticky note" }));
+    fireEvent.keyDown(screen.getByLabelText(fake.session.boardId), { key: "Enter" });
     expect(fake.submitted).toHaveLength(1);
 
     update("commenter");
@@ -342,6 +348,7 @@ it.each(["select another object", "unmount"] as const)(
       key: "ArrowDown",
     });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Section" }));
+    fireEvent.keyDown(document.querySelector("[data-blanco-board]")!, { key: "Enter" });
     expect(fake.submitted[0]?.ops[0]?.op).toBe("node.add");
     if (interruption === "unmount") view.unmount();
     else

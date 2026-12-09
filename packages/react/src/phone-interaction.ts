@@ -7,11 +7,19 @@ import {
   thinPolyline,
   worldToScreen,
 } from "@blanco/geometry";
-import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
+import {
+  UNTITLED_SECTION,
+  type Endpoint,
+  type Id,
+  type Point,
+  type Problem,
+  type SceneNode,
+} from "@blanco/model";
 import { size } from "@blanco/theme";
 import { fitCreatedText } from "./canvas-editing";
 import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
 import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
+import type { PlaceableType } from "./place-tool";
 import {
   connectorNodePick,
   connectorPick,
@@ -25,7 +33,8 @@ import {
 } from "./phone-geometry";
 
 export const PHONE_TOOL = "blanco.phone.select";
-export type PhoneMode = "select" | "pan" | "multiple" | "connect" | "sticky" | "pen" | "plugin";
+export type PhoneMode =
+  "select" | "pan" | "multiple" | "connect" | "sticky" | "place" | "pen" | "plugin";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
 export type PhoneMenu =
   "more" | "arrange" | "move" | "ports" | "selection" | "frames" | "connect-targets";
@@ -38,6 +47,7 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly pluginLabel: string;
+  readonly placeType: PlaceableType | null;
   readonly menu: PhoneMenu | null;
   readonly source: ConnectorPick | null;
   readonly ports: readonly PhonePort[];
@@ -73,6 +83,7 @@ export interface PhoneInteraction {
   details(id: Id): void;
   close(): void;
   mode(next: PhoneMode): void;
+  armPlace(type: PlaceableType): void;
   activatePlugin(tool: string, label: string): void;
   choosePort(end: Endpoint): void;
   chooseConnectionTarget(node: SceneNode): void;
@@ -92,6 +103,7 @@ export function createPhoneInteraction(
   getEditor: () => Editor,
   canWrite: () => boolean,
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
+  isKeepPlacing: () => boolean = () => false,
 ): PhoneInteraction {
   let state: PhoneState = {
     mode: "select",
@@ -101,6 +113,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     pluginLabel: "",
+    placeType: null,
     menu: null,
     source: null,
     ports: [],
@@ -147,6 +160,25 @@ export function createPhoneInteraction(
     }
     update({
       mode: next,
+      sheet: "closed",
+      focusText: false,
+      editingSticky: false,
+      placeType: next === "sticky" ? "core.sticky" : null,
+      menu: null,
+      source: null,
+      ports: [],
+      message: "",
+      connection: null,
+    });
+  };
+  const armPlace = (type: PlaceableType): void => {
+    cancel();
+    if (state.mode === "plugin") {
+      getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
+    }
+    update({
+      mode: type === "core.sticky" ? "sticky" : "place",
+      placeType: type,
       sheet: "closed",
       focusText: false,
       editingSticky: false,
@@ -265,14 +297,22 @@ export function createPhoneInteraction(
     const point = applyTransform(inverse.value, world);
     const result = editor.execute(
       "core.node.create",
-      { type, pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 } },
+      {
+        type,
+        pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
+        ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
+      },
       "touch",
     );
     if (!result.ok) {
       report(result.problem);
       return;
     }
-    if (state.mode === "sticky") mode("select");
+    if (
+      (state.mode === "sticky" || state.mode === "place") &&
+      !(type === "core.sticky" && isKeepPlacing())
+    )
+      mode("select");
     const id = editor.view().selection[0];
     if (id) {
       inspect(id, focusText);
@@ -295,6 +335,7 @@ export function createPhoneInteraction(
   };
   const tap = (id: Id | undefined, point: Point): void => {
     if (state.mode === "sticky") createAt("core.sticky", point, true);
+    else if (state.mode === "place" && state.placeType) createAt(state.placeType, point, true);
     else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
@@ -532,6 +573,7 @@ export function createPhoneInteraction(
     },
     close,
     mode,
+    armPlace,
     activatePlugin(tool, label) {
       const result = getEditor().execute("core.tool.set", { tool }, "touch");
       if (!result.ok) report(result.problem);

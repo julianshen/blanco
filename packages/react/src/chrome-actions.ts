@@ -1,6 +1,5 @@
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
-import { freeInsertPose } from "@blanco/editor";
 import { applyTransform, invertTransform, thinPolyline } from "@blanco/geometry";
 import type {
   CommandSource,
@@ -10,9 +9,9 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import { UNTITLED_SECTION, type JsonValue, type Point, type SceneNode } from "@blanco/model";
+import type { JsonValue, Point, SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
-import { TEXT_TOOL_ID } from "./canvas-editing";
+import { placeToolId, TEXT_TOOL_ID } from "./place-tool";
 import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
 
 const PAN = "blanco.chrome.pan";
@@ -109,30 +108,9 @@ export function actionCommand(
     case "sticky":
     case "section":
     case "shape": {
-      const scene = editor.session.snapshot().scene;
-      const activeGroup = editor.view().groupPath.at(-1) ?? null;
       const type =
         action === "sticky" ? "core.sticky" : action === "section" ? "core.section" : shape;
-      const pose = editor.shape(type)?.defaults().pose ?? { w: 160, h: 160 };
-      const view = editor.view();
-      const viewport = editor.viewport() ?? { width: 0, height: 0 };
-      const centre = {
-        x: (viewport.width / 2 - view.camera.offsetX) / view.camera.zoom,
-        y: (viewport.height / 2 - view.camera.offsetY) / view.camera.zoom,
-      };
-      const placed = freeInsertPose(scene, {
-        parentId: activeGroup,
-        centre,
-        size: { w: pose.w, h: pose.h },
-      });
-      return {
-        id: "core.node.create",
-        input: {
-          type,
-          pose: { x: placed.x, y: placed.y },
-          ...(action === "section" ? { texts: { title: UNTITLED_SECTION } } : {}),
-        },
-      };
+      return { id: "core.tool.set", input: { tool: placeToolId(type) } };
     }
   }
 }

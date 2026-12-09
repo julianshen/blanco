@@ -310,6 +310,37 @@ export const chromeCss = `
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
 }
+.blanco-place-hint {
+  position: absolute;
+  inset-block-end: calc(100% + var(--blanco-shell-gap));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: ${String(size.space["2"])}px;
+  padding: ${String(size.space["1"])}px ${String(size.space["3"])}px;
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.pill)}px;
+  background: ${color["surface.panel"]};
+  box-shadow: ${shadow.raised};
+  white-space: nowrap;
+  font-size: ${String(type.caption.size)}px;
+  z-index: 3;
+}
+.blanco-place-hint [role="switch"] {
+  min-height: ${String(size.space["6"])}px;
+  padding: 2px ${String(size.space["2"])}px;
+  border-radius: ${String(size.radius.pill)}px;
+  border: ${String(thin)}px solid ${color["border.default"]};
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+  cursor: pointer;
+}
+.blanco-place-hint [role="switch"][aria-checked="true"] {
+  background: ${color["action.primary"]};
+  color: ${color["text.onPrimary"]};
+  border-color: ${color["action.primary"]};
+}
 .blanco-root [data-blanco-stage]:focus-visible {
   outline: ${String(focus)}px solid ${color["focus.ring"]};
   outline-offset: ${String(focus)}px;

@@ -19,7 +19,7 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { boardElements } from "./board-dom";
-import { editableNode, EDIT_TEXT_ID, TEXT_TOOL_ID } from "./canvas-editing";
+import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
 import { ObjectList } from "./section-list";
@@ -457,12 +457,9 @@ function Canvas({
   const close = useCallback(
     (restoreFocus: boolean): void => {
       clearTextFocus();
-      // G-05: the Text tool is single-use; after its editor commits, return to Select.
-      if (editor.view().tool === TEXT_TOOL_ID)
-        editor.execute("core.tool.set", { tool: selectTool }, "host");
       if (restoreFocus) stage.current?.focus({ preventScroll: true });
     },
-    [clearTextFocus, editor, selectTool],
+    [clearTextFocus],
   );
   const open = (id: string): void => {
     if (writable) editor.execute(EDIT_TEXT_ID, id, "host");
