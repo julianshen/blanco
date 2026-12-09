@@ -256,6 +256,7 @@ export function SectionsOverlay({
   const [query, setQuery] = useState("");
   const panelTitle = useId();
   const isOutline = sections.panel === "outline";
+  const reframes = useRef(0);
   const focused = sections.mode === "focused" ? sections.target : null;
   const focusedIds = useMemo(() => (focused ? new Set([focused]) : undefined), [focused]);
   const focusedStyle = useClearChipPlacement(
@@ -265,6 +266,7 @@ export function SectionsOverlay({
     sections.mode === "focused",
     clearance,
     focusedIds,
+    () => reframes.current < 4,
   );
 
   useLayoutEffect(() => {
@@ -273,7 +275,6 @@ export function SectionsOverlay({
     }
   }, [sections.mode]);
 
-  const reframes = useRef(0);
   useEffect(() => {
     reframes.current = 0;
     if (!focused) return;
