@@ -39,7 +39,7 @@ Before you start, read:
 - **Limits.** Keep them in one place in `packages/export` as `[draft]` constants, and export them for the dialog.
   - **Warn** above 16,777,216 output pixels: the iOS Safari canvas limit, about 64 MB of RGBA.
   - **Refuse** above 268,435,456 output pixels (the Chromium canvas area limit) or above 16,384 px per side.
-  - The owner has not chosen these values. Record them in the report as `provisional`.
+  - The owner accepted these values on 2026-12-09.
 - **`exportPng`.** Return `TOO_LARGE` for the refuse case, with a message that gives the pixel size and the limit. The dialog already adds "Choose a lower scale or export a section."
 - **Export dialog, PNG only:**
   - show the output size (for example "6,400 × 4,800 px, about 117 MB in memory") and update it when the scale or the scope changes;
