@@ -130,6 +130,7 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
         const previewEdgeIds = new Set<Id>();
         const baseNodeCount = baseModel.orderedNodes.length;
         const baseEdgeCount = baseModel.orderedEdges.length;
+        const base = baseModel;
         const previewById = new Map(nextPreview.nodes.map((n) => [n.id, n]));
         const visiting = new Set<Id>();
         const resolvePreviewWorld = (n: SceneNode): Transform => {
@@ -144,7 +145,7 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
           const previewParent = previewById.get(n.parentId);
           const parentWorld = previewParent
             ? resolvePreviewWorld(previewParent)
-            : baseModel.worldById.get(n.parentId);
+            : base.worldById.get(n.parentId);
           visiting.delete(n.id);
           const world = parentWorld ? composeTransforms(parentWorld, local) : local;
           extraWorlds.set(n.id, world);
