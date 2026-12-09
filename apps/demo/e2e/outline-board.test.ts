@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
+import { waitForCameraSettled } from "./camera-projection.config";
 import { phoneViewport } from "./demo-example.config";
 
 const trigger = (page: Page) => page.getByRole("button", { name: "Board outline", exact: true });
@@ -73,6 +74,7 @@ test("R-28 G-02 Q-03 Q-04: keyboard outline reads by position and selects overla
   await page.keyboard.press("ArrowDown");
   await expect(row(page, "Section: Planning")).toBeFocused();
   await page.keyboard.press("Enter");
+  await waitForCameraSettled(page);
   await expect.poll(() => camera(page)).not.toEqual(before);
   await expect.poll(() => selection(page)).toEqual([planning]);
   await page.getByRole("button", { name: "Back to outline" }).press("Enter");
@@ -82,11 +84,13 @@ test("R-28 G-02 Q-03 Q-04: keyboard outline reads by position and selects overla
   await page.keyboard.press("ArrowDown");
   await expect(row(page, "Sticky note: Upper note")).toBeFocused();
   await page.keyboard.press("Enter");
+  await waitForCameraSettled(page);
   await expect.poll(() => selection(page)).toEqual([upper]);
   await page.getByRole("button", { name: "Back to outline" }).press("Enter");
   await outline(page).getByRole("searchbox").fill("Overlapping");
   await expect(row(page, "Sticky note: Upper note")).toHaveCount(0);
   await outline(page).getByRole("searchbox").press("Enter");
+  await waitForCameraSettled(page);
   await expect.poll(() => selection(page)).toEqual([overlapping]);
   await page.getByRole("button", { name: "Back to outline" }).press("Enter");
   await expect(search).toBeFocused();

@@ -51,6 +51,7 @@ import "./phone.css";
 export interface DemoTestHook {
   snapshot(): Scene;
   camera(): Camera;
+  cameraSettled(): boolean;
   selection(): readonly string[];
   execute(commandId: string, input: JsonValue, source?: "toolbar" | "keyboard" | "host"): void;
   writes(): number;
@@ -296,6 +297,9 @@ async function mount(): Promise<void> {
         const hook: DemoTestHook = {
           snapshot: () => editor.session.snapshot().scene,
           camera: () => editor.view().camera,
+          cameraSettled: () =>
+            document.querySelector<HTMLElement>("[data-blanco-stage]")?.dataset.cameraSettled ===
+            "true",
           selection: () => editor.view().selection,
           execute(commandId, input, source = "host") {
             editor.execute(commandId, input, source);

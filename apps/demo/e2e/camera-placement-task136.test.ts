@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
 
 async function blankBoard(page: Page) {
@@ -68,37 +69,19 @@ test("P3: Ctrl+V with pointer over empty spot centres copy within 24px and clear
     .poll(async () => await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length ?? 0))
     .toBe(2);
 
-  const check = await page.evaluate(
-    ({ tx, ty }) => {
-      const hook = window.__blancoTest;
-      const stageEl = document.querySelector<HTMLElement>("[data-blanco-stage]");
-      const pill = document.querySelector<HTMLElement>(".blanco-header-actions");
-      if (!hook || !stageEl || !pill) return null;
-      const nodes = hook.snapshot().nodes;
-      const copy = nodes[nodes.length - 1];
-      if (!copy) return null;
-      const cam = hook.camera();
-      const stageRect = stageEl.getBoundingClientRect();
-      const pillRect = pill.getBoundingClientRect();
-      const left = stageRect.left + copy.pose.x * cam.zoom + cam.offsetX;
-      const top = stageRect.top + copy.pose.y * cam.zoom + cam.offsetY;
-      const right = left + copy.pose.w * cam.zoom;
-      const bottom = top + copy.pose.h * cam.zoom;
-      const cx = (left + right) / 2;
-      const cy = (top + bottom) / 2;
-      const intersectsPill =
-        left < pillRect.right &&
-        right > pillRect.left &&
-        top < pillRect.bottom &&
-        bottom > pillRect.top;
-      return { dx: Math.abs(cx - tx), dy: Math.abs(cy - ty), intersectsPill };
-    },
-    { tx: targetX, ty: targetY },
-  );
-  if (!check) throw new Error("Missing paste geometry check");
-  expect(check.dx).toBeLessThanOrEqual(24);
-  expect(check.dy).toBeLessThanOrEqual(24);
-  expect(check.intersectsPill).toBe(false);
+  const copyId = await page.evaluate(() => window.__blancoTest?.snapshot().nodes.at(-1)?.id);
+  if (!copyId) throw new Error("Missing pasted sticky");
+  const projected = await projectNode(page, copyId);
+  const pillRect = await page.locator(".blanco-header-actions").boundingBox();
+  if (!pillRect) throw new Error("Missing header pill bounds");
+  const intersectsPill =
+    projected.x < pillRect.x + pillRect.width &&
+    projected.x + projected.width > pillRect.x &&
+    projected.y < pillRect.y + pillRect.height &&
+    projected.y + projected.height > pillRect.y;
+  expect(Math.abs(projected.centerX - targetX)).toBeLessThanOrEqual(24);
+  expect(Math.abs(projected.centerY - targetY)).toBeLessThanOrEqual(24);
+  expect(intersectsPill).toBe(false);
 });
 
 test("P7: Move to frame growth keeps moved object visible and clear of the dock", async ({
@@ -132,41 +115,32 @@ test("P7: Move to frame growth keeps moved object visible and clear of the dock"
   await expect(page.getByRole("button", { name: "Selection actions" })).toBeVisible();
   await page.getByRole("button", { name: "Selection actions" }).click();
   await page.getByRole("menuitem", { name: "Target frame" }).click();
+  await waitForCameraSettled(page);
 
+  const movedId = await page.evaluate(
+    () => window.__blancoTest?.snapshot().nodes.find((n) => n.texts["body"] === "Moved sticky")?.id,
+  );
+  if (!movedId) throw new Error("Missing Moved sticky");
   await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const hook = window.__blancoTest;
-        const stage = document.querySelector<HTMLElement>("[data-blanco-stage]");
-        const dock = document.querySelector<HTMLElement>(".blanco-dock");
-        if (!hook || !stage || !dock) return null;
-        const nodes = hook.snapshot().nodes;
-        const moved = nodes.find((n) => n.texts["body"] === "Moved sticky");
-        const frame = nodes.find((n) => n.type === "core.section");
-        if (!moved || !frame) return null;
-        const cam = hook.camera();
-        const stageRect = stage.getBoundingClientRect();
-        const dockRect = dock.getBoundingClientRect();
-        const wx = frame.pose.x + moved.pose.x;
-        const wy = frame.pose.y + moved.pose.y;
-        const left = stageRect.left + wx * cam.zoom + cam.offsetX;
-        const top = stageRect.top + wy * cam.zoom + cam.offsetY;
-        const right = left + moved.pose.w * cam.zoom;
-        const bottom = top + moved.pose.h * cam.zoom;
-        return {
-          inStage:
-            left >= stageRect.left &&
-            top >= stageRect.top &&
-            right <= stageRect.right &&
-            bottom <= stageRect.bottom,
-          clearDock:
-            bottom <= dockRect.top ||
-            top >= dockRect.bottom ||
-            right <= dockRect.left ||
-            left >= dockRect.right,
-        };
-      }),
-    )
+    .poll(async () => {
+      const projected = await projectNode(page, movedId);
+      const dockRect = await page.locator(".blanco-dock").boundingBox();
+      if (!dockRect) return null;
+      const right = projected.x + projected.width;
+      const bottom = projected.y + projected.height;
+      return {
+        inStage:
+          projected.x >= projected.stage.x &&
+          projected.y >= projected.stage.y &&
+          right <= projected.stage.x + projected.stage.width &&
+          bottom <= projected.stage.y + projected.stage.height,
+        clearDock:
+          bottom <= dockRect.y ||
+          projected.y >= dockRect.y + dockRect.height ||
+          right <= dockRect.x ||
+          projected.x >= dockRect.x + dockRect.width,
+      };
+    })
     .toEqual({ inStage: true, clearDock: true });
 });
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { projectNode } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
 
 async function blankBoard(page: Page) {
@@ -47,8 +48,9 @@ test("P2: pressing R arms Shapes, click places centred rectangle, drag sizes it"
     .toBe(1);
   const first = await page.evaluate(() => window.__blancoTest?.snapshot().nodes[0]);
   expect(first?.type).toBe("core.rect");
-  expect(first!.pose.x + first!.pose.w / 2).toBeCloseTo(500, 0);
-  expect(first!.pose.y + first!.pose.h / 2).toBeCloseTo(400, 0);
+  const firstScreen = await projectNode(page, first!.id);
+  expect(firstScreen.centerX).toBeCloseTo(500, 0);
+  expect(firstScreen.centerY).toBeCloseTo(400, 0);
   await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -65,7 +67,8 @@ test("P2: pressing R arms Shapes, click places centred rectangle, drag sizes it"
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(2);
   const second = await page.evaluate(() => window.__blancoTest?.snapshot().nodes[1]);
-  expect(second?.pose).toMatchObject({ x: 750, y: 300, w: 220, h: 140 });
+  const secondScreen = await projectNode(page, second!.id);
+  expect(secondScreen).toMatchObject({ x: 750, y: 300, width: 220, height: 140 });
 });
 
 test("P2: Sticky button + click opens editor and typing 'hello n' creates no extra sticky", async ({

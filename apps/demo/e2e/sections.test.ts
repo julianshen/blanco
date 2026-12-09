@@ -2,6 +2,7 @@ import { navigationWorkspace } from "./navigation-workspace.config";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type {} from "../src/index";
+import { projectWorldBox, waitForCameraSettled } from "./camera-projection.config";
 import { openExample, phoneViewport } from "./demo-example.config";
 
 const outline = (page: Page) => page.getByRole("dialog", { name: "Board outline" });
@@ -57,14 +58,16 @@ async function frame(
   height: number,
   navigation = false,
 ) {
+  await waitForCameraSettled(page);
   if (navigation) {
     await expect
       .poll(async () => {
         const area = await navigationWorkspace(page),
-          c = (await view(page)).camera;
+          c = (await view(page)).camera,
+          projected = await projectWorldBox(page, { x, y, w: width, h: height });
         return (
-          Math.abs((x + width / 2) * c.zoom + c.offsetX - area.centerX) < 1 &&
-          Math.abs((y + height / 2) * c.zoom + c.offsetY - area.centerY) < 1 &&
+          Math.abs(projected.centerX - projected.stage.x - area.centerX) < 1 &&
+          Math.abs(projected.centerY - projected.stage.y - area.centerY) < 1 &&
           c.zoom === 1 &&
           width <= area.width &&
           height <= area.height
@@ -75,24 +78,19 @@ async function frame(
   }
   await expect
     .poll(async () => {
-      return page.evaluate(
-        ({ x, y, width, height }) => {
-          const canvas = document.querySelector("[data-blanco-stage]");
-          if (!canvas) return null;
-          const bounds = canvas.getBoundingClientRect();
-          const { zoom, offsetX, offsetY } = window.__blancoTest!.camera();
-          return {
-            centered:
-              Math.abs((x + width / 2) * zoom + offsetX - bounds.width / 2) < 1 &&
-              Math.abs((y + height / 2) * zoom + offsetY - bounds.height / 2) < 1,
-            fits:
-              width * zoom <= bounds.width &&
-              height * zoom <= bounds.height &&
-              Math.max((width * zoom) / bounds.width, (height * zoom) / bounds.height) > 0.7,
-          };
-        },
-        { x, y, width, height },
-      );
+      const projected = await projectWorldBox(page, { x, y, w: width, h: height });
+      return {
+        centered:
+          Math.abs(projected.centerX - projected.stage.x - projected.stage.width / 2) < 1 &&
+          Math.abs(projected.centerY - projected.stage.y - projected.stage.height / 2) < 1,
+        fits:
+          projected.width <= projected.stage.width &&
+          projected.height <= projected.stage.height &&
+          Math.max(
+            projected.width / projected.stage.width,
+            projected.height / projected.stage.height,
+          ) > 0.7,
+      };
     })
     .toEqual({ centered: true, fits: true });
 }

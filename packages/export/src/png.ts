@@ -1,11 +1,11 @@
 import type { Id, ProblemCode, Result, Scene } from "@blanco/model";
 import { imageAssetId } from "./svg";
 
-/** [draft] Provisional PNG export limits (pixels per side and total pixel area). */
+/** PNG export limits (pixels per side and total pixel area). */
 export const PNG_MAX_SIDE_PX = 16_384;
-/** [draft] Provisional iOS Safari canvas area limit (~64 MB RGBA). */
+/** iOS Safari canvas area warning threshold (~64 MB RGBA). */
 export const PNG_WARN_PIXELS = 16_777_216;
-/** [draft] Provisional Chromium canvas area limit (~1 GB RGBA). */
+/** Chromium canvas area refuse limit (~1 GB RGBA). */
 export const PNG_MAX_PIXELS = 268_435_456;
 
 export interface PngSizeInfo {

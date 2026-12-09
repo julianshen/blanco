@@ -1,5 +1,6 @@
 import { motion } from "@blanco/theme";
 import { expect, test } from "@playwright/test";
+import { waitForCameraSettled } from "./camera-projection.config";
 import type {} from "./presence-page";
 
 test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced-motion sets transitions/camera to 0ms while keeping toast timers", async ({
@@ -79,8 +80,10 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
   await page.keyboard.press("Enter");
   await page.clock.runFor(50);
+  expect(await page.evaluate(() => window.__blancoTest?.cameraSettled())).toBe(false);
   expect(await readCenterSticky()).toBe(false);
   await page.clock.runFor(300);
+  await waitForCameraSettled(page);
   expect(await readCenterSticky()).toBe(true);
   await page.clock.resume();
 
@@ -102,6 +105,7 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
   await page.getByRole("menuitem", { name: "Fit board" }).focus();
   await page.keyboard.press("Enter");
   expect(await isCenterSticky()).toBe(true);
+  expect(await page.evaluate(() => window.__blancoTest?.cameraSettled())).toBe(true);
 
   // Toast hold timer keeps its duration under reduced motion
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
