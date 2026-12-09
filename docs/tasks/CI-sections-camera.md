@@ -2,12 +2,12 @@
 
 Main's CI has been red since TASK-136 merged.
 
-| Run | Head | `sections.test.ts:108` |
-| --- | --- | --- |
-| main CI | `3d146a4` (TASK-139) | passed |
-| main CI | `5c3d89e` (TASK-136, #8) | failed |
-| main CI | `2cab2b8` (docs, #9) | failed |
-| PR #10 CI | TASK-137, both attempts | failed |
+| Run       | Head                     | `sections.test.ts:108` |
+| --------- | ------------------------ | ---------------------- |
+| main CI   | `3d146a4` (TASK-139)     | passed                 |
+| main CI   | `5c3d89e` (TASK-136, #8) | failed                 |
+| main CI   | `2cab2b8` (docs, #9)     | failed                 |
+| PR #10 CI | TASK-137, both attempts  | failed                 |
 
 On friday the test passes 50 of 50 runs (`--repeat-each=10 --workers=4`) on both `5c3d89e` and
 TASK-137. So it fails only on the slower GitHub runner (2 cores, `--workers` from the CI config).
@@ -15,6 +15,7 @@ TASK-137. So it fails only on the slower GitHub runner (2 cores, `--workers` fro
 ## The failure
 
 `e2e/sections.test.ts:148`: `frame(page, 920, 254, 120, 96, true)`.
+
 - The test opens the outline, focuses the row "Sticky note: Review notes" and presses Enter.
 - The poll waits 5 s for the camera to centre that sticky in the navigation workspace at zoom 1, and
   it times out.
