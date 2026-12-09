@@ -1,7 +1,7 @@
 # Polish round 3 (planned): Miro and FigJam gaps
 
-Status: **planned**. It starts after hands-on review 6 closes round 2. Review 6 also scores each
-item below as missing or present, so this plan can be revised before any brief is written.
+Status: **planned**. Round 2 closed on hands-on review 6 (7.5/10, `reports/REVIEW-6-hands-on.md`).
+Round 3 starts with that review's findings (R3-0) and then takes the competitor gaps.
 
 The sources are the Miro walk-through and the FigJam hands-on pass of 2026-12-10, recorded in the
 "Competitor gaps" section of `docs/specs/guide-backlog.md` (X-01 to X-16). Round 2's leftovers, N15 connector routing and the
@@ -11,14 +11,15 @@ remote drag preview, stay in their own row.
 
 The tasks are split by package so that tasks running in parallel rarely touch the same files.
 
-| Task  | Covers                                                                                                                   | Main packages                  | Phase |
-| ----- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ----- |
-| R3-A  | X-01 smart alignment guides; X-11 quick-add handles; X-12 next sticky from the keyboard; X-13 tidy handles               | geometry, editor, konva, react | 1     |
-| R3-B  | X-02 command palette; X-14 canvas context menu; X-05 spatial keyboard navigation; X-06 layer and size shortcuts          | editor, react                  | 1     |
-| R3-C  | X-04 eraser, highlighter and pen presets; X-15 colour before placing                                                     | rules, react, konva, export    | 2     |
-| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                                                     | konva, react, local            | 2     |
-| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                                                   | model, rules, konva, export    | 3     |
-| Later | N15 connector routing (G-23); remote drag preview (needs the shared server); X-16 text formatting (needs a design first) | editor, shared-client, model   | 3     |
+| Task  | Covers                                                                                                                                | Main packages                  | Phase |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----- |
+| R3-0  | Review 6 fixes, before any new feature: R1 to R4, then R5 to R17 and the rest of P8, P9, P14 and P17 (`reports/REVIEW-6-hands-on.md`) | react, editor, konva, export   | 0     |
+| R3-A  | X-01 smart alignment guides; X-11 quick-add handles; X-12 next sticky from the keyboard; X-13 tidy handles                            | geometry, editor, konva, react | 1     |
+| R3-B  | X-02 command palette; X-14 canvas context menu; X-05 spatial keyboard navigation; X-06 layer and size shortcuts                       | editor, react                  | 1     |
+| R3-C  | X-04 eraser, highlighter and pen presets; X-15 colour before placing                                                                  | rules, react, konva, export    | 2     |
+| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                                                                  | konva, react, local            | 2     |
+| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                                                                | model, rules, konva, export    | 3     |
+| Later | N15 connector routing (G-23); remote drag preview (needs the shared server); X-16 text formatting (needs a design first)              | editor, shared-client, model   | 3     |
 
 Agents are assigned when each phase starts, according to quota at that time.
 
