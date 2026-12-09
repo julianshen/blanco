@@ -3,6 +3,7 @@ import { compareOrder } from "@blanco/model";
 import type { JsonValue, SceneNode, Scene, Role } from "@blanco/model";
 import { coreShapes, coreRules, createRuleSet, runTransaction } from "@blanco/rules";
 import { applyTransform, worldTransformOf } from "@blanco/geometry";
+import { attachConnectorEndpoints, endpointPosition } from "./connector-routing";
 import { createEditor } from "./create-editor";
 import { createObjectCommands } from "./object-commands";
 import { createFakeSession, makeScene } from "./test-fake-session";
@@ -1026,3 +1027,36 @@ it("TASK-137 fix1 (2): exact pointer placement for section skips connector avoid
   const created = s.scene().nodes.find((n) => n.type === "core.section")!;
   expect(created.pose).toEqual({ x: 100, y: 120, w: 200, h: 160, r: 0 });
 });
+
+it.each([100, 95, 0])(
+  "P15: readable port pair for touching or overlapping objects at x=%i",
+  (x) => {
+    const a = node("a"),
+      b = node("b", { pose: { ...a.pose, x } });
+    const shape = coreShapes.find((s) => s.type === a.type)!;
+    const bound = (target: string) => ({
+      kind: "bound" as const,
+      target,
+      portId: "e",
+      fallback: { x: 0, y: 0 },
+    });
+    const ends = attachConnectorEndpoints(
+      {
+        type: "core.connector",
+        v: 1,
+        a: bound(a.id),
+        b: bound(b.id),
+        props: { autoStart: true, autoEnd: true },
+      },
+      (id) => {
+        const n = id === a.id ? a : b;
+        return { node: n, shape, world: worldTransformOf([n.pose]) };
+      },
+      [],
+      undefined,
+      24,
+    );
+    const [start, end] = ends.map(endpointPosition);
+    expect(Math.hypot(end!.x - start!.x, end!.y - start!.y)).toBeGreaterThanOrEqual(24);
+  },
+);

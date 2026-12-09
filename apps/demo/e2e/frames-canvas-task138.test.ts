@@ -218,3 +218,52 @@ test("P13: opening the shape editor keeps the painted label centred in both axes
     .toMatchObject({ x: expect.closeTo(120, -1), y: expect.closeTo(72, -1) });
   await page.screenshot({ path: test.info().outputPath("shape-label-editor.png") });
 });
+
+test("P15: Connect to lists targets at the start and leaves room for a visible arrow between touching notes", async ({
+  page,
+}) => {
+  const point = await frame(page);
+  await page.evaluate(() => {
+    const board = window.__blancoTest!,
+      base = board.snapshot().nodes[0]!.pose;
+    for (const [index, body] of ["Source", "Destination"].entries()) {
+      board.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: base.x + index * 160, y: base.y + 40, w: 160, h: 160, r: 0 },
+        texts: { body },
+      });
+    }
+    board.execute("core.select.set", { ids: [] });
+  });
+  await page.mouse.click(point.x + 75, point.y + 100);
+  await page.getByRole("button", { name: "Selection actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Connect to…" }).click();
+  const target = page
+    .getByRole("dialog", { name: "Connect to…" })
+    .getByRole("button", { name: /Destination/u });
+  await expect.soft
+    .poll(() =>
+      target.evaluate((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const expected =
+          button.getBoundingClientRect().left +
+          button.clientLeft +
+          parseFloat(getComputedStyle(button).paddingLeft);
+        return Math.abs(range.getBoundingClientRect().left - expected);
+      }),
+    )
+    .toBeLessThan(2);
+  await target.click();
+  const length = () =>
+    page.evaluate(() => {
+      const e = window.__blancoTest!.snapshot().edges[0];
+      if (e?.a.kind !== "bound" || e.b.kind !== "bound") return 0;
+      return (
+        Math.hypot(e.a.fallback.x - e.b.fallback.x, e.a.fallback.y - e.b.fallback.y) *
+        window.__blancoTest!.camera().zoom
+      );
+    });
+  await expect.poll(length).toBeGreaterThanOrEqual(24);
+  await page.screenshot({ path: test.info().outputPath("touching-connector.png") });
+});

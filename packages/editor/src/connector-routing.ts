@@ -97,6 +97,7 @@ export function attachConnectorEndpoints(
   lookup: TargetLookup,
   others: readonly SceneEdge[],
   exclude?: Id,
+  minimumLength = 0,
 ): readonly [Endpoint, Endpoint] {
   const occupied = new Map<Id, Set<string>>();
   for (const other of others) {
@@ -118,13 +119,14 @@ export function attachConnectorEndpoints(
       occupied.set(end.target, ports);
     }
   }
-  return route(edge, lookup, occupied);
+  return route(edge, lookup, occupied, minimumLength);
 }
 
 function route(
   edge: RoutedEdge,
   lookup: TargetLookup,
   occupied?: ReadonlyMap<Id, ReadonlySet<string>>,
+  minimumLength = 0,
 ): readonly [Endpoint, Endpoint] {
   const core = edge.type === "core.connector" && edge.v === 1;
   const autoStart = core && edge.props["autoStart"] === true;
@@ -136,6 +138,7 @@ function route(
   let bestCrossings = Infinity;
   let bestLength = Infinity;
   let bestUsage = Infinity;
+  let bestShortfall = Infinity;
   for (const start of starts) {
     for (const end of ends) {
       const a = endpointPosition(start.end);
@@ -157,12 +160,16 @@ function route(
             occupied?.get(candidate.end.target)?.has(candidate.end.portId) === true,
         );
       const usage = used(start, autoStart) + used(end, autoEnd);
+      const shortfall = Math.max(0, minimumLength - length);
+      if (shortfall > bestShortfall) continue;
       if (
-        usage > bestUsage ||
-        (usage === bestUsage &&
-          (crossings > bestCrossings || (crossings === bestCrossings && length >= bestLength)))
+        shortfall === bestShortfall &&
+        (usage > bestUsage ||
+          (usage === bestUsage &&
+            (crossings > bestCrossings || (crossings === bestCrossings && length >= bestLength))))
       )
         continue;
+      bestShortfall = shortfall;
       bestUsage = usage;
       best = [start.end, end.end];
       bestCrossings = crossings;
