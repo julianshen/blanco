@@ -77,3 +77,9 @@ Base: `main` at `5c3d89e`. Branch: `task/137`.
 - **E2E discriminators (`apps/demo/e2e/tools-task137.test.ts`)**: Asserts `nodes.length === 1` after `r` before `Enter` in the Shapes test, and tests phone `More` -> `Rectangle` arming (`"Tap to place a rectangle"`) + tap in the Phone test.
 
 All new unit tests in `packages/editor/src/object-commands.test.ts`, `packages/konva/src/painters.test.ts`, `packages/rules/src/core/core.test.ts`, and `packages/react/src/place-tool.test.tsx` were run before the fixes and confirmed to fail before passing after the fixes.
+
+### 5. Fix Round 2
+
+- **Phone `Enter` placement preserves `PHONE_TOOL` (`packages/react/src/board-provider.tsx`, `packages/react/src/board-chrome.tsx`)**: `placeNode` skips switching to desktop `selectTool()` when `editor.view().tool === PHONE_TOOL`, and `Enter` on `phoneLayout` ensures `editor.view().tool === PHONE_TOOL` alongside `phone.mode("select")` so subsequent taps continue using the phone gesture handler.
+- **Linear render/index work for freehand preview (`packages/konva/src/render-cache.ts`, `packages/rules/src/core/shapes.ts`)**: `createRenderCache` excludes preview-only nodes/edges (like `__pen_preview__`) from `SceneIndex` and skips `index.update` on preview-only moves unless existing scene nodes/edges are overridden (which update incrementally via `affected`). `freehandPoints` and `freehandBounds` in `shapes.ts` validate and compute bounds in-place without copying the `points` array.
+- **Before-fix failure confirmations**: `packages/react/src/place-tool.test.tsx` (`TASK-137 fix2 (4)`) failed (`core.select` instead of `blanco.phone.select`), and `packages/konva/src/painters.test.ts` (`TASK-137 fix2 (5)`) failed (`4,002,004` element reads vs `< 10,000` over 2,000 moves).

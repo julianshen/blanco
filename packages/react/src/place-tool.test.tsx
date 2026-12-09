@@ -6,6 +6,7 @@ import { Board } from "./board";
 import { BoardProvider, useBoardContext } from "./board-provider";
 import { actionCommand } from "./chrome-actions";
 import { createPlaceTool, placeToolId } from "./place-tool";
+import { PHONE_TOOL } from "./phone-interaction";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 import { useEditor } from "./hooks";
 
@@ -310,5 +311,79 @@ describe("TASK-137: generalised place tool", () => {
     fireEvent.keyDown(more, { key: "ArrowDown" });
     const sectionItem = await screen.findByRole("menuitem", { name: "Section" });
     expect(sectionItem.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("TASK-137 fix2 (4): phone Enter placement keeps phone select tool active so taps still select and Sticky still places", () => {
+    const existing = makeNode("t1", {
+      type: "core.sticky",
+      pose: { x: 100, y: 100, w: 160, h: 160, r: 0 },
+      texts: { body: "Existing" },
+    });
+    const fake = createFakeSession({ scene: makeScene([existing]) });
+    let phone!: ReturnType<typeof useBoardContext>["phone"];
+    let editor!: ReturnType<typeof useEditor>;
+    function Harness() {
+      const ctx = useBoardContext();
+      phone = ctx.phone;
+      editor = ctx.editor;
+      editor.setViewport({ width: 390, height: 844 });
+      return <div data-blanco-stage="" tabIndex={0} />;
+    }
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes("width <") || query.includes("coarse"),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+        onchange: null,
+      })),
+    );
+    try {
+      render(
+        <BoardProvider session={fake.session} plugins={[]}>
+          <Harness />
+          <Board.Toolbar />
+        </BoardProvider>,
+      );
+      let phoneTool: ToolDefinition | undefined;
+      phone.plugin.activate({
+        registerTool: (tool: ToolDefinition) => {
+          phoneTool = tool;
+          return () => undefined;
+        },
+      } as unknown as Parameters<typeof phone.plugin.activate>[0]);
+      if (!phoneTool) throw new Error("expected phoneTool");
+
+      phone.armPlace("core.rect");
+      const stage = document.querySelector<HTMLElement>("[data-blanco-stage]")!;
+      stage.focus();
+      fireEvent.keyDown(stage, { key: "Enter" });
+      expect(fake.submitted).toHaveLength(1);
+      expect(phone.read().mode).toBe("select");
+      expect(editor.view().tool).toBe(PHONE_TOOL);
+
+      const ctx = {
+        view: editor.view(),
+        session: fake.session,
+        shape: (t: string) => editor.shape(t),
+        newId: () => "new-2",
+        setPreview: vi.fn(),
+        setView: vi.fn(),
+      } as unknown as ToolContext;
+      phoneTool.onPointerDown(ctx, makePointer(120, 120, ["t1"]));
+      phoneTool.onPointerUp(ctx, makePointer(120, 120, ["t1"]));
+      expect(phone.read().target).toBe("t1");
+
+      phone.mode("sticky");
+      phoneTool.onPointerDown(ctx, makePointer(250, 250, []));
+      phoneTool.onPointerUp(ctx, makePointer(250, 250, []));
+      expect(fake.submitted).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

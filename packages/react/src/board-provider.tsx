@@ -50,7 +50,7 @@ import { createConnectorGesture, type ConnectorGesture } from "./connector-gestu
 import { createCanvasEditing, fitCreatedText, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, GridPreferenceStore, PresentationPlugin } from "./contracts";
-import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
+import { createPhoneInteraction, PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import type { FocusTargets } from "./focus-targets";
 import { createViewPresence, type ViewPresence } from "./presence";
 import { createChangeAttributionStore, type ChangeAttributionStore } from "./change-attribution";
@@ -269,7 +269,7 @@ function createInstance(
     if (type === "core.text" && !dragged) {
       newAutoText = createdId ?? null;
     }
-    if (!(type === "core.sticky" && keepPlacing.read())) {
+    if (!(type === "core.sticky" && keepPlacing.read()) && editor.view().tool !== PHONE_TOOL) {
       editor.execute("core.tool.set", { tool: selectTool() }, "host");
     }
     if (created.value.receipt) {

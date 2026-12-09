@@ -141,12 +141,10 @@ function freehandPoints(node: SceneNode): readonly number[] | null {
   if (!Array.isArray(raw) || raw.length < 2 || raw.length % 2 !== 0) {
     return null;
   }
-  const nums: number[] = [];
   for (const item of raw) {
     if (typeof item !== "number" || !Number.isFinite(item)) return null;
-    nums.push(item);
   }
-  return nums;
+  return raw as readonly number[];
 }
 
 function freehandWidth(node: SceneNode): number {
@@ -207,17 +205,25 @@ function cardinalSplinePath(points: readonly number[], tension = canvasMetrics.p
 }
 
 function freehandBounds(node: SceneNode): Pose {
-  const pts = freehandPoints(node);
-  if (pts === null) {
+  const raw = node.props["points"];
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length % 2 !== 0) {
     return localBoxBounds(node);
   }
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-  for (let i = 0; i < pts.length; i += 2) {
-    const x = pts[i] ?? 0;
-    const y = pts[i + 1] ?? 0;
+  for (let i = 0; i < raw.length; i += 2) {
+    const x: unknown = raw[i];
+    const y: unknown = raw[i + 1];
+    if (
+      typeof x !== "number" ||
+      !Number.isFinite(x) ||
+      typeof y !== "number" ||
+      !Number.isFinite(y)
+    ) {
+      return localBoxBounds(node);
+    }
     if (x < minX) minX = x;
     if (y < minY) minY = y;
     if (x > maxX) maxX = x;

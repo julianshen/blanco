@@ -605,6 +605,9 @@ export function BoardRoot({
                   if (!(activePlaceType === "core.sticky" && keepPlacing.read())) {
                     phone.mode("select");
                   }
+                  if (editor.view().tool !== PHONE_TOOL) {
+                    editor.execute("core.tool.set", { tool: PHONE_TOOL }, "host");
+                  }
                   phone.inspect(created.value.affected[0], true);
                 }
                 revealWorkspace(editor, root.current, created.value.affected[0]);

@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
-import type { SceneNode } from "@blanco/model";
+import type { Scene, SceneNode } from "@blanco/model";
+import type { ShapeDefinition } from "@blanco/editor";
 import { color, font, size, type as typography } from "@blanco/theme";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
+import { createRenderCache } from "./render-cache";
 const node: SceneNode = {
   id: "n",
   type: "core.sticky",
@@ -199,4 +201,75 @@ it("TASK-137 fix1 (5): nodePaint processes growing freehand points in O(1) amort
   }
   // 400 numbers appended; O(n) reads should be well under 2,000 (vs ~80,000 for O(n^2)).
   expect(reads).toBeLessThan(2000);
+});
+
+it("TASK-137 fix2 (5): renderCache prepare + plan + nodePaint on 2000-move preview stroke is linear, not quadratic", () => {
+  const backing: number[] = [];
+  let reads = 0;
+  const proxy = new Proxy(backing, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && /^\d+$/u.test(prop)) {
+        reads++;
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  const baseScene: Scene = {
+    format: "blanco",
+    version: 1,
+    id: "board",
+    title: "Test",
+    nodes: [],
+    edges: [],
+    assets: [],
+  };
+  const freehandShape = {
+    type: "core.freehand",
+    v: 1,
+    geometry: {
+      bounds: (n: SceneNode) => {
+        const raw = n.props["points"];
+        if (Array.isArray(raw)) {
+          let sum = 0;
+          for (const item of raw) {
+            if (typeof item === "number") sum += item;
+          }
+          return { x: 0, y: 0, w: Math.max(1, sum * 0 + 100), h: 100, r: 0 };
+        }
+        return { x: 0, y: 0, w: 100, h: 100, r: 0 };
+      },
+      ports: () => [],
+      hit: () => false,
+    },
+    defaults: () => ({ pose: { x: 0, y: 0, w: 1, h: 1, r: 0 }, props: {}, texts: {} }),
+    validate: () => ({ ok: true, value: undefined }),
+  } as unknown as ShapeDefinition;
+  const lookup = (type: string): ShapeDefinition | undefined =>
+    type === "core.freehand" ? freehandShape : undefined;
+  const cache = createRenderCache({ lookup, painter: () => undefined });
+  try {
+    cache.prepare(baseScene, 1, null);
+    for (let i = 0; i < 2000; i++) {
+      backing.push(i * 2, i);
+      const previewNode: SceneNode = {
+        ...node,
+        id: "__pen_preview__",
+        type: "core.freehand",
+        props: { points: proxy, width: 2 },
+      };
+      cache.prepare(baseScene, 1, { nodes: [previewNode], edges: [] });
+      cache.plan({
+        camera: { offsetX: 0, offsetY: 0, zoom: 1 },
+        viewport: { width: 1200, height: 800 },
+        editing: new Set(),
+        captured: new Set(),
+        lookup,
+      });
+      nodePaint(previewNode, "full");
+    }
+    // 4,000 numbers appended over 2,000 moves: quadratic would be ~4,000,000 reads; linear stays < 10,000.
+    expect(reads).toBeLessThan(10_000);
+  } finally {
+    cache.dispose();
+  }
 });

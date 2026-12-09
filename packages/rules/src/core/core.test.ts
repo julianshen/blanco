@@ -466,3 +466,23 @@ it("R-29 hard rule 10: Undo restores a deleted legacy section and an existing se
     }),
   ).toMatchObject({ ok: true });
 });
+
+it("TASK-137 fix2 (5): core.freehand geometry.bounds reads points in a single pass without copying", () => {
+  const backing: number[] = [];
+  for (let i = 0; i < 2000; i++) backing.push(i * 2, i);
+  let reads = 0;
+  const proxy = new Proxy(backing, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && /^\d+$/u.test(prop)) {
+        reads++;
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  const shape = def("core.freehand");
+  const freehand = makeNode("core.freehand", "f1", { props: { points: proxy, width: 2 } });
+  const bounds = shape.geometry.bounds(freehand);
+  expect(bounds.w).toBeGreaterThan(0);
+  // 4,000 numbers: copying + scanning reads >= 8,000; single pass reads 4,000 (<= 5,000).
+  expect(reads).toBeLessThanOrEqual(5000);
+});
