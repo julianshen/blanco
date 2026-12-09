@@ -212,7 +212,7 @@ test("K11: Undo of a duplicate that required a pan restores the previous camera"
       pose: { x: 120, y: 150, w: 1200, h: 610, r: 0 },
     });
   });
-  await page.mouse.click(300, 163);
+  await page.mouse.click(300, 138);
   const before = await state(page);
   await page.keyboard.press("ControlOrMeta+d");
   await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
@@ -233,7 +233,7 @@ test("K11: a section copy uses a narrow visible space between placement steps", 
       pose: { x: 8, y: 150, w: 715, h: 600, r: 0 },
     });
   });
-  await page.mouse.click(150, 163);
+  await page.mouse.click(150, 138);
   const before = await state(page);
   await page.keyboard.press("ControlOrMeta+d");
   await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
