@@ -3,16 +3,8 @@ import type {} from "../src/index";
 import { waitForCameraSettled } from "./camera-projection.config";
 import { openExample, phoneViewport } from "./demo-example.config";
 
-async function openExport(page: Page, phone: boolean): Promise<void> {
-  if (phone) {
-    await page
-      .locator("header.blanco-header")
-      .getByRole("button", { name: "Board actions", exact: true })
-      .click();
-    await page.getByRole("menuitem", { name: "Export PNG or SVG" }).click();
-  } else {
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-  }
+async function openExport(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Export", exact: true })).toBeVisible();
   await page
     .getByRole("dialog", { name: "Export", exact: true })
@@ -28,7 +20,7 @@ test("P23: PNG export shows size, warns on iPhone/iPad limit, refuses above hard
   await openExample(page, "Kanban task board");
 
   // Desktop normal (< 16.7M px)
-  await openExport(page, false);
+  await openExport(page);
   const dialog = page.getByRole("dialog", { name: "Export", exact: true });
   await expect(dialog.getByText(/px, about \d[\d,]* MB in memory/)).toBeVisible();
   await expect(dialog.getByText(/Large PNGs may fail on iPhone and iPad/)).toHaveCount(0);
@@ -47,7 +39,7 @@ test("P23: PNG export shows size, warns on iPhone/iPad limit, refuses above hard
       texts: { body: "Warn bounds" },
     });
   });
-  await openExport(page, false);
+  await openExport(page);
   await dialog.getByRole("button", { name: "2×", exact: true }).click();
   await expect(dialog.getByText(/Large PNGs may fail on iPhone and iPad/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Download", exact: true })).toBeEnabled();
@@ -66,7 +58,7 @@ test("P23: PNG export shows size, warns on iPhone/iPad limit, refuses above hard
       texts: { body: "Refuse bounds" },
     });
   });
-  await openExport(page, false);
+  await openExport(page);
   await expect(dialog.getByRole("alert")).toContainText(
     "Choose a lower scale or export a section.",
   );
@@ -94,7 +86,7 @@ test.describe("P23 phone", () => {
   }, info) => {
     await openExample(page, "Kanban task board", true);
 
-    await openExport(page, true);
+    await openExport(page);
     const dialog = page.getByRole("dialog", { name: "Export", exact: true });
     await expect(dialog.getByText(/px, about \d[\d,]* MB in memory/)).toBeVisible();
     await page.screenshot({
@@ -110,7 +102,7 @@ test.describe("P23 phone", () => {
         texts: { body: "Warn bounds" },
       });
     });
-    await openExport(page, true);
+    await openExport(page);
     await dialog.getByRole("button", { name: "2×", exact: true }).click();
     await expect(dialog.getByText(/Large PNGs may fail on iPhone and iPad/)).toBeVisible();
     await page.screenshot({
@@ -126,7 +118,7 @@ test.describe("P23 phone", () => {
         texts: { body: "Refuse bounds" },
       });
     });
-    await openExport(page, true);
+    await openExport(page);
     await expect(dialog.getByRole("alert")).toContainText(
       "Choose a lower scale or export a section.",
     );
