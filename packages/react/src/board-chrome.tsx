@@ -49,6 +49,8 @@ import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
 import { nudgeStep } from "@blanco/geometry";
 import { useAvailabilitySnapshot } from "./availability";
+import { useBoardContext } from "./board-provider";
+import { PenPanel } from "./pen-panel";
 import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
 import { fitWorkspace, revealWorkspace, usePanelReveal } from "./workspace-camera";
@@ -1265,6 +1267,7 @@ function DesktopToolbar({
 }: ToolbarProps): ReactNode {
   const { editor, writable, selectTool, shortcuts, run, problem, feedback, registerComment } =
     useChrome();
+  const { penPreferences } = useBoardContext();
   const commentAction = comment?.onClick;
   useEffect(
     () => (commentAction ? registerComment(commentAction) : undefined),
@@ -1342,6 +1345,9 @@ function DesktopToolbar({
             run(action, "toolbar");
           }}
         />
+        {action === "pen" && selected === BOARD_SHORTCUT_IDS.pen && (
+          <PenPanel preferences={penPreferences} />
+        )}
       </div>
     );
   };

@@ -15,6 +15,7 @@ import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@
 import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
+import { createPenPreferences, type PenPreferences } from "./pen-options";
 import { createConnectorGesture, type ConnectorGesture } from "./connector-gesture";
 import { createCanvasEditing, fitCreatedText, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
@@ -40,6 +41,7 @@ interface BoardContextValue {
   readonly role: Role;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
+  readonly penPreferences: PenPreferences;
   readonly connector: ConnectorGesture;
   readonly selectTool: string;
   readonly focusTargets: FocusTargets;
@@ -132,6 +134,7 @@ interface Instance {
   stopGrid?: Cleanup;
   attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
+  penPreferences: PenPreferences;
   connector: ConnectorGesture;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
@@ -163,7 +166,8 @@ function createInstance(
       status !== "opening"
     );
   };
-  const phone = createPhoneInteraction(() => editor, writable);
+  const penPreferences = createPenPreferences();
+  const phone = createPhoneInteraction(() => editor, writable, penPreferences.read);
   const connector = createConnectorGesture(() => editor, selectTool);
   let newAutoText: Id | null = null;
   const editing = createCanvasEditing(
@@ -185,9 +189,13 @@ function createInstance(
     plugins: [
       phone.plugin,
       editing.plugin,
-      chromeTools((id, input, source) => {
-        editor.execute(id, input, source);
-      }, connector.tool),
+      chromeTools(
+        (id, input, source) => {
+          editor.execute(id, input, source);
+        },
+        connector.tool,
+        penPreferences.read,
+      ),
       ...plugins,
     ],
     newId,
@@ -214,6 +222,7 @@ function createInstance(
     ...(stopGrid ? { stopGrid } : {}),
     attribution: createChangeAttributionStore(editor),
     phone,
+    penPreferences,
     connector,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
@@ -352,6 +361,7 @@ export function BoardProvider(
             setGrid: active.setGrid,
             attribution: active.attribution,
             phone: active.phone,
+            penPreferences: active.penPreferences,
             connector: active.connector,
             selectTool,
             shapeStore: active.shapeStore,

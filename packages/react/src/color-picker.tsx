@@ -70,9 +70,14 @@ const strokeExtras = [
   { name: "Outline grey", value: "border.strong", sample: color["border.strong"] },
   ...shapeExtras,
 ];
+const penExtras = [
+  { name: "Ink", value: "text.primary", sample: color["text.primary"] },
+  ...shapeExtras,
+];
 
 export function colorChoice(value: string | null): { name: string; sample: string } {
   const known =
+    penExtras.find((entry) => entry.value === value) ??
     strokeExtras.find((entry) => entry.value === value) ??
     shapePalette.find((entry) => entry.value === value) ??
     stickyPalette.find((entry) => entry.value === value);
@@ -137,7 +142,7 @@ export function ColorPicker({
   menu = false,
   closeCustom,
 }: {
-  readonly kind: "sticky" | "shape" | "stroke";
+  readonly kind: "sticky" | "shape" | "stroke" | "pen";
   readonly current: PickerValue;
   readonly pattern?: PickerValue;
   readonly opacity?: PickerValue;
@@ -159,7 +164,14 @@ export function ColorPicker({
     }
   }, [editing]);
   const palette = kind === "sticky" ? stickyPalette : shapePalette;
-  const extras = kind === "sticky" ? [] : kind === "stroke" ? strokeExtras : shapeExtras;
+  const extras =
+    kind === "sticky"
+      ? []
+      : kind === "stroke"
+        ? strokeExtras
+        : kind === "pen"
+          ? penExtras
+          : shapeExtras;
   const existingSamples = new Set(
     [...palette, ...extras].map((entry) => entry.sample.toLowerCase()),
   );
@@ -177,7 +189,8 @@ export function ColorPicker({
             ? `Custom · ${current}`
             : colorChoice(current).name
           : "Mixed");
-  const colourField = kind === "sticky" ? "color" : kind === "stroke" ? "stroke" : "fill";
+  const colourField =
+    kind === "sticky" ? "color" : kind === "stroke" || kind === "pen" ? "stroke" : "fill";
   const action = (key: string, control: React.JSX.Element, choose: () => void) =>
     menu ? (
       <MenuItem key={key} disabled={disabled} onSelect={choose}>

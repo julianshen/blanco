@@ -4,12 +4,14 @@ import {
   invertTransform,
   screenToWorld,
   snapGridPose,
+  thinPolyline,
   worldToScreen,
 } from "@blanco/geometry";
 import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { fitCreatedText } from "./canvas-editing";
 import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
+import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
 import {
   connectorNodePick,
   connectorPick,
@@ -89,6 +91,7 @@ export interface PhoneInteraction {
 export function createPhoneInteraction(
   getEditor: () => Editor,
   canWrite: () => boolean,
+  getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
 ): PhoneInteraction {
   let state: PhoneState = {
     mode: "select",
@@ -107,7 +110,12 @@ export function createPhoneInteraction(
   let newAutoText: Id | null = null;
   const listeners = new Set<() => void>();
   let gesture: Gesture | null = null;
-  let ink: { readonly node: SceneNode; readonly points: Point[] } | null = null;
+  let ink: {
+    readonly node: SceneNode;
+    readonly points: Point[];
+    readonly flatPoints: number[];
+    readonly style: PenStyle;
+  } | null = null;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
@@ -345,7 +353,7 @@ export function createPhoneInteraction(
   };
   const inkPoint = (context: ToolContext, world: Point): void => {
     if (!ink) return;
-    const { node, points } = ink;
+    const { node, points, flatPoints } = ink;
     const inverse = invertTransform(
       nodeTransform(context.session.snapshot().scene.nodes, node.parentId),
     );
@@ -354,23 +362,30 @@ export function createPhoneInteraction(
     const previous = points.at(-1);
     if (previous?.x === point.x && previous.y === point.y) return;
     points.push(point);
+    flatPoints.push(point.x, point.y);
     context.setPreview({
-      nodes: [{ ...node, props: { ...node.props, points: points.flatMap(({ x, y }) => [x, y]) } }],
+      nodes: [node],
       edges: [],
     });
   };
   const finishInk = (context: ToolContext, world: Point): void => {
     inkPoint(context, world);
-    const points = ink?.points;
+    const activeInk = ink;
+    const points = activeInk?.points;
     const first = points?.[0];
     cancel();
-    if (!points || !first || points.length < 2 || !canWrite()) return;
+    if (!activeInk || !points || !first || points.length < 1 || !canWrite()) return;
+    const thinned = points.length === 1 ? points : thinPolyline(points);
     const result = getEditor().execute(
       "core.node.create",
       {
         type: "core.freehand",
         pose: { x: first.x, y: first.y },
-        props: { points: points.flatMap(({ x, y }) => [x - first.x, y - first.y]) },
+        props: {
+          points: thinned.flatMap(({ x, y }) => [x - first.x, y - first.y]),
+          width: activeInk.style.width,
+          stroke: activeInk.style.stroke,
+        },
       },
       "touch",
     );
@@ -424,9 +439,18 @@ export function createPhoneInteraction(
           if (state.mode === "pen") {
             const shape = context.shape("core.freehand");
             if (shape && canWrite()) {
+              const style = getPenStyle();
+              const flatPoints: number[] = [];
+              const defaults = shape.defaults();
               ink = {
                 node: {
-                  ...shape.defaults(),
+                  ...defaults,
+                  props: {
+                    ...defaults.props,
+                    points: flatPoints,
+                    width: style.width,
+                    stroke: style.stroke,
+                  },
                   id: context.newId(),
                   type: shape.type,
                   v: shape.v,
@@ -435,6 +459,8 @@ export function createPhoneInteraction(
                   assetIds: [],
                 },
                 points: [],
+                flatPoints,
+                style,
               };
               inkPoint(context, pointer.world);
             }

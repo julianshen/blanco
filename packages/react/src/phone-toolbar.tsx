@@ -52,6 +52,8 @@ import {
 } from "react";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
+import { ColorPicker, colorChoice } from "./color-picker";
+import { PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
@@ -796,7 +798,12 @@ function PhoneTools({
   phonePluginTools = [],
   followSelection,
 }: PhoneToolbarProps): ReactNode {
-  const { editor, phone } = useBoardContext();
+  const { editor, phone, penPreferences } = useBoardContext();
+  const penStyle = useSyncExternalStore(
+    useCallback((listener) => penPreferences.subscribe(listener), [penPreferences]),
+    penPreferences.read,
+  );
+  const [penColorOpen, setPenColorOpen] = useState(false);
   const notify = useNotify();
   const { state: search } = useSearchState();
   const sections = useSections();
@@ -917,7 +924,54 @@ function PhoneTools({
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
-          <Button className="blanco-phone-primary" onClick={leaveTool}>
+          {state.mode === "pen" && (
+            <>
+              <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
+              <Button
+                variant="ghost"
+                aria-label="Pen colour"
+                aria-expanded={penColorOpen}
+                onClick={() => {
+                  setPenColorOpen((open) => !open);
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: "inline-block",
+                    width: 14,
+                    height: 14,
+                    borderRadius: "50%",
+                    background: colorChoice(penStyle.stroke).sample,
+                    border: "1px solid currentColor",
+                  }}
+                />
+                Colour
+              </Button>
+              {penColorOpen && (
+                <div className="blanco-pen-panel" role="region" aria-label="Pen colour options">
+                  <ColorPicker
+                    kind="pen"
+                    current={penStyle.stroke}
+                    supportsCustom={false}
+                    apply={(_field, choice) => {
+                      if (typeof choice === "string") {
+                        penPreferences.setStroke(choice);
+                        setPenColorOpen(false);
+                      }
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          <Button
+            className="blanco-phone-primary"
+            onClick={() => {
+              setPenColorOpen(false);
+              leaveTool();
+            }}
+          >
             Done
           </Button>
         </div>
