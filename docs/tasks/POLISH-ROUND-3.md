@@ -1,24 +1,24 @@
-# Polish round 3 (planned): Miro gaps
+# Polish round 3 (planned): Miro and FigJam gaps
 
 Status: **planned**. It starts after hands-on review 6 closes round 2. Review 6 also scores each
 item below as missing or present, so this plan can be revised before any brief is written.
 
-The source is the Miro walk-through of 2026-12-10, recorded in the "Competitor gaps" section of
-`docs/specs/guide-backlog.md` (X-01 to X-10). Round 2's leftovers, N15 connector routing and the
+The sources are the Miro walk-through and the FigJam hands-on pass of 2026-12-10, recorded in the
+"Competitor gaps" section of `docs/specs/guide-backlog.md` (X-01 to X-16). Round 2's leftovers, N15 connector routing and the
 remote drag preview, stay in their own row.
 
 ## Tasks
 
 The tasks are split by package so that tasks running in parallel rarely touch the same files.
 
-| Task  | Covers                                                                                | Main packages               | Phase |
-| ----- | ------------------------------------------------------------------------------------- | --------------------------- | ----- |
-| R3-A  | X-01 smart alignment guides                                                           | geometry, editor, konva     | 1     |
-| R3-B  | X-02 command palette; X-05 spatial keyboard navigation; X-06 layer and size shortcuts | editor, react               | 1     |
-| R3-C  | X-04 eraser, highlighter and pen presets                                              | rules, react, konva, export | 2     |
-| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                  | konva, react, local         | 2     |
-| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                | model, rules, konva, export | 3     |
-| Later | N15 connector routing (G-23); remote drag preview (needs the shared server)           | editor, shared-client       | 3     |
+| Task  | Covers                                                                                                                   | Main packages                  | Phase |
+| ----- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------ | ----- |
+| R3-A  | X-01 smart alignment guides; X-11 quick-add handles; X-12 next sticky from the keyboard; X-13 tidy handles               | geometry, editor, konva, react | 1     |
+| R3-B  | X-02 command palette; X-14 canvas context menu; X-05 spatial keyboard navigation; X-06 layer and size shortcuts          | editor, react                  | 1     |
+| R3-C  | X-04 eraser, highlighter and pen presets; X-15 colour before placing                                                     | rules, react, konva, export    | 2     |
+| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                                                     | konva, react, local            | 2     |
+| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                                                   | model, rules, konva, export    | 3     |
+| Later | N15 connector routing (G-23); remote drag preview (needs the shared server); X-16 text formatting (needs a design first) | editor, shared-client, model   | 3     |
 
 Agents are assigned when each phase starts, according to quota at that time.
 
@@ -45,3 +45,9 @@ Agents are assigned when each phase starts, according to quota at that time.
 - **X-09: links cover URLs, and sections or objects on the same board, in round 3.** Links to
   other boards wait until there is a shared board list, because a local-only board has no stable
   address another device can open. This was the coordinator's recommendation, accepted.
+- **X-11 to X-16 (FigJam): accepted as the coordinator recommended.** Quick-add handles, the next
+  sticky from the keyboard and tidy handles join the alignment guides in R3-A. The context menu
+  joins the command palette in R3-B. Colour before placing joins the pen work in R3-C. Text
+  formatting waits for a later round and its own design.
+- **R3-A and R3-B both touch `react`.** R3-A owns canvas handles and gestures; R3-B owns menus and
+  shortcuts. Their briefs name the files each may edit.
