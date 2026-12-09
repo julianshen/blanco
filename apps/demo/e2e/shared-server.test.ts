@@ -67,6 +67,7 @@ test("TASK65-05 and TASK65-03: the owner can add, undo and redo the first sticky
   );
   await expect(page.getByText("View only", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await expect
     .poll(() => wire.received.find((frame) => frame.t === "ack"))
     .toMatchObject({ t: "ack", seq: 1, outcome: "applied" });
@@ -1121,6 +1122,7 @@ test("C-07 S4: each browser sees the other's selection, cursor and avatar", asyn
     const ianWire = await join(ian, service, room, "ian");
     const yukiWire = await join(yuki, service, room, "yuki");
     await ian.getByRole("button", { name: "Sticky note", exact: true }).click();
+    await ian.keyboard.press("Enter");
     await expect
       .poll(() =>
         ianWire.sent.find(
