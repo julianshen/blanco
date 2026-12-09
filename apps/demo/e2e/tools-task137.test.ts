@@ -49,7 +49,7 @@ test("P2: pressing R arms Shapes, click places centred rectangle, drag sizes it"
   expect(first?.type).toBe("core.rect");
   expect(first!.pose.x + first!.pose.w / 2).toBeCloseTo(500, 0);
   expect(first!.pose.y + first!.pose.h / 2).toBeCloseTo(400, 0);
-  await expect(page.getByRole("button", { name: /^Select/ })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -159,7 +159,7 @@ test("Escape disarms an armed tool with nothing created", async ({ page }) => {
     "true",
   );
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: /^Select/ })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
