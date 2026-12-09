@@ -160,7 +160,12 @@ export function usePanelReveal(editor: Editor, root: RefObject<HTMLElement | nul
 }
 
 /** Frame navigation in the space between visible board controls. */
-export function frameWorkspace(editor: Editor, stage: HTMLElement, id: string): () => void {
+export function frameWorkspace(
+  editor: Editor,
+  stage: HTMLElement,
+  id: string,
+  onFramed?: () => void,
+): () => void {
   editor.execute("core.select.set", { ids: [id] }, "menu");
   stage.focus({ preventScroll: true });
   // Selection can mount or dismiss the inspector and dock. Measure their resulting layout.
@@ -173,6 +178,7 @@ export function frameWorkspace(editor: Editor, stage: HTMLElement, id: string): 
     index.dispose();
     if (!bounds) return;
     const camera = fitCamera(bounds, { width: area.right, height: area.bottom - area.top }, 1);
+    onFramed?.();
     editor.execute(
       "core.view.set",
       { camera: { ...camera, offsetY: camera.offsetY + area.top }, selection: [id] },

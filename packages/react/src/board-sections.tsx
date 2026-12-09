@@ -257,6 +257,7 @@ export function SectionsOverlay({
   const panelTitle = useId();
   const isOutline = sections.panel === "outline";
   const reframes = useRef(0);
+  const framed = useRef(false);
   const focused = sections.mode === "focused" ? sections.target : null;
   const focusedIds = useMemo(() => (focused ? new Set([focused]) : undefined), [focused]);
   const focusedStyle = useClearChipPlacement(
@@ -266,7 +267,7 @@ export function SectionsOverlay({
     sections.mode === "focused",
     clearance,
     focusedIds,
-    () => reframes.current < 4,
+    () => !framed.current && reframes.current < 4,
   );
 
   useLayoutEffect(() => {
@@ -277,9 +278,13 @@ export function SectionsOverlay({
 
   useEffect(() => {
     reframes.current = 0;
+    framed.current = false;
     if (!focused) return;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
-    if (stage) return frameWorkspace(editor, stage, focused);
+    if (stage)
+      return frameWorkspace(editor, stage, focused, () => {
+        framed.current = true;
+      });
     editor.execute("core.select.set", { ids: [focused] }, "menu");
     if (!focusTargets?.focus(editor, focused)) back.current?.focus();
   }, [editor, focusTargets, focused, root]);
@@ -289,7 +294,9 @@ export function SectionsOverlay({
     reframes.current += 1;
     const stage = boardElements(root.current, "[data-blanco-stage]")[0];
     if (!stage) return;
-    return frameWorkspace(editor, stage, focused);
+    return frameWorkspace(editor, stage, focused, () => {
+      framed.current = true;
+    });
   }, [editor, focused, focusedStyle, root]);
 
   useLayoutEffect(() => {
