@@ -83,52 +83,55 @@ test("P23: PNG export shows size, warns on iPhone/iPad limit, refuses above hard
   await expect(dialog).toHaveCount(0);
 });
 
-test("P23 phone: Export dialog captures normal, warning, and refused states at 390x844", async ({
-  page,
-}, info) => {
-  await page.setViewportSize(phoneViewport.viewport);
-  await openExample(page, "Kanban task board", true);
+test.describe("P23 phone", () => {
+  test.use(phoneViewport);
 
-  await openExport(page, true);
-  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
-  await expect(dialog.getByText(/px, about \d[\d,]* MB in memory/)).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("export-phone-normal.png"),
-    animations: "disabled",
-  });
-  await page.keyboard.press("Escape");
+  test("P23 phone: Export dialog captures normal, warning, and refused states at 390x844", async ({
+    page,
+  }, info) => {
+    await openExample(page, "Kanban task board", true);
 
-  await page.evaluate(() => {
-    window.__blancoTest?.execute("core.node.create", {
-      type: "core.sticky",
-      pose: { x: 4200, y: 2600, w: 160, h: 160, r: 0 },
-      texts: { body: "Warn bounds" },
+    await openExport(page, true);
+    const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+    await expect(dialog.getByText(/px, about \d[\d,]* MB in memory/)).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("export-phone-normal.png"),
+      animations: "disabled",
     });
-  });
-  await openExport(page, true);
-  await dialog.getByRole("button", { name: "2×", exact: true }).click();
-  await expect(dialog.getByText(/Large PNGs may fail on iPhone and iPad/)).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("export-phone-warning.png"),
-    animations: "disabled",
-  });
-  await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
 
-  await page.evaluate(() => {
-    window.__blancoTest?.execute("core.node.create", {
-      type: "core.sticky",
-      pose: { x: 20000, y: 20000, w: 160, h: 160, r: 0 },
-      texts: { body: "Refuse bounds" },
+    await page.evaluate(() => {
+      window.__blancoTest?.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 4200, y: 2600, w: 160, h: 160, r: 0 },
+        texts: { body: "Warn bounds" },
+      });
     });
-  });
-  await openExport(page, true);
-  await expect(dialog.getByRole("alert")).toContainText(
-    "Choose a lower scale or export a section.",
-  );
-  await expect(dialog.getByRole("button", { name: "Download", exact: true })).toBeDisabled();
-  await page.screenshot({
-    path: info.outputPath("export-phone-refused.png"),
-    animations: "disabled",
+    await openExport(page, true);
+    await dialog.getByRole("button", { name: "2×", exact: true }).click();
+    await expect(dialog.getByText(/Large PNGs may fail on iPhone and iPad/)).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("export-phone-warning.png"),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Escape");
+
+    await page.evaluate(() => {
+      window.__blancoTest?.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 20000, y: 20000, w: 160, h: 160, r: 0 },
+        texts: { body: "Refuse bounds" },
+      });
+    });
+    await openExport(page, true);
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Choose a lower scale or export a section.",
+    );
+    await expect(dialog.getByRole("button", { name: "Download", exact: true })).toBeDisabled();
+    await page.screenshot({
+      path: info.outputPath("export-phone-refused.png"),
+      animations: "disabled",
+    });
   });
 });
 
