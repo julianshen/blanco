@@ -132,7 +132,9 @@ test.describe("P23 phone", () => {
 
 test("Outline jump triggers a single camera reframe", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openExample(page, "Kanban task board");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.evaluate(() => {
     const hook = window.__blancoTest!;
     hook.execute("core.node.create", {
