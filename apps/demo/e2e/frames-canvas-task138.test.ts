@@ -173,3 +173,48 @@ test("P9: downloaded shape label ends at the same ellipsis as the visible canvas
   expect(svg).toContain(">" + String(await painted()) + "<");
   expect(svg).not.toContain("invisible");
 });
+
+test("P13: opening the shape editor keeps the painted label centred in both axes", async ({
+  page,
+}) => {
+  const point = await frame(page);
+  await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    const f = board.snapshot().nodes[0]!;
+    board.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: f.pose.x + 60, y: f.pose.y + 40, w: 240, h: 144, r: 0 },
+      texts: { label: "Centre" },
+    });
+    board.execute("core.select.set", { ids: [] });
+  });
+  const box = { x: point.x + 60, y: point.y + 40, width: 240, height: 144 };
+  const centreOfInk = async () => {
+    const png = PNG.sync.read(await page.screenshot({ clip: box, caret: "hide" }));
+    const pixels = [];
+    for (let y = 5; y < png.height - 5; y++)
+      for (let x = 5; x < png.width - 5; x++) {
+        const i = (y * png.width + x) * 4;
+        if (png.data[i]! < 70 && png.data[i + 1]! < 70 && png.data[i + 2]! < 80)
+          pixels.push({ x, y });
+      }
+    if (!pixels.length) return null;
+    const xs = pixels.map((p) => p.x),
+      ys = pixels.map((p) => p.y);
+    return {
+      x: (Math.min(...xs) + Math.max(...xs)) / 2,
+      y: (Math.min(...ys) + Math.max(...ys)) / 2,
+    };
+  };
+  await expect
+    .poll(centreOfInk)
+    .toMatchObject({ x: expect.closeTo(120, -1), y: expect.closeTo(72, -1) });
+  await page.mouse.dblclick(box.x + 120, box.y + 72);
+  const field = page.getByRole("textbox", { name: "Edit text" });
+  await expect(field).toBeFocused();
+  await field.press("End");
+  await expect
+    .poll(centreOfInk)
+    .toMatchObject({ x: expect.closeTo(120, -1), y: expect.closeTo(72, -1) });
+  await page.screenshot({ path: test.info().outputPath("shape-label-editor.png") });
+});

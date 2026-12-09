@@ -150,6 +150,14 @@ function worldStyle(
     background: color["surface.panel"],
     border: `1px solid ${color["focus.ring"]}`,
     padding: size.space["3"],
+    ...(["core.rect", "core.ellipse", "core.diamond"].includes(node.type)
+      ? {
+          textAlign: "center" as const,
+          padding: size["shape.labelInset"],
+          border: 0,
+          outline: `1px solid ${color["focus.ring"]}`,
+        }
+      : {}),
     ...(stickyHeight === undefined
       ? {}
       : {
@@ -222,15 +230,49 @@ function FieldEditor({
       },
     );
   }, [editor, nodeId, partId, field, presence, deleted]);
+  const centred = style.textAlign === "center";
+  const fieldElement = (
+    <textarea
+      ref={input}
+      aria-label="Edit text"
+      style={
+        centred
+          ? {
+              width: "100%",
+              maxHeight: "100%",
+              fieldSizing: "content",
+              padding: 0,
+              border: 0,
+              margin: 0,
+              outline: 0,
+              resize: "none",
+              font: "inherit",
+              textAlign: "inherit",
+              color: "inherit",
+              background: "transparent",
+            }
+          : style
+      }
+      readOnly={deleted}
+      aria-describedby={deleted ? deletedLabel : undefined}
+    />
+  );
   return (
     <>
-      <textarea
-        ref={input}
-        aria-label="Edit text"
-        style={style}
-        readOnly={deleted}
-        aria-describedby={deleted ? deletedLabel : undefined}
-      />
+      {centred ? (
+        <div
+          style={{
+            ...style,
+            display: "grid",
+            alignItems: "center",
+            gridTemplateRows: "minmax(0, 1fr)",
+          }}
+        >
+          {fieldElement}
+        </div>
+      ) : (
+        fieldElement
+      )}
       {deleted && (
         <div
           style={{
