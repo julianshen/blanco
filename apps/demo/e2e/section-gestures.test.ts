@@ -167,7 +167,7 @@ test("K2: resizing from the top left keeps a member fixed until and after releas
   await openBlank(page);
   const { section, member } = await seed(page);
   const { x, y } = section.pose;
-  await page.mouse.click(x + 70, y + 12);
+  await page.mouse.click(x + 70, y - 12);
   await expect.poll(async () => (await state(page)).selection).toEqual([section.id]);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const writes = await page.evaluate(() => window.__blancoTest!.writes());
