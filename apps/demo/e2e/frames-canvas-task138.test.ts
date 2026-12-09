@@ -103,3 +103,33 @@ test("P6: dragging ten units inside an empty top edge marquees objects and leave
     original,
   );
 });
+
+test("Screenshot 133: a frame pasted at the pointer paints its own title above its top edge", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const point = await frame(page);
+  await page.mouse.click(point.x + 18, point.y - 12);
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.mouse.move(point.x + 670, point.y + 180);
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
+    .toBe(2);
+  const copy = await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    const selected = board.snapshot().nodes.find((n) => board.selection().includes(n.id));
+    const stage = document.querySelector(".konvajs-content")!.getBoundingClientRect();
+    if (selected?.type !== "core.section") throw new Error("Paste did not select a copied frame");
+    const camera = board.camera();
+    return {
+      title: selected.texts["title"],
+      x: stage.x + camera.offsetX + selected.pose.x * camera.zoom,
+      y: stage.y + camera.offsetY + selected.pose.y * camera.zoom,
+    };
+  });
+  expect(copy.title).toBe("Planning notes");
+  await expect.poll(() => titleInk(page, copy, color["action.primary"])).toBeGreaterThan(4);
+  await page.screenshot({ path: test.info().outputPath("pasted-frame.png") });
+});
