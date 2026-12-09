@@ -433,3 +433,76 @@ it("TASK-137 fix3 (a): stage draws preview-only freehand node on the overlay lay
     editor.dispose();
   }
 });
+
+it("TASK-140: stage draws preview-only edge on the overlay layer without an index record", async () => {
+  installCanvas();
+  const fake = fakeSession(scene([]));
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.edge",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate(reg: Registry) {
+      const t = reg.registerTool({
+        id: "test.edge.draw",
+        cancel: () => undefined,
+        onPointerMove: () => undefined,
+        onPointerUp: () => undefined,
+        onPointerDown(ctx) {
+          ctx.setPreview({
+            nodes: [],
+            edges: [
+              {
+                id: "__edge_preview__",
+                type: "core.connector",
+                v: 1,
+                order: "z",
+                a: { kind: "point", x: 10, y: 20 },
+                b: { kind: "point", x: 110, y: 80 },
+                props: {},
+                texts: {},
+              },
+            ],
+          });
+        },
+      });
+      return {
+        ok: true,
+        value: () => {
+          if (t.ok) t.value();
+        },
+      };
+    },
+  };
+  const editor = createEditor(fake.session, {
+    plugins: [plugin],
+    newId: () => "id",
+  });
+  const element = container();
+  const view = createStage(element, editor);
+  try {
+    await settle();
+    expect(editor.execute("core.tool.set", { tool: "test.edge.draw" }, "host")).toMatchObject({
+      ok: true,
+    });
+    editor.pointer("down", {
+      world: { x: 10, y: 20 },
+      pointerType: "mouse",
+      buttons: 1,
+      modifiers: { shift: false, alt: false, meta: false },
+      targets: [],
+    });
+    await settle();
+    expect(editor.preview()?.edges.map((e) => e.id)).toEqual(["__edge_preview__"]);
+    const overlayLayer = Konva.stages.at(-1)?.getLayers()[1];
+    expect(overlayLayer?.find("Line")).toHaveLength(1);
+  } finally {
+    view.dispose();
+    editor.dispose();
+  }
+});

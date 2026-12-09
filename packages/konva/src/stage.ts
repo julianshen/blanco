@@ -1,6 +1,8 @@
 import Konva from "konva";
 import {
+  endpointPosition,
   lockedNode,
+  resolveConnectorEndpoints,
   transformHandles,
   type Camera,
   visibleHandleIds,
@@ -494,8 +496,34 @@ export function createStage(
           );
         }
         layer.add(group);
-      } else if (record?.kind === "edge" && record.edge.id !== endpointPreview?.edge.id)
-        paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
+      } else if (item.kind === "edge") {
+        const edge =
+          record?.kind === "edge"
+            ? record.edge
+            : isPreview
+              ? model.edgesById.get(item.id)
+              : undefined;
+        if (edge && edge.id !== endpointPreview?.edge.id) {
+          let a: Point;
+          let b: Point;
+          if (record?.kind === "edge") {
+            a = record.a;
+            b = record.b;
+          } else {
+            const [endA, endB] = resolveConnectorEndpoints(edge, (id) => {
+              const target = model.nodesById.get(id);
+              const world = model.worldById.get(id);
+              const shape = target && lookup(target.type);
+              return target && world && shape?.v === target.v
+                ? { node: target, world, shape }
+                : undefined;
+            });
+            a = endpointPosition(endA);
+            b = endpointPosition(endB);
+          }
+          paint(layer, edgePaint(edge, a, b, item.detail));
+        }
+      }
     }
     if (preview?.dropTarget) {
       const target = index.get(preview.dropTarget);
