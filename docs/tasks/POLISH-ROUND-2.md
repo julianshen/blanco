@@ -65,6 +65,8 @@ are free, so the briefs start from the `main` of that time.
   (TASK-137, K-04).
 - **Pen colour:** palette tokens plus a custom `#rrggbb`, as for other shapes (TASK-137). This was
   the coordinator's recommendation; the owner can still ask for palette only.
+- **PNG export limits** (TASK-140, P23): warn above 16,777,216 output pixels (4096², the iOS
+  Safari canvas limit); refuse above 268,435,456 pixels or 16,384 px per side.
 
 ## Rules (same as round 1)
 
