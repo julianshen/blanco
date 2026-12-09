@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { color } from "@blanco/theme";
+import { readFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import type {} from "../src/index";
 
@@ -132,4 +133,43 @@ test("Screenshot 133: a frame pasted at the pointer paints its own title above i
   expect(copy.title).toBe("Planning notes");
   await expect.poll(() => titleInk(page, copy, color["action.primary"])).toBeGreaterThan(4);
   await page.screenshot({ path: test.info().outputPath("pasted-frame.png") });
+});
+
+test("P9: downloaded shape label ends at the same ellipsis as the visible canvas label", async ({
+  page,
+}) => {
+  await frame(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 270, y: 250, w: 138, h: 58, r: 0 },
+      texts: { label: "Visible words followed by several invisible lines" },
+    });
+  });
+  const painted = () =>
+    page.evaluate(() => {
+      const k = (
+        window as Window & {
+          Konva?: { stages: { find(selector: string): { text(): string }[] }[] };
+        }
+      ).Konva;
+      return k?.stages
+        .flatMap((s) => s.find("Text"))
+        .map((t) => t.text())
+        .find((s) => s.startsWith("Visible"));
+    });
+  await expect.poll(painted).toMatch(/…$/u);
+  await page.screenshot({ path: test.info().outputPath("label-crop.png") });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Export format" })
+    .getByRole("button", { name: "SVG", exact: true })
+    .click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const path = await (await download).path();
+  if (!path) throw new Error("Missing SVG download");
+  const svg = await readFile(path, "utf8");
+  expect(svg).toContain(">" + String(await painted()) + "<");
+  expect(svg).not.toContain("invisible");
 });

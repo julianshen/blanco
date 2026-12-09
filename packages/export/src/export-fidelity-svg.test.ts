@@ -238,3 +238,19 @@ describe("TASK-128: export fidelity for all core shapes", () => {
     expect(result.value.svg).toContain(">outside.widget</text>");
   });
 });
+
+it("P9: a shallow shape exports only the visible label lines and a final ellipsis", () => {
+  const node = makeNode("short", "core.rect", {
+    pose: { x: 0, y: 0, w: 110, h: 54, r: 0 },
+    texts: { label: "A full line followed by hidden words" },
+  });
+  const result = exportSvg({
+    scene: makeScene([node]),
+    shape: shapeLookup,
+    scope: { kind: "board" },
+    fallback: "placeholder",
+  });
+  if (!result.ok) throw new Error(result.problem.message);
+  expect(result.value.svg).toContain("…");
+  expect(result.value.svg).not.toContain("hidden");
+});

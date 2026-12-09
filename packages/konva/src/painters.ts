@@ -13,7 +13,7 @@ import {
   stickyNeedsBorder,
   styleColor,
 } from "./fill-style";
-import { labelPatch, textWidth, wrapText } from "./text-wrap";
+import { fitLabelLines, labelPatch, textWidth, wrapText } from "./text-wrap";
 
 /** Portable paint descriptions keep style tests independent of a browser canvas. [draft] */
 export interface Paint {
@@ -256,8 +256,20 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
         },
       });
     }
-    const textPaint = text(label, w, h);
-    layers.push({ ...textPaint, attrs: { ...textPaint.attrs, fill: style.ink, align: "center" } });
+    const padding = size["shape.labelInset"];
+    const styleText = typography["canvas.m"];
+    const lines = fitLabelLines(
+      label,
+      w - 2 * padding,
+      h - 2 * padding,
+      styleText.size,
+      styleText.size * styleText.lineHeight,
+    );
+    const textPaint = text(lines.join("\n"), w, h, false);
+    layers.push({
+      ...textPaint,
+      attrs: { ...textPaint.attrs, fill: style.ink, align: "center", wrap: "none" },
+    });
     return layers;
   };
   if (detail !== "placeholder")

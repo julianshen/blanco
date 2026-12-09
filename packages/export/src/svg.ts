@@ -33,7 +33,7 @@ import {
   stickyNeedsBorder,
   styleColor,
 } from "./fill-style";
-import { labelPatch, textWidth, wrapText } from "./text-wrap";
+import { fitLabelLines, labelPatch, textWidth, wrapText } from "./text-wrap";
 
 const VIEWBOX_MARGIN = size.space["4"];
 const arrowLength = size.space["3"];
@@ -112,11 +112,38 @@ const TEXT_ELEMENT = /<text([^>]*)>([^<]*)<\/text>/gu;
 function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
   if (node.type === "core.sticky" || node.type === "core.section") return content;
   const maxWidth = Math.max(0, local.w - 2 * size["shape.labelInset"]);
-  if (!(maxWidth > 0)) return content;
+  const closed = ["core.rect", "core.ellipse", "core.diamond"].includes(node.type);
+  if (!(maxWidth > 0) && !closed) return content;
   const style = typography["canvas.m"];
   const fontSize = style.size;
   return content.replace(TEXT_ELEMENT, (element, attrs: string, raw: string) => {
     const decoded = decodeXmlText(raw);
+    if (closed) {
+      const lineHeight = fontSize * style.lineHeight;
+      const lines = fitLabelLines(
+        decoded,
+        maxWidth,
+        local.h - 2 * size["shape.labelInset"],
+        fontSize,
+        lineHeight,
+      );
+      if (!lines.length) return "";
+      if (lines.length === 1) return "<text" + attrs + ">" + escapeXml(lines[0] ?? "") + "</text>";
+      const x = fmt(local.w / 2);
+      const spans = lines
+        .map(
+          (line, index) =>
+            '<tspan x="' +
+            x +
+            '" y="' +
+            fmt(local.h / 2 + (index - (lines.length - 1) / 2) * lineHeight) +
+            '">' +
+            escapeXml(line) +
+            "</tspan>",
+        )
+        .join("");
+      return "<text" + attrs + ">" + spans + "</text>";
+    }
     const lines = wrapText(decoded, maxWidth, fontSize);
     if (lines.length <= 1) return element;
     const x = /\bx="([^"]*)"/u.exec(attrs)?.[1] ?? "0";
