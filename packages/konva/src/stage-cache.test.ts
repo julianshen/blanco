@@ -707,3 +707,236 @@ it("TASK-140: shapes layer redraws when selectedFrameIds changes", async () => {
     editor.dispose();
   }
 });
+
+it("TASK-140 R2 (1): dragging a node with a bound connector repaints the connector on overlay every move", async () => {
+  installCanvas();
+  const initialScene: Scene = {
+    format: "blanco",
+    version: 1,
+    id: "s",
+    title: "",
+    nodes: [
+      node("a", {
+        type: "test-drag.box",
+        pose: { x: 20, y: 20, w: 160, h: 160, r: 0 },
+      }),
+      node("b", {
+        type: "test-drag.box",
+        pose: { x: 260, y: 20, w: 160, h: 160, r: 0 },
+      }),
+    ],
+    edges: [
+      {
+        id: "e1",
+        type: "core.connector",
+        v: 1,
+        order: "c",
+        a: { kind: "bound", target: "a", portId: "right", fallback: { x: 180, y: 100 } },
+        b: { kind: "bound", target: "b", portId: "left", fallback: { x: 260, y: 100 } },
+        props: {},
+        texts: {},
+      },
+    ],
+    assets: [],
+  };
+  let dragY = 120;
+  const dragPlugin: Plugin = {
+    manifest: {
+      id: "test-drag",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: ["test-drag.box"],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate(registry) {
+      const s = registry.registerShape({
+        ...boxShape("test-drag.box"),
+        geometry: {
+          bounds: (n) => ({ x: 0, y: 0, w: n.pose.w, h: n.pose.h, r: 0 }),
+          hitTest: () => true,
+          ports: () => [
+            { id: "right", at: { x: 160, y: 80 }, accepts: "both" },
+            { id: "left", at: { x: 0, y: 80 }, accepts: "both" },
+          ],
+        },
+      });
+      const t = registry.registerTool({
+        id: "test-drag.move",
+        cancel: () => undefined,
+        onPointerDown: () => undefined,
+        onPointerUp: () => undefined,
+        onPointerMove(context, pointer) {
+          dragY = pointer.world.y;
+          context.setPreview({
+            nodes: [
+              node("a", {
+                type: "test-drag.box",
+                pose: { x: 20, y: dragY, w: 160, h: 160, r: 0 },
+              }),
+            ],
+            edges: [],
+          });
+        },
+      });
+      return {
+        ok: true,
+        value: () => {
+          if (s.ok) s.value();
+          if (t.ok) t.value();
+        },
+      };
+    },
+  };
+  const fake = fakeSession(initialScene);
+  const editor = createEditor(fake.session, { plugins: [dragPlugin], newId: () => "id" });
+  const binding = createStage(container(), editor);
+  try {
+    await settle();
+    expect(editor.execute("core.tool.set", { tool: "test-drag.move" }, "host")).toMatchObject({
+      ok: true,
+    });
+    editor.pointer("move", {
+      world: { x: 20, y: 120 },
+      pointerType: "mouse",
+      buttons: 1,
+      modifiers: { shift: false, alt: false, meta: false },
+      targets: [],
+    });
+    await settle();
+    const overlayLayer = Konva.stages.at(-1)?.getLayers()[1];
+    const line1 = overlayLayer?.find<Konva.Line>("Line")[0];
+    expect(line1).toBeDefined();
+    const y1 = line1!.points()[1]!;
+
+    editor.pointer("move", {
+      world: { x: 20, y: 240 },
+      pointerType: "mouse",
+      buttons: 1,
+      modifiers: { shift: false, alt: false, meta: false },
+      targets: [],
+    });
+    await settle();
+    const line2 = overlayLayer?.find<Konva.Line>("Line")[0];
+    expect(line2).toBeDefined();
+    const y2 = line2!.points()[1]!;
+    expect(y2).toBeGreaterThan(y1 + 80);
+  } finally {
+    binding.dispose();
+    editor.dispose();
+  }
+});
+
+it("TASK-140 R2 (3): asset becoming ready after seq change redraws shapes layer", async () => {
+  installCanvas();
+  let assetStatus: "unavailable" | "ready" = "unavailable";
+  const current = scene([
+    node("img1", {
+      type: "core.image",
+      pose: { x: 20, y: 20, w: 100, h: 80, r: 0 },
+      props: { assetId: "asset-1" },
+    }),
+  ]);
+  let seq = 1;
+  const listeners = new Set<(change: ChangeLike) => void>();
+  const statusListeners = new Set<(status: StatusLike) => void>();
+  const session: SessionLike = {
+    boardId: "s",
+    role: "owner",
+    capabilities: ["assets"],
+    snapshot: () => ({ scene: current, epoch: 0, seq, pendingIds: [] }),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    status: () => ({ kind: "local", durable: true }),
+    subscribeStatus(listener) {
+      statusListeners.add(listener);
+      return () => {
+        statusListeners.delete(listener);
+      };
+    },
+    submit: () => ({
+      ok: false,
+      problem: { code: "UNAVAILABLE", message: "unused", requestId: "test", retryable: false },
+    }),
+    text: (): TextBindingLike => {
+      throw new Error("unused");
+    },
+    assets: {
+      stage: () => Promise.reject(new Error("unused")),
+      status: () => assetStatus,
+      retry: () => Promise.reject(new Error("unused")),
+      read: () =>
+        assetStatus === "ready"
+          ? Promise.resolve({ ok: true, value: new Blob(["png"], { type: "image/png" }) })
+          : Promise.resolve({
+              ok: false,
+              problem: {
+                code: "NOT_FOUND",
+                message: "missing",
+                requestId: "test",
+                retryable: true,
+              },
+            }),
+    },
+    close: () => Promise.resolve(),
+  };
+  const fakeImg = { width: 10, height: 10, close: () => undefined } as unknown as ImageBitmap;
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve(fakeImg));
+  const editor = createEditor(session, { plugins: [], newId: () => "id" });
+  const binding = createStage(container(), editor);
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    expect(shapesLayer?.find("Image")).toHaveLength(0);
+
+    // Bump seq while still unavailable, then mark asset ready and emit status without seq change
+    seq = 2;
+    for (const l of [...listeners])
+      l({ source: "remote", affected: [], snapshot: session.snapshot() });
+    await settle();
+    expect(shapesLayer?.find("Image")).toHaveLength(0);
+
+    assetStatus = "ready";
+    for (const l of [...statusListeners]) l(session.status());
+    await settle();
+    expect(shapesLayer?.find("Image")).toHaveLength(1);
+  } finally {
+    binding.dispose();
+    editor.dispose();
+  }
+});
+
+it("TASK-140 R2 (4): document.fonts loadingdone redraws shapes layer", async () => {
+  installCanvas();
+  const fontsTarget = new EventTarget();
+  Object.defineProperty(document, "fonts", { configurable: true, value: fontsTarget });
+  const fake = fakeSession(
+    scene([
+      node("s1", {
+        type: "core.sticky",
+        pose: { x: 20, y: 20, w: 160, h: 160, r: 0 },
+        texts: { body: "Font test" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const binding = createStage(container(), editor);
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    if (!shapesLayer) throw new Error("Missing shapes layer");
+    const drawSpy = vi.spyOn(shapesLayer, "draw");
+    fontsTarget.dispatchEvent(new Event("loadingdone"));
+    await settle();
+    expect(drawSpy).toHaveBeenCalled();
+  } finally {
+    binding.dispose();
+    editor.dispose();
+    Reflect.deleteProperty(document, "fonts");
+  }
+});

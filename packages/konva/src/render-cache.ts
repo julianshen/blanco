@@ -1,5 +1,5 @@
 import type { Preview, ShapeDefinition, ShapePainter } from "@blanco/editor";
-import { poseToTransform, type Transform } from "@blanco/geometry";
+import { composeTransforms, poseToTransform, type Transform } from "@blanco/geometry";
 import type { Id, Scene, SceneEdge, SceneNode } from "@blanco/model";
 import { createSceneIndex, type SceneIndex } from "./scene-index";
 import {
@@ -130,11 +130,31 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
         const previewEdgeIds = new Set<Id>();
         const baseNodeCount = baseModel.orderedNodes.length;
         const baseEdgeCount = baseModel.orderedEdges.length;
+        const previewById = new Map(nextPreview.nodes.map((n) => [n.id, n]));
+        const visiting = new Set<Id>();
+        const resolvePreviewWorld = (n: SceneNode): Transform => {
+          const cached = extraWorlds.get(n.id);
+          if (cached) return cached;
+          const local = poseToTransform(n.pose);
+          if (n.parentId === null || visiting.has(n.id)) {
+            extraWorlds.set(n.id, local);
+            return local;
+          }
+          visiting.add(n.id);
+          const previewParent = previewById.get(n.parentId);
+          const parentWorld = previewParent
+            ? resolvePreviewWorld(previewParent)
+            : baseModel.worldById.get(n.parentId);
+          visiting.delete(n.id);
+          const world = parentWorld ? composeTransforms(parentWorld, local) : local;
+          extraWorlds.set(n.id, world);
+          return world;
+        };
         for (let i = 0; i < nextPreview.nodes.length; i++) {
           const n = nextPreview.nodes[i];
           if (!n) continue;
           extraNodes.set(n.id, n);
-          extraWorlds.set(n.id, poseToTransform(n.pose));
+          resolvePreviewWorld(n);
           extraNodeRanks.set(n.id, baseNodeCount + i);
           previewNodeIds.add(n.id);
         }

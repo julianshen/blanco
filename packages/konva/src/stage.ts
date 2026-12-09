@@ -268,6 +268,7 @@ export function createStage(
     editor.session.assets.status(assetId) === "ready";
   let assetGen = 0;
   let regGen = 0;
+  let fontGen = 0;
   const sameSet = (a: ReadonlySet<Id>, b: ReadonlySet<Id>): boolean => {
     if (a.size !== b.size) return false;
     for (const id of a) if (!b.has(id)) return false;
@@ -289,6 +290,7 @@ export function createStage(
     readonly creatorKey: string;
     readonly assetGen: number;
     readonly regGen: number;
+    readonly fontGen: number;
   }
   let lastShapes: ShapesState | null = null;
   const ensureAsset = (assetId: string): CachedAsset => {
@@ -427,6 +429,19 @@ export function createStage(
       lookup,
     });
     const previewIds = new Set([...model.previewDirtyNodes, ...model.previewEdgeIds]);
+    if (model.previewDirtyNodes.size > 0) {
+      for (const item of plan) {
+        if (item.kind !== "edge") continue;
+        const edge = model.edgesById.get(item.id);
+        if (
+          edge &&
+          ((edge.a.kind === "bound" && model.previewDirtyNodes.has(edge.a.target)) ||
+            (edge.b.kind === "bound" && model.previewDirtyNodes.has(edge.b.target)))
+        ) {
+          previewIds.add(edge.id);
+        }
+      }
+    }
     const previewInScene = new Set<Id>();
     for (const id of previewIds) {
       if (index.get(id)) previewInScene.add(id);
@@ -491,6 +506,7 @@ export function createStage(
       creatorKey,
       assetGen,
       regGen,
+      fontGen,
     };
     const shapesClean =
       lastShapes !== null &&
@@ -509,6 +525,7 @@ export function createStage(
       lastShapes.creatorKey === nextShapes.creatorKey &&
       lastShapes.assetGen === nextShapes.assetGen &&
       lastShapes.regGen === nextShapes.regGen &&
+      lastShapes.fontGen === nextShapes.fontGen &&
       sameSet(lastShapes.editing, nextShapes.editing) &&
       sameSet(lastShapes.captured, nextShapes.captured) &&
       sameSet(lastShapes.previewInScene, nextShapes.previewInScene);
@@ -1197,6 +1214,7 @@ export function createStage(
       const { seq } = editor.session.snapshot();
       for (const [id, entry] of assetCache) {
         if (shouldRetry(id, entry, seq)) {
+          assetGen += 1;
           frames.request();
           break;
         }
@@ -1225,6 +1243,18 @@ export function createStage(
       }
     }),
   ];
+  const fonts =
+    typeof document !== "undefined" ? (document as { fonts?: EventTarget }).fonts : undefined;
+  if (fonts && typeof fonts.addEventListener === "function") {
+    const onFontsLoaded = (): void => {
+      fontGen += 1;
+      frames.request();
+    };
+    fonts.addEventListener("loadingdone", onFontsLoaded);
+    cleanups.push(() => {
+      fonts.removeEventListener("loadingdone", onFontsLoaded);
+    });
+  }
   container.dataset["cameraSettled"] = "true";
   frames.request();
   return {
