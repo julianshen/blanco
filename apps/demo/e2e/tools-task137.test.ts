@@ -224,7 +224,8 @@ test("Phone (390x844): tap Sticky tile, tap canvas -> one sticky with editor ope
 
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "More", exact: true }).tap();
-  await page.getByRole("menuitem", { name: "Rectangle" }).tap();
+  await page.getByText("Shape", { exact: true }).tap();
+  await page.getByRole("button", { name: "Rectangle", exact: true }).tap();
   await expect(page.getByText("Tap to place a rectangle")).toBeVisible();
   expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes.length)).toBe(1);
   await page.touchscreen.tap(195, 520);
