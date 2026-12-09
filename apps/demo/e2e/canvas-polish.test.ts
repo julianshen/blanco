@@ -172,7 +172,7 @@ test("guideline v2 §3.3: a frame is a panel with its title outside the frame", 
 
   await expect
     .poll(() =>
-      countInk(page, 1, {
+      countInk(page, 0, {
         x: section.pose.x,
         y: section.pose.y - 24,
         w: section.pose.w,

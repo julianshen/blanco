@@ -1,0 +1,70 @@
+import { expect, test, type Page } from "@playwright/test";
+import { color } from "@blanco/theme";
+import { PNG } from "pngjs";
+import type {} from "../src/index";
+
+test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+
+async function frame(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    board.execute("core.node.create", {
+      type: "core.section",
+      pose: { x: 400, y: 300, w: 480, h: 320, r: 0 },
+      texts: { title: "Planning notes" },
+    });
+    board.execute("core.view.set", { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: [] });
+  });
+  const stage = await page.locator(".konvajs-content").boundingBox();
+  if (!stage) throw new Error("Missing canvas");
+  const pose = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.pose);
+  return { x: stage.x + pose.x, y: stage.y + pose.y };
+}
+
+async function titleInk(page: Page, point: { x: number; y: number }, ink: string) {
+  const png = PNG.sync.read(
+    await page.screenshot({
+      clip: {
+        x: point.x,
+        y: point.y - 24,
+        width: 110,
+        height: 18,
+      },
+    }),
+  );
+  const rgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+  let count = 0;
+  for (let i = 0; i < png.data.length; i += 4) {
+    if (rgb.every((c, channel) => Math.abs(c - png.data[i + channel]!) <= 6)) count++;
+  }
+  return count;
+}
+
+test("P6: a sticky above the frame covers its title", async ({ page }) => {
+  const point = await frame(page);
+  await expect.poll(() => titleInk(page, point, color["text.secondary"])).toBeGreaterThan(4);
+  await page.mouse.click(point.x - 100, point.y);
+  await page.keyboard.press("n");
+  await page.mouse.click(point.x + 50, point.y - 12);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
+    .toBe(2);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(point.x - 100, point.y);
+  await expect.poll(() => titleInk(page, point, color["text.secondary"])).toBe(0);
+  await page.screenshot({ path: test.info().outputPath("title-order.png") });
+});
+
+test("P6: hovering the frame title changes its ink until the pointer leaves", async ({ page }) => {
+  const point = await frame(page);
+  await page.mouse.move(point.x + 12, point.y - 12);
+  await expect.poll(() => titleInk(page, point, color["text.primary"])).toBeGreaterThan(4);
+  await page.screenshot({ path: test.info().outputPath("title-hover.png") });
+  await page.mouse.move(point.x + 120, point.y + 100);
+  await expect.poll(() => titleInk(page, point, color["text.primary"])).toBeGreaterThan(4);
+  await page.mouse.move(1, 1);
+  await expect.poll(() => titleInk(page, point, color["text.secondary"])).toBeGreaterThan(4);
+});
