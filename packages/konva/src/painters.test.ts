@@ -130,3 +130,37 @@ it("guideline v2 §3.3: a frame paints one panel rect with a 1 px strong border 
     cornerRadius: size.radius.frame,
   });
 });
+
+it("TASK-137: freehand paints a single-point dot as a Circle and uses stroke colour", () => {
+  const dot = nodePaint(
+    {
+      ...node,
+      id: "dot",
+      type: "core.freehand",
+      props: { points: [10, 20], width: 4, stroke: "accent.blue" },
+    },
+    "full",
+  );
+  expect(dot).toHaveLength(1);
+  expect(dot[0]?.kind).toBe("Ellipse");
+  expect(dot[0]?.attrs).toMatchObject({
+    x: 10,
+    y: 20,
+    radiusX: 2,
+    radiusY: 2,
+    fill: color["accent.blue"],
+    strokeEnabled: false,
+  });
+
+  const line = nodePaint(
+    {
+      ...node,
+      id: "line",
+      type: "core.freehand",
+      props: { points: [0, 0, 20, 20], width: 4, stroke: "accent.purple" },
+    },
+    "full",
+  );
+  expect(line[0]?.kind).toBe("Line");
+  expect(line[0]?.attrs["stroke"]).toBe(color["accent.purple"]);
+});

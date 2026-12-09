@@ -315,17 +315,35 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
               },
             ];
       case "core.freehand": {
-        const points = node.props["points"];
+        const raw = node.props["points"];
+        const points = Array.isArray(raw)
+          ? raw.filter((p): p is number => typeof p === "number" && Number.isFinite(p))
+          : [];
+        const stroke = token(node.props["stroke"], "text.primary");
+        const strokeWidth =
+          typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2;
+        if (points.length === 2) {
+          return [
+            {
+              kind: "Ellipse",
+              attrs: {
+                x: points[0] ?? 0,
+                y: points[1] ?? 0,
+                radiusX: strokeWidth / 2,
+                radiusY: strokeWidth / 2,
+                fill: stroke,
+                strokeEnabled: false,
+              },
+            },
+          ];
+        }
         return [
           {
             kind: "Line",
             attrs: {
-              points: Array.isArray(points)
-                ? points.filter((p): p is number => typeof p === "number" && Number.isFinite(p))
-                : [],
-              stroke: color["text.primary"],
-              strokeWidth:
-                typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2,
+              points,
+              stroke,
+              strokeWidth,
               lineCap: "round",
               lineJoin: "round",
               tension: size["pen.tension"],

@@ -388,7 +388,8 @@ const coreFreehand: ShapeDefinition = {
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.freehand"],
   validate(node) {
-    const issues = checkAllowedKeys(node.props, ["points", "width"]);
+    /** [draft] Optional stroke colour token prop on core.freehand. */
+    const issues = checkAllowedKeys(node.props, ["points", "width", "stroke"]);
     if (freehandPoints(node) === null) {
       issues.push({
         path: ["points"],
@@ -398,6 +399,9 @@ const coreFreehand: ShapeDefinition = {
     const width = node.props["width"];
     if (typeof width !== "number" || !Number.isFinite(width) || width <= 0) {
       issues.push({ path: ["width"], message: "width must be a positive finite number" });
+    }
+    if ("stroke" in node.props && !isTokenOrNull(node.props["stroke"])) {
+      issues.push({ path: ["stroke"], message: "stroke must be a token name or null" });
     }
     return issues;
   },

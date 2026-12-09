@@ -198,6 +198,20 @@ describe("core.freehand", () => {
       s.validate(makeNode("core.freehand", "bad", { props: { points: [0, 0, 1], width: 2 } }))
         .length,
     ).toBeGreaterThan(0);
+    expect(
+      s.validate(
+        makeNode("core.freehand", "c1", {
+          props: { points: [0, 0, 10, 10], width: 2, stroke: "accent.blue" },
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      s.validate(
+        makeNode("core.freehand", "c2", {
+          props: { points: [0, 0, 10, 10], width: 2, stroke: 123 },
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
     expect(s.accessibleName(makeNode("core.freehand"))).toBe("Freehand");
   });
 });

@@ -555,7 +555,7 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
       styled = paintClosedShape(content, node, local, nodeElements.length);
     } else if (node.type === "core.freehand") {
-      const stroke = escapeXml(colorValue("text.primary"));
+      const stroke = escapeXml(styleColor(node.props["stroke"], "text.primary"));
       styled = content
         .replace(/<path(?=[\s>])/u, `<path stroke="${stroke}"`)
         .replace(
