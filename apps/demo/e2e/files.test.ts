@@ -9,6 +9,8 @@ async function createStickies(page: Page): Promise<void> {
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   for (let i = 0; i < 2; i++) {
     await page.getByRole("button", { name: "Sticky note" }).click();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   }
 }
@@ -256,6 +258,7 @@ test("A-01, P-05: imported image bytes and unknown plugin data survive edits and
   });
   await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();
   await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.reload();
   await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();

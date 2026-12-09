@@ -43,15 +43,19 @@ import { Button, Icon, IconButton, type Glyph } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
-import type { CommandSource, Editor } from "@blanco/editor";
+import { freeInsertPose, type CommandSource, type Editor } from "@blanco/editor";
 import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
-import { nudgeStep } from "@blanco/geometry";
+import { applyTransform, invertTransform, nudgeStep } from "@blanco/geometry";
+import { nodeTransform } from "./phone-geometry";
 import { useAvailabilitySnapshot } from "./availability";
+import { useBoardContext } from "./board-provider";
+import { PenPanel } from "./pen-panel";
 import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
-import { fitWorkspace, revealWorkspace, usePanelReveal } from "./workspace-camera";
+import { fitWorkspace, revealWorkspace, usePanelReveal, workspace } from "./workspace-camera";
+import { placeToolId, placeTypeForTool } from "./place-tool";
 import {
   copySelectionToClipboard,
   deleteSelection,
@@ -59,7 +63,6 @@ import {
   type PastePointer,
 } from "./board-clipboard";
 import { activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
-import { EDIT_TEXT_ID } from "./canvas-editing";
 import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
@@ -178,6 +181,7 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
+  const { keepPlacing, placeNode, subscribeProblem } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -275,6 +279,14 @@ export function BoardRoot({
     status.kind !== "closed" &&
     status.kind !== "opening";
   const wasWritable = useRef(writable);
+  useEffect(
+    () =>
+      subscribeProblem((next) => {
+        setProblem(next);
+        onProblem?.(next);
+      }),
+    [subscribeProblem, onProblem],
+  );
   const [accessChanged, setAccessChanged] = useState(false);
   const composing = useRef(false);
   const spaceHeld = useRef(false);
@@ -358,21 +370,7 @@ export function BoardRoot({
       return;
     }
     const receipt = result.value.receipt;
-    if ((action === "sticky" || action === "section") && !phoneLayout) {
-      const createdId = result.value.affected[0];
-      if (createdId !== undefined) {
-        const open = (): void => {
-          editor.execute(EDIT_TEXT_ID, createdId, source);
-        };
-        if (action === "section" && receipt) {
-          void receipt.settled.then((settled) => {
-            const selected = editor.view().selection;
-            if (root.current && settled.ok && selected.length === 1 && selected[0] === createdId)
-              open();
-          });
-        } else open();
-      }
-    } else if (!phoneLayout && source === "toolbar") {
+    if (!phoneLayout && source === "toolbar") {
       root.current
         ?.querySelector<HTMLElement>("[data-blanco-stage]")
         ?.focus({ preventScroll: true });
@@ -550,6 +548,72 @@ export function BoardRoot({
             event.preventDefault();
             openShortcuts();
             return;
+          }
+          if (
+            writable &&
+            event.key === "Enter" &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !target.closest(
+              "button, a, input, textarea, select, [role='button'], [role='menuitem'], [role='option'], [role='switch'], [role='dialog']",
+            )
+          ) {
+            const phoneState = phoneLayout ? phone.read() : null;
+            const activePlaceType = phoneState
+              ? phoneState.mode === "sticky"
+                ? "core.sticky"
+                : phoneState.mode === "place"
+                  ? phoneState.placeType
+                  : null
+              : placeTypeForTool(editor.view().tool);
+            if (activePlaceType !== null) {
+              event.preventDefault();
+              const scene = editor.session.snapshot().scene;
+              const view = editor.view();
+              const activeGroup = view.groupPath.at(-1) ?? null;
+              const pose = editor.shape(activePlaceType)?.defaults().pose ?? { w: 160, h: 160 };
+              const area = workspace(root.current, true);
+              const viewport = editor.viewport() ?? { width: 0, height: 0 };
+              const centre = area
+                ? {
+                    x: (area.right / 2 - view.camera.offsetX) / view.camera.zoom,
+                    y: ((area.top + area.bottom) / 2 - view.camera.offsetY) / view.camera.zoom,
+                  }
+                : {
+                    x: (viewport.width / 2 - view.camera.offsetX) / view.camera.zoom,
+                    y: (viewport.height / 2 - view.camera.offsetY) / view.camera.zoom,
+                  };
+              const inverse = activeGroup
+                ? invertTransform(nodeTransform(scene.nodes, activeGroup))
+                : null;
+              const localCentre = inverse?.ok ? applyTransform(inverse.value, centre) : centre;
+              const placed = freeInsertPose(scene, {
+                parentId: activeGroup,
+                centre: localCentre,
+                size: { w: pose.w, h: pose.h },
+              });
+              const created = placeNode(
+                activePlaceType,
+                { x: placed.x, y: placed.y },
+                false,
+                "keyboard",
+                "local",
+              );
+              if (created.ok && created.value.affected[0]) {
+                if (phoneLayout) {
+                  if (!(activePlaceType === "core.sticky" && keepPlacing.read())) {
+                    phone.mode("select");
+                  }
+                  if (editor.view().tool !== PHONE_TOOL) {
+                    editor.execute("core.tool.set", { tool: PHONE_TOOL }, "host");
+                  }
+                  phone.inspect(created.value.affected[0], true);
+                }
+                revealWorkspace(editor, root.current, created.value.affected[0]);
+              }
+              return;
+            }
           }
           if (!phoneLayout && keyboard.handle(event, target, writable)) return;
           const onStage = target.closest("[data-blanco-stage]") !== null;
@@ -734,10 +798,20 @@ export function BoardRoot({
             phone.mode(action);
             return;
           }
-          if (phoneLayout && (action === "text" || action === "sticky")) {
-            const stage = event.currentTarget.querySelector<HTMLElement>("[data-blanco-stage]");
+          if (
+            phoneLayout &&
+            (action === "text" || action === "sticky" || action === "shape" || action === "section")
+          ) {
             event.preventDefault();
-            phone.create(action === "text" ? "core.text" : "core.sticky", stage);
+            phone.armPlace(
+              action === "text"
+                ? "core.text"
+                : action === "sticky"
+                  ? "core.sticky"
+                  : action === "section"
+                    ? "core.section"
+                    : "core.rect",
+            );
             return;
           }
           if (
@@ -1265,6 +1339,11 @@ function DesktopToolbar({
 }: ToolbarProps): ReactNode {
   const { editor, writable, selectTool, shortcuts, run, problem, feedback, registerComment } =
     useChrome();
+  const { penPreferences, keepPlacing } = useBoardContext();
+  const keepPlacingActive = useSyncExternalStore(
+    useCallback((listener) => keepPlacing.subscribe(listener), [keepPlacing]),
+    keepPlacing.read,
+  );
   const commentAction = comment?.onClick;
   useEffect(
     () => (commentAction ? registerComment(commentAction) : undefined),
@@ -1325,9 +1404,11 @@ function DesktopToolbar({
     const pressed =
       action === "select"
         ? selected === selectTool
-        : action === "text" || action === "connector" || action === "pen"
-          ? selected === BOARD_SHORTCUT_IDS[action]
-          : undefined;
+        : action === "sticky"
+          ? selected === placeToolId("core.sticky")
+          : action === "text" || action === "connector" || action === "pen"
+            ? selected === BOARD_SHORTCUT_IDS[action]
+            : undefined;
     return (
       <div className="blanco-tool" key={action}>
         <IconButton
@@ -1342,6 +1423,24 @@ function DesktopToolbar({
             run(action, "toolbar");
           }}
         />
+        {action === "sticky" && selected === placeToolId("core.sticky") && (
+          <div className="blanco-place-hint" role="region" aria-label="Sticky placement">
+            <span role="status">Click or drag to place</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={keepPlacingActive}
+              onClick={() => {
+                keepPlacing.set(!keepPlacingActive);
+              }}
+            >
+              Keep placing
+            </button>
+          </div>
+        )}
+        {action === "pen" && selected === BOARD_SHORTCUT_IDS.pen && (
+          <PenPanel preferences={penPreferences} />
+        )}
       </div>
     );
   };
@@ -1364,6 +1463,11 @@ function DesktopToolbar({
             shortcut={shapeShortcut?.text}
             shortcutStyle="parentheses"
             aria-keyshortcuts={shapeShortcut?.aria}
+            aria-pressed={
+              selected === placeToolId("core.rect") ||
+              selected === placeToolId("core.ellipse") ||
+              selected === placeToolId("core.diamond")
+            }
           />
         }
       >
@@ -1416,7 +1520,15 @@ function DesktopToolbar({
               label="More tools"
               placement="dock"
               onCloseAutoFocus={closeMenuToStage}
-              trigger={<IconButton name="More" icon={Ellipsis} />}
+              trigger={
+                <IconButton
+                  name="More"
+                  icon={Ellipsis}
+                  aria-pressed={
+                    selected === BOARD_SHORTCUT_IDS.pan || selected === placeToolId("core.section")
+                  }
+                />
+              }
             >
               {!insertOnly && (
                 <MenuItem
@@ -1455,7 +1567,10 @@ function DesktopToolbar({
                         run("section", "toolbar");
                       }}
                     >
-                      <Button variant="ghost">
+                      <Button
+                        variant="ghost"
+                        aria-current={selected === placeToolId("core.section") ? "true" : undefined}
+                      >
                         <Icon icon={Frame} />
                         Section
                       </Button>

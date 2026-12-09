@@ -19,6 +19,7 @@ test("arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchor
   const bounds = await page.locator("canvas").first().boundingBox();
   expect(bounds).toEqual({ x: 0, y: 0, width: 1100, height: 760 });
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const before = await page.evaluate(() => ({
@@ -53,13 +54,17 @@ test("arch p7, D-03, E-01, hard rule 8: canvas, atomic drag, persistence, anchor
     window.__blancoTest!.delayWrites();
   });
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saving…");
   await page.evaluate(() => {
     window.__blancoTest!.releaseWrites();
   });
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Shapes", exact: true }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Fit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Fit board", exact: true }).click();
@@ -74,6 +79,7 @@ test("arch p7: offset coordinates, coalescing, cancellation, resize and disposal
   await openBlank(page);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.locator("#board").evaluate((el) => {
@@ -162,6 +168,7 @@ test("D-03, TASK-18: reload stays writable via Web Locks; second tab is read-onl
   await openBlank(page);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
@@ -190,6 +197,7 @@ test("E-05: editing a sticky with CJK text survives reload", async ({ page }) =>
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const sticky = page.getByRole("button", { name: "Sticky note", exact: true });
   await sticky.click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const before = await page.evaluate(() => ({
     node: window.__blancoTest!.snapshot().nodes[0],
@@ -247,6 +255,7 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
   await expect(
     toolbar.locator(".blanco-ui-tooltip").filter({ hasText: "Sticky note (N)" }),
   ).toBeVisible();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))

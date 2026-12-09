@@ -1000,3 +1000,29 @@ it("TASK-136 fix2 (4): section placement avoids a long connector beyond MAX_RING
   // All 100 rings (<= 2400px) cross the connectors; fallback must clear past x=3000 + 16.
   expect(created.pose.x).toBeGreaterThanOrEqual(3016);
 });
+
+it("TASK-137 fix1 (2): exact pointer placement for section skips connector avoidance", () => {
+  const s = setup({
+    ...makeScene([]),
+    edges: [
+      {
+        id: "e1",
+        type: "core.connector",
+        v: 1,
+        order: "c",
+        a: { kind: "point", x: 0, y: 200 },
+        b: { kind: "point", x: 600, y: 200 },
+        props: {},
+        texts: {},
+      },
+    ],
+  });
+  const res = s.editor.execute(
+    "core.node.create",
+    { type: "core.section", pose: { x: 100, y: 120, w: 200, h: 160, r: 0 }, exact: true },
+    "toolbar",
+  );
+  expect(res.ok).toBe(true);
+  const created = s.scene().nodes.find((n) => n.type === "core.section")!;
+  expect(created.pose).toEqual({ x: 100, y: 120, w: 200, h: 160, r: 0 });
+});

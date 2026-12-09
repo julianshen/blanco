@@ -11,6 +11,7 @@ import {
   readableInk,
   stickyFill,
   stickyNeedsBorder,
+  styleColor,
 } from "./fill-style";
 import { labelPatch, textWidth, wrapText } from "./text-wrap";
 
@@ -144,6 +145,7 @@ function text(value: string, w: number, h: number, wrap = true): Paint {
     },
   };
 }
+
 /** Core object painters; asset and unregistered views use an explicit placeholder. [arch p7; draft] */
 export function nodePaint(
   node: SceneNode,
@@ -315,17 +317,33 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
               },
             ];
       case "core.freehand": {
-        const points = node.props["points"];
+        const rawPoints = node.props["points"];
+        const points = Array.isArray(rawPoints) ? (rawPoints as readonly number[]) : [];
+        const stroke = styleColor(node.props["stroke"], "text.primary");
+        const strokeWidth =
+          typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2;
+        if (points.length === 2) {
+          return [
+            {
+              kind: "Ellipse",
+              attrs: {
+                x: typeof points[0] === "number" ? points[0] : 0,
+                y: typeof points[1] === "number" ? points[1] : 0,
+                radiusX: strokeWidth / 2,
+                radiusY: strokeWidth / 2,
+                fill: stroke,
+                strokeEnabled: false,
+              },
+            },
+          ];
+        }
         return [
           {
             kind: "Line",
             attrs: {
-              points: Array.isArray(points)
-                ? points.filter((p): p is number => typeof p === "number" && Number.isFinite(p))
-                : [],
-              stroke: color["text.primary"],
-              strokeWidth:
-                typeof node.props["width"] === "number" ? node.props["width"] : size.space["1"] / 2,
+              points,
+              stroke,
+              strokeWidth,
               lineCap: "round",
               lineJoin: "round",
               tension: size["pen.tension"],

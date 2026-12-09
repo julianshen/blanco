@@ -1,18 +1,22 @@
 import { textBoxSize } from "@blanco/konva";
-import type { CommandContext, Editor, Plugin, ToolPointer } from "@blanco/editor";
+import type { CommandContext, Editor, Plugin } from "@blanco/editor";
 import { parseTextKey } from "@blanco/model";
 import type { Id, NodeTextAddress, Pose, SceneNode } from "@blanco/model";
+import {
+  createPlaceTool,
+  PLACEABLE_TYPES,
+  TEXT_TOOL_ID,
+  type PlaceableType,
+  type PlacePose,
+} from "./place-tool";
 
-export const TEXT_TOOL_ID = "blanco.react.text";
+export { TEXT_TOOL_ID };
 export const EDIT_TEXT_ID = "blanco.react.editText";
 
-const MIN_TEXT_SIZE = 16;
-/** Pointer travel, in screen px, before a press with the Text tool counts as a width drag. */
-const DRAG_THRESHOLD_PX = 4;
-
-/** Host bridge that creates a `core.text` block and returns its id. [draft, G-17] */
+/** Host bridge that creates a `core.text` block or places any placeable type. [draft, G-17] */
 export interface TextToolHooks {
-  readonly createText: (pose: Pick<Pose, "x" | "y" | "w" | "h">, autoWidth: boolean) => Id | null;
+  readonly createText?: (pose: Pick<Pose, "x" | "y" | "w" | "h">, autoWidth: boolean) => Id | null;
+  readonly placeNode?: (type: PlaceableType, pose: PlacePose, dragged: boolean) => void;
 }
 
 /** Fit the first committed body, leaving explicitly dragged boxes at the user's dimensions. */
@@ -114,77 +118,29 @@ export function createCanvasEditing(
           },
         });
         if (!command.ok) return command;
-        let drag: { start: ToolPointer["world"]; moved: boolean; target: Id | undefined } | null =
-          null;
-        const textDefaults = (context: CommandContext): { w: number; h: number } => {
-          const pose = context.shape("core.text")?.defaults().pose;
-          return { w: pose?.w ?? 240, h: pose?.h ?? 48 };
-        };
-        const tool = registry.registerTool({
-          id: TEXT_TOOL_ID,
-          onPointerDown(context, pointer) {
-            drag = { start: pointer.world, moved: false, target: pointer.targets[0] };
-            if (pointer.targets[0] !== undefined)
-              context.setView({ selection: [pointer.targets[0]] });
-          },
-          onPointerMove(context, pointer) {
-            if (!drag) return;
-            const dx = pointer.world.x - drag.start.x;
-            const dy = pointer.world.y - drag.start.y;
-            if (!drag.moved && Math.hypot(dx, dy) * context.view.camera.zoom < DRAG_THRESHOLD_PX)
-              return;
-            drag.moved = true;
-            context.setPreview({
-              nodes: [],
-              edges: [],
-              marquee: {
-                x: Math.min(drag.start.x, pointer.world.x),
-                y: Math.min(drag.start.y, pointer.world.y),
-                w: Math.abs(dx),
-                h: Math.abs(dy),
-              },
-            });
-          },
-          onPointerUp(context, pointer) {
-            const saved = drag;
-            drag = null;
-            context.setPreview(null);
-            const target = saved?.target ?? pointer.targets[0];
-            if (target !== undefined) {
-              if (writable()) openText(target);
-              return;
-            }
-            if (!saved || !writable() || !hooks) return;
-            const defaults = textDefaults(context);
-            const pose = saved.moved
-              ? {
-                  x: Math.min(saved.start.x, pointer.world.x),
-                  y: Math.min(saved.start.y, pointer.world.y),
-                  w: Math.max(MIN_TEXT_SIZE, Math.abs(pointer.world.x - saved.start.x)),
-                  h: Math.max(MIN_TEXT_SIZE, Math.abs(pointer.world.y - saved.start.y)),
-                }
-              : {
-                  x: saved.start.x - defaults.w / 2,
-                  y: saved.start.y - defaults.h / 2,
-                  w: defaults.w,
-                  h: defaults.h,
-                };
-            const id = hooks.createText(pose, !saved.moved);
+        const place = (type: PlaceableType, pose: PlacePose, dragged: boolean): void => {
+          if (hooks?.placeNode) {
+            hooks.placeNode(type, pose, dragged);
+            return;
+          }
+          if (type === "core.text" && hooks?.createText) {
+            const id = hooks.createText(pose, !dragged);
             if (id !== null) openText(id);
-          },
-          cancel(context) {
-            drag = null;
-            context.setPreview(null);
-          },
-        });
-        if (!tool.ok) {
+          }
+        };
+        const unregisters = PLACEABLE_TYPES.map((type) =>
+          registry.registerTool(createPlaceTool(type, writable, openText, place)),
+        );
+        const failed = unregisters.find((r) => !r.ok);
+        if (failed) {
+          for (const r of unregisters) if (r.ok) r.value();
           command.value();
-          return tool;
+          return failed;
         }
         return {
           ok: true,
           value: () => {
-            tool.value();
+            for (const r of unregisters) if (r.ok) r.value();
             command.value();
           },
         };

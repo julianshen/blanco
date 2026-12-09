@@ -9,17 +9,48 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createEditor, type CommandOutcome, type Editor, type Plugin } from "@blanco/editor";
-import type { GridPreferences } from "@blanco/geometry";
-import type { Cleanup, Id, JsonValue, Problem, Result, Role, SceneNode } from "@blanco/model";
+import {
+  createEditor,
+  type CommandOutcome,
+  type CommandSource,
+  type Editor,
+  type Plugin,
+} from "@blanco/editor";
+import {
+  composeTransforms,
+  invertTransform,
+  poseToTransform,
+  transformToPose,
+  type GridPreferences,
+} from "@blanco/geometry";
+import { nodeTransform } from "./phone-geometry";
+import {
+  UNTITLED_SECTION,
+  type Cleanup,
+  type Id,
+  type JsonValue,
+  type Problem,
+  type Result,
+  type Role,
+  type SceneNode,
+} from "@blanco/model";
 import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
+import { createPenPreferences, type PenPreferences } from "./pen-options";
+import {
+  createKeepPlacingStore,
+  placeToolId,
+  TEXT_TOOL_ID,
+  type KeepPlacingStore,
+  type PlaceableType,
+  type PlacePose,
+} from "./place-tool";
 import { createConnectorGesture, type ConnectorGesture } from "./connector-gesture";
 import { createCanvasEditing, fitCreatedText, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
 import type { BoardProviderProps, GridPreferenceStore, PresentationPlugin } from "./contracts";
-import { createPhoneInteraction, type PhoneInteraction } from "./phone-interaction";
+import { createPhoneInteraction, PHONE_TOOL, type PhoneInteraction } from "./phone-interaction";
 import type { FocusTargets } from "./focus-targets";
 import { createViewPresence, type ViewPresence } from "./presence";
 import { createChangeAttributionStore, type ChangeAttributionStore } from "./change-attribution";
@@ -37,9 +68,22 @@ interface BoardContextValue {
   readonly shapeStore: ShapeStore;
   readonly panelStore: PanelStore;
   readonly onProblem: ((problem: Problem) => void) | undefined;
+  readonly subscribeProblem: (listener: (problem: Problem) => void) => () => void;
   readonly role: Role;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
+  readonly penPreferences: PenPreferences;
+  readonly keepPlacing: KeepPlacingStore;
+  readonly placeNode: (
+    type: PlaceableType,
+    pose: Pick<PlacePose, "x" | "y"> & Partial<Pick<PlacePose, "w" | "h">>,
+    dragged: boolean,
+    source: CommandSource,
+    space?: "world" | "local",
+  ) => Result<{
+    readonly affected: readonly Id[];
+    readonly receipt?: { readonly settled: Promise<Result<unknown>> };
+  }>;
   readonly connector: ConnectorGesture;
   readonly selectTool: string;
   readonly focusTargets: FocusTargets;
@@ -132,6 +176,10 @@ interface Instance {
   stopGrid?: Cleanup;
   attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
+  penPreferences: PenPreferences;
+  keepPlacing: KeepPlacingStore;
+  subscribeProblem: (listener: (problem: Problem) => void) => () => void;
+  placeNode: BoardContextValue["placeNode"];
   connector: ConnectorGesture;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
@@ -163,21 +211,97 @@ function createInstance(
       status !== "opening"
     );
   };
-  const phone = createPhoneInteraction(() => editor, writable);
+  const penPreferences = createPenPreferences();
+  const keepPlacing = createKeepPlacingStore();
+  const problemListeners = new Set<(problem: Problem) => void>();
+  const reportProblem = (problem: Problem): void => {
+    for (const listener of problemListeners) listener(problem);
+  };
+  const phone = createPhoneInteraction(
+    () => editor,
+    writable,
+    penPreferences.read,
+    keepPlacing.read,
+  );
   const connector = createConnectorGesture(() => editor, selectTool);
   let newAutoText: Id | null = null;
+  const placeNode: BoardContextValue["placeNode"] = (
+    type,
+    pose,
+    dragged,
+    source,
+    space = "world",
+  ) => {
+    const parentId = editor.view().groupPath.at(-1) ?? null;
+    let localPose: Pick<PlacePose, "x" | "y"> &
+      Partial<Pick<PlacePose, "w" | "h">> & { r?: number } = pose;
+    if (space === "world" && parentId !== null) {
+      const inverse = invertTransform(
+        nodeTransform(editor.session.snapshot().scene.nodes, parentId),
+      );
+      if (inverse.ok) {
+        const w = pose.w ?? editor.shape(type)?.defaults().pose.w ?? 160;
+        const h = pose.h ?? editor.shape(type)?.defaults().pose.h ?? 160;
+        const transformed = transformToPose(
+          composeTransforms(inverse.value, poseToTransform({ x: pose.x, y: pose.y, w, h, r: 0 })),
+          { w, h },
+        );
+        if (transformed.ok) {
+          localPose = type === "core.section" ? { ...transformed.value, r: 0 } : transformed.value;
+        }
+      }
+    }
+    const created = editor.execute(
+      "core.node.create",
+      {
+        type,
+        pose: localPose,
+        ...(source !== "keyboard" ? { exact: true } : {}),
+        ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
+      },
+      source,
+    );
+    if (!created.ok) {
+      reportProblem(created.problem);
+      return created;
+    }
+    const createdId = created.value.affected[0];
+    if (type === "core.text" && !dragged) {
+      newAutoText = createdId ?? null;
+    }
+    if (!(type === "core.sticky" && keepPlacing.read()) && editor.view().tool !== PHONE_TOOL) {
+      editor.execute("core.tool.set", { tool: selectTool() }, "host");
+    }
+    if (created.value.receipt) {
+      void created.value.receipt.settled.then((settled) => {
+        if (!settled.ok) {
+          reportProblem(settled.problem);
+          return;
+        }
+        if (type === "core.section" && createdId !== undefined) {
+          const selected = editor.view().selection;
+          if (!focusTargetsDisposed && selected.length === 1 && selected[0] === createdId) {
+            editor.execute(EDIT_TEXT_ID, createdId, "host");
+          }
+        }
+      });
+    }
+    if (type !== "core.section" && createdId !== undefined) {
+      editor.execute(EDIT_TEXT_ID, createdId, "host");
+    }
+    return created;
+  };
   const editing = createCanvasEditing(
     writable,
     (id) => {
+      if (editor.view().tool === TEXT_TOOL_ID) {
+        editor.execute("core.tool.set", { tool: selectTool() }, "host");
+      }
       editor.execute(EDIT_TEXT_ID, id, "host");
     },
     {
-      createText: (pose, autoWidth) => {
-        const created = editor.execute("core.node.create", { type: "core.text", pose }, "toolbar");
-        if (!created.ok) return null;
-        const [id] = editor.view().selection;
-        newAutoText = autoWidth ? (id ?? null) : null;
-        return id ?? null;
+      placeNode: (type, pose, dragged) => {
+        placeNode(type, pose, dragged, "toolbar");
       },
     },
   );
@@ -185,9 +309,13 @@ function createInstance(
     plugins: [
       phone.plugin,
       editing.plugin,
-      chromeTools((id, input, source) => {
-        editor.execute(id, input, source);
-      }, connector.tool),
+      chromeTools(
+        (id, input, source) => {
+          editor.execute(id, input, source);
+        },
+        connector.tool,
+        penPreferences.read,
+      ),
       ...plugins,
     ],
     newId,
@@ -205,15 +333,38 @@ function createInstance(
   const stopGrid = gridPreferences?.subscribe(() => {
     editor.setGrid(gridPreferences.read());
   });
+  const stopKeepPlacingView = editor.subscribeView(() => {
+    if (editor.view().tool !== placeToolId("core.sticky") && phone.read().mode !== "sticky") {
+      keepPlacing.set(false);
+    }
+  });
+  const stopKeepPlacingPhone = phone.subscribe(() => {
+    if (editor.view().tool !== placeToolId("core.sticky") && phone.read().mode !== "sticky") {
+      keepPlacing.set(false);
+    }
+  });
   return {
     editor,
     setGrid: (grid) => {
       if (gridPreferences) gridPreferences.set(grid);
       else editor.setGrid(grid);
     },
-    ...(stopGrid ? { stopGrid } : {}),
+    stopGrid: () => {
+      stopGrid?.();
+      stopKeepPlacingView();
+      stopKeepPlacingPhone();
+    },
     attribution: createChangeAttributionStore(editor),
     phone,
+    penPreferences,
+    keepPlacing,
+    subscribeProblem: (listener) => {
+      problemListeners.add(listener);
+      return () => {
+        problemListeners.delete(listener);
+      };
+    },
+    placeNode,
     connector,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
@@ -352,6 +503,10 @@ export function BoardProvider(
             setGrid: active.setGrid,
             attribution: active.attribution,
             phone: active.phone,
+            penPreferences: active.penPreferences,
+            keepPlacing: active.keepPlacing,
+            subscribeProblem: active.subscribeProblem,
+            placeNode: active.placeNode,
             connector: active.connector,
             selectTool,
             shapeStore: active.shapeStore,

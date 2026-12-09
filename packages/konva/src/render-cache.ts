@@ -1,8 +1,9 @@
 import type { Preview, ShapeDefinition, ShapePainter } from "@blanco/editor";
-import type { Scene } from "@blanco/model";
+import type { Id, Scene } from "@blanco/model";
 import { createSceneIndex, type SceneIndex } from "./scene-index";
 import {
   buildRenderModel,
+  mergePreview,
   renderPlanFromModel,
   type RenderItem,
   type RenderModel,
@@ -38,6 +39,7 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
   let types: readonly string[] = [];
   let shapes: readonly (ShapeDefinition | undefined)[] = [];
   let painters: readonly (ShapePainter | undefined)[] = [];
+  let indexedOverrides: readonly Id[] = [];
   let buildCount = 0;
   let disposed = false;
 
@@ -54,16 +56,33 @@ export function createRenderCache(options: RenderCacheOptions): RenderCache {
     index,
     prepare(nextScene, nextSeq, nextPreview) {
       if (disposed) throw new Error("Render cache is disposed");
-      if (
-        model !== null &&
-        nextScene === scene &&
-        nextSeq === seq &&
-        nextPreview === preview &&
-        !registrationsChanged()
-      )
-        return model;
+      const regsChanged = model !== null && registrationsChanged();
+      const sceneChanged = model === null || nextScene !== scene || nextSeq !== seq || regsChanged;
+      if (model !== null && !sceneChanged && nextPreview === preview) return model;
       const nextModel = buildRenderModel({ scene: nextScene, preview: nextPreview });
-      index.update(nextModel.scene);
+      const sceneNodeIds = new Set(nextScene.nodes.map((n) => n.id));
+      const sceneEdgeIds = new Set(nextScene.edges.map((e) => e.id));
+      const overrideNodes = nextPreview
+        ? nextPreview.nodes.filter((n) => sceneNodeIds.has(n.id))
+        : [];
+      const overrideEdges = nextPreview
+        ? nextPreview.edges.filter((e) => sceneEdgeIds.has(e.id))
+        : [];
+      const nextOverrides: Id[] = [
+        ...overrideNodes.map((n) => n.id),
+        ...overrideEdges.map((e) => e.id),
+      ];
+      const sceneToIndex =
+        nextOverrides.length === 0
+          ? nextScene
+          : mergePreview(nextScene, { nodes: overrideNodes, edges: overrideEdges });
+      if (sceneChanged) {
+        index.update(sceneToIndex);
+      } else {
+        const affected = [...new Set([...indexedOverrides, ...nextOverrides])];
+        if (affected.length > 0) index.update(sceneToIndex, affected);
+      }
+      indexedOverrides = nextOverrides;
       model = nextModel;
       scene = nextScene;
       seq = nextSeq;

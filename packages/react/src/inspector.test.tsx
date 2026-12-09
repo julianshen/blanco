@@ -262,13 +262,68 @@ it("RV25-08: unknown placeholder shows full raw node", () => {
 });
 
 it("RV25-14: empty numeric prop does not submit zero", () => {
-  const node = makeNode("f1", { type: "core.freehand", props: { width: 2 } });
-  const { submitSpy } = renderInspector([node]);
-  const input = screen.getByLabelText<HTMLInputElement>("width");
+  const node = makeNode("w1", { type: "vendor.test.widget", props: { count: 2 } });
+  const widgetPlugin: Plugin = {
+    manifest: {
+      id: "vendor.test",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: ["vendor.test.widget"],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate(registry) {
+      return registry.registerShape({
+        type: "vendor.test.widget",
+        v: 1,
+        defaults: () => ({
+          pose: { x: 0, y: 0, w: 100, h: 50, r: 0 },
+          props: { count: 2 },
+          texts: {},
+        }),
+        validate: () => [],
+        migrateOne: (n) => ({ ok: true, value: n }),
+        geometry: {
+          bounds: (n) => ({ x: 0, y: 0, w: n.pose.w, h: n.pose.h, r: 0 }),
+          hitTest: () => false,
+          ports: () => [],
+        },
+        accessibleName: () => "Widget",
+        fieldAccess: () => "writable",
+      });
+    },
+  };
+  const fake = createFakeSession({ scene: makeScene([node]), role: "editor" });
+  const submitSpy = vi.spyOn(fake.session, "submit");
+  render(
+    <BoardProvider session={fake.session} plugins={[widgetPlugin]} role="editor">
+      <SelectOnMount id={node.id} />
+      <Board.Inspector />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByText("select"));
+  const input = screen.getByLabelText<HTMLInputElement>("count");
   fireEvent.change(input, { target: { value: "" } });
   fireEvent.blur(input);
   expect(submitSpy).not.toHaveBeenCalled();
   expect(screen.getByRole("status").textContent).toMatch(/invalid/i);
+});
+
+it("TASK-137 P20: freehand inspector offers Thin/Medium/Thick widths and colour picker", () => {
+  const node = makeNode("f1", {
+    type: "core.freehand",
+    props: { points: [0, 0, 10, 10], width: 2 },
+  });
+  const { submitSpy } = renderInspector([node]);
+  expect(screen.queryByLabelText("width")).toBeNull();
+  const widths = screen.getByRole("group", { name: "Pen width" });
+  expect(within(widths).getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  fireEvent.click(within(widths).getByRole("button", { name: "Thick" }));
+  expect(submitSpy).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("group", { name: "stroke colour" })).toBeTruthy();
 });
 
 it("RV25-03: pose submit rejection is surfaced", () => {

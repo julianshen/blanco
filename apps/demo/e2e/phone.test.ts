@@ -168,6 +168,7 @@ test("product p8: a resized visual viewport leaves the same focused field and Do
     .getByRole("dialog", { name: "More tools" })
     .getByRole("button", { name: "Text", exact: true })
     .tap();
+  await page.touchscreen.tap(180, 300);
   const sheet = page.getByRole("dialog");
   const title = sheet.getByRole("heading");
   const field = sheet.getByRole("textbox", { name: "body", exact: true });
@@ -253,6 +254,7 @@ test("K13: typing into a new phone text block fits its selection box", async ({ 
     .getByRole("dialog", { name: "More tools" })
     .getByRole("button", { name: "Text", exact: true })
     .tap();
+  await page.touchscreen.tap(180, 300);
   const sheet = page.getByRole("dialog");
   const body = sheet.getByRole("textbox", { name: "body", exact: true });
   await expect(body).toBeFocused();

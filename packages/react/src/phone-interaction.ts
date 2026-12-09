@@ -4,12 +4,22 @@ import {
   invertTransform,
   screenToWorld,
   snapGridPose,
+  thinPolyline,
   worldToScreen,
 } from "@blanco/geometry";
-import type { Endpoint, Id, Point, Problem, SceneNode } from "@blanco/model";
+import {
+  UNTITLED_SECTION,
+  type Endpoint,
+  type Id,
+  type Point,
+  type Problem,
+  type SceneNode,
+} from "@blanco/model";
 import { size } from "@blanco/theme";
 import { fitCreatedText } from "./canvas-editing";
 import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
+import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
+import type { PlaceableType } from "./place-tool";
 import {
   connectorNodePick,
   connectorPick,
@@ -23,7 +33,8 @@ import {
 } from "./phone-geometry";
 
 export const PHONE_TOOL = "blanco.phone.select";
-export type PhoneMode = "select" | "pan" | "multiple" | "connect" | "sticky" | "pen" | "plugin";
+export type PhoneMode =
+  "select" | "pan" | "multiple" | "connect" | "sticky" | "place" | "pen" | "plugin";
 export type SheetHeight = "closed" | "peek" | "half" | "full";
 export type PhoneMenu =
   "more" | "arrange" | "move" | "ports" | "selection" | "frames" | "connect-targets";
@@ -36,6 +47,7 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly pluginLabel: string;
+  readonly placeType: PlaceableType | null;
   readonly menu: PhoneMenu | null;
   readonly source: ConnectorPick | null;
   readonly ports: readonly PhonePort[];
@@ -71,6 +83,7 @@ export interface PhoneInteraction {
   details(id: Id): void;
   close(): void;
   mode(next: PhoneMode): void;
+  armPlace(type: PlaceableType): void;
   activatePlugin(tool: string, label: string): void;
   choosePort(end: Endpoint): void;
   chooseConnectionTarget(node: SceneNode): void;
@@ -89,6 +102,8 @@ export interface PhoneInteraction {
 export function createPhoneInteraction(
   getEditor: () => Editor,
   canWrite: () => boolean,
+  getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
+  isKeepPlacing: () => boolean = () => false,
 ): PhoneInteraction {
   let state: PhoneState = {
     mode: "select",
@@ -98,6 +113,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     pluginLabel: "",
+    placeType: null,
     menu: null,
     source: null,
     ports: [],
@@ -107,7 +123,12 @@ export function createPhoneInteraction(
   let newAutoText: Id | null = null;
   const listeners = new Set<() => void>();
   let gesture: Gesture | null = null;
-  let ink: { readonly node: SceneNode; readonly points: Point[] } | null = null;
+  let ink: {
+    readonly node: SceneNode;
+    readonly points: Point[];
+    readonly flatPoints: number[];
+    readonly style: PenStyle;
+  } | null = null;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
@@ -139,6 +160,25 @@ export function createPhoneInteraction(
     }
     update({
       mode: next,
+      sheet: "closed",
+      focusText: false,
+      editingSticky: false,
+      placeType: next === "sticky" ? "core.sticky" : null,
+      menu: null,
+      source: null,
+      ports: [],
+      message: "",
+      connection: null,
+    });
+  };
+  const armPlace = (type: PlaceableType): void => {
+    cancel();
+    if (state.mode === "plugin") {
+      getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
+    }
+    update({
+      mode: type === "core.sticky" ? "sticky" : "place",
+      placeType: type,
       sheet: "closed",
       focusText: false,
       editingSticky: false,
@@ -257,14 +297,23 @@ export function createPhoneInteraction(
     const point = applyTransform(inverse.value, world);
     const result = editor.execute(
       "core.node.create",
-      { type, pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 } },
+      {
+        type,
+        pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
+        exact: true,
+        ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
+      },
       "touch",
     );
     if (!result.ok) {
       report(result.problem);
       return;
     }
-    if (state.mode === "sticky") mode("select");
+    if (
+      (state.mode === "sticky" || state.mode === "place") &&
+      !(type === "core.sticky" && isKeepPlacing())
+    )
+      mode("select");
     const id = editor.view().selection[0];
     if (id) {
       inspect(id, focusText);
@@ -287,7 +336,15 @@ export function createPhoneInteraction(
   };
   const tap = (id: Id | undefined, point: Point): void => {
     if (state.mode === "sticky") createAt("core.sticky", point, true);
-    else if (state.mode === "multiple") {
+    else if (state.mode === "place" && state.placeType) {
+      if (state.placeType === "core.text" && id !== undefined) {
+        mode("select");
+        if (canWrite()) inspect(id, true);
+        else select(id);
+      } else {
+        createAt(state.placeType, point, true);
+      }
+    } else if (state.mode === "multiple") {
       if (id) toggle(id);
     } else if (state.mode === "select") {
       const { nodes, edges } = getEditor().session.snapshot().scene;
@@ -345,7 +402,7 @@ export function createPhoneInteraction(
   };
   const inkPoint = (context: ToolContext, world: Point): void => {
     if (!ink) return;
-    const { node, points } = ink;
+    const { node, points, flatPoints } = ink;
     const inverse = invertTransform(
       nodeTransform(context.session.snapshot().scene.nodes, node.parentId),
     );
@@ -354,23 +411,30 @@ export function createPhoneInteraction(
     const previous = points.at(-1);
     if (previous?.x === point.x && previous.y === point.y) return;
     points.push(point);
+    flatPoints.push(point.x, point.y);
     context.setPreview({
-      nodes: [{ ...node, props: { ...node.props, points: points.flatMap(({ x, y }) => [x, y]) } }],
+      nodes: [node],
       edges: [],
     });
   };
   const finishInk = (context: ToolContext, world: Point): void => {
     inkPoint(context, world);
-    const points = ink?.points;
+    const activeInk = ink;
+    const points = activeInk?.points;
     const first = points?.[0];
     cancel();
-    if (!points || !first || points.length < 2 || !canWrite()) return;
+    if (!activeInk || !points || !first || points.length < 1 || !canWrite()) return;
+    const thinned = points.length === 1 ? points : thinPolyline(points);
     const result = getEditor().execute(
       "core.node.create",
       {
         type: "core.freehand",
         pose: { x: first.x, y: first.y },
-        props: { points: points.flatMap(({ x, y }) => [x - first.x, y - first.y]) },
+        props: {
+          points: thinned.flatMap(({ x, y }) => [x - first.x, y - first.y]),
+          width: activeInk.style.width,
+          stroke: activeInk.style.stroke,
+        },
       },
       "touch",
     );
@@ -424,9 +488,18 @@ export function createPhoneInteraction(
           if (state.mode === "pen") {
             const shape = context.shape("core.freehand");
             if (shape && canWrite()) {
+              const style = getPenStyle();
+              const flatPoints: number[] = [];
+              const defaults = shape.defaults();
               ink = {
                 node: {
-                  ...shape.defaults(),
+                  ...defaults,
+                  props: {
+                    ...defaults.props,
+                    points: flatPoints,
+                    width: style.width,
+                    stroke: style.stroke,
+                  },
                   id: context.newId(),
                   type: shape.type,
                   v: shape.v,
@@ -435,6 +508,8 @@ export function createPhoneInteraction(
                   assetIds: [],
                 },
                 points: [],
+                flatPoints,
+                style,
               };
               inkPoint(context, pointer.world);
             }
@@ -506,6 +581,7 @@ export function createPhoneInteraction(
     },
     close,
     mode,
+    armPlace,
     activatePlugin(tool, label) {
       const result = getEditor().execute("core.tool.set", { tool }, "touch");
       if (!result.ok) report(result.problem);

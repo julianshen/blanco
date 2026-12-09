@@ -29,6 +29,7 @@ test("N13: Enter commits a section title without a trailing newline", async ({ p
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(1);
   const editor = page.getByRole("textbox", { name: "Edit text" });
   await expect(editor).toBeVisible();
@@ -62,6 +63,7 @@ test("TASK-131: Escape commits the default section title and one undo removes th
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(1);
   const editor = page.getByRole("textbox", { name: "Edit text" });
   await expect(editor).toBeFocused();
@@ -83,6 +85,7 @@ test("R-29 §3.3: editing preserves the painted frame title's text rectangle", a
     .getByRole("button", { name: "More", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Section", exact: true }).click();
+  await page.keyboard.press("Enter");
   const field = page.getByRole("textbox", { name: "Edit text" });
   await expect(field).toBeFocused();
   const box = await field.boundingBox();
@@ -141,6 +144,7 @@ test.describe("390 px phone", () => {
     await openBlank(page);
     await page.getByRole("button", { name: "More", exact: true }).tap();
     await page.getByRole("button", { name: "Section", exact: true }).tap();
+    await page.touchscreen.tap(195, 360);
     // Read the public Konva drawing tree. Absolute scale includes both the camera and the
     // title group's compensating transform, so this measures screen units.
     const dimensions = () =>

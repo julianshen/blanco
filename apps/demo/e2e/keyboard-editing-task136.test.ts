@@ -195,6 +195,7 @@ test("N9: Sticky toolbar insert opens editor immediately and typing never fires 
 }, info) => {
   await loadBoard(page);
   await page.getByRole("button", { name: /Sticky note/ }).click();
+  await page.keyboard.press("Enter");
   const editor = page.getByRole("textbox", { name: "Edit text" });
   await expect(editor).toBeVisible();
   await expect(editor).toBeFocused();

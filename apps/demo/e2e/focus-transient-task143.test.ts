@@ -45,6 +45,9 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   // Shapes -> Rectangle returns focus to canvas; ArrowRight nudges; Delete deletes
   await page.getByRole("button", { name: /Shapes/ }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await expect(canvas(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(3);
@@ -72,6 +75,9 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   await shapesBtn.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Rectangle", exact: true }).press("Enter");
+  await expect(canvas(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(3);

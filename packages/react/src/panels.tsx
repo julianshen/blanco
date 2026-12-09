@@ -41,6 +41,8 @@ import {
   type FillProperty,
 } from "./color-picker";
 import type { PanelProps, PresentationRegistry } from "./contracts";
+import { DEFAULT_PEN_STYLE } from "./pen-options";
+import { PenWidthControl } from "./pen-panel";
 
 interface PanelDef {
   readonly id: string;
@@ -699,7 +701,15 @@ function ColorField({
     <div style={labelStyle}>
       <span>{propKey === "color" ? "Colour" : propKey === "stroke" ? "Stroke" : "Fill"}</span>
       <ColorPicker
-        kind={propKey === "color" ? "sticky" : propKey === "stroke" ? "stroke" : "shape"}
+        kind={
+          propKey === "color"
+            ? "sticky"
+            : node.type === "core.freehand"
+              ? "pen"
+              : propKey === "stroke"
+                ? "stroke"
+                : "shape"
+        }
         current={value}
         pattern={styleValue(node, "fillPattern")}
         opacity={styleValue(node, "fillOpacity")}
@@ -909,10 +919,48 @@ function DefaultInspector({
                     deletedLabel={retained?.field === `text:${tk}` ? deletedLabel : undefined}
                   />
                 ))}
+                {node.type === "core.freehand" && (
+                  <>
+                    <div style={labelStyle}>
+                      <span>Width</span>
+                      <PenWidthControl
+                        value={
+                          typeof node.props["width"] === "number"
+                            ? node.props["width"]
+                            : DEFAULT_PEN_STYLE.width
+                        }
+                        disabled={!nodeWritable || shape.fieldAccess(["width"]) !== "writable"}
+                        onChange={(width) => {
+                          editor.execute(
+                            "core.field.set",
+                            { target: "node", id: node.id, path: ["width"], value: width },
+                            "host",
+                          );
+                        }}
+                      />
+                    </div>
+                    <ColorField
+                      editor={editor}
+                      node={node}
+                      propKey="stroke"
+                      value={
+                        typeof node.props["stroke"] === "string" || node.props["stroke"] === null
+                          ? node.props["stroke"]
+                          : DEFAULT_PEN_STYLE.stroke
+                      }
+                      writable={nodeWritable && shape.fieldAccess(["stroke"]) === "writable"}
+                      deletedLabel={retained?.field === "prop:stroke" ? deletedLabel : undefined}
+                    />
+                  </>
+                )}
                 {Object.entries(node.props).map(([k, v]) => {
                   if ((k === "fillPattern" || k === "fillOpacity") && closedShape(node))
                     return null;
-                  if (node.type === "core.freehand" && k === "points") return null;
+                  if (
+                    node.type === "core.freehand" &&
+                    (k === "points" || k === "width" || k === "stroke")
+                  )
+                    return null;
                   const access = shape.fieldAccess([k]);
                   const propLabel = k.charAt(0).toUpperCase() + k.slice(1);
                   if (node.type === "core.text" && k === "align") {

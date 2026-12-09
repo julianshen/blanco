@@ -52,6 +52,8 @@ import {
 } from "react";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
+import { ColorPicker, colorChoice } from "./color-picker";
+import { PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
@@ -202,6 +204,14 @@ function PhoneToolButton({
   );
 }
 
+const PLACE_HINTS: Readonly<Record<string, string>> = {
+  "core.sticky": "Tap to place a sticky",
+  "core.text": "Tap to place text",
+  "core.rect": "Tap to place a rectangle",
+  "core.ellipse": "Tap to place an ellipse",
+  "core.diamond": "Tap to place a diamond",
+  "core.section": "Tap to place a section",
+};
 const titles: Readonly<Record<PhoneMenu, string>> = {
   more: "More tools",
   selection: "Selection actions",
@@ -308,7 +318,6 @@ function PhoneMenuSheet({
   availability,
   moreAvailability,
   canvasTools,
-  create,
   run,
   focusBoard,
   insertActions,
@@ -325,7 +334,6 @@ function PhoneMenuSheet({
   readonly availability: PhoneAvailability | undefined;
   readonly moreAvailability: MoreAvailability | undefined;
   readonly canvasTools: boolean;
-  readonly create: (type: string) => void;
   readonly run: (id: string, input: JsonValue, message?: string) => boolean;
   readonly focusBoard: () => void;
   readonly insertActions: ReactNode;
@@ -393,7 +401,8 @@ function PhoneMenuSheet({
                       label="Text"
                       reason={writeReason}
                       onClick={() => {
-                        create("core.text");
+                        phone.armPlace("core.text");
+                        focusBoard();
                       }}
                     />
                     {writeReason ? (
@@ -422,7 +431,8 @@ function PhoneMenuSheet({
                               icon={icon}
                               label={label}
                               onClick={() => {
-                                create(type);
+                                phone.armPlace(type);
+                                focusBoard();
                               }}
                             />
                           ))}
@@ -460,7 +470,8 @@ function PhoneMenuSheet({
                       label="Section"
                       reason={writeReason}
                       onClick={() => {
-                        create("core.section");
+                        phone.armPlace("core.section");
+                        focusBoard();
                       }}
                     />
                   </>
@@ -796,7 +807,16 @@ function PhoneTools({
   phonePluginTools = [],
   followSelection,
 }: PhoneToolbarProps): ReactNode {
-  const { editor, phone } = useBoardContext();
+  const { editor, phone, penPreferences, keepPlacing } = useBoardContext();
+  const keepPlacingActive = useSyncExternalStore(
+    useCallback((listener) => keepPlacing.subscribe(listener), [keepPlacing]),
+    keepPlacing.read,
+  );
+  const penStyle = useSyncExternalStore(
+    useCallback((listener) => penPreferences.subscribe(listener), [penPreferences]),
+    penPreferences.read,
+  );
+  const [penColorOpen, setPenColorOpen] = useState(false);
   const notify = useNotify();
   const { state: search } = useSearchState();
   const sections = useSections();
@@ -857,9 +877,6 @@ function PhoneTools({
     });
     return true;
   };
-  const create = (type: string): void => {
-    phone.create(type, stage());
-  };
   const selection = selectionIds[0];
   useEffect(() => {
     if (
@@ -917,7 +934,54 @@ function PhoneTools({
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
-          <Button className="blanco-phone-primary" onClick={leaveTool}>
+          {state.mode === "pen" && (
+            <>
+              <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
+              <Button
+                variant="ghost"
+                aria-label="Pen colour"
+                aria-expanded={penColorOpen}
+                onClick={() => {
+                  setPenColorOpen((open) => !open);
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: "inline-block",
+                    width: size.space["4"],
+                    height: size.space["4"],
+                    borderRadius: "50%",
+                    background: colorChoice(penStyle.stroke).sample,
+                    border: `${String(size.space["1"] / 4)}px solid currentColor`,
+                  }}
+                />
+                Colour
+              </Button>
+              {penColorOpen && (
+                <div className="blanco-pen-panel" role="region" aria-label="Pen colour options">
+                  <ColorPicker
+                    kind="pen"
+                    current={penStyle.stroke}
+                    supportsCustom={false}
+                    apply={(_field, choice) => {
+                      if (typeof choice === "string") {
+                        penPreferences.setStroke(choice);
+                        setPenColorOpen(false);
+                      }
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          <Button
+            className="blanco-phone-primary"
+            onClick={() => {
+              setPenColorOpen(false);
+              leaveTool();
+            }}
+          >
             Done
           </Button>
         </div>
@@ -1062,10 +1126,25 @@ function PhoneTools({
               <Icon icon={Ellipsis} /> More
             </button>
           </div>
-          {state.mode === "sticky" && (
-            <span className="blanco-phone-tool-hint" role="status">
-              Tap to place a sticky
-            </span>
+          {(state.mode === "sticky" || (state.mode === "place" && state.placeType)) && (
+            <div className="blanco-phone-tool-hint" role="region" aria-label="Placement options">
+              <span role="status">
+                {PLACE_HINTS[state.placeType ?? "core.sticky"] ?? "Tap to place"}
+              </span>
+              {state.mode === "sticky" && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={keepPlacingActive}
+                  style={{ minWidth: 44, minHeight: 44 }}
+                  onClick={() => {
+                    keepPlacing.set(!keepPlacingActive);
+                  }}
+                >
+                  Keep placing
+                </button>
+              )}
+            </div>
           )}
           {selection && selectionBar && (
             <div className="blanco-phone-selection" role="toolbar" aria-label="Object actions">
@@ -1142,7 +1221,6 @@ function PhoneTools({
           availability={availability}
           moreAvailability={moreAvailability}
           canvasTools={canvasTools}
-          create={create}
           run={run}
           focusBoard={focusBoard}
           insertActions={insertActions}

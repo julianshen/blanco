@@ -407,6 +407,7 @@ them (product p13).
 | "Select multiple"                                              | Phone sheet                              | product p8  |
 | "Move to"                                                      | Kanban phone action                      | product p16 |
 | "Done"                                                         | Phone text editing                       | product p8  |
+| "Keep placing"                                                 | Sticky placement hint                    | proposed    |
 | "One sticky per line"                                          | Paste option                             | product p5  |
 | "Save editable file"                                           | Export                                   | product p6  |
 | "Too many unsent changes. Save an editable file to keep them." | Queue overflow                           | arch p25    |

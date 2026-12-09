@@ -27,6 +27,8 @@ test("D-05: split views share edits and isolate selection, camera, shortcuts and
     page.evaluate((side) => window.__blancoSplitViews?.get(side)?.(), side);
 
   await left.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(left.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const sticky = (await state("left"))?.scene.nodes[0];
   const initialRight = await state("right");

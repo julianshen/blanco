@@ -44,6 +44,7 @@ test("D-03: saves a sticky while offline and reopens it in a new tab", async ({
   const url = page.url();
   await context.setOffline(true);
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);

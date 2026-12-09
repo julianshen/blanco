@@ -38,6 +38,7 @@ test("M6: a section insert stays clear of the dock or the camera follows", async
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .press("Enter");
+  await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await state(page)).scene.nodes.some(({ type }) => type === "core.section"))
     .toBe(true);

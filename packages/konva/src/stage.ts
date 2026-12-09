@@ -403,9 +403,15 @@ export function createStage(
     const paintFailures: { readonly id: string; readonly error: unknown }[] = [];
     for (const item of plan) {
       const record = index.get(item.id);
-      if (!record) continue;
-      const layer = previewIds.has(item.id) ? overlay : shapes;
-      if (record.kind === "node") {
+      const isPreview = previewIds.has(item.id);
+      const node =
+        record?.kind === "node"
+          ? record.node
+          : item.kind === "node" && isPreview
+            ? model.nodesById.get(item.id)
+            : undefined;
+      const layer = isPreview ? overlay : shapes;
+      if (node) {
         const [a, b, , , x, y] = item.world;
         const group = new Konva.Group({
           x,
@@ -414,11 +420,10 @@ export function createStage(
           listening: false,
         });
         const detail = item.detail;
-        const customPainter =
-          detail !== "placeholder" ? editor.painter(record.node.type) : undefined;
+        const customPainter = detail !== "placeholder" ? editor.painter(node.type) : undefined;
         if (customPainter && detail !== "placeholder") {
           try {
-            const items = customPainter(record.node, detail);
+            const items = customPainter(node, detail);
             for (const paintItem of items) {
               if (paintItem.kind === "image") {
                 const entry = ensureAsset(paintItem.assetId);
@@ -452,51 +457,44 @@ export function createStage(
             }
           } catch (error) {
             group.destroyChildren();
-            paint(group, nodePaint(record.node, "placeholder"));
-            if (!reportedPainters.has(record.node.id)) {
-              reportedPainters.add(record.node.id);
-              paintFailures.push({ id: record.node.id, error });
+            paint(group, nodePaint(node, "placeholder"));
+            if (!reportedPainters.has(node.id)) {
+              reportedPainters.add(node.id);
+              paintFailures.push({ id: node.id, error });
             }
           }
-        } else if (record.node.type === "core.image" && item.detail !== "placeholder") {
+        } else if (node.type === "core.image" && item.detail !== "placeholder") {
           const assetId =
-            typeof record.node.props["assetId"] === "string"
-              ? record.node.props["assetId"]
-              : record.node.assetIds[0];
+            typeof node.props["assetId"] === "string" ? node.props["assetId"] : node.assetIds[0];
           const entry = assetId ? ensureAsset(assetId) : undefined;
           if (entry?.status === "ready") {
             group.add(
               new Konva.Image({
                 image: entry.image,
-                width: record.node.pose.w,
-                height: record.node.pose.h,
+                width: node.pose.w,
+                height: node.pose.h,
                 listening: false,
               }),
             );
           } else {
-            paint(group, nodePaint(record.node, "placeholder"));
+            paint(group, nodePaint(node, "placeholder"));
           }
         } else {
-          const id = record.node.createdBy;
+          const id = node.createdBy;
           const focus = view.focus;
           const editingBody =
             focus !== null &&
             "nodeId" in focus &&
-            focus.nodeId === record.node.id &&
+            focus.nodeId === node.id &&
             focus.field === "body" &&
             focus.partId === undefined;
           paint(
             group,
-            nodePaint(
-              record.node,
-              item.detail,
-              id ? options.creatorName?.(id) : undefined,
-              editingBody,
-            ),
+            nodePaint(node, item.detail, id ? options.creatorName?.(id) : undefined, editingBody),
           );
         }
         layer.add(group);
-      } else if (record.edge.id !== endpointPreview?.edge.id)
+      } else if (record?.kind === "edge" && record.edge.id !== endpointPreview?.edge.id)
         paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
     }
     if (preview?.dropTarget) {

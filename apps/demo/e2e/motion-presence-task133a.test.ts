@@ -30,6 +30,7 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
 
   // Create a sticky, pan away, and verify normal-motion camera jump glides (~280ms) before settling
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
 
   const stage = page.getByRole("region", { name: "Whiteboard", exact: true });

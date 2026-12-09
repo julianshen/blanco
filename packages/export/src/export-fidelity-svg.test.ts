@@ -204,6 +204,21 @@ describe("TASK-128: export fidelity for all core shapes", () => {
     expect(result.value.svg).toContain('stroke-linejoin="round"');
   });
 
+  it("TASK-137: exports core.freehand with custom stroke colour token", () => {
+    const freehand = makeNode("pen-2", "core.freehand", {
+      props: { points: [0, 0, 40, 20], width: 4, stroke: "accent.blue" },
+    });
+    const result = exportSvg({
+      scene: makeScene([freehand]),
+      shape: shapeLookup,
+      scope: { kind: "board" },
+      fallback: "placeholder",
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.svg).toContain(`stroke="${colorValue("accent.blue")}"`);
+  });
+
   it("reports unknown plugin types as missing without exposing raw IDs in SVG output", () => {
     const unknown = makeNode("secret-uuid-1234", "outside.widget", {
       texts: { title: "Roadmap Card" },

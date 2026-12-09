@@ -1,7 +1,6 @@
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
-import { freeInsertPose } from "@blanco/editor";
-import { applyTransform, invertTransform } from "@blanco/geometry";
+import { applyTransform, invertTransform, thinPolyline } from "@blanco/geometry";
 import type {
   CommandSource,
   Editor,
@@ -10,9 +9,10 @@ import type {
   ToolDefinition,
   ToolPointer,
 } from "@blanco/editor";
-import { UNTITLED_SECTION, type JsonValue, type Point, type SceneNode } from "@blanco/model";
+import type { JsonValue, Point, SceneNode } from "@blanco/model";
 import type { Settlement } from "@blanco/session";
-import { TEXT_TOOL_ID } from "./canvas-editing";
+import { placeToolId, TEXT_TOOL_ID } from "./place-tool";
+import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
 
 const PAN = "blanco.chrome.pan";
 const PEN = "blanco.chrome.pen";
@@ -108,39 +108,26 @@ export function actionCommand(
     case "sticky":
     case "section":
     case "shape": {
-      const scene = editor.session.snapshot().scene;
-      const activeGroup = editor.view().groupPath.at(-1) ?? null;
       const type =
         action === "sticky" ? "core.sticky" : action === "section" ? "core.section" : shape;
-      const pose = editor.shape(type)?.defaults().pose ?? { w: 160, h: 160 };
-      const view = editor.view();
-      const viewport = editor.viewport() ?? { width: 0, height: 0 };
-      const centre = {
-        x: (viewport.width / 2 - view.camera.offsetX) / view.camera.zoom,
-        y: (viewport.height / 2 - view.camera.offsetY) / view.camera.zoom,
-      };
-      const placed = freeInsertPose(scene, {
-        parentId: activeGroup,
-        centre,
-        size: { w: pose.w, h: pose.h },
-      });
-      return {
-        id: "core.node.create",
-        input: {
-          type,
-          pose: { x: placed.x, y: placed.y },
-          ...(action === "section" ? { texts: { title: UNTITLED_SECTION } } : {}),
-        },
-      };
+      return { id: "core.tool.set", input: { tool: placeToolId(type) } };
     }
   }
 }
 
-function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
-  let stroke: { readonly node: SceneNode; readonly points: Point[] } | null = null;
+export function penTool(
+  execute: Parameters<typeof chromeTools>[0],
+  getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
+): ToolDefinition {
+  let stroke: {
+    readonly node: SceneNode;
+    readonly points: Point[];
+    readonly flatPoints: number[];
+    readonly style: PenStyle;
+  } | null = null;
   const append = (context: ToolContext, pointer: ToolPointer) => {
     if (!stroke) return;
-    const { node, points } = stroke;
+    const { node, points, flatPoints } = stroke;
     const inverse = invertTransform(
       nodeTransform(context.session.snapshot().scene.nodes, node.parentId),
     );
@@ -148,8 +135,9 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
     const last = points.at(-1);
     if (last?.x === point.x && last.y === point.y) return;
     points.push(point);
+    flatPoints.push(point.x, point.y);
     context.setPreview({
-      nodes: [{ ...node, props: { ...node.props, points: points.flatMap(({ x, y }) => [x, y]) } }],
+      nodes: [node],
       edges: [],
     });
   };
@@ -158,9 +146,18 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
     onPointerDown(context, pointer) {
       const definition = context.shape("core.freehand");
       if (!definition || (pointer.buttons & 1) === 0) return;
+      const style = getPenStyle();
+      const flatPoints: number[] = [];
+      const defaults = definition.defaults();
       stroke = {
         node: {
-          ...definition.defaults(),
+          ...defaults,
+          props: {
+            ...defaults.props,
+            points: flatPoints,
+            width: style.width,
+            stroke: style.stroke,
+          },
           id: context.newId(),
           type: definition.type,
           v: definition.v,
@@ -169,6 +166,8 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
           assetIds: [],
         },
         points: [],
+        flatPoints,
+        style,
       };
       append(context, pointer);
     },
@@ -179,14 +178,20 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
       const finished = stroke;
       stroke = null;
       const first = finished?.points[0];
-      if (!finished || !first || finished.points.length < 2) return;
+      if (!finished || !first || finished.points.length < 1) return;
+      const thinned =
+        finished.points.length === 1 ? finished.points : thinPolyline(finished.points);
       const { x, y } = first;
       execute(
         "core.node.create",
         {
           type: finished.node.type,
           pose: { x, y },
-          props: { points: finished.points.flatMap((point) => [point.x - x, point.y - y]) },
+          props: {
+            points: thinned.flatMap((point) => [point.x - x, point.y - y]),
+            width: finished.style.width,
+            stroke: finished.style.stroke,
+          },
         },
         "toolbar",
       );
@@ -202,6 +207,7 @@ function penTool(execute: Parameters<typeof chromeTools>[0]): ToolDefinition {
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
   connector: ToolDefinition,
+  getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
 ): Plugin {
   let grabbed: Point | null = null;
   const dragPan = (context: ToolContext, pointer: ToolPointer): void => {
@@ -244,7 +250,7 @@ export function chromeTools(
         first.value();
         return second;
       }
-      const third = registry.registerTool(penTool(execute));
+      const third = registry.registerTool(penTool(execute, getPenStyle));
       if (!third.ok) {
         second.value();
         first.value();

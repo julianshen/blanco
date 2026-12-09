@@ -286,6 +286,61 @@ export const chromeCss = `
 .blanco-save[data-state="warning"]::before { background: ${color["status.warning"]}; }
 .blanco-save[data-state="error"]::before { background: ${color["status.danger"]}; }
 .blanco-tool { position: relative; }
+.blanco-pen-panel {
+  position: absolute;
+  inset-block-end: calc(100% + var(--blanco-shell-gap));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: ${String(size.space["2"])}px;
+  padding: ${String(size.space["3"])}px;
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.lg)}px;
+  background: ${color["surface.panel"]};
+  box-shadow: ${shadow.float};
+  width: ${String(size["colourPicker.width"])}px;
+  z-index: 3;
+}
+.blanco-pen-widths {
+  display: flex;
+  gap: ${String(size.space["1"])}px;
+  flex-wrap: wrap;
+}
+.blanco-pen-widths button[aria-pressed="true"] {
+  background: ${color["action.primary"]};
+  color: ${color["text.onPrimary"]};
+}
+.blanco-place-hint {
+  position: absolute;
+  inset-block-end: calc(100% + var(--blanco-shell-gap));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: ${String(size.space["2"])}px;
+  padding: ${String(size.space["1"])}px ${String(size.space["3"])}px;
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.pill)}px;
+  background: ${color["surface.panel"]};
+  box-shadow: ${shadow.raised};
+  white-space: nowrap;
+  font-size: ${String(type.caption.size)}px;
+  z-index: 3;
+}
+.blanco-place-hint [role="switch"] {
+  min-height: ${String(size.space["6"])}px;
+  padding: ${String(size.space["1"] / 2)}px ${String(size.space["2"])}px;
+  border-radius: ${String(size.radius.pill)}px;
+  border: ${String(thin)}px solid ${color["border.default"]};
+  background: ${color["surface.panel"]};
+  color: ${color["text.primary"]};
+  cursor: pointer;
+}
+.blanco-place-hint [role="switch"][aria-checked="true"] {
+  background: ${color["action.primary"]};
+  color: ${color["text.onPrimary"]};
+  border-color: ${color["action.primary"]};
+}
 .blanco-root [data-blanco-stage]:focus-visible {
   outline: ${String(focus)}px solid ${color["focus.ring"]};
   outline-offset: ${String(focus)}px;
