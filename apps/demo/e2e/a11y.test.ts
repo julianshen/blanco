@@ -131,6 +131,7 @@ test("TASK-38 Q-04, Q-06, RV38-03: keyboard-only walk via real Tab with visible 
   // Real Tab sequence across header and toolbar tools to Sticky note
   await tabTo(page, page.getByRole("button", { name: "Sticky note", exact: true }));
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);

@@ -79,9 +79,9 @@ export function createPlaceTool(
   return {
     id: placeToolId(type),
     onPointerDown(context, pointer) {
-      drag = { start: pointer.world, moved: false, target: pointer.targets[0] };
-      if (type === "core.text" && pointer.targets[0] !== undefined)
-        context.setView({ selection: [pointer.targets[0]] });
+      const target = pointer.targets.find((id) => id !== "__place_ghost__");
+      drag = { start: pointer.world, moved: false, target };
+      if (type === "core.text" && target !== undefined) context.setView({ selection: [target] });
     },
     onPointerMove(context, pointer) {
       if (!drag) {
@@ -134,7 +134,7 @@ export function createPlaceTool(
       drag = null;
       context.setPreview(null);
       if (type === "core.text") {
-        const target = saved?.target ?? pointer.targets[0];
+        const target = saved?.target ?? pointer.targets.find((id) => id !== "__place_ghost__");
         if (target !== undefined) {
           if (writable()) openText(target);
           return;
