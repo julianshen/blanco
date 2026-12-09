@@ -506,3 +506,103 @@ it("TASK-140: stage draws preview-only edge on the overlay layer without an inde
     editor.dispose();
   }
 });
+
+it("TASK-140: shapes layer redraws when creatorName resolves without scene change", async () => {
+  installCanvas();
+  let author: string | undefined;
+  const fake = fakeSession(
+    scene([
+      node("s1", {
+        type: "core.sticky",
+        createdBy: "member-1",
+        pose: { x: 20, y: 20, w: 160, h: 160, r: 0 },
+        texts: { body: "Note" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const element = container();
+  const stage = createStage(element, editor, {
+    creatorName: (id) => (id === "member-1" ? author : undefined),
+  });
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    if (!shapesLayer) throw new Error("Missing shapes layer");
+    const drawSpy = vi.spyOn(shapesLayer, "draw");
+    author = "Yuki";
+    editor.execute("core.select.set", { ids: ["s1"] }, "host");
+    await settle();
+    expect(drawSpy).toHaveBeenCalled();
+    const texts = shapesLayer.find("Text").map((t) => (t instanceof Konva.Text ? t.text() : ""));
+    expect(texts).toContain("Yuki");
+  } finally {
+    stage.dispose();
+    editor.dispose();
+  }
+});
+
+it("TASK-140: shapes layer redraws when stickyBodyForLayout text changes", async () => {
+  installCanvas();
+  let draft = "Short";
+  const fake = fakeSession(
+    scene([
+      node("s1", {
+        type: "core.sticky",
+        pose: { x: 20, y: 20, w: 160, h: 160, r: 0 },
+        texts: { body: "Short" },
+      }),
+    ]),
+  );
+  const focusPlugin: Plugin = {
+    manifest: {
+      id: "test-focus",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: [],
+      commands: ["test-focus.set"],
+      requires: [],
+      optional: [],
+    },
+    activate(registry) {
+      const c = registry.registerCommand({
+        id: "test-focus.set",
+        describe: () => "Focus sticky body",
+        availability: () => ({ available: true }),
+        run(context, input) {
+          const select = Array.isArray((input as { select?: unknown }).select)
+            ? (input as { select: string[] }).select
+            : [];
+          context.setView({ selection: select, focus: { nodeId: "s1", field: "body" } });
+          return { ok: true, value: { affected: [] } };
+        },
+      });
+      return {
+        ok: true,
+        value: () => {
+          if (c.ok) c.value();
+        },
+      };
+    },
+  };
+  const editor = createEditor(fake.session, { plugins: [focusPlugin], newId: () => "id" });
+  expect(editor.execute("test-focus.set", {}, "host")).toMatchObject({ ok: true });
+  expect(editor.view().focus).toEqual({ nodeId: "s1", field: "body" });
+  const element = container();
+  const stage = createStage(element, editor, {
+    stickyBodyForLayout: (id) => (id === "s1" ? draft : undefined),
+  });
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    if (!shapesLayer) throw new Error("Missing shapes layer");
+    const drawSpy = vi.spyOn(shapesLayer, "draw");
+    draft = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7\nLine 8";
+    editor.execute("test-focus.set", { select: ["s1"] }, "host");
+    await settle();
+    expect(drawSpy).toHaveBeenCalled();
+  } finally {
+    stage.dispose();
+    editor.dispose();
+  }
+});

@@ -283,6 +283,8 @@ export function createStage(
     readonly previewInScene: ReadonlySet<Id>;
     readonly endpointId: Id | undefined;
     readonly focusBodyId: Id | undefined;
+    readonly focusBodyText: string | undefined;
+    readonly creatorKey: string;
     readonly assetGen: number;
     readonly regGen: number;
   }
@@ -433,6 +435,19 @@ export function createStage(
       focus !== null && "nodeId" in focus && focus.field === "body" && focus.partId === undefined
         ? focus.nodeId
         : undefined;
+    const focusBodyText =
+      focusBodyId !== undefined ? options.stickyBodyForLayout?.(focusBodyId) : undefined;
+    let creatorKey = "";
+    if (options.creatorName) {
+      const seen = new Set<string>();
+      for (const item of plan) {
+        if (previewIds.has(item.id)) continue;
+        const rec = index.get(item.id);
+        if (rec?.kind !== "node" || !rec.node.createdBy || seen.has(rec.node.createdBy)) continue;
+        seen.add(rec.node.createdBy);
+        creatorKey += `${rec.node.createdBy}=${options.creatorName(rec.node.createdBy) ?? ""};`;
+      }
+    }
     const nextShapes: ShapesState = {
       scene: snap.scene,
       seq: snap.seq,
@@ -443,6 +458,8 @@ export function createStage(
       previewInScene,
       endpointId: endpointPreview?.edge.id,
       focusBodyId,
+      focusBodyText,
+      creatorKey,
       assetGen,
       regGen,
     };
@@ -457,6 +474,8 @@ export function createStage(
       lastShapes.viewport.height === nextShapes.viewport.height &&
       lastShapes.endpointId === nextShapes.endpointId &&
       lastShapes.focusBodyId === nextShapes.focusBodyId &&
+      lastShapes.focusBodyText === nextShapes.focusBodyText &&
+      lastShapes.creatorKey === nextShapes.creatorKey &&
       lastShapes.assetGen === nextShapes.assetGen &&
       lastShapes.regGen === nextShapes.regGen &&
       sameSet(lastShapes.editing, nextShapes.editing) &&
