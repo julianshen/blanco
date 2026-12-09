@@ -44,9 +44,17 @@ the work of OpenCode and Antigravity needs.
 | TASK-140 | Export, performance, tests:<br>• PNG area limit and size warning (P23)<br>• 10k-board input cost (P8, after a GPU measurement)<br>• camera-timed tests and a shared projection helper                                                                                         | `export`, `konva`, e2e              | Antigravity | 2                         |
 | Later    | N15 connector routing; remote drag preview (needs the shared server)                                                                                                                                                                                                          | `editor`, `shared-client`           | —           | 3                         |
 
-Briefs: [TASK-136](TASK-136-camera-placement.md), [TASK-139](TASK-139-chrome-polish.md). The
-coordinator writes the phase 2 briefs when their agents are free, so the briefs start from the
-`main` of that time.
+Briefs: [TASK-136](TASK-136-camera-placement.md), [TASK-139](TASK-139-chrome-polish.md),
+[TASK-137](TASK-137-tools.md). The coordinator writes the other phase 2 briefs when their agents
+are free, so the briefs start from the `main` of that time.
+
+**Status (2026-12-09).**
+
+- TASK-139: merged in #7 (`3d146a4`).
+- TASK-136: OpenCode ran out of quota mid-task; Antigravity finished it. Merged in #8 (`5c3d89e`).
+- TASK-137: moved to Antigravity, because OpenCode is still out of quota. TASK-140 follows it, since
+  Antigravity works in one checkout.
+- TASK-138: Codex, after its quota resets on 10 Dec.
 
 ## Rules (same as round 1)
 

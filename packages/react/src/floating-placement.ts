@@ -512,10 +512,13 @@ export function useClearChipPlacement(
   visible: boolean,
   clearance: number,
   targetIds?: ReadonlySet<string>,
+  canReposition?: () => boolean,
 ): CSSProperties | undefined {
   const [style, setStyle] = useState<CSSProperties>();
   const targetIdsRef = useRef(targetIds);
   targetIdsRef.current = targetIds;
+  const canRepositionRef = useRef(canReposition);
+  canRepositionRef.current = canReposition;
   const measureRef = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     const element = chip.current;
@@ -556,14 +559,19 @@ export function useClearChipPlacement(
       );
     };
     measureRef.current = measure;
-    const disconnect = observePlacement(board, element, measure);
+    const maybeMeasure = () => {
+      if (canRepositionRef.current && !canRepositionRef.current()) return;
+      measure();
+    };
+    const disconnect = observePlacement(board, element, maybeMeasure);
     const stopScene = editor.session.subscribe(() => {
       index.update(editor.session.snapshot().scene);
-      measure();
+      maybeMeasure();
     });
     const stopView = editor.subscribeView(() => {
+      if (canRepositionRef.current && !canRepositionRef.current()) return;
       if (settleTimer !== undefined) clearTimeout(settleTimer);
-      settleTimer = setTimeout(measure, 80);
+      settleTimer = setTimeout(maybeMeasure, 80);
     });
     return () => {
       measureRef.current = undefined;

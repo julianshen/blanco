@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, useRef } from "react";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSceneIndex } from "@blanco/konva";
 import { collectRuleSet, type Editor } from "@blanco/editor";
@@ -144,5 +144,118 @@ describe("TASK-139 fix5 (1 & 2): match-adjacent candidates and persistent scene 
 
     rerender(createElement(Harness, { targetIds: new Set(["b"]) }));
     expect(shapeSpy.mock.calls.length).toBe(initialCalls);
+  });
+
+  it("stops repositioning on camera updates once canReposition returns false", () => {
+    vi.useFakeTimers();
+    try {
+      const a = makeNode("a", {
+        type: "core.sticky",
+        pose: { x: 340, y: 60, w: 120, h: 120, r: 0 },
+      });
+      const fake = createFakeSession({ scene: makeScene([a]) });
+      let camera = { zoom: 1, offsetX: 0, offsetY: 0 };
+      const viewListeners = new Set<() => void>();
+      const editor = {
+        shape,
+        session: fake.session,
+        view: () => ({ camera }),
+        subscribeView: (listener: () => void) => {
+          viewListeners.add(listener);
+          return () => {
+            viewListeners.delete(listener);
+          };
+        },
+      } as unknown as Editor;
+
+      let allowed = true;
+      let latestStyle: { left?: number; top?: number } | undefined;
+      function Harness() {
+        const rootRef = useRef<HTMLDivElement | null>(null);
+        const chipRef = useRef<HTMLDivElement | null>(null);
+        latestStyle = useClearChipPlacement(
+          chipRef,
+          rootRef,
+          editor,
+          true,
+          60,
+          new Set(["a"]),
+          () => allowed,
+        ) as { left?: number; top?: number } | undefined;
+        return createElement(
+          "div",
+          {
+            ref: (el: HTMLDivElement | null) => {
+              rootRef.current = el;
+              if (el) {
+                Object.defineProperty(el, "getBoundingClientRect", {
+                  configurable: true,
+                  value: () => ({
+                    x: 0,
+                    y: 0,
+                    left: 0,
+                    top: 0,
+                    width: 800,
+                    height: 600,
+                    right: 800,
+                    bottom: 600,
+                  }),
+                });
+              }
+            },
+          },
+          createElement("div", {
+            "data-blanco-stage": "",
+            ref: (el: HTMLDivElement | null) => {
+              if (el) {
+                Object.defineProperty(el, "getBoundingClientRect", {
+                  configurable: true,
+                  value: () => ({
+                    x: 0,
+                    y: 0,
+                    left: 0,
+                    top: 0,
+                    width: 800,
+                    height: 600,
+                    right: 800,
+                    bottom: 600,
+                  }),
+                });
+              }
+            },
+          }),
+          createElement("div", {
+            ref: (el: HTMLDivElement | null) => {
+              chipRef.current = el;
+              if (el) {
+                Object.defineProperty(el, "offsetWidth", { configurable: true, value: 100 });
+                Object.defineProperty(el, "offsetHeight", { configurable: true, value: 36 });
+              }
+            },
+          }),
+        );
+      }
+
+      render(createElement(Harness));
+
+      // Trigger initial placement with camera at (0, 0) where node `a` covers top-center (350, 60)
+      act(() => {
+        for (const listener of viewListeners) listener();
+        vi.advanceTimersByTime(100);
+      });
+      const settledStyle = latestStyle;
+      expect(settledStyle).toBeDefined();
+
+      // Now lock repositioning and pan so `a` moves away from top-center
+      allowed = false;
+      camera = { zoom: 1, offsetX: 0, offsetY: 200 };
+      act(() => {
+        for (const listener of viewListeners) listener();
+        vi.advanceTimersByTime(100);
+      });
+      expect(latestStyle).toEqual(settledStyle);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
