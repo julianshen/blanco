@@ -34,8 +34,14 @@ Agents are assigned when each phase starts, according to quota at that time.
 - **Theme values:** colours and sizes come only from `@blanco/theme` or the generated canvas metrics.
 - **Non-drag alternative (hard rule 12):** every new drag has one. For X-01 it is a nudge that respects the guides; for X-03 it is keyboard panning of the minimap viewport.
 
-## Open questions for the owner
+## Owner decisions (2026-12-10)
 
-- **X-01:** are guides on by default, as in Miro, or off, as Snap to grid is today (K-06)?
-- **X-02:** does the command palette also search board content, or only commands? Search already covers board content.
-- **X-09:** do links to other boards wait for a shared board list?
+- **X-01: alignment guides are on by default, following Miro.** The personal switch turns them
+  off. Snap to grid stays off by default (K-06). When both are on, guides win over the grid for
+  the axis they snap.
+- **X-02: the palette lists commands and tools only.** The last row is always "Search board for
+  '…'", which opens Search with the typed text. Board content keeps a single search surface, and
+  the palette never duplicates it. This was the coordinator's recommendation, accepted.
+- **X-09: links cover URLs, and sections or objects on the same board, in round 3.** Links to
+  other boards wait until there is a shared board list, because a local-only board has no stable
+  address another device can open. This was the coordinator's recommendation, accepted.
