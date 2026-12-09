@@ -92,6 +92,7 @@ for (const width of [1100, 1440]) {
       window.__blancoTest?.delayWrites();
     });
     await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+    await page.keyboard.press("Enter");
     await expect(save(page)).toHaveText("Saving…");
     await expect(save(page)).toHaveCount(1);
     await page.evaluate(() => {
@@ -227,6 +228,7 @@ test("R-27, product p7, Q-02, Q-04: shared header actions, save state and access
 
     wire.holdAcks();
     await owner.getByRole("button", { name: "Sticky note", exact: true }).click();
+    await owner.keyboard.press("Enter");
     await expect(save(owner)).toHaveText("Pending sync · 1 change");
     await expect(save(owner)).toHaveCount(1);
     await expect(header(owner).getByRole("status")).toHaveCount(1);

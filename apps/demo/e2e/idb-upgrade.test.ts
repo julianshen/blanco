@@ -53,6 +53,7 @@ test("TASK-46: version 1 tab switches to View only on versionchange and version 
   await expect(page1.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   await page1.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page1.keyboard.press("Enter");
   await expect
     .poll(() => page1.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);
@@ -69,6 +70,7 @@ test("TASK-46: version 1 tab switches to View only on versionchange and version 
   expect(await page2.evaluate(() => window.__blancoTest?.snapshot())).toEqual(oldSnapshot);
   await expect(page1.getByRole("button", { name: "Sticky note", exact: true })).toHaveCount(0);
   await page2.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page2.keyboard.press("Enter");
   await expect
     .poll(() => page2.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(2);

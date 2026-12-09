@@ -33,15 +33,21 @@ test("TASK-128: exported SVG and PNG match canvas pixels for section, transparen
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   // 2. Create a Sticky note inside the canvas
   await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   // 3. Create a Rectangle, set fill to None (transparent), and add a label
   await page.getByRole("button", { name: "Shapes" }).click();
   await page.getByRole("button", { name: "Rectangle" }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   const rectId = await page.evaluate(() => {
@@ -224,6 +230,8 @@ test("TASK-128: clicking a sticky overlapped by a section created after it selec
 
   // 1. Create a sticky note first
   await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   const stickyPose = await page.evaluate(() => {
@@ -240,6 +248,8 @@ test("TASK-128: clicking a sticky overlapped by a section created after it selec
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   await page.evaluate(

@@ -46,6 +46,7 @@ test("G-17: a dock insert steps aside from an object at the view centre", async 
     .getByRole("toolbar", { name: "Board tools" })
     .getByRole("button", { name: "Sticky note", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await nodes(page)).length).toBe(2);
   const inserted = (await nodes(page)).find(({ id }) => id !== seeded.id);
   expect(inserted).toBeDefined();
@@ -65,6 +66,7 @@ test("G-17: an insert on an empty board is centred on the view", async ({ page }
     .getByRole("toolbar", { name: "Board tools" })
     .getByRole("button", { name: "Sticky note", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await nodes(page)).length).toBe(1);
   const camera = await page.evaluate(() => window.__blancoTest!.camera());
   const centre = {
@@ -84,6 +86,7 @@ test("G-17 M1: duplicate at the right edge finds a visible spot beside the origi
     .getByRole("toolbar", { name: "Board tools" })
     .getByRole("button", { name: "Sticky note", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   const [sticky] = await nodes(page);
   if (!sticky) throw new Error("Missing sticky");
@@ -115,6 +118,7 @@ test("G-17: a new section is 480 × 320 with a visible canvas title", async ({ p
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
+  await page.keyboard.press("Enter");
   await expect.poll(async () => (await nodes(page)).length).toBe(1);
   const section = (await nodes(page))[0]!;
   expect(section.type).toBe("core.section");

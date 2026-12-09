@@ -44,6 +44,7 @@ test("R-27, ADR-02: header and inspector use Inter and Chinese uses Noto Sans TC
   expect(await loadedFamilies(page)).toContain("Inter");
 
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await page
     .getByRole("toolbar", { name: "Selection style" })

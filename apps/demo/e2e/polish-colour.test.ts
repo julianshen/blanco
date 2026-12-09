@@ -236,6 +236,8 @@ test("R-29: shape offers the same eleven colours and plus grid alongside existin
   await expect(saveState(page)).toHaveText("Saved locally");
   await page.getByRole("button", { name: /Shapes/ }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await fill(page).click();
   const main = page.locator(".blanco-color-grid").filter({ has: swatch(page, "Custom") });
   expect(await main.getByRole("menuitem").count()).toBe(12);

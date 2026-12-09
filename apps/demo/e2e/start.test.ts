@@ -81,6 +81,7 @@ test("D-04: clear respects an active board's writer lease", async ({ context, pa
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 
   const gallery = await context.newPage();
@@ -118,6 +119,7 @@ test("D-01, hard rule 8: storage refusal allows temporary boards without a durab
   await page.getByRole("button", { name: "Blank board" }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("This tab only");
   await page.getByRole("button", { name: "Sticky note" }).click();
+  await page.keyboard.press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);

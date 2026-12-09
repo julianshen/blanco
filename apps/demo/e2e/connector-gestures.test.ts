@@ -43,6 +43,7 @@ async function node(page: Page, type: string): Promise<SceneNode> {
 async function objects(page: Page) {
   await blank(page);
   await toolbar(page).getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
   await saved(page);
   const sticky = await node(page, "core.sticky");
@@ -50,6 +51,8 @@ async function objects(page: Page) {
   await saved(page);
   await toolbar(page).getByRole("button", { name: "Shapes", exact: true }).click();
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   await saved(page);
   const rectangle = await node(page, "core.rect");
   await drag(page, centre(rectangle.pose), { x: 900, y: 420 });
@@ -476,6 +479,7 @@ test("TASK-138 N4: Select all and Delete removes stickies and free-ended connect
   await blank(page);
   for (const x of [340, 900]) {
     await toolbar(page).getByRole("button", { name: "Sticky note", exact: true }).click();
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
     await page.keyboard.press("Escape");
     await saved(page);

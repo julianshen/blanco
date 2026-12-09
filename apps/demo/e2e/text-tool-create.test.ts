@@ -137,7 +137,7 @@ test("G-17, hard rule 7: Escape during IME composition stays with the text", asy
   await expect(
     page
       .getByRole("toolbar", { name: "Board tools" })
-      .getByRole("button", { name: "Text", exact: true }),
+      .getByRole("button", { name: "Select", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await editor.evaluate((element) => {
     element.dispatchEvent(new CompositionEvent("compositionend", { data: "雨天の案" }));
