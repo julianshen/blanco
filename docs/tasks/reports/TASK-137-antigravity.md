@@ -83,3 +83,10 @@ All new unit tests in `packages/editor/src/object-commands.test.ts`, `packages/k
 - **Phone `Enter` placement preserves `PHONE_TOOL` (`packages/react/src/board-provider.tsx`, `packages/react/src/board-chrome.tsx`)**: `placeNode` skips switching to desktop `selectTool()` when `editor.view().tool === PHONE_TOOL`, and `Enter` on `phoneLayout` ensures `editor.view().tool === PHONE_TOOL` alongside `phone.mode("select")` so subsequent taps continue using the phone gesture handler.
 - **Linear render/index work for freehand preview (`packages/konva/src/render-cache.ts`, `packages/rules/src/core/shapes.ts`)**: `createRenderCache` excludes preview-only nodes/edges (like `__pen_preview__`) from `SceneIndex` and skips `index.update` on preview-only moves unless existing scene nodes/edges are overridden (which update incrementally via `affected`). `freehandPoints` and `freehandBounds` in `shapes.ts` validate and compute bounds in-place without copying the `points` array.
 - **Before-fix failure confirmations**: `packages/react/src/place-tool.test.tsx` (`TASK-137 fix2 (4)`) failed (`core.select` instead of `blanco.phone.select`), and `packages/konva/src/painters.test.ts` (`TASK-137 fix2 (5)`) failed (`4,002,004` element reads vs `< 10,000` over 2,000 moves).
+
+### 6. Fix Round 3
+
+- **Draw preview-only nodes without a `SceneIndex` record (`packages/konva/src/stage.ts`)**: When `plan` contains a preview node (`previewIds.has(item.id)`) that has no `SceneIndex` record (e.g. `__pen_preview__` or `__place_ghost__`), `stage.ts` falls back to `model.nodesById.get(item.id)` and paints it on `overlay` while keeping preview-only nodes out of `SceneIndex` and preserving culling/hit-testing for committed nodes.
+- **Tests**:
+  - `packages/konva/src/stage-cache.test.ts` (`TASK-137 fix3 (a)`): mounts a stage with a preview-only freehand node and asserts `overlayLayer.find("Line")` has length `1` (failed with `0` before the `stage.ts` fix).
+  - `apps/demo/e2e/tools-task137.test.ts` (`TASK-137 fix3 (b)`): verifies live canvas pixel ink on `Shapes` hover ghost and while dragging `Pen` before `mouseup`.

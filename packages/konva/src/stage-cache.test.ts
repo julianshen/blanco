@@ -361,3 +361,75 @@ it("C-07: the separate non-listening presence layer updates without repainting t
     editor.dispose();
   }
 });
+
+it("TASK-137 fix3 (a): stage draws preview-only freehand node on the overlay layer without an index record", async () => {
+  installCanvas();
+  const fake = fakeSession(scene([]));
+  const plugin: Plugin = {
+    manifest: {
+      id: "test.freehand",
+      version: "1.0.0",
+      sdkMajor: 1,
+      shapeTypes: ["test.freehand.stroke"],
+      commands: [],
+      requires: [],
+      optional: [],
+    },
+    activate(reg: Registry) {
+      const s = reg.registerShape(boxShape("test.freehand.stroke"));
+      const p = reg.registerPainter("test.freehand.stroke", () => [
+        { kind: "path", points: [10, 10, 50, 50], stroke: "text.primary", strokeWidth: 2 },
+      ]);
+      const t = reg.registerTool({
+        id: "test.freehand.pen",
+        cancel: () => undefined,
+        onPointerMove: () => undefined,
+        onPointerUp: () => undefined,
+        onPointerDown(ctx) {
+          ctx.setPreview({
+            nodes: [
+              node("__pen_preview__", {
+                type: "test.freehand.stroke",
+                pose: { x: 0, y: 0, w: 1, h: 1, r: 0 },
+              }),
+            ],
+            edges: [],
+          });
+        },
+      });
+      return {
+        ok: true,
+        value: () => {
+          if (s.ok) s.value();
+          if (p.ok) p.value();
+          if (t.ok) t.value();
+        },
+      };
+    },
+  };
+  const editor = createEditor(fake.session, {
+    plugins: [plugin],
+    newId: () => "id",
+  });
+  const element = container();
+  const view = createStage(element, editor);
+  try {
+    await settle();
+    const toolRes = editor.execute("core.tool.set", { tool: "test.freehand.pen" }, "host");
+    expect(toolRes).toMatchObject({ ok: true });
+    editor.pointer("down", {
+      world: { x: 10, y: 10 },
+      pointerType: "mouse",
+      buttons: 1,
+      modifiers: { shift: false, alt: false, meta: false },
+      targets: [],
+    });
+    await settle();
+    expect(editor.preview()?.nodes.map((n) => n.id)).toEqual(["__pen_preview__"]);
+    const overlayLayer = Konva.stages.at(-1)?.getLayers()[1];
+    expect(overlayLayer?.find("Line")).toHaveLength(1);
+  } finally {
+    view.dispose();
+    editor.dispose();
+  }
+});

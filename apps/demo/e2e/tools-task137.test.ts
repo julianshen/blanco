@@ -235,6 +235,57 @@ test("Phone (390x844): tap Sticky tile, tap canvas -> one sticky with editor ope
   await context.close();
 });
 
+test("TASK-137 fix3 (b): live Pen stroke and Shapes hover ghost render visible pixels on canvas", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await blankBoard(page);
+
+  const hasInkNear = (x: number, y: number, radius = 16) =>
+    page.evaluate(
+      ({ px, py, r }) => {
+        for (const canvas of document.querySelectorAll("canvas")) {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) continue;
+          const scaleX = canvas.width / rect.width;
+          const scaleY = canvas.height / rect.height;
+          const cx = Math.round((px - rect.left) * scaleX);
+          const cy = Math.round((py - rect.top) * scaleY);
+          const rx = Math.ceil(r * scaleX);
+          const ry = Math.ceil(r * scaleY);
+          const x0 = Math.max(0, cx - rx);
+          const y0 = Math.max(0, cy - ry);
+          const w = Math.min(canvas.width - x0, rx * 2 + 1);
+          const h = Math.min(canvas.height - y0, ry * 2 + 1);
+          if (w <= 0 || h <= 0) continue;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) continue;
+          const data = ctx.getImageData(x0, y0, w, h).data;
+          for (let i = 3; i < data.length; i += 4) {
+            if ((data[i] ?? 0) > 0) return true;
+          }
+        }
+        return false;
+      },
+      { px: x, py: y, r: radius },
+    );
+
+  // 1) Shapes hover ghost renders before click
+  await page.locator("[data-blanco-stage]").focus();
+  await page.keyboard.press("r");
+  await page.mouse.move(500, 420);
+  await expect.poll(() => hasInkNear(500, 420, 90)).toBe(true);
+  await page.keyboard.press("Escape");
+
+  // 2) Live Pen stroke renders while dragging before mouseup
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  await page.mouse.move(320, 320);
+  await page.mouse.down();
+  await page.mouse.move(480, 320, { steps: 6 });
+  await expect.poll(() => hasInkNear(400, 320, 12)).toBe(true);
+  await page.mouse.up();
+});
+
 test("Pen: tap leaves a dot, 200-move drag thins points, Thick + colour appear in stroke and SVG", async ({
   page,
 }) => {
