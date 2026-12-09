@@ -68,6 +68,30 @@ are listed separately from the features they exercise.
 | Phone tap/select/drag/pan, enlarged targets, a visual-viewport text sheet with Done and an existing comment sheet (pp8–9, 15)                                                            | [Phone journeys](../../apps/demo/e2e/phone.test.ts), [phone target checks](../../apps/demo/e2e/a11y.test.ts) and [phone comment journey](../../apps/demo/e2e/shared-comments.test.ts). These browser tests do not confirm physical-keyboard or safe-area behaviour.              |
 | Invite links and role gating, contrast checks, keyboard workflows, recoverable reject/restore drafts and offline reconnect (pp5, 17)                                                     | [Shared browser journeys](../../apps/demo/e2e/shared-server.test.ts), [contrast tests](../../tools/design/contrast.test.js) and [keyboard walkthrough](../../apps/demo/e2e/a11y.test.ts).                                                                                        |
 
+## Competitor gaps: Miro (2026-12-10)
+
+These rows come from a walk through Miro's board chrome, its shortcut sheet and its settings
+on 2026-12-10. They are not from the guide, so they use `X-` IDs. The coordinator checked each
+one against Blanco's code and specs on `8d6b663`: none is implemented or specified. Selected-object
+behaviour in Miro (quick-add handles, equal-spacing hints, copy style) was not inspected, because
+inspecting it would have meant editing the owner's board.
+
+| ID   | Missing behaviour                                                                                                                                                                                                                                       | Requirements     | Packages                            | Size | Priority |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ----------------------------------- | ---- | -------- |
+| X-01 | Smart alignment guides while dragging or resizing. Snap edges and centres to nearby objects, show the guide lines, and offer a personal on/off setting next to Snap to grid. Keyboard nudges respect the same guides.                                   | E-02, Q-06       | geometry, editor, konva, react      | M    | 1        |
+| X-02 | Command palette (Ctrl/Cmd+K). Fuzzy-find any available command or tool by name (for example "sticky note", "align left", "fit board"), with its shortcut shown, run against the current selection. Respects command availability and capability checks. | E-01, E-03, Q-03 | editor, react                       | M    | 1        |
+| X-03 | Minimap (M). A small overview of the board and the current viewport, which pans the camera on click or drag and has a keyboard alternative. Hidden by default and off on the phone.                                                                     | E-01, Q-06       | konva, react                        | M    | 2        |
+| X-04 | Pen companions: Eraser (E) that removes whole strokes it crosses, Highlighter (Shift+P) with a translucent wide stroke, and three saved pen presets (width and colour).                                                                                 | E-03             | rules, editor, react, konva, export | M    | 2        |
+| X-05 | Spatial keyboard navigation. Select the closest object in an arrow's direction (Ctrl/Cmd+arrow), and enter or exit a group or section (Ctrl/Cmd+Shift+↓/↑) using the existing `core.group.enter` and `core.group.exit`.                                 | E-02, Q-03       | editor, react                       | S    | 2        |
+| X-06 | Layer and size shortcuts: bring forward and send back from the keyboard (today the selection bar only), and grow or shrink the selection in steps.                                                                                                      | E-02, Q-06       | react                               | S    | 3        |
+| X-07 | Mouse or trackpad setting. Choose whether a wheel scroll pans or zooms, as a personal preference; E-01 already names trackpad navigation.                                                                                                               | E-01             | editor, react, local                | S    | 2        |
+| X-08 | More shapes and line tools in the Shapes menu: triangle, star, callout, block arrow, and straight, arrow and elbow lines that arm the connector.                                                                                                        | E-03, E-04       | rules, konva, export, react         | M    | 3        |
+| X-09 | Links on objects (Alt+Ctrl/Cmd+K): a URL or a link to a section or object on the board, shown as an icon and opened from the selection bar.                                                                                                             | E-02, E-06       | model, rules, react, konva, export  | M    | 3        |
+| X-10 | Object dimensions: an optional readout of the selection's width and height while you resize it.                                                                                                                                                         | E-02             | konva, react                        | S    | 3        |
+
+Out of scope for now: the AI assistant, Mermaid-to-diagram, docs and slides formats, emoji and
+GIF stickers, recorded walkthroughs and the integration marketplace.
+
 ## Conflicts and governing rules
 
 | Key  | Guide tension                                                                                                                        | Governing decision                                                                                                                                                                                                                                                                             |
