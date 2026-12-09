@@ -6,3 +6,5 @@ export * from "./hit";
 export * from "./grid";
 export * from "./freehand";
 export { connectorPath } from "./connector-path";
+
+export { fitLabelLines, textWidth, wrapText } from "./label-layout";

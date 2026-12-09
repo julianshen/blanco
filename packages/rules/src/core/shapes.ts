@@ -19,7 +19,6 @@ const STICKY_COLORS = new Set([
   "violet",
   "grey",
 ]);
-const SECTION_TITLE_HEIGHT = 32;
 function incompatibleVersion(node: SceneNode, type: string): Result<SceneNode> {
   return {
     ok: false,
@@ -487,13 +486,7 @@ const coreSection: ShapeDefinition = {
     bounds: localBoxBounds,
     hitTest(node, local, tolerance) {
       const tol = Math.max(0, tolerance);
-      const stripH = Math.min(SECTION_TITLE_HEIGHT, node.pose.h);
-      return (
-        local.x >= -tol &&
-        local.x <= node.pose.w + tol &&
-        local.y >= -tol &&
-        local.y <= stripH + tol
-      );
+      return local.x >= -tol && local.x <= node.pose.w + tol && local.y >= -tol && local.y < 0;
     },
     ports: () => [],
   },

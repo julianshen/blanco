@@ -48,6 +48,13 @@ function route(editor: Editor, start: ConnectorPick, end: ConnectorPick) {
         : undefined;
     },
     edges,
+    undefined,
+    start.named || end.named
+      ? Math.max(
+          2 * size.space["3"],
+          (2 * size["connector.endpointRadius"]) / editor.view().camera.zoom,
+        )
+      : 0,
   );
   return { a, b, props };
 }

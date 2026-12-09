@@ -24,6 +24,7 @@ export interface HitTestInput {
   readonly world: Point;
   readonly toleranceCss: number;
   readonly zoom: number;
+  readonly selection?: readonly Id[];
   readonly pointerType?: "mouse" | "touch" | "pen";
 }
 
@@ -90,7 +91,16 @@ export function hitTest(input: HitTestInput): readonly Id[] {
           : rec.node.type === "core.section" && local.y < 0
             ? titleTolerance
             : tolWorld;
-      if (shape.geometry.hitTest(rec.node, local, localTolerance)) {
+      const { w, h } = rec.node.pose;
+      const selectedBorder =
+        rec.node.type === "core.section" &&
+        input.selection?.includes(rec.node.id) &&
+        local.x >= -tolWorld &&
+        local.x <= w + tolWorld &&
+        local.y >= -tolWorld &&
+        local.y <= h + tolWorld &&
+        Math.min(local.x, w - local.x, local.y, h - local.y) <= tolWorld;
+      if (selectedBorder || shape.geometry.hitTest(rec.node, local, localTolerance)) {
         nodeHits.push({
           id: rec.node.id,
           depth: nodeDepth(rec.node, nodesById),

@@ -142,7 +142,12 @@ export function ConnectTargetList({
                 type="button"
                 variant="ghost"
                 data-blanco-connect-target=""
-                style={{ width: "100%", minHeight: size["target.min"] }}
+                style={{
+                  width: "100%",
+                  minHeight: size["target.min"],
+                  justifyContent: "flex-start",
+                  textAlign: "start",
+                }}
                 onClick={() => {
                   choose(node);
                 }}

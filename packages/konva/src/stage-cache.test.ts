@@ -433,3 +433,34 @@ it("TASK-137 fix3 (a): stage draws preview-only freehand node on the overlay lay
     editor.dispose();
   }
 });
+
+it("P6: the stage paints a frame title before an overlapping sticky at the same scene depth", async () => {
+  installCanvas();
+  const fake = fakeSession(
+    scene([
+      node("frame", {
+        type: "core.section",
+        pose: { x: 10, y: 40, w: 180, h: 120, r: 0 },
+        texts: { title: "Below" },
+      }),
+      node("note", {
+        type: "core.sticky",
+        pose: { x: 10, y: 10, w: 160, h: 160, r: 0 },
+        texts: { body: "Above" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const binding = createStage(container(), editor);
+  try {
+    await settle();
+    const labels = Konva.stages
+      .at(-1)
+      ?.find<Konva.Text>("Text")
+      .map((t) => t.text());
+    expect(labels).toEqual(["Below", "Above"]);
+  } finally {
+    binding.dispose();
+    editor.dispose();
+  }
+});
