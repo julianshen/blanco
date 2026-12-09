@@ -146,6 +146,20 @@ function text(value: string, w: number, h: number, wrap = true): Paint {
   };
 }
 
+function fittedText(label: string, w: number, h: number): Paint {
+  const padding = size["shape.labelInset"];
+  const style = typography["canvas.m"];
+  const lines = fitLabelLines(
+    label,
+    w - 2 * padding,
+    h - 2 * padding,
+    style.size,
+    style.size * style.lineHeight,
+  );
+  const paint = text(lines.join("\n"), w, h, false);
+  return { ...paint, attrs: { ...paint.attrs, wrap: "none" } };
+}
+
 /** Core object painters; asset and unregistered views use an explicit placeholder. [arch p7; draft] */
 export function nodePaint(
   node: SceneNode,
@@ -256,19 +270,10 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
         },
       });
     }
-    const padding = size["shape.labelInset"];
-    const styleText = typography["canvas.m"];
-    const lines = fitLabelLines(
-      label,
-      w - 2 * padding,
-      h - 2 * padding,
-      styleText.size,
-      styleText.size * styleText.lineHeight,
-    );
-    const textPaint = text(lines.join("\n"), w, h, false);
+    const textPaint = fittedText(label, w, h);
     layers.push({
       ...textPaint,
-      attrs: { ...textPaint.attrs, fill: style.ink, align: "center", wrap: "none" },
+      attrs: { ...textPaint.attrs, fill: style.ink, align: "center" },
     });
     return layers;
   };
@@ -316,7 +321,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
         });
       case "core.text":
         return detail === "full"
-          ? [text(node.texts["body"] ?? "", w, h)]
+          ? [fittedText(node.texts["body"] ?? "", w, h)]
           : [
               {
                 kind: "Rect",

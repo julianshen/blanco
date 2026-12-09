@@ -112,13 +112,13 @@ const TEXT_ELEMENT = /<text([^>]*)>([^<]*)<\/text>/gu;
 function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
   if (node.type === "core.sticky" || node.type === "core.section") return content;
   const maxWidth = Math.max(0, local.w - 2 * size["shape.labelInset"]);
-  const closed = ["core.rect", "core.ellipse", "core.diamond"].includes(node.type);
-  if (!(maxWidth > 0) && !closed) return content;
+  const bounded = ["core.rect", "core.ellipse", "core.diamond", "core.text"].includes(node.type);
+  if (!(maxWidth > 0) && !bounded) return content;
   const style = typography["canvas.m"];
   const fontSize = style.size;
   return content.replace(TEXT_ELEMENT, (element, attrs: string, raw: string) => {
     const decoded = decodeXmlText(raw);
-    if (closed) {
+    if (bounded) {
       const lineHeight = fontSize * style.lineHeight;
       const lines = fitLabelLines(
         decoded,
@@ -129,7 +129,7 @@ function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
       );
       if (!lines.length) return "";
       if (lines.length === 1) return "<text" + attrs + ">" + escapeXml(lines[0] ?? "") + "</text>";
-      const x = fmt(local.w / 2);
+      const x = fmt(node.type === "core.text" ? size["shape.labelInset"] : local.w / 2);
       const spans = lines
         .map(
           (line, index) =>

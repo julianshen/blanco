@@ -583,7 +583,11 @@ describe("exportSvg (TASK-14)", () => {
     };
     const res = exportSvg({
       scene: makeScene([
-        makeNode("t1", { type: "core.text", texts: { body: "Text" } }),
+        makeNode("t1", {
+          type: "core.text",
+          pose: { x: 0, y: 0, w: 120, h: 72, r: 0 },
+          texts: { body: "Text" },
+        }),
         makeNode("s1", { type: "core.section", texts: { title: "Section" } }),
         makeNode("r1", {
           type: "core.rect",
