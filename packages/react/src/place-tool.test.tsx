@@ -5,6 +5,7 @@ import type { Preview, ToolContext, ToolDefinition, ToolPointer } from "@blanco/
 import { Board } from "./board";
 import { BoardProvider, useBoardContext } from "./board-provider";
 import { actionCommand } from "./chrome-actions";
+import { EDIT_TEXT_ID } from "./canvas-editing";
 import { createPlaceTool, placeToolId } from "./place-tool";
 import { PHONE_TOOL } from "./phone-interaction";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
@@ -100,6 +101,39 @@ describe("TASK-137: generalised place tool", () => {
       </BoardProvider>,
     );
     expect(capturedTool).toBe("core.tool.set");
+  });
+
+  it("actionCommand('escape') closes text focus while preserving selection", () => {
+    const fake = createFakeSession({
+      scene: makeScene([
+        {
+          id: "rect-1",
+          type: "core.rect",
+          v: 1,
+          parentId: null,
+          order: "a",
+          pose: { x: 0, y: 0, w: 120, h: 80, r: 0 },
+          props: {},
+          texts: { label: "" },
+          assetIds: [],
+        },
+      ]),
+    });
+    let cmd: ReturnType<typeof actionCommand> | undefined;
+    function Probe() {
+      const editor = useEditor();
+      editor.execute("core.select.set", { ids: ["rect-1"] }, "host");
+      editor.execute(EDIT_TEXT_ID, "rect-1", "host");
+      expect(editor.view().focus).not.toBeNull();
+      cmd = actionCommand("escape", editor, "core.select", "core.rect");
+      return null;
+    }
+    render(
+      <BoardProvider session={fake.session} plugins={[]}>
+        <Probe />
+      </BoardProvider>,
+    );
+    expect(cmd).toEqual({ id: "core.select.set", input: { ids: ["rect-1"] } });
   });
 
   it("handles switching (T then n), Escape disarm, Enter placement, and Keep placing switch", () => {

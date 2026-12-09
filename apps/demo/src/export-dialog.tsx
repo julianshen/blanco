@@ -1,4 +1,4 @@
-import { exportPng, exportSvg, readSvgImages, type SvgExport } from "@blanco/export";
+import { exportPng, exportSvg, pngSizeInfo, readSvgImages, type SvgExport } from "@blanco/export";
 import { ROLES, sectionDisplayTitle } from "@blanco/model";
 import type { Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
@@ -6,6 +6,7 @@ import { layoutSequence } from "@blanco/plugin-sequence";
 import { Button, Dialog, DialogTitle, Switch, useEditor, useSelection } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, shadow, size, type as typography } from "@blanco/theme";
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { canSaveSessionEditableFile, download, saveSessionEditableFile } from "./native-download";
 
@@ -311,6 +312,11 @@ export function ExportDialog({
     }
   };
   const missing = native ? [] : (prepared?.image.missing ?? []);
+  const pngInfo =
+    format === "PNG" && prepared
+      ? pngSizeInfo(prepared.image.width, prepared.image.height, parseFloat(scale))
+      : null;
+  const pngRefused = pngInfo?.overRefuse ?? false;
   return (
     <Dialog
       container={container}
@@ -417,7 +423,50 @@ export function ExportDialog({
           change={setFormat}
         />
         {format === "PNG" && (
-          <Segments label="Scale" options={["0.5×", "1×", "2×"]} value={scale} change={setScale} />
+          <>
+            <Segments
+              label="Scale"
+              options={["0.5×", "1×", "2×"]}
+              value={scale}
+              change={setScale}
+            />
+            {pngInfo && (
+              <div
+                style={{ display: "grid", gap: size.space["1"], fontSize: typography.caption.size }}
+              >
+                <span style={{ color: color["text.secondary"] }}>
+                  {pngInfo.width.toLocaleString("en-US")} × {pngInfo.height.toLocaleString("en-US")}{" "}
+                  px, about {pngInfo.megaBytes.toLocaleString("en-US")} MB in memory
+                </span>
+                {pngInfo.overRefuse && pngInfo.refuseReason ? (
+                  <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
+                    {pngInfo.refuseReason} Choose a lower scale or export a section.
+                  </p>
+                ) : pngInfo.overWarn ? (
+                  <p
+                    style={{
+                      margin: 0,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: size.space["1"],
+                      color: color["text.warning"],
+                    }}
+                  >
+                    <AlertTriangle
+                      size={size["icon.size"]}
+                      strokeWidth={size["icon.stroke"]}
+                      color={color["status.warning"]}
+                      aria-hidden
+                    />
+                    <span>
+                      Large PNGs may fail on iPhone and iPad. Choose a lower scale or export a
+                      section.
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            )}
+          </>
         )}
         {!native && (
           <div style={{ display: "flex", flexWrap: "wrap", columnGap: size.space["4"] }}>
@@ -465,13 +514,13 @@ export function ExportDialog({
                   Retry
                 </Button>
                 <Button
-                  disabled={busy}
+                  disabled={busy || pngRefused}
                   onClick={() => void write(fallbackAction, prepared?.image, true)}
                 >
                   Export with placeholders
                 </Button>
                 <Button
-                  disabled={busy}
+                  disabled={busy || pngRefused}
                   onClick={() => void write(fallbackAction, prepared?.omitted, true)}
                 >
                   Omit unavailable objects
@@ -507,13 +556,13 @@ export function ExportDialog({
             Close
           </Button>
           {canCopy && (
-            <Button disabled={busy || !prepared} onClick={() => void write("copy")}>
+            <Button disabled={busy || !prepared || pngRefused} onClick={() => void write("copy")}>
               Copy
             </Button>
           )}
           <Button
             variant="primary"
-            disabled={busy || (!native && !prepared)}
+            disabled={busy || (!native && !prepared) || pngRefused}
             onClick={() => void write("download")}
           >
             Download

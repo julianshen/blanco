@@ -92,6 +92,8 @@ export function actionCommand(
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
     case "escape": {
       const view = editor.view();
+      if (view.focus !== null)
+        return { id: "core.select.set", input: { ids: [...view.selection] } };
       if (view.tool !== selectTool) return { id: "core.tool.set", input: { tool: selectTool } };
       if (view.selection.length > 0) return { id: "core.select.set", input: { ids: [] } };
       return view.groupPath.length

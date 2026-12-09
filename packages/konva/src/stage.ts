@@ -1,6 +1,8 @@
 import Konva from "konva";
 import {
+  endpointPosition,
   lockedNode,
+  resolveConnectorEndpoints,
   transformHandles,
   type Camera,
   visibleHandleIds,
@@ -9,7 +11,13 @@ import {
   type TransformMetrics,
 } from "@blanco/editor";
 import { applyTransform, clientToWorld, invertTransform, poseCorners } from "@blanco/geometry";
-import { sectionDisplayTitle, type Point, type SceneNode } from "@blanco/model";
+import {
+  sectionDisplayTitle,
+  type Id,
+  type Point,
+  type Scene,
+  type SceneNode,
+} from "@blanco/model";
 import { color, font, motion, size, type as typography } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { RenderModel } from "./render-plan";
@@ -258,6 +266,33 @@ export function createStage(
     entry.seq !== seq &&
     hasAssets &&
     editor.session.assets.status(assetId) === "ready";
+  let assetGen = 0;
+  let regGen = 0;
+  let fontGen = 0;
+  const sameSet = (a: ReadonlySet<Id>, b: ReadonlySet<Id>): boolean => {
+    if (a.size !== b.size) return false;
+    for (const id of a) if (!b.has(id)) return false;
+    return true;
+  };
+  interface ShapesState {
+    readonly scene: Scene;
+    readonly seq: number;
+    readonly camera: Camera;
+    readonly viewport: { readonly width: number; readonly height: number };
+    readonly editing: ReadonlySet<Id>;
+    readonly captured: ReadonlySet<Id>;
+    readonly previewInScene: ReadonlySet<Id>;
+    readonly endpointId: Id | undefined;
+    readonly focusBodyId: Id | undefined;
+    readonly focusBodyText: string | undefined;
+    readonly hoveredFrameId: Id | undefined;
+    readonly selectedFrameIds: ReadonlySet<Id>;
+    readonly creatorKey: string;
+    readonly assetGen: number;
+    readonly regGen: number;
+    readonly fontGen: number;
+  }
+  let lastShapes: ShapesState | null = null;
   const ensureAsset = (assetId: string): CachedAsset => {
     const seq = editor.session.snapshot().seq;
     const cached = assetCache.get(assetId);
@@ -275,6 +310,7 @@ export function createStage(
         if (isDisposed()) return;
         if (!res.ok) {
           assetCache.set(assetId, { status: "missing", seq });
+          assetGen += 1;
           requestDraw();
           return;
         }
@@ -287,11 +323,13 @@ export function createStage(
           return;
         }
         assetCache.set(assetId, { status: "ready", ...decoded });
+        assetGen += 1;
         requestDraw();
       })
       .catch(() => {
         if (!isDisposed()) {
           assetCache.set(assetId, { status: "missing", seq });
+          assetGen += 1;
           requestDraw();
         }
       });
@@ -373,6 +411,7 @@ export function createStage(
       }
       redrawPresence();
     }
+    container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
     grid.update({ ...view, camera: displayCamera });
     const model = updateIndex();
     const preview = model.preview;
@@ -389,18 +428,43 @@ export function createStage(
       captured,
       lookup,
     });
-    shapes.destroyChildren();
-    overlay.destroyChildren();
-    const camera = {
-      x: displayCamera.offsetX,
-      y: displayCamera.offsetY,
-      scaleX: displayCamera.zoom,
-      scaleY: displayCamera.zoom,
-    };
-    shapes.setAttrs(camera);
-    overlay.setAttrs(camera);
     const previewIds = new Set([...model.previewDirtyNodes, ...model.previewEdgeIds]);
-    const paintFailures: { readonly id: string; readonly error: unknown }[] = [];
+    if (model.previewDirtyNodes.size > 0) {
+      for (const item of plan) {
+        if (item.kind !== "edge") continue;
+        const edge = model.edgesById.get(item.id);
+        if (
+          edge &&
+          ((edge.a.kind === "bound" && model.previewDirtyNodes.has(edge.a.target)) ||
+            (edge.b.kind === "bound" && model.previewDirtyNodes.has(edge.b.target)))
+        ) {
+          previewIds.add(edge.id);
+        }
+      }
+    }
+    const previewInScene = new Set<Id>();
+    for (const id of previewIds) {
+      if (index.get(id)) previewInScene.add(id);
+    }
+    const snap = editor.session.snapshot();
+    const focus = view.focus;
+    const focusBodyId =
+      focus !== null && "nodeId" in focus && focus.field === "body" && focus.partId === undefined
+        ? focus.nodeId
+        : undefined;
+    const focusBodyText =
+      focusBodyId !== undefined ? options.stickyBodyForLayout?.(focusBodyId) : undefined;
+    let creatorKey = "";
+    if (options.creatorName) {
+      const seen = new Set<string>();
+      for (const item of plan) {
+        if (previewIds.has(item.id)) continue;
+        const rec = index.get(item.id);
+        if (rec?.kind !== "node" || !rec.node.createdBy || seen.has(rec.node.createdBy)) continue;
+        seen.add(rec.node.createdBy);
+        creatorKey += `${rec.node.createdBy}=${options.creatorName(rec.node.createdBy) ?? ""};`;
+      }
+    }
     const mouse = lastPointer?.pointerType === "mouse" ? lastPointer : null;
     let hovered = mouse?.targets[0];
     if (mouse && !hovered) {
@@ -418,9 +482,69 @@ export function createStage(
         }
       }
     }
+    const hoveredFrameId =
+      hovered !== undefined && model.nodesById.get(hovered)?.type === "core.section"
+        ? hovered
+        : undefined;
+    const selectedFrameIds = new Set<Id>();
+    for (const id of view.selection) {
+      if (model.nodesById.get(id)?.type === "core.section") selectedFrameIds.add(id);
+    }
+    const nextShapes: ShapesState = {
+      scene: snap.scene,
+      seq: snap.seq,
+      camera: displayCamera,
+      viewport,
+      editing,
+      captured,
+      previewInScene,
+      endpointId: endpointPreview?.edge.id,
+      focusBodyId,
+      focusBodyText,
+      hoveredFrameId,
+      selectedFrameIds,
+      creatorKey,
+      assetGen,
+      regGen,
+      fontGen,
+    };
+    const shapesClean =
+      lastShapes !== null &&
+      lastShapes.scene === nextShapes.scene &&
+      lastShapes.seq === nextShapes.seq &&
+      lastShapes.camera.zoom === nextShapes.camera.zoom &&
+      lastShapes.camera.offsetX === nextShapes.camera.offsetX &&
+      lastShapes.camera.offsetY === nextShapes.camera.offsetY &&
+      lastShapes.viewport.width === nextShapes.viewport.width &&
+      lastShapes.viewport.height === nextShapes.viewport.height &&
+      lastShapes.endpointId === nextShapes.endpointId &&
+      lastShapes.focusBodyId === nextShapes.focusBodyId &&
+      lastShapes.focusBodyText === nextShapes.focusBodyText &&
+      lastShapes.hoveredFrameId === nextShapes.hoveredFrameId &&
+      sameSet(lastShapes.selectedFrameIds, nextShapes.selectedFrameIds) &&
+      lastShapes.creatorKey === nextShapes.creatorKey &&
+      lastShapes.assetGen === nextShapes.assetGen &&
+      lastShapes.regGen === nextShapes.regGen &&
+      lastShapes.fontGen === nextShapes.fontGen &&
+      sameSet(lastShapes.editing, nextShapes.editing) &&
+      sameSet(lastShapes.captured, nextShapes.captured) &&
+      sameSet(lastShapes.previewInScene, nextShapes.previewInScene);
+    lastShapes = nextShapes;
+    if (!shapesClean) shapes.destroyChildren();
+    overlay.destroyChildren();
+    const camera = {
+      x: displayCamera.offsetX,
+      y: displayCamera.offsetY,
+      scaleX: displayCamera.zoom,
+      scaleY: displayCamera.zoom,
+    };
+    if (!shapesClean) shapes.setAttrs(camera);
+    overlay.setAttrs(camera);
+    const paintFailures: { readonly id: string; readonly error: unknown }[] = [];
     for (const item of plan) {
-      const record = index.get(item.id);
       const isPreview = previewIds.has(item.id);
+      if (shapesClean && !isPreview) continue;
+      const record = index.get(item.id);
       const node =
         record?.kind === "node"
           ? record.node
@@ -539,8 +663,34 @@ export function createStage(
           );
         }
         layer.add(group);
-      } else if (record?.kind === "edge" && record.edge.id !== endpointPreview?.edge.id)
-        paint(layer, edgePaint(record.edge, record.a, record.b, item.detail));
+      } else if (item.kind === "edge") {
+        const edge =
+          record?.kind === "edge"
+            ? record.edge
+            : isPreview
+              ? model.edgesById.get(item.id)
+              : undefined;
+        if (edge && edge.id !== endpointPreview?.edge.id) {
+          let a: Point;
+          let b: Point;
+          if (record?.kind === "edge") {
+            a = record.a;
+            b = record.b;
+          } else {
+            const [endA, endB] = resolveConnectorEndpoints(edge, (id) => {
+              const target = model.nodesById.get(id);
+              const world = model.worldById.get(id);
+              const shape = target && lookup(target.type);
+              return target && world && shape?.v === target.v
+                ? { node: target, world, shape }
+                : undefined;
+            });
+            a = endpointPosition(endA);
+            b = endpointPosition(endB);
+          }
+          paint(layer, edgePaint(edge, a, b, item.detail));
+        }
+      }
     }
     if (preview?.dropTarget) {
       const target = index.get(preview.dropTarget);
@@ -867,7 +1017,7 @@ export function createStage(
           listening: false,
         }),
       );
-    shapes.draw();
+    if (!shapesClean) shapes.draw();
     overlay.draw();
     redrawPresence();
     for (const { id, error } of paintFailures) {
@@ -1064,12 +1214,21 @@ export function createStage(
       const { seq } = editor.session.snapshot();
       for (const [id, entry] of assetCache) {
         if (shouldRetry(id, entry, seq)) {
+          assetGen += 1;
           frames.request();
           break;
         }
       }
     }),
     editor.subscribeView(() => {
+      const target = editor.view().camera;
+      if (
+        target.zoom !== displayCamera.zoom ||
+        target.offsetX !== displayCamera.offsetX ||
+        target.offsetY !== displayCamera.offsetY
+      ) {
+        container.dataset["cameraSettled"] = "false";
+      }
       frames.request();
     }),
     editor.subscribePreview(() => {
@@ -1078,9 +1237,25 @@ export function createStage(
     editor.subscribeAvailability(() => {
       const before = renderCache.builds();
       updateIndex();
-      if (renderCache.builds() !== before) frames.request();
+      if (renderCache.builds() !== before) {
+        regGen += 1;
+        frames.request();
+      }
     }),
   ];
+  const fonts =
+    typeof document !== "undefined" ? (document as { fonts?: EventTarget }).fonts : undefined;
+  if (fonts && typeof fonts.addEventListener === "function") {
+    const onFontsLoaded = (): void => {
+      fontGen += 1;
+      frames.request();
+    };
+    fonts.addEventListener("loadingdone", onFontsLoaded);
+    cleanups.push(() => {
+      fonts.removeEventListener("loadingdone", onFontsLoaded);
+    });
+  }
+  container.dataset["cameraSettled"] = "true";
   frames.request();
   return {
     dispose() {
@@ -1118,6 +1293,7 @@ export function createStage(
       stage.destroy();
       grid.dispose();
       mount.remove();
+      delete container.dataset["cameraSettled"];
       container.style.touchAction = oldTouchAction;
     },
   };

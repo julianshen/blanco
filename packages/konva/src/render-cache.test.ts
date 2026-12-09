@@ -308,6 +308,33 @@ describe("TASK-41 render cache", () => {
     expect(b.builds()).toBe(1);
     b.dispose();
   });
+
+  it("TASK-140 R2 (2): preview-only child composes rotated and translated parent world transform", () => {
+    const box = shape("test.box");
+    const cache = createRenderCache({
+      lookup: (type) => (type === "test.box" ? box : undefined),
+      painter: () => undefined,
+    });
+    const s = scene([node("p", { pose: { x: 100, y: 200, w: 300, h: 200, r: Math.PI / 2 } })]);
+    const preview: Preview = {
+      nodes: [
+        node("ghost", {
+          parentId: "p",
+          pose: { x: 20, y: 10, w: 40, h: 40, r: 0 },
+        }),
+      ],
+      edges: [],
+    };
+    try {
+      const model = cache.prepare(s, 1, preview);
+      const world = model.worldById.get("ghost");
+      expect(world).toBeDefined();
+      expect(world![4]).toBeCloseTo(340, 4);
+      expect(world![5]).toBeCloseTo(170, 4);
+    } finally {
+      cache.dispose();
+    }
+  });
 });
 
 function hits(

@@ -1,6 +1,47 @@
 import type { Id, ProblemCode, Result, Scene } from "@blanco/model";
 import { imageAssetId } from "./svg";
 
+/** PNG export limits (pixels per side and total pixel area). */
+export const PNG_MAX_SIDE_PX = 16_384;
+/** iOS Safari canvas area warning threshold (~64 MB RGBA). */
+export const PNG_WARN_PIXELS = 16_777_216;
+/** Chromium canvas area refuse limit (~1 GB RGBA). */
+export const PNG_MAX_PIXELS = 268_435_456;
+
+export interface PngSizeInfo {
+  readonly width: number;
+  readonly height: number;
+  readonly pixels: number;
+  readonly megaBytes: number;
+  readonly overWarn: boolean;
+  readonly overRefuse: boolean;
+  readonly refuseReason: string | undefined;
+}
+
+/** [draft] Compute scaled PNG dimensions, estimated RGBA memory, and limit status. */
+export function pngSizeInfo(width: number, height: number, scale = 2): PngSizeInfo {
+  const w = Math.ceil(width * scale);
+  const h = Math.ceil(height * scale);
+  const pixels = w * h;
+  const megaBytes = Math.max(1, Math.round((pixels * 4) / (1024 * 1024)));
+  const overSide = w > PNG_MAX_SIDE_PX || h > PNG_MAX_SIDE_PX;
+  const overArea = pixels > PNG_MAX_PIXELS;
+  const refuseReason = overSide
+    ? `PNG would be ${w.toLocaleString("en-US")} × ${h.toLocaleString("en-US")} px. The limit is ${PNG_MAX_SIDE_PX.toLocaleString("en-US")} px per side.`
+    : overArea
+      ? `PNG would be ${w.toLocaleString("en-US")} × ${h.toLocaleString("en-US")} px (${pixels.toLocaleString("en-US")} px). The limit is ${PNG_MAX_PIXELS.toLocaleString("en-US")} px.`
+      : undefined;
+  return {
+    width: w,
+    height: h,
+    pixels,
+    megaBytes,
+    overWarn: pixels > PNG_WARN_PIXELS,
+    overRefuse: overSide || overArea,
+    refuseReason,
+  };
+}
+
 export interface PngExportRequest {
   readonly svg: string;
   readonly width: number;
@@ -21,13 +62,9 @@ export async function exportPng({
 }: PngExportRequest): Promise<Result<Blob>> {
   if (![width, height, scale].every((n) => Number.isFinite(n) && n > 0))
     return failure("VALIDATION", "PNG dimensions and scale must be finite and positive");
-  const w = Math.ceil(width * scale);
-  const h = Math.ceil(height * scale);
-  if (w > 16384 || h > 16384)
-    return failure(
-      "TOO_LARGE",
-      `PNG would be ${String(w)} × ${String(h)} pixels. The limit is 16384 pixels per side.`,
-    );
+  const size = pngSizeInfo(width, height, scale);
+  const { width: w, height: h, refuseReason } = size;
+  if (size.overRefuse && refuseReason) return failure("TOO_LARGE", refuseReason);
 
   let url: string | undefined;
   let canvas: HTMLCanvasElement | undefined;
