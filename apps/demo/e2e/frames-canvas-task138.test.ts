@@ -68,3 +68,38 @@ test("P6: hovering the frame title changes its ink until the pointer leaves", as
   await page.mouse.move(1, 1);
   await expect.poll(() => titleInk(page, point, color["text.secondary"])).toBeGreaterThan(4);
 });
+
+test("P6: dragging ten units inside an empty top edge marquees objects and leaves the frame still", async ({
+  page,
+}) => {
+  const point = await frame(page);
+  await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    const base = board.snapshot().nodes[0]!.pose;
+    board.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: base.x + 90, y: base.y + 70, w: 50, h: 40, r: 0 },
+    });
+    board.execute("core.select.set", { ids: [] });
+  });
+  const original = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.pose);
+  await page.mouse.move(point.x + 32, point.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 210, point.y + 150, { steps: 10 });
+  await page.screenshot({ path: test.info().outputPath("frame-marquee.png") });
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const board = window.__blancoTest!;
+        return board
+          .snapshot()
+          .nodes.filter((n) => board.selection().includes(n.id))
+          .map((n) => n.type);
+      }),
+    )
+    .toEqual(["core.rect"]);
+  expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.pose)).toEqual(
+    original,
+  );
+});

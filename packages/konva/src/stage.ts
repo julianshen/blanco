@@ -902,6 +902,7 @@ export function createStage(
       buttons: event.buttons,
       modifiers: { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey },
       targets: hitTest({
+        selection: editor.view().selection,
         scene: model.scene,
         index,
         lookup,
