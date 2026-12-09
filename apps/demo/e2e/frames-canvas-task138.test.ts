@@ -267,3 +267,44 @@ test("P15: Connect to lists targets at the start and leaves room for a visible a
   await expect.poll(length).toBeGreaterThanOrEqual(24);
   await page.screenshot({ path: test.info().outputPath("touching-connector.png") });
 });
+
+test.describe("390px phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("M10: fallback Fit keeps a shape label and sticky body at the same readable detail", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+    await page.evaluate(() => {
+      const board = window.__blancoTest!;
+      board.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 2000, y: 300, w: 180, h: 100, r: 0 },
+        texts: { body: "Sticky readable" },
+      });
+      board.execute("core.node.create", {
+        type: "core.rect",
+        pose: { x: 2920, y: 300, w: 160, h: 100, r: 0 },
+        texts: { label: "Shape readable" },
+      });
+    });
+    await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+    await page.reload();
+    const scale = () => page.evaluate(() => window.__blancoTest?.camera().zoom);
+    await expect.poll(scale).toBeLessThan(0.4);
+    await expect.poll(scale).toBeGreaterThanOrEqual(0.25);
+    const drawn = () =>
+      page.evaluate(() => {
+        const k = (
+          window as Window & {
+            Konva?: { stages: { find(selector: string): { text(): string }[] }[] };
+          }
+        ).Konva;
+        return k?.stages.flatMap((s) => s.find("Text")).map((n) => n.text());
+      });
+    await expect.poll(drawn).toContain("Sticky readable");
+    await page.screenshot({ path: test.info().outputPath("phone-fit.png") });
+    await expect.poll(drawn).toContain("Shape readable");
+  });
+});

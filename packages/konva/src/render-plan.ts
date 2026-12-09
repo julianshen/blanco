@@ -166,13 +166,15 @@ function detailFor(
   type: string,
 ): DetailLevel {
   if (!lookup(type)) return "placeholder";
-  // At phone Fit, a readable note and a text block use the same projected glyph threshold.
+  // Canvas text switches detail at the same projected font size across core shapes.
   const glyphSize =
     type === "core.text"
       ? typography.body.size
       : type === "core.sticky"
         ? typography.note.size
-        : undefined;
+        : type === "core.rect" || type === "core.ellipse" || type === "core.diamond"
+          ? typography["canvas.m"].size
+          : undefined;
   const summarize = glyphSize === undefined ? camera.zoom < 0.4 : camera.zoom * glyphSize < 4;
   if (summarize && !editing.has(id)) return "summary";
   return "full";
