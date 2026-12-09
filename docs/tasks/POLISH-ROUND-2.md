@@ -45,16 +45,28 @@ the work of OpenCode and Antigravity needs.
 | Later    | N15 connector routing; remote drag preview (needs the shared server)                                                                                                                                                                                                          | `editor`, `shared-client`           | —           | 3                         |
 
 Briefs: [TASK-136](TASK-136-camera-placement.md), [TASK-139](TASK-139-chrome-polish.md),
-[TASK-137](TASK-137-tools.md). The coordinator writes the other phase 2 briefs when their agents
+[TASK-137](TASK-137-tools.md), [TASK-140](TASK-140-export-perf-tests.md). The coordinator writes the other phase 2 briefs when their agents
 are free, so the briefs start from the `main` of that time.
 
 **Status (2026-12-09).**
 
 - TASK-139: merged in #7 (`3d146a4`).
 - TASK-136: OpenCode ran out of quota mid-task; Antigravity finished it. Merged in #8 (`5c3d89e`).
-- TASK-137: moved to Antigravity, because OpenCode is still out of quota. TASK-140 follows it, since
-  Antigravity works in one checkout.
+- CI fix: `sections.test.ts:108` failed on GitHub runners from #8 on (the outline chip and the
+  camera reframe kept moving each other). Fixed in #11 (`1b6e178`).
+- TASK-137: Antigravity, four fix rounds. Merged in #10 (`5b877c9`).
+- TASK-140: Antigravity, brief written from `5b877c9`.
 - TASK-138: Codex, after its quota resets on 10 Dec.
+
+**Owner decisions (2026-12-09).**
+
+- **Present** fits a frame up to 400% (TASK-136). Jumps to an object still stop at 100%.
+- **Keep placing** stays: a switch that keeps the Sticky tool armed, off by default and not saved
+  (TASK-137, K-04).
+- **Pen colour:** palette tokens plus a custom `#rrggbb`, as for other shapes (TASK-137). This was
+  the coordinator's recommendation; the owner can still ask for palette only.
+- **PNG export limits** (TASK-140, P23): warn above 16,777,216 output pixels (4096², the iOS
+  Safari canvas limit); refuse above 268,435,456 pixels or 16,384 px per side.
 
 ## Rules (same as round 1)
 

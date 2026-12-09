@@ -94,6 +94,7 @@ export interface ConnectorPick {
   readonly point: Point;
   readonly node?: Id;
   readonly fixed?: Endpoint;
+  readonly named?: boolean;
 }
 
 export function connectorNodePick(editor: Editor, node: SceneNode): ConnectorPick {
@@ -103,7 +104,7 @@ export function connectorNodePick(editor: Editor, node: SceneNode): ConnectorPic
     x: bounds.x + bounds.w / 2,
     y: bounds.y + bounds.h / 2,
   });
-  return { node: node.id, point };
+  return { node: node.id, point, named: true };
 }
 
 /** An explicit port wins. A body hit waits to choose a side facing the opposite end. */

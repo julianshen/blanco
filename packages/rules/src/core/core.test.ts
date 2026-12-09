@@ -258,10 +258,10 @@ describe("core.section", () => {
   it("hit test inside/edge/outside/tolerance on title strip; ports; bounds; validate; accessibleName", () => {
     const s = def("core.section");
     const n = makeNode("core.section", "sec", { pose: { x: 0, y: 0, w: 480, h: 320, r: 0 } });
-    expect(s.geometry.hitTest(n, { x: 240, y: 16 }, 0)).toBe(true);
-    expect(s.geometry.hitTest(n, { x: 0, y: 32 }, 0)).toBe(true);
+    expect(s.geometry.hitTest(n, { x: 240, y: 16 }, 0)).toBe(false);
+    expect(s.geometry.hitTest(n, { x: 0, y: 32 }, 0)).toBe(false);
     expect(s.geometry.hitTest(n, { x: 240, y: 33 }, 0)).toBe(false);
-    expect(s.geometry.hitTest(n, { x: 240, y: 33 }, 2)).toBe(true);
+    expect(s.geometry.hitTest(n, { x: 240, y: 33 }, 2)).toBe(false);
     expect(s.geometry.hitTest(n, { x: 240, y: 200 }, 0)).toBe(false);
     expect(s.geometry.ports(n)).toEqual([]);
     expect(s.geometry.bounds(n)).toEqual({ x: 0, y: 0, w: 480, h: 320, r: 0 });

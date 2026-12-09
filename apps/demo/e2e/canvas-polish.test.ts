@@ -172,7 +172,7 @@ test("guideline v2 §3.3: a frame is a panel with its title outside the frame", 
 
   await expect
     .poll(() =>
-      countInk(page, 1, {
+      countInk(page, 0, {
         x: section.pose.x,
         y: section.pose.y - 24,
         w: section.pose.w,
@@ -207,7 +207,7 @@ test("guideline v2 §3.3: the frame title editor opens outside at 13/18", async 
   });
   const section = await node(page, "core.section");
   await setCamera(page, 1, [section.id]);
-  await page.mouse.dblclick(section.pose.x + 80, section.pose.y + 12);
+  await page.mouse.dblclick(section.pose.x + 80, section.pose.y - 12);
   const editor = page.getByRole("textbox", { name: "Edit text" });
   await expect(editor).toBeFocused();
   const box = await editor.boundingBox();

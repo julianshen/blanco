@@ -181,19 +181,27 @@ describe("R-29 canvas hit bands", () => {
     ["mouse", 4, 12],
     ["touch", 12, 22],
   ] as const) {
-    function targets(x: number, y: number, zoom = 1): readonly string[] {
+    function targets(
+      x: number,
+      y: number,
+      zoom = 1,
+      selection: readonly string[] = [],
+    ): readonly string[] {
       return hitTest({
         scene: board,
         index,
         lookup: shape,
         world: { x, y },
         pointerType,
+        selection,
         toleranceCss,
         zoom,
       });
     }
     it(`keeps the ${pointerType} frame interior and outside title bands distinct`, () => {
-      expect(targets(70, 32 + toleranceCss)).toContain("frame");
+      expect(targets(70, 10)).not.toContain("frame");
+      expect(targets(0, 80)).not.toContain("frame");
+      expect(targets(0, 80, 1, ["frame"])).toContain("frame");
       expect(targets(70, 33 + toleranceCss)).not.toContain("frame");
       expect(targets(70, -2 * range)).toContain("frame");
       expect(targets(70, -2 * range - 1)).not.toContain("frame");

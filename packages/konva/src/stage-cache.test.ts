@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Konva from "konva";
+import { color } from "@blanco/theme";
 import type { Scene, SceneNode } from "@blanco/model";
 import type { Editor, Plugin, Registry, ShapeDefinition } from "@blanco/editor";
 import { createEditor } from "@blanco/editor";
@@ -603,6 +604,106 @@ it("TASK-140: shapes layer redraws when stickyBodyForLayout text changes", async
     expect(drawSpy).toHaveBeenCalled();
   } finally {
     stage.dispose();
+    editor.dispose();
+  }
+});
+
+it("P6: the stage paints a frame title before an overlapping sticky at the same scene depth", async () => {
+  installCanvas();
+  const fake = fakeSession(
+    scene([
+      node("frame", {
+        type: "core.section",
+        pose: { x: 10, y: 40, w: 180, h: 120, r: 0 },
+        texts: { title: "Below" },
+      }),
+      node("note", {
+        type: "core.sticky",
+        pose: { x: 10, y: 10, w: 160, h: 160, r: 0 },
+        texts: { body: "Above" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const binding = createStage(container(), editor);
+  try {
+    await settle();
+    const labels = Konva.stages
+      .at(-1)
+      ?.find<Konva.Text>("Text")
+      .map((t) => t.text());
+    expect(labels).toEqual(["Below", "Above"]);
+  } finally {
+    binding.dispose();
+    editor.dispose();
+  }
+});
+
+it("TASK-140: shapes layer redraws when hoveredFrameId changes", async () => {
+  installCanvas();
+  const fake = fakeSession(
+    scene([
+      node("frame", {
+        type: "core.section",
+        pose: { x: 20, y: 40, w: 200, h: 140, r: 0 },
+        texts: { title: "Hover me" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const element = container();
+  const binding = createStage(element, editor);
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    if (!shapesLayer) throw new Error("Missing shapes layer");
+    const initialTitle = shapesLayer.find<Konva.Text>("Text").find((t) => t.text() === "Hover me");
+    expect(initialTitle?.fill()).toBe(color["text.secondary"]);
+
+    const drawSpy = vi.spyOn(shapesLayer, "draw");
+    const moveEvent = Object.assign(
+      new MouseEvent("pointermove", { bubbles: true, clientX: 80, clientY: 90 }),
+      { pointerType: "mouse" },
+    );
+    element.dispatchEvent(moveEvent);
+    await settle();
+    expect(drawSpy).toHaveBeenCalled();
+    const hoveredTitle = shapesLayer.find<Konva.Text>("Text").find((t) => t.text() === "Hover me");
+    expect(hoveredTitle?.fill()).toBe(color["text.primary"]);
+  } finally {
+    binding.dispose();
+    editor.dispose();
+  }
+});
+
+it("TASK-140: shapes layer redraws when selectedFrameIds changes", async () => {
+  installCanvas();
+  const fake = fakeSession(
+    scene([
+      node("frame", {
+        type: "core.section",
+        pose: { x: 20, y: 40, w: 200, h: 140, r: 0 },
+        texts: { title: "Select me" },
+      }),
+    ]),
+  );
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const element = container();
+  const binding = createStage(element, editor);
+  try {
+    await settle();
+    const shapesLayer = Konva.stages.at(-1)?.getLayers()[0];
+    if (!shapesLayer) throw new Error("Missing shapes layer");
+    const drawSpy = vi.spyOn(shapesLayer, "draw");
+    editor.execute("core.select.set", { ids: ["frame"] }, "host");
+    await settle();
+    expect(drawSpy).toHaveBeenCalled();
+    const selectedTitle = shapesLayer
+      .find<Konva.Text>("Text")
+      .find((t) => t.text() === "Select me");
+    expect(selectedTitle?.fill()).toBe(color["action.primary"]);
+  } finally {
+    binding.dispose();
     editor.dispose();
   }
 });

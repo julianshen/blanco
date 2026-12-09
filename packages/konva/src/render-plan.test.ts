@@ -101,3 +101,32 @@ describe("render-plan", () => {
     expect(plan.find((i) => i.id === "u")?.detail).toBe("placeholder");
   });
 });
+
+it.each([
+  [0.24, "summary"],
+  [0.25, "full"],
+  [0.35, "full"],
+] as const)(
+  "M10: shape and sticky labels share projected readability at zoom %s",
+  (zoom, expected) => {
+    const s = scene(
+      ["core.rect", "core.diamond", "core.ellipse", "core.sticky"].map((type, i) =>
+        node(String(i), { type }),
+      ),
+    );
+    const index = createSceneIndex(rectShape);
+    index.update(s);
+    const plan = renderPlan({
+      scene: s,
+      preview: null,
+      camera: { zoom, offsetX: 0, offsetY: 0 },
+      viewport: { width: 390, height: 844 },
+      index,
+      editing: new Set(),
+      captured: new Set(),
+      lookup: rectShape,
+    });
+    expect(plan.map((item) => item.detail)).toEqual(s.nodes.map(() => expected));
+    index.dispose();
+  },
+);

@@ -10,7 +10,7 @@ import {
   type ToolPointer,
   type TransformMetrics,
 } from "@blanco/editor";
-import { applyTransform, clientToWorld, poseCorners } from "@blanco/geometry";
+import { applyTransform, clientToWorld, invertTransform, poseCorners } from "@blanco/geometry";
 import {
   sectionDisplayTitle,
   type Id,
@@ -284,6 +284,8 @@ export function createStage(
     readonly endpointId: Id | undefined;
     readonly focusBodyId: Id | undefined;
     readonly focusBodyText: string | undefined;
+    readonly hoveredFrameId: Id | undefined;
+    readonly selectedFrameIds: ReadonlySet<Id>;
     readonly creatorKey: string;
     readonly assetGen: number;
     readonly regGen: number;
@@ -448,6 +450,31 @@ export function createStage(
         creatorKey += `${rec.node.createdBy}=${options.creatorName(rec.node.createdBy) ?? ""};`;
       }
     }
+    const mouse = lastPointer?.pointerType === "mouse" ? lastPointer : null;
+    let hovered = mouse?.targets[0];
+    if (mouse && !hovered) {
+      // The empty frame interior is transparent to selection but still responds to hover.
+      for (let i = plan.length - 1; i >= 0; i--) {
+        const item = plan[i];
+        const frame = item && model.nodesById.get(item.id);
+        if (!item || frame?.type !== "core.section") continue;
+        const inverse = invertTransform(item.world);
+        if (!inverse.ok) continue;
+        const p = applyTransform(inverse.value, mouse.world);
+        if (p.x >= 0 && p.x <= frame.pose.w && p.y >= 0 && p.y <= frame.pose.h) {
+          hovered = item.id;
+          break;
+        }
+      }
+    }
+    const hoveredFrameId =
+      hovered !== undefined && model.nodesById.get(hovered)?.type === "core.section"
+        ? hovered
+        : undefined;
+    const selectedFrameIds = new Set<Id>();
+    for (const id of view.selection) {
+      if (model.nodesById.get(id)?.type === "core.section") selectedFrameIds.add(id);
+    }
     const nextShapes: ShapesState = {
       scene: snap.scene,
       seq: snap.seq,
@@ -459,6 +486,8 @@ export function createStage(
       endpointId: endpointPreview?.edge.id,
       focusBodyId,
       focusBodyText,
+      hoveredFrameId,
+      selectedFrameIds,
       creatorKey,
       assetGen,
       regGen,
@@ -475,6 +504,8 @@ export function createStage(
       lastShapes.endpointId === nextShapes.endpointId &&
       lastShapes.focusBodyId === nextShapes.focusBodyId &&
       lastShapes.focusBodyText === nextShapes.focusBodyText &&
+      lastShapes.hoveredFrameId === nextShapes.hoveredFrameId &&
+      sameSet(lastShapes.selectedFrameIds, nextShapes.selectedFrameIds) &&
       lastShapes.creatorKey === nextShapes.creatorKey &&
       lastShapes.assetGen === nextShapes.assetGen &&
       lastShapes.regGen === nextShapes.regGen &&
@@ -584,6 +615,34 @@ export function createStage(
           paint(
             group,
             nodePaint(node, item.detail, id ? options.creatorName?.(id) : undefined, editingBody),
+          );
+        }
+        if (node.type === "core.section") {
+          const zoom = displayCamera.zoom;
+          const style = typography.frameTitle;
+          const height = style.size * style.lineHeight;
+          const hover = hovered === node.id;
+          group.add(
+            new Konva.Text({
+              y: -(size["frame.titleGap"] + height) / zoom,
+              width: Math.max(1, node.pose.w * zoom),
+              height,
+              scaleX: 1 / zoom,
+              scaleY: 1 / zoom,
+              text: sectionDisplayTitle(node.texts["title"]),
+              fontSize: style.size,
+              fontFamily: font.ui,
+              fontStyle: String(style.weight),
+              lineHeight: style.lineHeight,
+              fill: view.selection.includes(node.id)
+                ? color["action.primary"]
+                : hover
+                  ? color["text.primary"]
+                  : color["text.secondary"],
+              wrap: "none",
+              ellipsis: true,
+              listening: false,
+            }),
           );
         }
         layer.add(group);
@@ -867,45 +926,6 @@ export function createStage(
       if (rec.kind === "node" && lockedNode(model.scene, rec.node)) addLockBadge(rec);
     }
     if (union !== null) addFlanks(union);
-    // Frame titles sit outside the frame at screen size so they stay readable when zoomed out.
-    // [guideline v2 §3.3]
-    for (const item of plan) {
-      const rec = index.get(item.id);
-      if (rec?.kind !== "node" || rec.node.type !== "core.section") continue;
-      const titleHeight = typography.frameTitle.size * typography.frameTitle.lineHeight;
-      const displayTitle = sectionDisplayTitle(rec.node.texts["title"]);
-      const [a, b, , , x, y] = item.world;
-      const scale = Math.hypot(a, b) || 1;
-      const groupScale = 1 / (zoom * scale);
-      const group = new Konva.Group({
-        x,
-        y,
-        rotation: (Math.atan2(b, a) * 180) / Math.PI,
-        scaleX: groupScale,
-        scaleY: groupScale,
-        listening: false,
-      });
-      group.add(
-        new Konva.Text({
-          x: 0,
-          y: -(size["frame.titleGap"] + titleHeight),
-          width: Math.max(1, rec.node.pose.w * zoom * scale),
-          height: titleHeight,
-          text: displayTitle,
-          fontSize: typography.frameTitle.size,
-          fontFamily: font.ui,
-          fontStyle: String(typography.frameTitle.weight),
-          lineHeight: typography.frameTitle.lineHeight,
-          fill: view.selection.includes(rec.node.id)
-            ? color["action.primary"]
-            : color["text.secondary"],
-          wrap: "none",
-          ellipsis: true,
-          listening: false,
-        }),
-      );
-      overlay.add(group);
-    }
     if (connector?.kind === "ports") {
       for (const point of connector.points)
         overlay.add(
@@ -1015,6 +1035,7 @@ export function createStage(
       buttons: event.buttons,
       modifiers: { shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey },
       targets: hitTest({
+        selection: editor.view().selection,
         scene: model.scene,
         index,
         lookup,
@@ -1111,9 +1132,13 @@ export function createStage(
     frames.request();
   };
   const leave = (): void => {
-    if (activePointer !== undefined || editor.preview()?.connector?.kind !== "ports") return;
+    if (activePointer !== undefined) return;
+    if (editor.preview()?.connector?.kind === "ports" && lastPointer) {
+      editor.pointer("cancel", lastPointer);
+    }
+    lastPointer = null;
     pendingMove = null;
-    if (lastPointer) editor.pointer("cancel", lastPointer);
+    frames.request();
   };
   const wheel = (event: WheelEvent): void => {
     event.preventDefault();

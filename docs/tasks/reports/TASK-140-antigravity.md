@@ -86,27 +86,28 @@ The owner confirmed the PNG export limits as **decided** (not provisional):
 
 Audited every value read while painting `shapes`-layer items in `stage.ts` (`updateIndex`, `renderCache.plan`, and `for (const item of plan)`):
 
-| Input / Source                                                            | Layer            | Status in `ShapesState`     | Notes                                                                    |
-| ------------------------------------------------------------------------- | ---------------- | --------------------------- | ------------------------------------------------------------------------ |
-| `snap.scene`, `snap.seq`                                                  | `shapes`         | In key (`scene`, `seq`)     | Node/edge geometry, props, texts, locked, `createdBy`, paint order       |
-| `displayCamera` (`zoom`, `offsetX`, `offsetY`)                            | `shapes`         | In key (`camera`)           | Layer transform, viewport culling, `detailFor` (`full`/`summary`)        |
-| `viewport` (`width`, `height`)                                            | `shapes`         | In key (`viewport`)         | Viewport culling (`worldRect`)                                           |
-| `editing` (`view.focus` id)                                               | `shapes`         | In key (`editing`)          | Forces `"full"` detail and inclusion in `plan`                           |
-| `captured` (`activePointer !== undefined ? view.selection : []`)          | `shapes`         | In key (`captured`)         | Forces inclusion in `plan` during pointer drag                           |
-| `previewInScene` (`previewDirtyNodes`, `previewEdgeIds` in `index`)       | `shapes`         | In key (`previewInScene`)   | Moves previewed scene items between `shapes` and `overlay`               |
-| `endpointId` (`endpointPreview?.edge.id`)                                 | `shapes`         | In key (`endpointId`)       | Omits endpoint-dragged edge from `shapes`                                |
-| `focusBodyId`                                                             | `shapes`         | In key (`focusBodyId`)      | Hides static sticky body text while DOM editor is open                   |
-| `focusBodyText` (`options.stickyBodyForLayout?.(focusBodyId)`)            | `shapes`         | **Added** (`focusBodyText`) | Overrides sticky `texts.body` in `updateIndex()` during live typing      |
-| `creatorKey` (`options.creatorName?.(node.createdBy)` for `shapes` nodes) | `shapes`         | **Added** (`creatorKey`)    | Author pill text can resolve asynchronously without `scene`/`seq` change |
-| `assetGen`                                                                | `shapes`         | In key (`assetGen`)         | Incremented when `ensureAsset` decodes or fails an image                 |
-| `regGen`                                                                  | `shapes`         | In key (`regGen`)           | Incremented on `subscribeAvailability` (plugin shape/painter changes)    |
-| `view.selection`                                                          | `overlay`        | Overlay-only                | Selection rings, handles, lock indicator, group member outlines          |
-| `preview` (drag/marquee/ghost/dropTarget/connector ports)                 | `overlay`        | Overlay-only                | Preview nodes/edges and drop target highlight painted on `overlay`       |
-| `presence`                                                                | `presence.layer` | Separate layer              | Remote cursors/selection painted via `redrawPresence()`                  |
-| `grid`                                                                    | `grid` layer     | Separate layer              | Painted via `grid.update(...)`                                           |
-| `hover` (upcoming in TASK-138)                                            | —                | Pending merge               | Not yet on `task/140`; will be added when `origin/main` merges           |
+| Input / Source                                                            | Layer            | Status in `ShapesState`        | Notes                                                                    |
+| ------------------------------------------------------------------------- | ---------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `snap.scene`, `snap.seq`                                                  | `shapes`         | In key (`scene`, `seq`)        | Node/edge geometry, props, texts, locked, `createdBy`, paint order       |
+| `displayCamera` (`zoom`, `offsetX`, `offsetY`)                            | `shapes`         | In key (`camera`)              | Layer transform, viewport culling, `detailFor` (`full`/`summary`)        |
+| `viewport` (`width`, `height`)                                            | `shapes`         | In key (`viewport`)            | Viewport culling (`worldRect`)                                           |
+| `editing` (`view.focus` id)                                               | `shapes`         | In key (`editing`)             | Forces `"full"` detail and inclusion in `plan`                           |
+| `captured` (`activePointer !== undefined ? view.selection : []`)          | `shapes`         | In key (`captured`)            | Forces inclusion in `plan` during pointer drag                           |
+| `previewInScene` (`previewDirtyNodes`, `previewEdgeIds` in `index`)       | `shapes`         | In key (`previewInScene`)      | Moves previewed scene items between `shapes` and `overlay`               |
+| `endpointId` (`endpointPreview?.edge.id`)                                 | `shapes`         | In key (`endpointId`)          | Omits endpoint-dragged edge from `shapes`                                |
+| `focusBodyId`                                                             | `shapes`         | In key (`focusBodyId`)         | Hides static sticky body text while DOM editor is open                   |
+| `focusBodyText` (`options.stickyBodyForLayout?.(focusBodyId)`)            | `shapes`         | **Added** (`focusBodyText`)    | Overrides sticky `texts.body` in `updateIndex()` during live typing      |
+| `creatorKey` (`options.creatorName?.(node.createdBy)` for `shapes` nodes) | `shapes`         | **Added** (`creatorKey`)       | Author pill text can resolve asynchronously without `scene`/`seq` change |
+| `assetGen`                                                                | `shapes`         | In key (`assetGen`)            | Incremented when `ensureAsset` decodes or fails an image                 |
+| `regGen`                                                                  | `shapes`         | In key (`regGen`)              | Incremented on `subscribeAvailability` (plugin shape/painter changes)    |
+| `view.selection`                                                          | `overlay`        | Overlay-only                   | Selection rings, handles, lock indicator, group member outlines          |
+| `preview` (drag/marquee/ghost/dropTarget/connector ports)                 | `overlay`        | Overlay-only                   | Preview nodes/edges and drop target highlight painted on `overlay`       |
+| `presence`                                                                | `presence.layer` | Separate layer                 | Remote cursors/selection painted via `redrawPresence()`                  |
+| `grid`                                                                    | `grid` layer     | Separate layer                 | Painted via `grid.update(...)`                                           |
+| `hoveredFrameId` (TASK-138 frame title hover)                             | `shapes`         | **Added** (`hoveredFrameId`)   | Frame titles paint in `text.primary` on mouse hover                      |
+| `selectedFrameIds` (TASK-138 frame title selection)                       | `shapes`         | **Added** (`selectedFrameIds`) | Selected frame titles paint in `action.primary`                          |
 
-- Added unit tests in `packages/konva/src/stage-cache.test.ts` for `creatorName` resolution (verified to fail when `creatorKey` is omitted from `shapesClean`) and `stickyBodyForLayout` text updates.
+- Added unit tests in `packages/konva/src/stage-cache.test.ts` for `creatorName`, `stickyBodyForLayout`, `hoveredFrameId`, and `selectedFrameIds`.
 
 ## 7. Round 1 — Intermittent `e2e/focus-transient-task143.test.ts:94` Investigation
 
@@ -115,4 +116,6 @@ Audited every value read while painting `shapes`-layer items in `stage.ts` (`upd
 - **Verification:**
   - Unit test `actionCommand('escape') closes text focus while preserving selection` in `packages/react/src/place-tool.test.tsx`: failed before fix (`ids: []`), passed after fix (`ids: ["rect-1"]`).
   - `VITEST_MAX_WORKERS=3 npm run check`: `171` files, `1618` tests passed.
-  - `taskset -c 0,1 npx playwright test e2e/focus-transient-task143.test.ts --repeat-each=30 --workers=2` on `friday/t23y`: `K1` (including line 94) passed `30/30` (`118 passed`, `2 failed` in `K3` at line 114).
+  - `taskset -c 0,1 npx playwright test e2e/focus-transient-task143.test.ts --repeat-each=30 --workers=2` on `friday`:
+    - Baseline `45e6dc3`: `120 passed` (`K1` `30/30`, `K3` `30/30`).
+    - `task/140` (`00141ab`): `friday/t23y` `118 passed, 2 failed` (`K1` `30/30`, `K3` `28/30`); `friday/t240` (`--grep "K3:"`) `30/30` passed; `friday/t241` (full 120) `120 passed` (`K1` `30/30`, `K3` `30/30`).
