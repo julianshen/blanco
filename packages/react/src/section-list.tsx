@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentPropsWithRef,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -40,6 +41,7 @@ import { useBoardContext } from "./board-provider";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
 import { revealWorkspace } from "./workspace-camera";
 import { useSelection } from "./hooks";
+import { Tooltip, TooltipProvider } from "./ui/tooltip";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 
@@ -104,6 +106,17 @@ interface OutlineSearch {
   readonly setQuery: (query: string) => void;
 }
 
+function OutlineMoveButton(props: ComponentPropsWithRef<"button">): ReactNode {
+  return (
+    <Tooltip label="Move to frame">
+      <button {...props} type="button" className="blanco-outline-move">
+        <Icon icon={CornerUpRight} />
+        <span>Move to frame</span>
+      </button>
+    </Tooltip>
+  );
+}
+
 function OutlineMove({
   subject,
   label,
@@ -122,16 +135,7 @@ function OutlineMove({
       within=".blanco-board-outline"
       placement="header"
       label="Move to frame"
-      trigger={
-        <button
-          type="button"
-          aria-label={`Move ${label} to frame`}
-          title="Move to frame"
-          tabIndex={tabIndex}
-        >
-          <Icon icon={CornerUpRight} />
-        </button>
-      }
+      trigger={<OutlineMoveButton aria-label={`Move ${label} to frame`} tabIndex={tabIndex} />}
     >
       <FrameMenuItems subject={subject} frames={frames} move={move} />
     </Menu>
@@ -282,7 +286,7 @@ export function SectionList({
   const frames = isOutline ? groups.flatMap(({ section }) => (section ? [section] : [])) : [];
   const writable = role === "owner" || role === "editor";
   return (
-    <>
+    <TooltipProvider>
       {outline && (
         <label className="blanco-outline-search">
           <span className="blanco-outline-search-label">Search outline</span>
@@ -446,7 +450,7 @@ export function SectionList({
           <p>{query ? "No matching objects." : "No objects on this board."}</p>
         )}
       </nav>
-    </>
+    </TooltipProvider>
   );
 }
 

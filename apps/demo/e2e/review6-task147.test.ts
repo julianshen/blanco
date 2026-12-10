@@ -505,3 +505,48 @@ test("P14: Stroke None is visibly distinct from White and inspector field labels
   );
   expect(new Set(styles).size).toBe(1);
 });
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "phone outline" : "desktop outline", () => {
+    test.use(
+      phone
+        ? { ...phoneViewport, isMobile: true, hasTouch: true }
+        : { viewport: { width: 1440, height: 900 } },
+    );
+    test("P17: Move to frame is discoverable on the outline row", async ({ page }, info) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Blank board" }).click();
+      await expect(saveState(page)).toHaveText("Saved locally");
+      await page.evaluate(() => {
+        const b = window.__blancoTest!;
+        b.execute("core.node.create", {
+          type: "core.section",
+          exact: true,
+          pose: { x: 400, y: 200, w: 300, h: 200, r: 0 },
+          texts: { title: "Actions" },
+        });
+        b.execute("core.node.create", {
+          type: "core.rect",
+          pose: { x: 60, y: 240, w: 80, h: 80, r: 0 },
+        });
+      });
+      await page.getByRole("button", { name: "Board outline", exact: true }).click();
+      const move = page.getByRole("button", { name: "Move Rectangle to frame" });
+      if (phone) {
+        await page.screenshot({ path: info.outputPath("outline-move.png") });
+        await expect(move.getByText("Move to frame", { exact: true })).toBeVisible();
+        await move.tap();
+      } else {
+        await move.hover();
+        await expect.soft(page.getByRole("tooltip", { name: "Move to frame" })).toBeVisible();
+        await page.screenshot({ path: info.outputPath("outline-move.png") });
+        await expect(move).not.toHaveAttribute("title", /.+/);
+        await move.click();
+      }
+      await page.getByRole("menuitem", { name: /Actions/ }).click();
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes[1]?.parentId))
+        .toBe(await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]?.id));
+    });
+  });
+}
