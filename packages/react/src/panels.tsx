@@ -1,3 +1,4 @@
+import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
 import { useInspectorState } from "./inspector-state";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
@@ -136,6 +137,7 @@ const labelStyle: CSSProperties = {
   display: "grid",
   gap: size.space["1"],
   fontSize: typography.label.size,
+  lineHeight: typography.label.lineHeight,
   fontWeight: typography.label.weight,
   color: color["text.secondary"],
 };
@@ -193,10 +195,12 @@ const inspectorCss = `
   outline: 2px solid ${color["focus.ring"]};
   outline-offset: 1px;
 }
+[data-blanco-board] :is(.blanco-desktop-inspector,.blanco-phone-sheet) .blanco-color-picker p:not(.blanco-color-header),
 .blanco-desktop-inspector .blanco-inspector-panel label,
 .blanco-phone-sheet .blanco-inspector-panel label {
   font-size: ${String(typography.label.size)}px;
   font-weight: ${String(typography.label.weight)};
+  line-height: ${String(typography.label.lineHeight)};
   color: ${color["text.secondary"]};
 }
 .blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
@@ -689,7 +693,7 @@ function ColorField({
               display: "inline-block",
               width: size.space["4"],
               height: size.space["4"],
-              background: colorChoice(value).sample,
+              background: value === null ? noColour : colorChoice(value).sample,
               borderRadius: "50%",
             }}
           />{" "}

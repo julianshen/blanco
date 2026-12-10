@@ -3,6 +3,9 @@ import { breakpoint, color, size, type } from "@blanco/theme";
 const hairline = `${String(size["selection.outlineMember"])}px`;
 const ring = `${String(size["selection.outline"])}px`;
 
+/** A diagonal stroke distinguishes no colour from a solid white swatch. */
+export const noColour = `linear-gradient(135deg, transparent calc(50% - ${hairline}), ${color["border.strong"]} calc(50% - ${hairline}), ${color["border.strong"]} calc(50% + ${hairline}), transparent calc(50% + ${hairline})) ${color["surface.panel"]}`;
+
 export const pickerCss = `
 [data-blanco-board] .blanco-color-picker {
   --cell: ${String(size["target.min"])}px; --circle: ${String(size["colourPicker.swatchTouch"])}px;

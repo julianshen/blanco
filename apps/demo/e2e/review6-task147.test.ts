@@ -465,3 +465,43 @@ test("R9: one inspector shows and edits shared fields of a mixed selection in on
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(colours).toEqual(["green", "purple"]);
 });
+
+test("P14: Stroke None is visibly distinct from White and inspector field labels share a style", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 220, y: 240, w: 240, h: 160, r: 0 },
+      texts: { label: "Review" },
+    });
+  });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const inspector = page.locator(".blanco-desktop-inspector");
+  const stroke = inspector.getByRole("group", { name: "stroke colour" });
+  const none = stroke.getByRole("button", { name: "None", exact: true });
+  await none.click();
+  await page.screenshot({ path: info.outputPath("stroke-none.png") });
+  await expect
+    .soft(none.locator(".blanco-color-circle"))
+    .toHaveCSS("background-image", /linear-gradient/);
+  await expect(
+    stroke.getByRole("button", { name: "White", exact: true }).locator(".blanco-color-circle"),
+  ).toHaveCSS("background-image", "none");
+  const styles = await Promise.all(
+    ["Label", "Fill", "Stroke", "Pattern", "Opacity", "Other colours"].map((label) =>
+      inspector
+        .getByText(label, { exact: true })
+        .first()
+        .evaluate((el) => {
+          const s = getComputedStyle(el);
+          return [s.fontSize, s.fontWeight, s.lineHeight, s.color].join(" ");
+        }),
+    ),
+  );
+  expect(new Set(styles).size).toBe(1);
+});
