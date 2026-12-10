@@ -26,6 +26,7 @@ import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
+import { adoptionTarget } from "./select-transform";
 import { freeInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
 import type { Camera, CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
@@ -195,6 +196,14 @@ function parseFragment(value: JsonValue | undefined, scene: Scene): Scene {
 function freeOutside(e: Endpoint, ids: ReadonlySet<string>): Endpoint {
   return e.kind === "bound" && !ids.has(e.target) ? { kind: "point", ...e.fallback } : e;
 }
+function insertionParent(context: CommandContext, scene: Scene, centre: Point): string | null {
+  return (
+    context.view.groupPath.at(-1) ??
+    adoptionTarget(scene, centre, null, (node) => box(context, scene, node))?.id ??
+    null
+  );
+}
+
 function copyPlacement(
   context: CommandContext,
   source: Scene,
@@ -300,7 +309,13 @@ function copyPlan(
   const edges = copiedEdges(source, chosen, edgeIds, (type) => context.shape(type)).sort(
     compareOrder,
   );
-  const currentGroup = context.view.groupPath.at(-1) ?? null;
+  const currentGroup =
+    template &&
+    placementTarget?.at &&
+    ordered.length > 0 &&
+    !ordered.some((n) => n.type === "core.section")
+      ? insertionParent(context, destination, placementTarget.at)
+      : (context.view.groupPath.at(-1) ?? null);
   const parents = new Set(
     ordered.filter((n) => n.parentId === null || !chosen.has(n.parentId)).map((n) => n.parentId),
   );
@@ -492,13 +507,37 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         parentId,
         lastKey(scene, parentId),
       );
+      let target = parentId;
+      let local = node.pose;
+      const placement = input["placement"];
+      if (placement === "point" || placement === "free") {
+        const centre = { x: local.x + local.w / 2, y: local.y + local.h / 2 };
+        if (node.type !== "core.section" && parentId === null) {
+          target = insertionParent(context, scene, centre);
+          if (target !== null)
+            local = convertPose(poseToTransform(local), world(scene, target), local);
+        }
+        if (placement === "free") {
+          const spot = freeInsertPose(scene, {
+            parentId: target,
+            centre: { x: local.x + local.w / 2, y: local.y + local.h / 2 },
+            size: local,
+          });
+          local = { ...local, x: spot.x, y: spot.y };
+        }
+      }
       const pose =
         node.type === "core.section" && input["exact"] !== true
-          ? sectionPlacement(context, scene, parentId, node.pose)
-          : node.pose;
+          ? sectionPlacement(context, scene, parentId, local)
+          : local;
       plan.ops.push({
         op: "node.add",
-        node: { ...node, pose: snapPlacement(context, scene, node.type, parentId, pose) },
+        node: {
+          ...node,
+          parentId: target,
+          order: target === parentId ? node.order : lastKey(scene, target),
+          pose: snapPlacement(context, scene, node.type, target, pose),
+        },
       });
       plan.selection = [node.id];
       break;
@@ -514,15 +553,30 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         (s) => s.trim().length > 0,
       );
       if (!lines.length) throw new CommandError("No non-empty lines", "RULE_VIOLATION");
-      if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]), context);
-      const position = input["position"] === undefined ? { x: 0, y: 0 } : point(input["position"]);
-      let order = siblings(scene, parentId).at(-1)?.order ?? null;
+      const at = input["at"] === undefined ? undefined : point(input["at"]);
+      const target = at ? insertionParent(context, scene, at) : parentId;
+      if (target !== null) requireUnlocked(scene, nodesFor(scene, [target]), context);
+      let order = siblings(scene, target).at(-1)?.order ?? null;
       const shape = context.shape("core.sticky");
       if (!shape) throw new CommandError("Missing sticky shape", "NOT_FOUND");
       const size = shape.defaults().pose;
+      const visible = boundsInput(input["visible"]);
+      const position = at
+        ? freeInsertPose(scene, {
+            centre: at,
+            size,
+            parentId: target,
+            occupied: scene.nodes
+              .filter((n) => n.parentId === target)
+              .map((n) => box(context, scene, n)),
+            ...(visible ? { visible } : {}),
+          })
+        : input["position"] === undefined
+          ? { x: 0, y: 0 }
+          : point(input["position"]);
       for (const [i, line] of lines.entries()) {
         order = key(order);
-        const n = makeNode(context, "core.sticky", { texts: { body: line } }, parentId, order);
+        const n = makeNode(context, "core.sticky", { texts: { body: line } }, target, order);
         const p = {
           ...n.pose,
           x: position.x + (i % 5) * (size.w + 24),
@@ -534,7 +588,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
             ...n,
             pose: convertPose(
               poseToTransform(context.view.grid?.snap ? { ...p, ...snapGridPoint(p) } : p),
-              world(scene, parentId),
+              world(scene, target),
               p,
             ),
           },

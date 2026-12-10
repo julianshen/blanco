@@ -33,7 +33,11 @@ test("TASK-128: exported SVG and PNG match canvas pixels for section, transparen
     .getByRole("menu", { name: "More tools" })
     .getByRole("menuitem", { name: "Section", exact: true })
     .click();
-  await page.keyboard.press("Enter");
+  // Keep the transparent rectangle over empty canvas when later tools place at view centre.
+  await page.mouse.move(110, 130);
+  await page.mouse.down();
+  await page.mouse.move(300, 260, { steps: 5 });
+  await page.mouse.up();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
 

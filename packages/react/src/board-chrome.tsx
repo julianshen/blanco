@@ -1,6 +1,6 @@
 import { Input } from "./ui/fields";
 import { InspectorContext } from "./inspector-state";
-import { useCanvasKeyboard } from "./canvas-keyboard";
+import { keyboardStage, useCanvasKeyboard } from "./canvas-keyboard";
 import { ShortcutSheet } from "./shortcut-sheet";
 import type { ChangeAttributionStore } from "./change-attribution";
 import type { ViewPresence } from "./presence";
@@ -43,7 +43,7 @@ import { Button, Icon, IconButton, type Glyph } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
-import { freeInsertPose, type CommandSource, type Editor } from "@blanco/editor";
+import type { CommandSource, Editor } from "@blanco/editor";
 import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
@@ -588,14 +588,9 @@ export function BoardRoot({
                 ? invertTransform(nodeTransform(scene.nodes, activeGroup))
                 : null;
               const localCentre = inverse?.ok ? applyTransform(inverse.value, centre) : centre;
-              const placed = freeInsertPose(scene, {
-                parentId: activeGroup,
-                centre: localCentre,
-                size: { w: pose.w, h: pose.h },
-              });
               const created = placeNode(
                 activePlaceType,
-                { x: placed.x, y: placed.y },
+                { x: localCentre.x - pose.w / 2, y: localCentre.y - pose.h / 2 },
                 false,
                 "keyboard",
                 "local",
@@ -616,7 +611,8 @@ export function BoardRoot({
             }
           }
           if (!phoneLayout && keyboard.handle(event, target, writable)) return;
-          const onStage = target.closest("[data-blanco-stage]") !== null;
+          const stage = keyboardStage(target);
+          const onStage = stage !== null;
           if (
             !phoneLayout &&
             onStage &&
@@ -660,9 +656,12 @@ export function BoardRoot({
                 },
               });
               onProblem?.(result.problem);
-            } else if (target.hasAttribute("data-blanco-keyboard-object")) {
+            } else if (
+              target.hasAttribute("data-blanco-keyboard-object") ||
+              target.hasAttribute("data-blanco-confirmed-connector")
+            ) {
               keyboard.clear();
-              target.closest<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+              stage.focus({ preventScroll: true });
             }
             return;
           }

@@ -334,3 +334,27 @@ it("RV35-01: Board.Canvas forwards painter problems with the failing object ID",
   expect(problem?.affected).toEqual(["broken"]);
   expect(problem?.message).toContain("Paint failed");
 });
+
+it("R4: embedded canvases opt in to opening focus and respect the focused host or sibling", () => {
+  const canvas = (autoFocus?: boolean) =>
+    render(
+      <BoardProvider
+        session={createFakeSession({ scene: makeScene([]) }).session}
+        plugins={plugins}
+      >
+        <Board.Canvas {...(autoFocus === undefined ? {} : { autoFocus })} />
+      </BoardProvider>,
+    );
+  const host = render(<input aria-label="Host rename" />);
+  canvas();
+  expect(document.activeElement).toBe(document.body);
+  const rename = host.getByRole("textbox");
+  rename.focus();
+  canvas(true);
+  expect(document.activeElement).toBe(rename);
+  rename.blur();
+  const first = canvas(true).container.querySelector("[data-blanco-stage]");
+  expect(document.activeElement).toBe(first);
+  canvas(true);
+  expect(document.activeElement).toBe(first);
+});

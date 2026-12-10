@@ -230,10 +230,10 @@ function touchesRotated(rect: Bounds, corners: readonly Point[]): boolean {
 export function adoptionTarget(
   scene: Scene,
   point: Point,
-  excludeId: Id,
+  excludeId: Id | null,
   boundsOf: (node: SceneNode) => Bounds,
 ): SceneNode | undefined {
-  const excluded = new Set<Id>([excludeId]);
+  const excluded = new Set<Id>(excludeId === null ? [] : [excludeId]);
   let grew = true;
   while (grew) {
     grew = false;

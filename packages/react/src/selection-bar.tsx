@@ -223,7 +223,9 @@ export function SelectionBar(): ReactNode {
     if (view.tool === CONNECTOR) connector.close();
   }, [connector, connectSource, sourceId, view.tool]);
   const activeConnection =
-    connection && view.selection.includes(connection.id) ? connection : undefined;
+    connection && view.selection.length === 1 && view.selection[0] === connection.id
+      ? connection
+      : undefined;
 
   useEffect(() => {
     if (hidden) return;

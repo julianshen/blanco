@@ -1060,3 +1060,42 @@ it.each([100, 95, 0])(
     expect(Math.hypot(end!.x - start!.x, end!.y - start!.y)).toBeGreaterThanOrEqual(24);
   },
 );
+
+it("R2 E-06: placing within a translated frame adds a member at the same world position in one transaction", () => {
+  const frame = node("frame", {
+    type: "core.section",
+    props: {},
+    pose: { x: 150, y: 90, w: 500, h: 400, r: 0 },
+  });
+  const s = setup(makeScene([frame]));
+  s.execute("node.create", { type: "core.rect", placement: "point", pose: { x: 220, y: 150 } });
+  expect(s.scene().nodes[1]).toMatchObject({ parentId: "frame", pose: { x: 70, y: 60 } });
+  expect(s.submitted).toHaveLength(1);
+  s.execute("node.create", {
+    type: "core.section",
+    placement: "point",
+    exact: true,
+    pose: { x: 155, y: 94 },
+  });
+  expect(s.scene().nodes[2]?.parentId).toBeNull();
+});
+
+it("R2 E-06: both pointer paste paths put the new root in the destination frame", () => {
+  const frame = node("agenda", {
+    type: "core.section",
+    props: {},
+    pose: { x: 100, y: 100, w: 800, h: 500, r: 0 },
+  });
+  const s = setup(makeScene([frame]));
+  s.execute("paste.stickies", { lines: "Notes", at: { x: 230, y: 230 } });
+  const [pasted] = s.execute("template.insert", {
+    fragment: JSON.parse(JSON.stringify({ nodes: [node("source")], edges: [] })) as JsonValue,
+    at: { x: 530, y: 400 },
+  }).affected;
+  expect(s.scene().nodes[1]).toMatchObject({ parentId: "agenda", pose: { x: 50, y: 50 } });
+  expect(s.scene().nodes.find((n) => n.id === pasted)).toMatchObject({
+    parentId: "agenda",
+    pose: { x: 380, y: 270 },
+  });
+  expect(s.submitted).toHaveLength(2);
+});

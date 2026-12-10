@@ -70,6 +70,15 @@ interface CanvasKeyboard {
   handle(event: KeyboardEvent<HTMLElement>, target: Element, writable: boolean): boolean;
 }
 
+export function keyboardStage(target: Element): HTMLElement | null {
+  if (target.hasAttribute("data-blanco-confirmed-connector"))
+    return (
+      target.closest("[data-blanco-board]")?.querySelector<HTMLElement>("[data-blanco-stage]") ??
+      null
+    );
+  return target.closest<HTMLElement>("[data-blanco-stage]");
+}
+
 export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKeyboard {
   const [focus, setFocus] = useState<ObjectFocus>();
   const pointerSelection = useRef(false);
@@ -81,7 +90,7 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
     },
     handle(event, target, writable) {
       if (event.key === "Tab") pointerSelection.current = false;
-      const stage = target.closest<HTMLElement>("[data-blanco-stage]");
+      const stage = keyboardStage(target);
       if (!stage) return false;
       const object = target.getAttribute("data-blanco-keyboard-object");
       if (
