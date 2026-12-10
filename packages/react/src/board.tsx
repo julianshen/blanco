@@ -153,6 +153,7 @@ function worldStyle(
     ...(["core.rect", "core.ellipse", "core.diamond"].includes(node.type)
       ? {
           textAlign: "center" as const,
+          background: "transparent",
           padding: size["shape.labelInset"],
           border: 0,
           outline: `1px solid ${color["focus.ring"]}`,

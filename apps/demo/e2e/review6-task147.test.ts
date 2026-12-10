@@ -1,3 +1,5 @@
+import { PNG } from "pngjs";
+import { color } from "@blanco/theme";
 import { expect, test } from "@playwright/test";
 import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
@@ -165,3 +167,48 @@ test("Connector target: direct Delete removes only the edge and Escape returns f
     await expect(page.locator("[data-blanco-stage]")).toBeFocused();
   }
 });
+
+for (const shape of ["ellipse", "diamond"]) {
+  test(`R5: editing the ${shape} label preserves its painted silhouette`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).click();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const id = await page.evaluate(
+      ({ shape, fill }) => {
+        const b = window.__blancoTest!;
+        b.execute("core.node.create", {
+          type: "core." + shape,
+          pose: { x: 400, y: 240, w: 240, h: 160, r: 0 },
+          props: { fill },
+          texts: { label: "Plan" },
+        });
+        const id = b.selection()[0]!;
+        b.execute("core.select.set", { ids: [] });
+        return id;
+      },
+      { shape, fill: color["action.primary"] },
+    );
+    const b = await projectNode(page, id);
+    const sample = async () => {
+      const png = PNG.sync.read(
+        await page.screenshot({ clip: { x: b.x, y: b.y, width: b.width, height: b.height } }),
+      );
+      const rgb = (x: number, y: number) =>
+        png.data.subarray(4 * (y * png.width + x), 4 * (y * png.width + x) + 3).toString("hex");
+      return [rgb(12, 12), rgb(120, 40)];
+    };
+    const before = [color["surface.canvas"], color["action.primary"]].map((value) =>
+      value.slice(1),
+    );
+    await expect.poll(sample).toEqual(before);
+    await page.mouse.dblclick(b.centerX, b.centerY);
+    const field = page.getByRole("textbox", { name: "Edit text" });
+    await expect(field).toBeFocused();
+    await page.keyboard.insertText(" update");
+    await page.screenshot({ path: info.outputPath("shape-edit.png") });
+    await expect.poll(sample).toEqual(before);
+  });
+}
