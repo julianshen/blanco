@@ -11,7 +11,7 @@ import {
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf } from "@blanco/geometry";
-import { createSceneIndex, createStage, hitTest } from "@blanco/konva";
+import { createSceneIndex, createStage, hitTest, stickyFill, readableInk } from "@blanco/konva";
 import { textKey } from "@blanco/model";
 import type { NodeTextAddress, Pose, Problem, Scene, SceneNode } from "@blanco/model";
 import { color, font, size, type as typography } from "@blanco/theme";
@@ -162,18 +162,13 @@ function worldStyle(
     ...(stickyHeight === undefined
       ? {}
       : {
-          height: stickyHeight - footer,
+          height: stickyHeight,
           padding: size["sticky.padding"],
+          paddingBottom: size["sticky.padding"] + footer,
           fontSize: typography.note.size,
           lineHeight: typography.note.lineHeight,
-          background:
-            color[
-              stickyColor === "green"
-                ? "sticky.green"
-                : stickyColor === "purple"
-                  ? "sticky.purple"
-                  : "sticky.yellow"
-            ],
+          background: stickyFill(stickyColor),
+          color: readableInk(stickyFill(stickyColor)),
           backgroundClip: "content-box",
           border: 0,
           outline: `1px solid ${color["focus.ring"]}`,

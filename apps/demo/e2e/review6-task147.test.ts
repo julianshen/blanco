@@ -1,5 +1,5 @@
 import { PNG } from "pngjs";
-import { color } from "@blanco/theme";
+import { color, size, type as typography } from "@blanco/theme";
 import { expect, test } from "@playwright/test";
 import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
@@ -212,3 +212,44 @@ for (const shape of ["ellipse", "diamond"]) {
     await expect.poll(sample).toEqual(before);
   });
 }
+
+test("R14: sticky edit surface covers the note and keeps its creator footer clear", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 420, y: 240 },
+      texts: { body: "Ideas" },
+      props: { color: "green" },
+    });
+    return b.selection()[0]!;
+  });
+  const b = await projectNode(page, id);
+  await page.mouse.dblclick(b.centerX, b.centerY);
+  const input = page.getByRole("textbox", { name: "Edit text" });
+  await expect(input).toBeFocused();
+  await page.screenshot({ path: info.outputPath("sticky-editor.png") });
+  const editor = await input.boundingBox();
+  expect(editor?.height).toBe(b.height);
+  const footer = typography.metadata.size * typography.metadata.lineHeight;
+  await expect(input).toHaveCSS("padding-bottom", String(size["sticky.padding"] + footer) + "px");
+  const cleanStrip = async () => {
+    const png = PNG.sync.read(
+      await page.screenshot({
+        clip: { x: b.x + 8, y: b.y + b.height - footer - 1, width: b.width - 16, height: 2 },
+      }),
+    );
+    const ink = color["focus.ring"].slice(1);
+    let count = 0;
+    for (let i = 0; i < png.data.length; i += 4)
+      if (png.data.subarray(i, i + 3).toString("hex") === ink) count++;
+    return count;
+  };
+  await expect.poll(cleanStrip).toBe(0);
+});
