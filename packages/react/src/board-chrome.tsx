@@ -1,6 +1,6 @@
 import { Input } from "./ui/fields";
 import { InspectorContext } from "./inspector-state";
-import { useCanvasKeyboard } from "./canvas-keyboard";
+import { keyboardStage, useCanvasKeyboard } from "./canvas-keyboard";
 import { ShortcutSheet } from "./shortcut-sheet";
 import type { ChangeAttributionStore } from "./change-attribution";
 import type { ViewPresence } from "./presence";
@@ -611,7 +611,8 @@ export function BoardRoot({
             }
           }
           if (!phoneLayout && keyboard.handle(event, target, writable)) return;
-          const onStage = target.closest("[data-blanco-stage]") !== null;
+          const stage = keyboardStage(target);
+          const onStage = stage !== null;
           if (
             !phoneLayout &&
             onStage &&
@@ -655,9 +656,12 @@ export function BoardRoot({
                 },
               });
               onProblem?.(result.problem);
-            } else if (target.hasAttribute("data-blanco-keyboard-object")) {
+            } else if (
+              target.hasAttribute("data-blanco-keyboard-object") ||
+              target.hasAttribute("data-blanco-confirmed-connector")
+            ) {
               keyboard.clear();
-              target.closest<HTMLElement>("[data-blanco-stage]")?.focus({ preventScroll: true });
+              stage.focus({ preventScroll: true });
             }
             return;
           }

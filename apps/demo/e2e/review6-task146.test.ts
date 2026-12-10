@@ -144,3 +144,48 @@ test.describe("phone shape sheet", () => {
       expect(await page.evaluate(() => window.__blancoTest!.camera().zoom)).toBe(zoom);
     });
 });
+
+for (const key of ["Delete", "Backspace"])
+  test(`R3 G-21: ${key} removes the full selection after Connect to and Undo restores the IDs`, async ({
+    page,
+  }, info) => {
+    await blank(page);
+    const ids = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      for (const [i, title] of ["A", "B"].entries())
+        b.execute("core.node.create", {
+          type: "core.sticky",
+          pose: { x: 240 + i * 360, y: 260 },
+          texts: { body: title },
+        });
+      b.execute("core.select.set", { ids: [] });
+      return b.snapshot().nodes.map((n) => n.id);
+    });
+    const box = await projectNode(page, ids[0]!);
+    await page.mouse.click(box.centerX, box.centerY);
+    await page.getByRole("button", { name: "Selection actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Connect to…" }).click();
+    await page
+      .getByRole("dialog", { name: "Connect to…" })
+      .getByRole("button", { name: /Sticky note: B/ })
+      .click();
+    await expect(
+      page.getByRole("img", { name: "Connector from Sticky note: A to Sticky note: B" }),
+    ).toBeFocused();
+    const edge = await page.evaluate(() => window.__blancoTest!.snapshot().edges[0]!.id);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.mouse.click(940, 560);
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection().length)).toBe(3);
+    await page.keyboard.press(key);
+    await page.screenshot({ path: info.outputPath("r3-delete.png") });
+    const objects = () =>
+      page.evaluate(() => {
+        const s = window.__blancoTest!.snapshot();
+        return [...s.nodes, ...s.edges].map((n) => n.id).sort();
+      });
+    await expect.poll(objects).toEqual([]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(objects).toEqual([...ids, edge].sort());
+  });

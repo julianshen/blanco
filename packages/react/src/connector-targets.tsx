@@ -18,6 +18,7 @@ export function SelectedConnectorFocus({ name }: { readonly name: string }): Rea
   return (
     <div
       ref={element}
+      data-blanco-confirmed-connector=""
       role="img"
       aria-label={name}
       tabIndex={-1}
