@@ -11,7 +11,14 @@ import {
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf } from "@blanco/geometry";
-import { createSceneIndex, createStage, hitTest, stickyFill, readableInk } from "@blanco/konva";
+import {
+  closedFill,
+  createSceneIndex,
+  createStage,
+  hitTest,
+  stickyFill,
+  readableInk,
+} from "@blanco/konva";
 import { textKey } from "@blanco/model";
 import type { NodeTextAddress, Pose, Problem, Scene, SceneNode } from "@blanco/model";
 import { color, font, size, type as typography } from "@blanco/theme";
@@ -153,6 +160,7 @@ function worldStyle(
     ...(["core.rect", "core.ellipse", "core.diamond"].includes(node.type)
       ? {
           textAlign: "center" as const,
+          color: closedFill(node.props).ink,
           background: "transparent",
           padding: size["shape.labelInset"],
           border: 0,

@@ -209,6 +209,9 @@ for (const shape of ["ellipse", "diamond"]) {
     const field = page.getByRole("textbox", { name: "Edit text" });
     await expect(field).toBeFocused();
     await page.keyboard.insertText(" update");
+    const lightInk = color["text.onPrimary"];
+    const channels = [1, 3, 5].map((i) => parseInt(lightInk.slice(i, i + 2), 16));
+    await expect(field).toHaveCSS("color", "rgb(" + channels.join(", ") + ")");
     await page.screenshot({ path: info.outputPath("shape-edit.png") });
     await expect.poll(sample).toEqual(before);
   });
