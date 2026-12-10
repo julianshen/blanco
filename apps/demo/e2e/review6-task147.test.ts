@@ -124,3 +124,44 @@ for (const method of ["Enter", "paste"] as const) {
     }
   });
 }
+
+test("Connector target: direct Delete removes only the edge and Escape returns focus to the stage", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const source = await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    for (const [i, body] of ["Source", "Destination"].entries())
+      board.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 240 + i * 360, y: 260 },
+        texts: { body },
+      });
+    board.execute("core.select.set", { ids: [] });
+    return board.snapshot().nodes[0]!.id;
+  });
+  for (const key of ["Delete", "Escape"]) {
+    const box = await projectNode(page, source);
+    await page.mouse.click(box.centerX, box.centerY);
+    await page.getByRole("button", { name: "Selection actions" }).click();
+    await page.getByRole("menuitem", { name: "Connect to…" }).click();
+    await page
+      .getByRole("dialog", { name: "Connect to…" })
+      .getByRole("button", { name: /Sticky note: Destination/ })
+      .click();
+    const confirmation = page.getByRole("img", { name: /Connector from Sticky note: Source/ });
+    await expect(confirmation).toBeFocused();
+    await page.keyboard.press(key);
+    await page.screenshot({ path: info.outputPath(`connector-${key}.png`) });
+    await expect(confirmation).toHaveCount(0);
+    expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.length)).toBe(2);
+    expect(await page.evaluate(() => window.__blancoTest!.snapshot().edges.length)).toBe(
+      key === "Delete" ? 0 : 1,
+    );
+
+    await expect(page.locator("[data-blanco-stage]")).toBeFocused();
+  }
+});

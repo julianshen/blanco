@@ -304,7 +304,11 @@ export function SelectionBar(): ReactNode {
   const placement = useSelectionPlacement(bar, !hidden, geometry.anchor, geometry.obstacles);
 
   const connectionFocus = activeConnection ? (
-    <SelectedConnectorFocus key={activeConnection.id} name={activeConnection.name} />
+    <SelectedConnectorFocus
+      editor={editor}
+      key={activeConnection.id}
+      name={activeConnection.name}
+    />
   ) : null;
   if (hidden || !bounds) return connectionFocus;
 
@@ -390,7 +394,11 @@ export function SelectionBar(): ReactNode {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLElement)) return;
-    if (!event.currentTarget.contains(event.target)) return;
+    if (
+      !event.currentTarget.contains(event.target) ||
+      event.target.hasAttribute("data-blanco-confirmed-connector")
+    )
+      return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

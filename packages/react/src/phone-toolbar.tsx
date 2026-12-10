@@ -925,7 +925,11 @@ function PhoneTools({
         </output>
       )}
       {state.connection && selectionIds.includes(state.connection.id) && (
-        <SelectedConnectorFocus key={state.connection.id} name={state.connection.name} />
+        <SelectedConnectorFocus
+          editor={editor}
+          key={state.connection.id}
+          name={state.connection.name}
+        />
       )}
       {state.mode === "pen" || state.mode === "plugin" ? (
         <div
