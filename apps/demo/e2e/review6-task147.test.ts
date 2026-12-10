@@ -709,3 +709,69 @@ test("R15: section title stays clear of its selection bar and Fit leaves both be
     .toBeGreaterThanOrEqual(size.space["4"]);
   await expect.poll(separated).toBe(true);
 });
+
+test.describe("R16", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).click();
+    await expect(saveState(page)).toHaveText("Saved locally");
+  });
+  test("modified zero resets zoom and the shortcut sheet marks the scrollable edge", async ({
+    page,
+  }, info) => {
+    const stage = page.locator("[data-blanco-stage]");
+    await stage.click({ position: { x: 330, y: 290 } });
+    for (const key of ["Control+0", "Meta+0"]) {
+      await page.keyboard.press("+");
+      await page.keyboard.press(key);
+      await expect.soft.poll(() => page.evaluate(() => window.__blancoTest!.camera().zoom)).toBe(1);
+    }
+    await page.keyboard.press("?");
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    const scroll = dialog;
+    await expect(dialog).toBeVisible();
+    await page.screenshot({ path: info.outputPath("shortcut-scroll.png") });
+    await expect.soft(dialog.getByText(/Ctrl\/Cmd\+0/u)).toBeVisible();
+    await expect.soft(scroll).toHaveCSS("mask-image", /linear-gradient/);
+    const top = await scroll.evaluate((el) => getComputedStyle(el).maskImage);
+    await scroll.hover();
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(scroll).not.toHaveCSS("mask-image", top);
+  });
+  test("Duplicate offsets the copy diagonally and Cancel is separated from connector targets", async ({
+    page,
+  }, info) => {
+    const id = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      b.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x: 350, y: 280, w: 120, h: 100, r: 0 },
+      });
+      return b.selection()[0]!;
+    });
+    const box = await projectNode(page, id);
+    await page.mouse.click(box.centerX, box.centerY);
+    await page.keyboard.press("ControlOrMeta+d");
+    const poses = await page.evaluate(() =>
+      window.__blancoTest!.snapshot().nodes.map((n) => n.pose),
+    );
+    expect(poses).toHaveLength(2);
+    expect.soft(poses[1]).toMatchObject({ x: poses[0]!.x + 16, y: poses[0]!.y + 16 });
+    await page.getByRole("button", { name: "Selection actions" }).click();
+    await page.getByRole("menuitem", { name: "Connect to…" }).click();
+    const d = page.getByRole("dialog", { name: "Connect to…" });
+    const cancel = d.getByRole("button", { name: "Cancel" }),
+      target = d.locator("[data-blanco-connect-target]").last();
+    const t = (await target.boundingBox())!,
+      c = (await cancel.boundingBox())!;
+    await page.screenshot({ path: info.outputPath("connector-cancel.png") });
+    expect.soft(c.y - (t.y + t.height)).toBeGreaterThanOrEqual(size.space["2"]);
+    await expect(cancel).toHaveAttribute("data-variant", "secondary");
+    await cancel.click();
+    await expect(d).toBeHidden();
+    expect(await page.evaluate(() => window.__blancoTest!.snapshot().edges)).toHaveLength(0);
+  });
+});

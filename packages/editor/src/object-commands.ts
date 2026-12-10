@@ -211,6 +211,7 @@ function copyPlacement(
   nodes: readonly SceneNode[],
   edges: readonly SceneEdge[],
   parents: ReadonlySet<string | null>,
+  duplicate: boolean,
   target?: { readonly at?: Point; readonly visible?: Bounds },
 ): { delta: Point; camera?: Camera } {
   const ends = pointsBounds(
@@ -232,39 +233,44 @@ function copyPlacement(
   const visible = target?.visible ?? viewVisible;
   const w = Math.max(1, bounds.maxX - bounds.minX),
     h = Math.max(1, bounds.maxY - bounds.minY);
-  const scene = context.session.snapshot().scene;
-  const occupied = scene.nodes
-    .filter((n) => parents.has(n.parentId))
-    .map((n) => box(context, scene, n));
-  // A paste is centred on the pointer, or on the usable view when the pointer is elsewhere.
-  const targetVisible = target?.visible;
-  const at =
-    target?.at ??
-    (targetVisible
-      ? {
-          x: (targetVisible.minX + targetVisible.maxX) / 2,
-          y: (targetVisible.minY + targetVisible.maxY) / 2,
-        }
-      : undefined);
-  const x = at
-    ? at.x - w / 2
-    : visible
-      ? Math.max(visible.minX, Math.min(bounds.minX, visible.maxX - w))
-      : bounds.minX;
-  const y = at
-    ? at.y - h / 2
-    : visible
-      ? Math.max(visible.minY, Math.min(bounds.minY, visible.maxY - h))
-      : bounds.minY;
-  const origin = context.view.grid?.snap ? snapGridPoint({ x, y }) : { x, y };
-  const p = freeInsertPose(scene, {
-    parentId: null,
-    ...(context.view.grid?.snap ? { step: gridStep } : {}),
-    centre: { x: origin.x + w / 2, y: origin.y + h / 2 },
-    size: { w, h },
-    occupied,
-    ...(visible ? { visible } : {}),
-  });
+  let p: Point;
+  if (duplicate) {
+    p = { x: bounds.minX + gridStep, y: bounds.minY + gridStep };
+  } else {
+    const scene = context.session.snapshot().scene;
+    const occupied = scene.nodes
+      .filter((n) => parents.has(n.parentId))
+      .map((n) => box(context, scene, n));
+    // A paste is centred on the pointer, or on the usable view when the pointer is elsewhere.
+    const targetVisible = target?.visible;
+    const at =
+      target?.at ??
+      (targetVisible
+        ? {
+            x: (targetVisible.minX + targetVisible.maxX) / 2,
+            y: (targetVisible.minY + targetVisible.maxY) / 2,
+          }
+        : undefined);
+    const x = at
+      ? at.x - w / 2
+      : visible
+        ? Math.max(visible.minX, Math.min(bounds.minX, visible.maxX - w))
+        : bounds.minX;
+    const y = at
+      ? at.y - h / 2
+      : visible
+        ? Math.max(visible.minY, Math.min(bounds.minY, visible.maxY - h))
+        : bounds.minY;
+    const origin = context.view.grid?.snap ? snapGridPoint({ x, y }) : { x, y };
+    p = freeInsertPose(scene, {
+      parentId: null,
+      ...(context.view.grid?.snap ? { step: gridStep } : {}),
+      centre: { x: origin.x + w / 2, y: origin.y + h / 2 },
+      size: { w, h },
+      occupied,
+      ...(visible ? { visible } : {}),
+    });
+  }
   const delta = { x: p.x - bounds.minX, y: p.y - bounds.minY };
   if (
     viewport &&
@@ -328,6 +334,7 @@ function copyPlan(
         ordered,
         edges,
         template || !parents.size ? new Set([currentGroup]) : parents,
+        !template,
         placementTarget,
       );
   const { delta } = placement;

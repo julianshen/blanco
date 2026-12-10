@@ -411,6 +411,7 @@ them (product p13).
 | "Text"                                                                                                 | Text tool and its canvas placement preview      | R11         |
 | "Pen settings"                                                                                         | Expand the docked pen width and colour controls | R6          |
 | "Selection properties", "Mixed", "N objects"                                                           | Shared inspector fields for multiple objects    | R9          |
+| "0 / Ctrl/Cmd+0"                                                                                       | Keyboard shortcuts, Zoom to 100%                | R16         |
 | "Keep placing"                                                                                         | Sticky placement hint                           | proposed    |
 | "One sticky per line"                                                                                  | Paste option                                    | product p5  |
 | "Save editable file"                                                                                   | Export                                          | product p6  |

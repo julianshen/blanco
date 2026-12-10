@@ -625,15 +625,23 @@ export function SelectionBar(): ReactNode {
               }}
             />
           )}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setSourceId(undefined);
-              connector.close();
+          <footer
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              marginBlockStart: size.space["3"],
             }}
           >
-            Cancel
-          </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSourceId(undefined);
+                connector.close();
+              }}
+            >
+              Cancel
+            </Button>
+          </footer>
         </section>
       </Dialog>
       {nodes.length > 0 && (

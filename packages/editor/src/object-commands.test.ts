@@ -1129,3 +1129,10 @@ it.each(["free", "paste"])(
     expect(second).toMatchObject({ parentId: "frame", pose: { x: 10, y: 10 } });
   },
 );
+
+it("R16: duplicate offsets the copied objects together by 16 world units on each axis", () => {
+  const original = node("a", { pose: { x: 70, y: 83, w: 180, h: 100, r: 0 } });
+  const s = setup(makeScene([original]));
+  s.execute("node.duplicate", { ids: ["a"] });
+  expect(s.scene().nodes[1]?.pose).toEqual({ ...original.pose, x: 86, y: 99 });
+});

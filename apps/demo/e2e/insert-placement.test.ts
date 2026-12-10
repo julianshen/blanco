@@ -78,9 +78,10 @@ test("G-17: an insert on an empty board is centred on the view", async ({ page }
   expect(sticky.pose.y + sticky.pose.h / 2).toBeCloseTo(centre.y, 6);
 });
 
-test("G-17 M1: duplicate at the right edge finds a visible spot beside the original", async ({
+test("G-17 M1: duplicate offsets beside the right edge and paste finds free space", async ({
   page,
 }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openBlank(page);
   await page
     .getByRole("toolbar", { name: "Board tools" })
@@ -99,11 +100,21 @@ test("G-17 M1: duplicate at the right edge finds a visible spot beside the origi
   await expect.poll(async () => (await nodes(page)).length).toBe(2);
   const [first, copy] = await nodes(page);
   if (!first || !copy) throw new Error("Missing duplicate");
-  expect(intersects(first.pose, copy.pose)).toBe(false);
+  expect(copy.pose).toMatchObject({ x: first.pose.x + 16, y: first.pose.y + 16 });
   expect(copy.pose.x).toBeGreaterThanOrEqual(0);
   expect(copy.pose.x + copy.pose.w).toBeLessThanOrEqual(1440);
   expect(copy.pose.y).toBeGreaterThanOrEqual(0);
   expect(copy.pose.y + copy.pose.h).toBeLessThanOrEqual(900);
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain("blanco-fragment");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(async () => (await nodes(page)).length).toBe(3);
+  const pasted = (await nodes(page)).find((node) => node.id !== first.id && node.id !== copy.id);
+  if (!pasted) throw new Error("Missing pasted sticky");
+  expect(intersects(first.pose, pasted.pose)).toBe(false);
+  expect(intersects(copy.pose, pasted.pose)).toBe(false);
 });
 
 /* G-17: a new section defaults to 480 × 320 and shows its title on the canvas. Fails on
