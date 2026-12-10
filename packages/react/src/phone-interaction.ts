@@ -301,6 +301,7 @@ export function createPhoneInteraction(
         type,
         pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
         exact: true,
+        placement: "point",
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
       },
       "touch",

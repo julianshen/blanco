@@ -1,10 +1,4 @@
-import {
-  copiedNodeIds,
-  copiedEdges,
-  freeInsertPose,
-  type CommandOutcome,
-  type Editor,
-} from "@blanco/editor";
+import { copiedNodeIds, copiedEdges, type CommandOutcome, type Editor } from "@blanco/editor";
 import { reparentPose, screenToWorld, worldTransformOf, type Bounds } from "@blanco/geometry";
 import type {
   Id,
@@ -171,8 +165,6 @@ export async function pasteFromClipboard(
   }
   if (raw === null || raw.length === 0) return;
 
-  const scene = editor.session.snapshot().scene;
-  const activeGroup = editor.view().groupPath.at(-1) ?? null;
   const visible = usableView(editor, placement.board);
   const at = pasteCentre(editor, placement.board, placement.pointer, visible);
   const fragment = parseClipboardFragment(raw);
@@ -200,16 +192,9 @@ export async function pasteFromClipboard(
   }
 
   if (raw.trim().length > 0) {
-    const stickySize = editor.shape("core.sticky")?.defaults().pose ?? { w: 160, h: 160 };
-    const placed = freeInsertPose(scene, {
-      parentId: activeGroup,
-      centre: at,
-      size: { w: stickySize.w, h: stickySize.h },
-      ...(activeGroup === null && visible ? { visible } : {}),
-    });
     const result = editor.execute(
       "core.paste.stickies",
-      { lines: raw, position: { x: placed.x, y: placed.y } },
+      { lines: raw, at: { x: at.x, y: at.y }, ...(visible ? { visible: { ...visible } } : {}) },
       "keyboard",
     );
     if (!result.ok) onProblem?.(result.problem);

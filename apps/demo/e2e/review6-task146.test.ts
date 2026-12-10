@@ -1,0 +1,97 @@
+import { expect, test, type Page } from "@playwright/test";
+import { projectNode } from "./camera-projection.config";
+import { phoneViewport, saveState } from "./demo-example.config";
+
+async function blank(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+}
+async function agenda(page: Page) {
+  return page.evaluate(() => {
+    const board = window.__blancoTest!;
+    board.execute("core.node.create", {
+      type: "core.section",
+      exact: true,
+      pose: { x: 90, y: 170, w: 1040, h: 540, r: 0 },
+      texts: { title: "Agenda" },
+    });
+    board.execute("core.view.set", { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: [] });
+    return board.snapshot().nodes[0]!.id;
+  });
+}
+test.use({ viewport: { width: 1440, height: 900 } });
+test("R2 E-06: placed children travel with the frame and appear in its export", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const frame = await agenda(page);
+  const box = await projectNode(page, frame);
+  await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.mouse.click(box.x + 160, box.y + 160);
+  await page.keyboard.type("Agenda member");
+  await page.keyboard.press("Escape");
+  await page.locator("[data-blanco-stage]").focus();
+  await page.keyboard.press("r");
+  await page.mouse.move(box.x + 320, box.y + 140);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 480, box.y + 260, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  await page.locator("[data-blanco-stage]").focus();
+  await page.keyboard.press("t");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Minutes");
+  await page.keyboard.press("Escape");
+  const children = await page.evaluate(() => window.__blancoTest!.snapshot().nodes.slice(1));
+  await page.screenshot({ path: info.outputPath("r2-placement.png") });
+  expect(children.map((n) => n.type)).toEqual(["core.sticky", "core.rect", "core.text"]);
+  expect(children.map((n) => n.parentId)).toEqual([frame, frame, frame]);
+  const before = await projectNode(page, children[0]!.id);
+  await page.mouse.move(box.x + 30, box.y - 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 110, box.y + 18, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await projectNode(page, children[0]!.id)).x)
+    .toBeCloseTo(before.x + 80, 0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(async () => (await projectNode(page, children[0]!.id)).x)
+    .toBeCloseTo(before.x, 0);
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+  const preview = dialog.getByRole("img", { name: "Export preview" });
+  await expect(preview).toBeVisible();
+  const original = await preview.getAttribute("src");
+  await dialog.getByRole("button", { name: "Section", exact: true }).click();
+  if (!original) throw new Error("Missing whole-board preview");
+  await expect(preview).not.toHaveAttribute("src", original);
+  const svg = await preview.evaluate(async (image) =>
+    (await fetch((image as HTMLImageElement).src)).text(),
+  );
+  for (const child of children) expect(svg).toContain(child.id);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-blanco-stage]").focus();
+  await page.keyboard.press("r");
+  await page.mouse.click(box.x + 250, box.y + 300);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-blanco-stage]").focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.id)))
+    .toEqual([frame, ...children.map((n) => n.id)]);
+});
+test.describe("phone", () => {
+  test.use({ ...phoneViewport, hasTouch: true, isMobile: true });
+  test("R2 E-06: a tap places a member inside the frame", async ({ page }, info) => {
+    await blank(page);
+    const frame = await agenda(page);
+    await page.getByRole("button", { name: "Sticky", exact: true }).tap();
+    await page.touchscreen.tap(195, 360);
+    await page.screenshot({ path: info.outputPath("r2-phone.png") });
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes[1]?.parentId))
+      .toBe(frame);
+  });
+});

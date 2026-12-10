@@ -43,7 +43,7 @@ import { Button, Icon, IconButton, type Glyph } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
-import { freeInsertPose, type CommandSource, type Editor } from "@blanco/editor";
+import type { CommandSource, Editor } from "@blanco/editor";
 import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
@@ -588,14 +588,9 @@ export function BoardRoot({
                 ? invertTransform(nodeTransform(scene.nodes, activeGroup))
                 : null;
               const localCentre = inverse?.ok ? applyTransform(inverse.value, centre) : centre;
-              const placed = freeInsertPose(scene, {
-                parentId: activeGroup,
-                centre: localCentre,
-                size: { w: pose.w, h: pose.h },
-              });
               const created = placeNode(
                 activePlaceType,
-                { x: placed.x, y: placed.y },
+                { x: localCentre.x - pose.w / 2, y: localCentre.y - pose.h / 2 },
                 false,
                 "keyboard",
                 "local",

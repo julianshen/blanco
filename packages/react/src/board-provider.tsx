@@ -256,6 +256,7 @@ function createInstance(
       {
         type,
         pose: localPose,
+        placement: source === "keyboard" ? "free" : "point",
         ...(source !== "keyboard" ? { exact: true } : {}),
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
       },
