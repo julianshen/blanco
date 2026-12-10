@@ -458,6 +458,9 @@ test("R9: one inspector shows and edits shared fields of a mixed selection in on
   await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection().length)).toBe(2);
   await page.screenshot({ path: info.outputPath("mixed-inspector.png") });
   await expect(inspector.getByRole("button", { name: "Close inspector" })).toHaveCount(1);
+  await expect(inspector.getByText("Colour", { exact: true })).toBeVisible();
+  await expect(inspector.getByText("Lock", { exact: true })).toBeVisible();
+  await expect(inspector.getByText(/^(Body|FillOpacity)$/)).toHaveCount(0);
   await expect(inspector.getByText("Mixed", { exact: true }).first()).toBeVisible();
   await inspector.getByRole("button", { name: "Yellow", exact: true }).click();
   const colours = () =>
