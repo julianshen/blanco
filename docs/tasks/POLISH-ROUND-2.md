@@ -48,15 +48,17 @@ Briefs: [TASK-136](TASK-136-camera-placement.md), [TASK-139](TASK-139-chrome-pol
 [TASK-137](TASK-137-tools.md), [TASK-140](TASK-140-export-perf-tests.md). The coordinator writes the other phase 2 briefs when their agents
 are free, so the briefs start from the `main` of that time.
 
-**Status (2026-12-09).**
+**Status (2026-12-10): round 2 is closed.**
 
 - TASK-139: merged in #7 (`3d146a4`).
 - TASK-136: OpenCode ran out of quota mid-task; Antigravity finished it. Merged in #8 (`5c3d89e`).
-- CI fix: `sections.test.ts:108` failed on GitHub runners from #8 on (the outline chip and the
-  camera reframe kept moving each other). Fixed in #11 (`1b6e178`).
+- CI fix for `sections.test.ts:108`: merged in #11 (`1b6e178`).
 - TASK-137: Antigravity, four fix rounds. Merged in #10 (`5b877c9`).
-- TASK-140: Antigravity, brief written from `5b877c9`.
-- TASK-138: Codex, after its quota resets on 10 Dec.
+- TASK-138: Codex. Merged in #15 (`85ca282`).
+- TASK-140: Antigravity, two fix rounds after a Codex review. Merged in #16 (`07db2cb`).
+- Hands-on review 6 (`reports/REVIEW-6-hands-on.md`) on `07db2cb`: **7.5/10** (was 7/10). Of P1 to
+  P24, 20 are fixed and 4 are partly fixed (P8, P9, P14, P17). It found 17 new items (R1 to R17).
+  The partly fixed items and the new findings are deferred to round 3.
 
 **Owner decisions (2026-12-09).**
 
