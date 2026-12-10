@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
 import { Input } from "./ui/fields";
 import { fitWorkspace, revealWorkspace } from "./workspace-camera";
@@ -534,7 +535,11 @@ function PhoneMenuSheet({
                 label="Fit board"
                 reason={reasonFor(moreAvailability?.fit)}
                 onClick={() => {
-                  if (run("core.view.fit", { target: "board" })) phone.update({ menu: null });
+                  // Measure the usable canvas after the More sheet stops occupying it.
+                  flushSync(() => {
+                    phone.update({ menu: null });
+                  });
+                  fitWorkspace(editor, container.current, "board");
                 }}
               />
               <PhoneToolButton

@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { freePlace, observePlacement } from "./floating-placement";
+import { size, type as typography } from "@blanco/theme";
 import { fitCamera, type Editor } from "@blanco/editor";
 import {
   applyTransform,
@@ -311,6 +312,9 @@ export function revealWorkspace(
   );
 }
 
+export const sectionTitleRise =
+  size["frame.titleGap"] + typography.frameTitle.size * typography.frameTitle.lineHeight;
+
 export function fitWorkspace(
   editor: Editor,
   element: Element | null,
@@ -322,14 +326,25 @@ export function fitWorkspace(
     return;
   }
   const actual = { width: area.stage.clientWidth, height: area.stage.clientHeight };
-  editor.setViewport({ width: area.right, height: area.bottom - area.top });
+  const selected = new Set(editor.view().selection);
+  const hasTitle = editor.session
+    .snapshot()
+    .scene.nodes.some(
+      (node) => node.type === "core.section" && (target === "board" || selected.has(node.id)),
+    );
+  const bar = area.stage
+    .closest("[data-blanco-board]")
+    ?.querySelector("[data-blanco-selection-bar]");
+  const top =
+    area.top + (hasTitle ? sectionTitleRise : 0) + (bar?.getBoundingClientRect().height ?? 0);
+  editor.setViewport({ width: area.right, height: Math.max(1, area.bottom - top) });
   try {
     const result = editor.execute("core.view.fit", { target }, "toolbar");
-    if (result.ok && area.top) {
+    if (result.ok && top) {
       const { camera, selection } = editor.view();
       editor.execute(
         "core.view.set",
-        { camera: { ...camera, offsetY: camera.offsetY + area.top }, selection: [...selection] },
+        { camera: { ...camera, offsetY: camera.offsetY + top }, selection: [...selection] },
         "toolbar",
       );
     }

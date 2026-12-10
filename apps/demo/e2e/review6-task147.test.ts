@@ -638,3 +638,74 @@ test("R12: Export remembers choices across scopes for this editor and closes on 
     "true",
   );
 });
+
+test.describe("phone R15", () => {
+  test.use({ ...phoneViewport, hasTouch: true, isMobile: true });
+  test("R15: phone More Fit clears the header after dismissing its sheet", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const id = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      b.execute("core.node.create", {
+        type: "core.section",
+        exact: true,
+        pose: { x: 60, y: 160, w: 220, h: 800, r: 0 },
+        texts: { title: "Workshop agenda" },
+      });
+      return b.selection()[0]!;
+    });
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.getByRole("button", { name: "Fit board", exact: true }).tap();
+    await waitForCameraSettled(page);
+    const header = (await page.locator("header.blanco-header").boundingBox())!;
+    const titleHeight =
+      size["frame.titleGap"] + typography.frameTitle.size * typography.frameTitle.lineHeight;
+    await expect
+      .poll(async () => (await projectNode(page, id)).y - titleHeight - header.y - header.height)
+      .toBeGreaterThanOrEqual(size.space["4"]);
+  });
+});
+
+test("R15: section title stays clear of its selection bar and Fit leaves both below the header", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.section",
+      exact: true,
+      pose: { x: 360, y: 260, w: 360, h: 490, r: 0 },
+      texts: { title: "Workshop agenda" },
+    });
+    const id = b.selection()[0]!;
+    b.execute("core.view.set", { selection: [], camera: { offsetX: 0, offsetY: 0, zoom: 1 } });
+    return id;
+  });
+  const box = await projectNode(page, id);
+  await page.mouse.click(box.x + 20, box.y - 12);
+  const bar = page.getByRole("toolbar", { name: "Selection style" });
+  await expect(bar).toBeVisible();
+  const titleHeight =
+    size["frame.titleGap"] + typography.frameTitle.size * typography.frameTitle.lineHeight;
+  const separated = async () => {
+    const frame = await projectNode(page, id),
+      b = await bar.boundingBox();
+    return b !== null && (b.y + b.height <= frame.y - titleHeight || b.y >= frame.y + frame.height);
+  };
+  await page.screenshot({ path: info.outputPath("section-selection.png") });
+  await expect.soft.poll(separated).toBe(true);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fit board" }).click();
+  await waitForCameraSettled(page);
+  const header = (await page.locator("header.blanco-header").boundingBox())!;
+  await page.screenshot({ path: info.outputPath("section-fit.png") });
+  await expect
+    .poll(async () => (await projectNode(page, id)).y - titleHeight - header.y - header.height)
+    .toBeGreaterThanOrEqual(size.space["4"]);
+  await expect.poll(separated).toBe(true);
+});

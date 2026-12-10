@@ -24,7 +24,7 @@ import { useSelectionPlacement, type Area } from "./floating-placement";
 import { CONNECTOR } from "./connector-gesture";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
-import { revealWorkspace } from "./workspace-camera";
+import { revealWorkspace, sectionTitleRise } from "./workspace-camera";
 import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
@@ -274,7 +274,18 @@ export function SelectionBar(): ReactNode {
       width: (b.maxX - b.minX) * zoom,
       height: (b.maxY - b.minY) * zoom,
     });
-    const anchor = bounds ? screen(bounds) : null;
+    const anchor = bounds ? { ...screen(bounds) } : null;
+    if (anchor) {
+      const titleTop = records.reduce(
+        (top, item) =>
+          item.kind === "node" && item.node.type === "core.section"
+            ? Math.min(top, screen(item.worldBounds).y - sectionTitleRise)
+            : top,
+        anchor.y,
+      );
+      anchor.height += anchor.y - titleTop;
+      anchor.y = titleTop;
+    }
     const obstacles: Area[] = [];
     if (index && bounds) {
       const margin = size["inspector.width"] / zoom;
