@@ -190,6 +190,16 @@ export function frameWorkspace(
   };
 }
 
+/** Minimum pan in screen pixels. An oversized object keeps its leading edge visible. */
+export function revealAxis(start: number, end: number, min: number, max: number): number {
+  const room = max - min - (end - start);
+  if (room <= 0) return min - start;
+  const pad = Math.min(16, room / 2);
+  if (start < min + pad) return min + pad - start;
+  if (end > max - pad) return max - pad - end;
+  return 0;
+}
+
 /** Reveal one object, or the board on first open. Preserve a camera that already shows its bounds. */
 export function revealWorkspace(
   editor: Editor,
@@ -280,21 +290,9 @@ export function revealWorkspace(
   const objH = screenBottom - screenTop;
   const availW = area.right;
   const availH = area.bottom - area.top;
-  if (id && objW <= availW && objH <= availH) {
-    const padX = Math.min(16, (availW - objW) / 2);
-    const padY = Math.min(16, (availH - objH) / 2);
-    const offsetX =
-      screenLeft < padX
-        ? camera.offsetX + (padX - screenLeft)
-        : screenRight > area.right - padX
-          ? camera.offsetX - (screenRight - (area.right - padX))
-          : camera.offsetX;
-    const offsetY =
-      screenTop < area.top + padY
-        ? camera.offsetY + (area.top + padY - screenTop)
-        : screenBottom > area.bottom - padY
-          ? camera.offsetY - (screenBottom - (area.bottom - padY))
-          : camera.offsetY;
+  if (id && (element?.closest(".blanco-phone-sheet") || (objW <= availW && objH <= availH))) {
+    const offsetX = camera.offsetX + revealAxis(screenLeft, screenRight, 0, area.right);
+    const offsetY = camera.offsetY + revealAxis(screenTop, screenBottom, area.top, area.bottom);
     editor.execute(
       "core.view.set",
       { camera: { zoom: camera.zoom, offsetX, offsetY }, selection: [...selection] },

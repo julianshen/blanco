@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEditor } from "@blanco/editor";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
-import { revealWorkspace } from "./workspace-camera";
+import { revealAxis, revealWorkspace } from "./workspace-camera";
 
 describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
   it("pans vertically just enough to bring a moved object above the dock while preserving zoom", () => {
@@ -64,4 +64,10 @@ describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
     board.remove();
     editor.dispose();
   });
+});
+
+it("R1: a tall object aligns its top with the clear strip, while a fitting object pans minimally", () => {
+  expect(revealAxis(300, 420, 56, 75)).toBe(-244);
+  expect(revealAxis(58, 68, 56, 75)).toBe(2.5);
+  expect(revealAxis(90, 210, 56, 400)).toBe(0);
 });

@@ -95,3 +95,52 @@ test.describe("phone", () => {
       .toBe(frame);
   });
 });
+
+test.describe("phone shape sheet", () => {
+  test.use({ ...phoneViewport, hasTouch: true, isMobile: true });
+  for (const entry of ["place", "edit"] as const)
+    test(`R1: ${entry} reveals the rectangle above the sheet without zooming`, async ({
+      page,
+    }, info) => {
+      await blank(page);
+      const zoom = await page.evaluate(() => window.__blancoTest!.camera().zoom);
+      if (entry === "place") {
+        await page.getByRole("button", { name: "More", exact: true }).tap();
+        await page.getByText("Shape", { exact: true }).tap();
+        await page.getByRole("button", { name: "Rectangle", exact: true }).tap();
+        await page.touchscreen.tap(190, 360);
+      } else {
+        await page.evaluate(() => {
+          const b = window.__blancoTest!;
+          b.execute("core.node.create", {
+            type: "core.rect",
+            pose: { x: 110, y: 300, w: 160, h: 120, r: 0 },
+          });
+          b.execute("core.select.set", { ids: [] });
+        });
+        const id = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.id);
+        const box = await projectNode(page, id);
+        await page.touchscreen.tap(box.centerX, box.centerY);
+        await page.getByRole("button", { name: "Edit", exact: true }).tap();
+      }
+      const sheet = page
+        .locator(".blanco-phone-sheet")
+        .filter({ has: page.getByRole("button", { name: "Done", exact: true }) });
+      await expect(sheet).toBeVisible();
+      const id = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.id);
+      await page.screenshot({ path: info.outputPath("r1-" + entry + ".png") });
+      await expect.poll(() => page.evaluate(() => window.__blancoTest!.camera().zoom)).toBe(zoom);
+      await expect
+        .poll(async () => {
+          const shape = await projectNode(page, id);
+          const panel = await sheet.boundingBox();
+          const header = await page.locator("header.blanco-header").boundingBox();
+          return (
+            !!panel && !!header && shape.y >= header.y + header.height - 1 && shape.y < panel.y
+          );
+        })
+        .toBe(true);
+      await sheet.getByRole("button", { name: "Done", exact: true }).tap();
+      expect(await page.evaluate(() => window.__blancoTest!.camera().zoom)).toBe(zoom);
+    });
+});
