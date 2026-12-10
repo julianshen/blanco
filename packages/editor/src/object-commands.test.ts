@@ -1099,3 +1099,33 @@ it("R2 E-06: both pointer paste paths put the new root in the destination frame"
   });
   expect(s.submitted).toHaveLength(2);
 });
+
+it.each(["free", "paste"])(
+  "E-06: %s uses a spare spot inside the chosen section, then overlaps at the centre when full",
+  (method) => {
+    const frame = node("frame", {
+      type: "core.section",
+      pose: { x: 100, y: 100, w: 360, h: 180, r: 0 },
+      props: {},
+    });
+    const s = setup(
+      makeScene([
+        frame,
+        node("left", { parentId: "frame", pose: { x: 0, y: 0, w: 180, h: 180, r: 0 } }),
+      ]),
+    );
+    if (method === "free") {
+      for (let i = 0; i < 2; i++)
+        s.execute("node.create", {
+          type: "core.sticky",
+          placement: "free",
+          pose: { x: 110, y: 110, w: 160, h: 160 },
+        });
+    } else s.execute("paste.stickies", { lines: ["one", "two"], at: { x: 190, y: 190 } });
+    const [first, second] = s.scene().nodes.slice(2);
+    expect(first?.parentId).toBe("frame");
+    expect(first!.pose.x).toBeGreaterThanOrEqual(180);
+    expect(first!.pose.x + first!.pose.w).toBeLessThanOrEqual(360);
+    expect(second).toMatchObject({ parentId: "frame", pose: { x: 10, y: 10 } });
+  },
+);

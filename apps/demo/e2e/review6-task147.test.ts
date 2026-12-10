@@ -71,3 +71,56 @@ for (const phone of [false, true]) {
     });
   });
 }
+
+for (const method of ["Enter", "paste"] as const) {
+  test(`Crowded section: ${method} keeps new members inside without growing the frame`, async ({
+    page,
+    context,
+  }, info) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).click();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const frame = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      b.execute("core.node.create", {
+        type: "core.section",
+        exact: true,
+        pose: { x: 440, y: 230, w: 560, h: 440, r: 0 },
+      });
+      const id = b.selection()[0]!;
+      b.execute("core.node.create", {
+        type: "core.rect",
+        placement: "point",
+        pose: { x: 440, y: 230, w: 560, h: 440, r: 0 },
+      });
+      b.execute("core.view.set", { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: [] });
+      return id;
+    });
+    const box = await projectNode(page, frame);
+    await page.mouse.move(box.centerX, box.centerY);
+    if (method === "Enter") {
+      await page.keyboard.press("n");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+    } else {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.evaluate(() => navigator.clipboard.writeText("First\nSecond"));
+      await page.keyboard.press("ControlOrMeta+v");
+    }
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
+      .toBe(method === "Enter" ? 3 : 4);
+    await waitForCameraSettled(page);
+    await page.screenshot({ path: info.outputPath("crowded-section.png") });
+    const nodes = await page.evaluate(() => window.__blancoTest!.snapshot().nodes);
+    expect(nodes[0]!.pose).toMatchObject({ w: 560, h: 440 });
+    for (const member of nodes.slice(2)) {
+      expect(member.parentId).toBe(frame);
+      expect(member.pose.x).toBeGreaterThanOrEqual(0);
+      expect(member.pose.y).toBeGreaterThanOrEqual(0);
+      expect(member.pose.x + member.pose.w).toBeLessThanOrEqual(560);
+      expect(member.pose.y + member.pose.h).toBeLessThanOrEqual(440);
+    }
+  });
+}
