@@ -11,15 +11,15 @@ remote drag preview, stay in their own row.
 
 The tasks are split by package so that tasks running in parallel rarely touch the same files.
 
-| Task  | Covers                                                                                                                                | Main packages                  | Phase |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----- |
-| R3-0  | Review 6 fixes, before any new feature: R1 to R4, then R5 to R17 and the rest of P8, P9, P14 and P17 (`reports/REVIEW-6-hands-on.md`) | react, editor, konva, export   | 0     |
-| R3-A  | X-01 smart alignment guides; X-11 quick-add handles; X-12 next sticky from the keyboard; X-13 tidy handles                            | geometry, editor, konva, react | 1     |
-| R3-B  | X-02 command palette; X-14 canvas context menu; X-05 spatial keyboard navigation; X-06 layer and size shortcuts                       | editor, react                  | 1     |
-| R3-C  | X-04 eraser, highlighter and pen presets; X-15 colour before placing                                                                  | rules, react, konva, export    | 2     |
-| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                                                                  | konva, react, local            | 2     |
-| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                                                                | model, rules, konva, export    | 3     |
-| Later | N15 connector routing (G-23); remote drag preview (needs the shared server); X-16 text formatting (needs a design first)              | editor, shared-client, model   | 3     |
+| Task  | Covers                                                                                                                                                                                               | Main packages                  | Phase |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ----- |
+| R3-0  | Review 6 fixes, before any new feature. First [TASK-146](TASK-146-review6-blockers.md): R1 to R4. Then a second task: R5 to R17 and the rest of P8, P9, P14 and P17 (`reports/REVIEW-6-hands-on.md`) | react, editor, konva, export   | 0     |
+| R3-A  | X-01 smart alignment guides; X-11 quick-add handles; X-12 next sticky from the keyboard; X-13 tidy handles                                                                                           | geometry, editor, konva, react | 1     |
+| R3-B  | X-02 command palette; X-14 canvas context menu; X-05 spatial keyboard navigation; X-06 layer and size shortcuts                                                                                      | editor, react                  | 1     |
+| R3-C  | X-04 eraser, highlighter and pen presets; X-15 colour before placing                                                                                                                                 | rules, react, konva, export    | 2     |
+| R3-D  | X-03 minimap; X-07 mouse or trackpad setting; X-10 object dimensions                                                                                                                                 | konva, react, local            | 2     |
+| R3-E  | X-08 more shapes and line tools; X-09 links on objects                                                                                                                                               | model, rules, konva, export    | 3     |
+| Later | N15 connector routing (G-23); remote drag preview (needs the shared server); X-16 text formatting (needs a design first)                                                                             | editor, shared-client, model   | 3     |
 
 Agents are assigned when each phase starts, according to quota at that time.
 
