@@ -441,10 +441,12 @@ export function createPhoneInteraction(
       "touch",
     );
     if (!result.ok) report(result.problem);
-    else
+    else {
+      context.setView({ selection: [] });
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) report(settled.problem);
       });
+    }
   };
   const plugin: Plugin = {
     manifest: {

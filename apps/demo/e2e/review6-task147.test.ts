@@ -393,3 +393,38 @@ test.describe("phone Text touch slop", () => {
     expect(results).toEqual([...Array<string>(20).fill("core.text"), "core.sticky"]);
   });
 });
+
+test("R6: Pen options occupy the dock until expanded and finished strokes stay unselected", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const dock = page.getByRole("toolbar", { name: "Board tools" });
+  const pen = dock.getByRole("button", { name: "Pen", exact: true });
+  await pen.click();
+  await page.mouse.move(340, 340);
+  await page.mouse.down();
+  await page.mouse.move(900, 460, { steps: 12 });
+  await page.mouse.up();
+  await page.screenshot({ path: info.outputPath("pen-docked.png") });
+  await expect.soft.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
+  await expect(pen).toHaveAttribute("aria-pressed", "true");
+  const bar = await dock.boundingBox();
+  const options = page.getByRole("region", { name: "Pen options" });
+  const compact = await options.boundingBox();
+  expect.soft(compact!.y).toBeGreaterThanOrEqual(bar!.y);
+  expect.soft(compact!.y + compact!.height).toBeLessThanOrEqual(bar!.y + bar!.height);
+  const expand = options.getByRole("button", { name: "Pen settings" });
+  await expand.click();
+  await options.getByRole("button", { name: "Thick" }).click();
+  await page.screenshot({ path: info.outputPath("pen-expanded.png") });
+  await options.getByRole("button", { name: "Accent blue" }).click();
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await page.mouse.click(450, 450);
+  expect(
+    await page.evaluate(() => window.__blancoTest!.snapshot().nodes.at(-1)?.props),
+  ).toMatchObject({ width: 4, stroke: "accent.blue" });
+  expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
+});

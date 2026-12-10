@@ -1,6 +1,13 @@
-import { useCallback, useSyncExternalStore, type ReactNode } from "react";
-import { color, size } from "@blanco/theme";
-import { ColorPicker } from "./color-picker";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { size } from "@blanco/theme";
+import { ColorPicker, colorChoice } from "./color-picker";
 import { PEN_WIDTHS, type PenPreferences } from "./pen-options";
 import { Button } from "./ui/button";
 
@@ -49,25 +56,74 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
     useCallback((listener) => preferences.subscribe(listener), [preferences]),
     preferences.read,
   );
+  const [expanded, setExpanded] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setExpanded(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, [expanded]);
+  const close = () => {
+    setExpanded(false);
+    trigger.current?.focus();
+  };
+  const width = PEN_WIDTHS.find((entry) => entry.value === style.width);
+  const colour = colorChoice(style.stroke);
   return (
     <div
-      className="blanco-pen-panel"
+      ref={root}
       role="region"
       aria-label="Pen options"
-      style={{
-        background: color["surface.panel"],
-        borderColor: color["border.subtle"],
+      onKeyDown={(event) => {
+        if (expanded && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
       }}
     >
-      <PenWidthControl value={style.width} onChange={preferences.setWidth} />
-      <ColorPicker
-        kind="pen"
-        current={style.stroke}
-        supportsCustom={false}
-        apply={(_field, choice) => {
-          if (typeof choice === "string") preferences.setStroke(choice);
+      <Button
+        ref={trigger}
+        variant="ghost"
+        aria-label="Pen settings"
+        aria-expanded={expanded}
+        onClick={() => {
+          setExpanded(!expanded);
         }}
-      />
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            width: size.space["4"],
+            height: style.width,
+            background: colour.sample,
+            borderRadius: style.width,
+          }}
+        />
+        {width?.name} · {colour.name}
+      </Button>
+      {expanded && (
+        <div className="blanco-pen-panel">
+          <PenWidthControl value={style.width} onChange={preferences.setWidth} />
+          <ColorPicker
+            kind="pen"
+            current={style.stroke}
+            supportsCustom={false}
+            apply={(_field, choice) => {
+              if (typeof choice === "string") {
+                preferences.setStroke(choice);
+                close();
+              }
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

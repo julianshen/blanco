@@ -197,6 +197,7 @@ export function penTool(
         },
         "toolbar",
       );
+      context.setView({ selection: [] });
     },
     cancel(context) {
       stroke = null;

@@ -308,6 +308,7 @@ test("Pen: tap leaves a dot, 200-move drag thins points, Thick + colour appear i
 
   // 2. Choose Thick and Accent blue, then draw a 200-move drag
   const penOptions = page.getByRole("region", { name: "Pen options" });
+  await penOptions.getByRole("button", { name: "Pen settings" }).click();
   await penOptions.getByRole("button", { name: "Thick" }).click();
   await penOptions.getByRole("button", { name: "Accent blue" }).click();
 
