@@ -670,6 +670,21 @@ test.describe("phone R15", () => {
     await expect
       .poll(async () => (await projectNode(page, id)).y - titleHeight - header.y - header.height)
       .toBeGreaterThanOrEqual(size.space["4"]);
+    await page.evaluate((sectionId) => {
+      const board = window.__blancoTest!;
+      board.execute("core.node.delete", { ids: [sectionId] });
+      // The node is valid, but centring it at 400% exceeds the camera's coordinate range.
+      board.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x: 500_000_000_000, y: 0, w: 40, h: 40, r: 0 },
+      });
+    }, id);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.getByRole("button", { name: "Fit board", exact: true }).tap();
+    await expect(page.getByLabel("Phone board feedback")).toContainText(
+      "Fit exceeds the camera domain",
+    );
   });
 });
 

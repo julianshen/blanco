@@ -539,7 +539,7 @@ function PhoneMenuSheet({
                   flushSync(() => {
                     phone.update({ menu: null });
                   });
-                  fitWorkspace(editor, container.current, "board");
+                  run("core.view.fit", { target: "board" });
                 }}
               />
               <PhoneToolButton
@@ -866,7 +866,10 @@ function PhoneTools({
       id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
     const invocation = action === undefined ? undefined : ++latestHistory.current;
     if (action !== undefined) phone.update({ message: "" });
-    const result = editor.execute(id, input, "touch");
+    const result =
+      id === "core.view.fit"
+        ? fitWorkspace(editor, root.current, "board", "touch")
+        : editor.execute(id, input, "touch");
     if (!result.ok) {
       phone.report(result.problem);
       return false;
@@ -1076,7 +1079,7 @@ function PhoneTools({
               className="blanco-phone-fit"
               type="button"
               onClick={() => {
-                fitWorkspace(editor, root.current, "board");
+                run("core.view.fit", { target: "board" });
               }}
             >
               <Icon icon={Maximize} /> Fit

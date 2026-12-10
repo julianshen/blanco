@@ -319,12 +319,10 @@ export function fitWorkspace(
   editor: Editor,
   element: Element | null,
   target: "board" | "selection",
-): void {
+  source: "toolbar" | "touch" = "toolbar",
+): ReturnType<Editor["execute"]> {
   const area = workspace(element);
-  if (!area) {
-    editor.execute("core.view.fit", { target }, "toolbar");
-    return;
-  }
+  if (!area) return editor.execute("core.view.fit", { target }, source);
   const actual = { width: area.stage.clientWidth, height: area.stage.clientHeight };
   const selected = new Set(editor.view().selection);
   const hasTitle = editor.session
@@ -339,15 +337,16 @@ export function fitWorkspace(
     area.top + (hasTitle ? sectionTitleRise : 0) + (bar?.getBoundingClientRect().height ?? 0);
   editor.setViewport({ width: area.right, height: Math.max(1, area.bottom - top) });
   try {
-    const result = editor.execute("core.view.fit", { target }, "toolbar");
+    const result = editor.execute("core.view.fit", { target }, source);
     if (result.ok && top) {
       const { camera, selection } = editor.view();
-      editor.execute(
+      return editor.execute(
         "core.view.set",
         { camera: { ...camera, offsetY: camera.offsetY + top }, selection: [...selection] },
-        "toolbar",
+        source,
       );
     }
+    return result;
   } finally {
     editor.setViewport(actual);
   }
