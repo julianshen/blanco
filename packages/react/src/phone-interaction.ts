@@ -2,6 +2,7 @@ import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/e
 import {
   applyTransform,
   invertTransform,
+  pointInPose,
   screenToWorld,
   snapGridPose,
   thinPolyline,
@@ -542,7 +543,24 @@ export function createPhoneInteraction(
           cancel();
           if (!active.moved) {
             if (state.mode === "connect") connectTap(pointer.targets, pointer.world);
-            else tap(active.target, pointer.world);
+            else if (state.mode === "place" && state.placeType === "core.text") {
+              const { nodes } = context.session.snapshot().scene;
+              const direct = pointer.targets.find((id) => {
+                const node = nodes.find((item) => item.id === id);
+                if (!node) return false;
+                const inverse = invertTransform(nodeTransform(nodes, id));
+                const bounds = context.shape(node.type)?.geometry.bounds(node) ?? {
+                  ...node.pose,
+                  x: 0,
+                  y: 0,
+                  r: 0,
+                };
+                return (
+                  inverse.ok && pointInPose(bounds, applyTransform(inverse.value, pointer.world))
+                );
+              });
+              tap(direct, pointer.world);
+            } else tap(active.target, pointer.world);
           } else if (active.nodes.length && canWrite()) {
             const result = getEditor().execute(
               "core.node.move",

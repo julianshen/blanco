@@ -342,3 +342,54 @@ test.describe("phone insert feedback", () => {
     await expect(more).toHaveAttribute("aria-pressed", "false");
   });
 });
+
+test.describe("phone Text touch slop", () => {
+  test.use({ ...phoneViewport, isMobile: true, hasTouch: true });
+  test("R17: twenty taps just outside a sticky place text; an inside tap edits the sticky", async ({
+    page,
+  }, info) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const sticky = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      b.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 100, y: 230 },
+        texts: { body: "Existing sticky" },
+      });
+      return b.selection()[0]!;
+    });
+    const results: string[] = [];
+    for (let i = 0; i <= 20; i++) {
+      await page.evaluate((id) => {
+        const b = window.__blancoTest!;
+        const extras = b.snapshot().nodes.filter((n) => n.id !== id);
+        if (extras.length) b.execute("core.node.delete", { ids: extras.map((n) => n.id) });
+        b.execute("core.view.set", { camera: { zoom: 1, offsetX: 0, offsetY: 0 }, selection: [] });
+      }, sticky);
+      await page.getByRole("button", { name: "More", exact: true }).tap();
+      await page.getByRole("button", { name: "Text", exact: true }).tap();
+      const box = await projectNode(page, sticky);
+      const d = 1 + (i % 8);
+      const positions = [
+        [box.centerX, box.y + box.height + d],
+        [box.x - d, box.centerY],
+        [box.x + box.width + d, box.centerY],
+        [box.centerX, box.y - d],
+      ];
+      const [x, y] = i === 20 ? [box.centerX, box.centerY] : positions[i % 4]!;
+      await page.touchscreen.tap(x!, y!);
+      const done = page.getByRole("button", { name: "Done", exact: true });
+      await expect(done).toBeVisible();
+      const selected = await page.evaluate(() => {
+        const b = window.__blancoTest!;
+        return b.snapshot().nodes.find((n) => n.id === b.selection()[0])?.type;
+      });
+      results.push(selected ?? "missing");
+      if (i === 0) await page.screenshot({ path: info.outputPath("edge-tap.png") });
+      await done.tap();
+    }
+    expect(results).toEqual([...Array<string>(20).fill("core.text"), "core.sticky"]);
+  });
+});
