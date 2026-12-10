@@ -524,7 +524,11 @@ function Canvas({
         role="region"
         aria-label="Whiteboard"
         tabIndex={0}
-        style={{ position: "absolute", inset: 0 }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          cursor: placeTypeForTool(view.tool) ? "crosshair" : undefined,
+        }}
         onBlur={() => {
           openingFocus.current = false;
         }}

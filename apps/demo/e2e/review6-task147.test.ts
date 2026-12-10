@@ -276,3 +276,69 @@ test.describe("phone section title", () => {
       .toBe("Agenda");
   });
 });
+
+test("R11: each armed desktop insert has a placement hint and crosshair, and Text paints a transient ghost", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const stage = page.locator("[data-blanco-stage]");
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 100, y: 160, w: 100, h: 80, r: 0 },
+    });
+  });
+  await stage.click({ position: { x: 380, y: 300 } });
+  for (const key of ["t", "n", "r", "section"]) {
+    if (key === "section") {
+      await page
+        .getByRole("toolbar", { name: "Board tools" })
+        .getByRole("button", { name: "More", exact: true })
+        .click();
+      await page.getByRole("menuitem", { name: "Section", exact: true }).click();
+    } else await page.keyboard.press(key);
+    await page.mouse.move(300, 300);
+    const clip = { x: 580, y: 378, width: 240, height: 44 };
+    const pixels = async () => PNG.sync.read(await page.screenshot({ clip })).data;
+    let empty: Buffer | undefined;
+    if (key === "t")
+      await expect
+        .poll(async () => {
+          empty = await pixels();
+          return empty.length;
+        })
+        .toBe(clip.width * clip.height * 4);
+    await page.mouse.move(700, 400);
+    await page.screenshot({ path: info.outputPath("armed-" + key + ".png") });
+    await expect.soft(page.getByText("Click or drag to place", { exact: true })).toBeVisible();
+    await expect.soft(stage).toHaveCSS("cursor", "crosshair");
+    if (empty)
+      await expect.soft.poll(async () => Buffer.compare(await pixels(), empty!)).not.toBe(0);
+    await page.keyboard.press("Escape");
+    await expect(stage).not.toHaveCSS("cursor", "crosshair");
+  }
+  expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.length)).toBe(1);
+});
+test.describe("phone insert feedback", () => {
+  test.use({ ...phoneViewport, isMobile: true, hasTouch: true });
+  test("R11: a tool armed from More presses its dock tile", async ({ page }, info) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const more = page.getByRole("button", { name: "More", exact: true });
+    for (const tool of ["Text", "Section"]) {
+      await more.tap();
+      await page
+        .getByRole("dialog", { name: "More tools" })
+        .getByRole("button", { name: tool, exact: true })
+        .tap();
+      await page.screenshot({ path: info.outputPath("phone-armed-" + tool + ".png") });
+      await expect(more).toHaveAttribute("aria-pressed", "true");
+    }
+    await page.getByRole("button", { name: "Select", exact: true }).tap();
+    await expect(more).toHaveAttribute("aria-pressed", "false");
+  });
+});

@@ -102,6 +102,7 @@ export function createPlaceTool(
             {
               ...defaults,
               id: "__place_ghost__",
+              ...(type === "core.text" ? { texts: { body: "Text" } } : {}),
               type: shape.type,
               v: shape.v,
               order: "z",

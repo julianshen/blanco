@@ -1124,6 +1124,7 @@ function PhoneTools({
               className="blanco-phone-more"
               type="button"
               data-blanco-phone-more=""
+              aria-pressed={state.mode === "place"}
               aria-expanded={state.menu === "more"}
               onClick={openMore}
             >

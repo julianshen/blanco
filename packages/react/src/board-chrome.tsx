@@ -1395,6 +1395,28 @@ function DesktopToolbar({
   const snapshot = useAvailabilitySnapshot(editor, readAvailability);
   if (!snapshot || (insertOnly && !writable && !comment)) return null;
 
+  const armed = placeTypeForTool(selected);
+  const placementHint = (
+    <div
+      className="blanco-place-hint"
+      role="region"
+      aria-label={armed === "core.sticky" ? "Sticky placement" : "Placement options"}
+    >
+      <span role="status">Click or drag to place</span>
+      {armed === "core.sticky" && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={keepPlacingActive}
+          onClick={() => {
+            keepPlacing.set(!keepPlacingActive);
+          }}
+        >
+          Keep placing
+        </button>
+      )}
+    </div>
+  );
   const toolButton = (action: ToolButtonAction): ReactNode => {
     const tool = tools[action];
     const current = snapshot[action];
@@ -1422,21 +1444,9 @@ function DesktopToolbar({
             run(action, "toolbar");
           }}
         />
-        {action === "sticky" && selected === placeToolId("core.sticky") && (
-          <div className="blanco-place-hint" role="region" aria-label="Sticky placement">
-            <span role="status">Click or drag to place</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={keepPlacingActive}
-              onClick={() => {
-                keepPlacing.set(!keepPlacingActive);
-              }}
-            >
-              Keep placing
-            </button>
-          </div>
-        )}
+        {((action === "sticky" && armed === "core.sticky") ||
+          (action === "text" && armed === "core.text")) &&
+          placementHint}
         {action === "pen" && selected === BOARD_SHORTCUT_IDS.pen && (
           <PenPanel preferences={penPreferences} />
         )}
@@ -1487,6 +1497,8 @@ function DesktopToolbar({
           </MenuItem>
         ))}
       </Menu>
+      {(armed === "core.rect" || armed === "core.ellipse" || armed === "core.diamond") &&
+        placementHint}
     </div>
   );
   return (
@@ -1593,6 +1605,7 @@ function DesktopToolbar({
                 </>
               )}
             </Menu>
+            {armed === "core.section" && placementHint}
           </div>
         )}
       </div>
