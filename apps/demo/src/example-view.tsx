@@ -175,7 +175,7 @@ export function ExampleContents({
       <main id={primary ? "board" : undefined} className={canvasClassName}>
         {canvasVisible && (
           <>
-            <Board.Canvas />
+            <Board.Canvas autoFocus={primary} />
             <Board.Empty
               onChooseExample={() => {
                 window.location.hash = "";

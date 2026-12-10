@@ -8,7 +8,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf } from "@blanco/geometry";
 import { createSceneIndex, createStage, hitTest } from "@blanco/konva";
@@ -388,15 +388,25 @@ function DraftMarks({
 /** [draft] Canvas hosts one stage and a node's primary text field in a DOM overlay. */
 function Canvas({
   className,
+  autoFocus = false,
   selectionBar = true,
-}: {
-  readonly className?: string;
-  readonly selectionBar?: boolean;
-}): ReactNode {
+}: ComponentProps<BoardComponents["Canvas"]>): ReactNode {
   const { editor, role, onProblem, clearTextFocus, phone, presence, selectTool } =
     useBoardContext();
   const phoneLayout = usePhoneLayout();
   const stage = useRef<HTMLDivElement>(null);
+  const openingFocus = useRef(false);
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (
+      !autoFocus ||
+      !element ||
+      element.ownerDocument.activeElement !== element.ownerDocument.body
+    )
+      return;
+    element.focus({ preventScroll: true });
+    openingFocus.current = element.ownerDocument.activeElement === element;
+  }, [autoFocus, editor]);
   const canvasReporter = useRef(onProblem);
   useLayoutEffect(() => {
     canvasReporter.current = onProblem;
@@ -519,7 +529,11 @@ function Canvas({
         aria-label="Whiteboard"
         tabIndex={0}
         style={{ position: "absolute", inset: 0 }}
+        onBlur={() => {
+          openingFocus.current = false;
+        }}
         onPointerDownCapture={(event) => {
+          openingFocus.current = false;
           event.currentTarget.focus({ preventScroll: true });
         }}
         onPointerMove={(event) => {
@@ -572,6 +586,29 @@ function Canvas({
           }
         }}
         onKeyDown={(event) => {
+          if (openingFocus.current) {
+            openingFocus.current = false;
+            if (event.key === "Tab" && !event.shiftKey) {
+              // Initial shortcuts belong to the canvas. Initial Tab starts at the board header.
+              const board = event.currentTarget.closest<HTMLElement>("[data-blanco-board]");
+              const first = boardElements(
+                board,
+                "a[href],button,input,select,textarea,[tabindex]",
+              ).find(
+                (el) =>
+                  el.tabIndex >= 0 &&
+                  !el.matches(":disabled") &&
+                  !el.closest("[inert]") &&
+                  el.getClientRects().length > 0,
+              );
+              if (first && first !== event.currentTarget) {
+                event.preventDefault();
+                first.focus({ preventScroll: true });
+                return;
+              }
+            }
+          }
+
           if (
             event.defaultPrevented ||
             placeTypeForTool(editor.view().tool) !== null ||

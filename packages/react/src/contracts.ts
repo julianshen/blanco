@@ -92,6 +92,8 @@ export interface EmptyBoardProps {
 export interface BoardComponents {
   readonly Canvas: ComponentType<{
     readonly className?: string;
+    /** Take unclaimed focus on open. Defaults to false for embedded boards. [draft, Q-04] */
+    readonly autoFocus?: boolean;
     /** Mount the selection style bar. Defaults to true. [draft, R-28] */
     readonly selectionBar?: boolean;
   }>;

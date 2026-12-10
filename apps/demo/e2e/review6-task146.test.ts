@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { writeNativeFile } from "@blanco/export";
 import { projectNode } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
 
@@ -189,3 +190,71 @@ for (const key of ["Delete", "Backspace"])
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(objects).toEqual([...ids, edge].sort());
   });
+
+test("R2: Keep placing resolves section membership on each click", async ({ page }) => {
+  await blank(page);
+  const frame = await agenda(page);
+  const box = await projectNode(page, frame);
+  await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.getByRole("switch", { name: "Keep placing" }).click();
+  await page.mouse.click(box.x + 170, box.y + 200);
+  await page.mouse.click(box.x + box.width + 120, box.y + 200);
+  await page.mouse.click(box.x + 630, box.y + 200);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window
+          .__blancoTest!.snapshot()
+          .nodes.filter((n) => n.type === "core.sticky")
+          .map((n) => n.parentId),
+      ),
+    )
+    .toEqual([frame, null, frame]);
+});
+
+for (const entry of ["blank", "home link", "import", "direct URL"] as const) {
+  test(`R4 Q-04: opening via ${entry} accepts Sticky without a canvas click`, async ({
+    page,
+  }, info) => {
+    if (entry === "import") {
+      const archive = writeNativeFile(
+        {
+          format: "blanco",
+          version: 1,
+          id: "import-focus",
+          title: "Imported focus",
+          nodes: [],
+          edges: [],
+          assets: [],
+        },
+        new Map(),
+      );
+      if (!archive.ok) throw Error(archive.problem.message);
+      await page.goto("/");
+      await page.getByLabel("Import file").setInputFiles({
+        name: "focus.blanco",
+        mimeType: "application/zip",
+        buffer: Buffer.from(archive.value),
+      });
+    } else {
+      await blank(page);
+      if (entry === "home link") {
+        await page.getByRole("link", { name: "Your boards" }).click();
+        await page.getByRole("link", { name: "Untitled board", exact: true }).click();
+      } else if (entry === "direct URL") {
+        const url = page.url();
+        await page.goto("about:blank");
+        await page.goto(url);
+      }
+    }
+    await expect(saveState(page)).toHaveText("Saved locally");
+    await page.keyboard.press("n");
+    if (entry === "blank")
+      await page.screenshot({ path: info.outputPath("r4-first-shortcut.png") });
+    await expect(page.getByRole("button", { name: "Sticky note", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator("[data-blanco-stage]")).toBeFocused();
+  });
+}
