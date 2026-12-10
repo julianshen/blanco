@@ -286,6 +286,7 @@ export const chromeCss = `
 .blanco-save[data-state="warning"]::before { background: ${color["status.warning"]}; }
 .blanco-save[data-state="error"]::before { background: ${color["status.danger"]}; }
 .blanco-tool { position: relative; }
+.blanco-tool:has([aria-label="Pen options"]) { display: flex; align-items: center; }
 .blanco-pen-panel {
   position: absolute;
   inset-block-end: calc(100% + var(--blanco-shell-gap));
@@ -306,7 +307,7 @@ export const chromeCss = `
   gap: ${String(size.space["1"])}px;
   flex-wrap: wrap;
 }
-.blanco-pen-widths button[aria-pressed="true"] {
+[data-blanco-board] .blanco-pen-widths button[aria-pressed="true"] {
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
 }

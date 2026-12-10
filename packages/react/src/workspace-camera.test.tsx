@@ -5,10 +5,10 @@ import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
 import { revealAxis, revealWorkspace } from "./workspace-camera";
 
 describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
-  it("pans vertically just enough to bring a moved object above the dock while preserving zoom", () => {
+  it.each([120, 1200])("reveals a %i-unit tall object at the existing zoom", (height) => {
     const moved = makeNode("moved", {
       type: "core.sticky",
-      pose: { x: 200, y: 760, w: 160, h: 120, r: 0 },
+      pose: { x: 200, y: 760, w: 160, h: height, r: 0 },
     });
     const fake = createFakeSession({ scene: makeScene([moved]) });
     const editor = createEditor(fake.session, { plugins: [], newId: () => "n" });
@@ -59,8 +59,8 @@ describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
     const cam = editor.view().camera;
     expect(cam.zoom).toBe(1);
     expect(cam.offsetX).toBe(0);
-    // Moved bottom (760 + 120 = 880) must now be <= dock top (820).
-    expect(880 + cam.offsetY).toBeLessThanOrEqual(820);
+    if (height > 820) expect(760 + cam.offsetY).toBe(0);
+    else expect(760 + height + cam.offsetY).toBeLessThanOrEqual(820);
     board.remove();
     editor.dispose();
   });

@@ -209,7 +209,8 @@ test("K11: Undo of a duplicate that required a pan restores the previous camera"
   await page.evaluate(() => {
     window.__blancoTest!.execute("core.node.create", {
       type: "core.section",
-      pose: { x: 120, y: 150, w: 1200, h: 610, r: 0 },
+      // The original fits. The 16-unit displacement puts the copy below the viewport.
+      pose: { x: 120, y: 150, w: 1200, h: 744, r: 0 },
     });
   });
   await page.mouse.click(300, 138);
@@ -223,23 +224,22 @@ test("K11: Undo of a duplicate that required a pan restores the previous camera"
   await page.screenshot({ path: test.info().outputPath(`K11-undo.png`) });
 });
 
-test("K11: a section copy uses a narrow visible space between placement steps", async ({
-  page,
-}) => {
+test("K11: a section copy fits near the right edge without panning", async ({ page }) => {
   await openBlank(page);
   await page.evaluate(() => {
     window.__blancoTest!.execute("core.node.create", {
       type: "core.section",
-      pose: { x: 8, y: 150, w: 715, h: 600, r: 0 },
+      pose: { x: 710, y: 150, w: 705, h: 600, r: 0 },
     });
   });
-  await page.mouse.click(150, 138);
+  await page.mouse.click(750, 138);
   const before = await state(page);
   await page.keyboard.press("ControlOrMeta+d");
   await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
   const after = await state(page);
   expect(after.camera).toEqual(before.camera);
   const copy = after.scene.nodes.find((n) => n.id !== before.scene.nodes[0]!.id)!;
+  expect(copy.pose).toMatchObject({ x: 726, y: 166 });
   expect(copy.pose.x).toBeGreaterThan(723);
   expect(copy.pose.x + copy.pose.w).toBeLessThanOrEqual(1440);
   await page.screenshot({ path: test.info().outputPath(`K11-fit.png`) });

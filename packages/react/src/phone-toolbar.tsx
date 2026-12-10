@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
 import { Input } from "./ui/fields";
 import { fitWorkspace, revealWorkspace } from "./workspace-camera";
@@ -534,7 +535,11 @@ function PhoneMenuSheet({
                 label="Fit board"
                 reason={reasonFor(moreAvailability?.fit)}
                 onClick={() => {
-                  if (run("core.view.fit", { target: "board" })) phone.update({ menu: null });
+                  // Measure the usable canvas after the More sheet stops occupying it.
+                  flushSync(() => {
+                    phone.update({ menu: null });
+                  });
+                  run("core.view.fit", { target: "board" });
                 }}
               />
               <PhoneToolButton
@@ -861,7 +866,10 @@ function PhoneTools({
       id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
     const invocation = action === undefined ? undefined : ++latestHistory.current;
     if (action !== undefined) phone.update({ message: "" });
-    const result = editor.execute(id, input, "touch");
+    const result =
+      id === "core.view.fit"
+        ? fitWorkspace(editor, root.current, "board", "touch")
+        : editor.execute(id, input, "touch");
     if (!result.ok) {
       phone.report(result.problem);
       return false;
@@ -925,7 +933,11 @@ function PhoneTools({
         </output>
       )}
       {state.connection && selectionIds.includes(state.connection.id) && (
-        <SelectedConnectorFocus key={state.connection.id} name={state.connection.name} />
+        <SelectedConnectorFocus
+          editor={editor}
+          key={state.connection.id}
+          name={state.connection.name}
+        />
       )}
       {state.mode === "pen" || state.mode === "plugin" ? (
         <div
@@ -1067,7 +1079,7 @@ function PhoneTools({
               className="blanco-phone-fit"
               type="button"
               onClick={() => {
-                fitWorkspace(editor, root.current, "board");
+                run("core.view.fit", { target: "board" });
               }}
             >
               <Icon icon={Maximize} /> Fit
@@ -1120,6 +1132,7 @@ function PhoneTools({
               className="blanco-phone-more"
               type="button"
               data-blanco-phone-more=""
+              aria-pressed={state.mode === "place"}
               aria-expanded={state.menu === "more"}
               onClick={openMore}
             >

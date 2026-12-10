@@ -1,6 +1,7 @@
 import { fitCamera, sectionGroups, type Editor } from "@blanco/editor";
 import { createSceneIndex } from "@blanco/konva";
 import { unionBounds } from "@blanco/geometry";
+import { keyboardStage } from "./canvas-keyboard";
 import { workspace } from "./workspace-camera";
 import type { Scene, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
@@ -10,7 +11,13 @@ import { sectionName } from "./section-list";
 import { Button } from "./ui/button";
 
 /** A keyboard focus stop for a newly created connector painted on the canvas. */
-export function SelectedConnectorFocus({ name }: { readonly name: string }): ReactNode {
+export function SelectedConnectorFocus({
+  name,
+  editor,
+}: {
+  readonly name: string;
+  readonly editor: Editor;
+}): ReactNode {
   const element = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     element.current?.focus({ preventScroll: true });
@@ -22,6 +29,12 @@ export function SelectedConnectorFocus({ name }: { readonly name: string }): Rea
       role="img"
       aria-label={name}
       tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        keyboardStage(event.currentTarget)?.focus({ preventScroll: true });
+        editor.execute("core.select.set", { ids: [] }, "keyboard");
+      }}
       style={{ position: "absolute", width: 1, height: 1, clipPath: "inset(50%)" }}
     />
   );

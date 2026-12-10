@@ -1,3 +1,4 @@
+import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
 import { useInspectorState } from "./inspector-state";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
@@ -136,6 +137,7 @@ const labelStyle: CSSProperties = {
   display: "grid",
   gap: size.space["1"],
   fontSize: typography.label.size,
+  lineHeight: typography.label.lineHeight,
   fontWeight: typography.label.weight,
   color: color["text.secondary"],
 };
@@ -193,10 +195,12 @@ const inspectorCss = `
   outline: 2px solid ${color["focus.ring"]};
   outline-offset: 1px;
 }
+[data-blanco-board] :is(.blanco-desktop-inspector,.blanco-phone-sheet) .blanco-color-picker p:not(.blanco-color-header),
 .blanco-desktop-inspector .blanco-inspector-panel label,
 .blanco-phone-sheet .blanco-inspector-panel label {
   font-size: ${String(typography.label.size)}px;
   font-weight: ${String(typography.label.weight)};
+  line-height: ${String(typography.label.lineHeight)};
   color: ${color["text.secondary"]};
 }
 .blanco-desktop-inspector .blanco-inspector-panel :is(input:not([type="checkbox"]), textarea, select),
@@ -689,7 +693,7 @@ function ColorField({
               display: "inline-block",
               width: size.space["4"],
               height: size.space["4"],
-              background: colorChoice(value).sample,
+              background: value === null ? noColour : colorChoice(value).sample,
               borderRadius: "50%",
             }}
           />{" "}
@@ -838,6 +842,106 @@ function ScalarPropField({
         />
       )}
     </>
+  );
+}
+
+function SelectionInspector({
+  editor,
+  scene,
+  selection,
+  canWrite,
+  close,
+}: {
+  editor: Editor;
+  scene: Scene;
+  selection: readonly Id[];
+  canWrite: boolean;
+  close: (() => void) | undefined;
+}): ReactNode {
+  const { onProblem } = useBoardContext();
+  const ids = new Set(selection);
+  const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
+  const first = items[0];
+  if (!first) return null;
+  const shared = <T,>(values: readonly T[]) =>
+    values.every((value) => value === values[0]) ? values[0] : undefined;
+  const commonProps = (["color", "fill", "stroke"] as const).filter((key) =>
+    items.every((item) => Object.hasOwn(item.props, key)),
+  );
+  const textFields = [
+    ["title", "Title"],
+    ["label", "Label"],
+  ] as const;
+  const allNodes = items.every((item) => "pose" in item);
+  const field = (label: string, value: string | number | boolean | null | undefined) => (
+    <div key={label} style={labelStyle}>
+      <span>{label}</span>
+      <span>{value === undefined ? "Mixed" : String(value ?? "None")}</span>
+    </div>
+  );
+  return (
+    <section
+      aria-label="Selection properties"
+      style={{ ...sectionStyle, padding: size.space["4"] }}
+    >
+      <InspectorHeader title={String(items.length) + " objects"} onClose={close} inset={false} />
+      {textFields.map(([key, label]) =>
+        items.every((item) => Object.hasOwn(item.texts, key))
+          ? field(label, shared(items.map((item) => item.texts[key])))
+          : null,
+      )}
+      {commonProps.map((key) => {
+        const values = items.map((item) => item.props[key]);
+        if (!values.every((value) => typeof value !== "object" || value === null)) return null;
+        if (!allNodes) return null;
+        const nodes = items;
+        const permitted = (prop: string, value: JsonValue) =>
+          canWrite &&
+          nodes.every(
+            (node) =>
+              editor.availability("core.field.set", {
+                target: "node",
+                id: node.id,
+                path: [prop],
+                value,
+              }).available,
+          );
+        const patterned = key === "fill" && nodes.every(closedShape);
+        return (
+          <div key={key} style={labelStyle}>
+            <span>{key === "color" ? "Colour" : key === "fill" ? "Fill" : "Stroke"}</span>
+            <ColorPicker
+              kind={key === "color" ? "sticky" : key === "stroke" ? "stroke" : "shape"}
+              current={shared(values)}
+              supportsPattern={patterned}
+              pattern={shared(nodes.map((n) => styleValue(n, "fillPattern")))}
+              opacity={shared(nodes.map((n) => styleValue(n, "fillOpacity")))}
+              supportsCustom={patterned || nodes.every((n) => n.type === "core.sticky")}
+              disabled={!permitted(key, values[0] ?? null)}
+              apply={(prop, value) => {
+                if (!permitted(prop, value)) return;
+                const result = editor.session.submit(
+                  nodes.map((n) => ({
+                    op: "field.set",
+                    target: "node",
+                    id: n.id,
+                    path: [prop],
+                    value,
+                  })),
+                  { description: "Change selection properties" },
+                );
+                if (!result.ok) onProblem?.(result.problem);
+                else
+                  void result.value.settled.then((done) => {
+                    if (!done.ok) onProblem?.(done.problem);
+                  });
+              }}
+            />
+          </div>
+        );
+      })}
+      {allNodes && field("Lock", shared(items.map((n) => (n.locked ? "Locked" : "Unlocked"))))}
+    </section>
   );
 }
 
@@ -1132,7 +1236,15 @@ export function InspectorContent({
       {surface === "sidebar" && (
         <AttributionLine editor={editor} nodes={selectedNodes} store={attribution} />
       )}
-      {Panel ? (
+      {selection.length > 1 && !retained ? (
+        <SelectionInspector
+          editor={editor}
+          scene={scene}
+          selection={selection}
+          canWrite={canWrite}
+          close={close}
+        />
+      ) : Panel ? (
         <>
           {close && selectedNodes.length > 0 && (
             <InspectorHeader title={panelTitle} onClose={close} />

@@ -172,6 +172,7 @@ test("K7: reopening a desktop camera on phone fits content when the view falls b
 async function downloadPicture(page: Page, format: "SVG" | "PNG"): Promise<Buffer> {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name: format, exact: true }).click();
+  if (format === "PNG") await page.getByRole("switch", { name: "Transparent background" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download", exact: true }).click(),

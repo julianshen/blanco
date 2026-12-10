@@ -26,6 +26,7 @@ import {
   newBoardRecord,
   type BoardEntry,
 } from "./board-catalog";
+import { useExportPreferences } from "./export-dialog";
 import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
 import { BoardViews } from "./board-views";
@@ -517,6 +518,7 @@ function Demo({
   const [title, setTitle] = useState(initialTitle);
   const [fileAction, setFileAction] = useState<"picture" | "import">();
   const exportTrigger = useRef<HTMLButtonElement>(null);
+  const exportPreferences = useExportPreferences();
   const fileOpener = useRef<HTMLElement | null>(null);
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const openFileAction = (action: "picture" | "import", trigger = moreTrigger.current): void => {
@@ -544,7 +546,12 @@ function Demo({
   const moreActions = (
     <>
       <a href="#">Your boards</a>
-      <BoardFiles importFile={importFile} source={source} title={title} />
+      <BoardFiles
+        preferences={exportPreferences}
+        importFile={importFile}
+        source={source}
+        title={title}
+      />
     </>
   );
   return (
@@ -621,6 +628,7 @@ function Demo({
       >
         {fileAction && (
           <BoardFiles
+            preferences={exportPreferences}
             key={fileAction}
             importFile={importFile}
             source={source}

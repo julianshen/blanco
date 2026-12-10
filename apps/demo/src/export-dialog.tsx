@@ -98,13 +98,24 @@ function Segments<T extends string>({
   );
 }
 
+export interface ExportPreferences {
+  scale: string;
+  transparent: boolean;
+}
+
+export function useExportPreferences(): RefObject<ExportPreferences> {
+  return useRef({ scale: "2×", transparent: false });
+}
+
 export function ExportDialog({
+  preferences,
   source,
   title,
   container,
   close,
   restoreFocus,
 }: {
+  readonly preferences: RefObject<ExportPreferences>;
   readonly source: Session;
   readonly title?: string | undefined;
   readonly container: RefObject<HTMLElement | null>;
@@ -135,8 +146,8 @@ export function ExportDialog({
   const [format, setFormat] = useState<Format>("PNG");
   const native = format === "Editable file (.blanco)";
   const [grid, setGrid] = useState(false);
-  const [transparent, setTransparent] = useState(true);
-  const [scale, setScale] = useState("2×");
+  const [transparent, setTransparent] = useState(preferences.current.transparent);
+  const [scale, setScale] = useState(preferences.current.scale);
   const [showObjects, setShowObjects] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -428,7 +439,10 @@ export function ExportDialog({
               label="Scale"
               options={["0.5×", "1×", "2×"]}
               value={scale}
-              change={setScale}
+              change={(value) => {
+                preferences.current.scale = value;
+                setScale(value);
+              }}
             />
             {pngInfo && (
               <div
@@ -473,7 +487,10 @@ export function ExportDialog({
             <Switch
               label="Transparent background"
               checked={transparent}
-              onCheckedChange={setTransparent}
+              onCheckedChange={(value) => {
+                preferences.current.transparent = value;
+                setTransparent(value);
+              }}
             />
             <Switch label="Include grid" checked={grid} onCheckedChange={setGrid} />
           </div>

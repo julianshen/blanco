@@ -32,6 +32,7 @@ import { MobileCommentsAction, SharedComments, useDiscussion } from "./shared-co
 import { RestoreNotice, VersionsPanel } from "./shared-versions";
 import { ActivityHost, useHeaderActivity } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
+import { useExportPreferences } from "./export-dialog";
 import { BoardFiles, canExportBoardPicture } from "./board-files";
 import "./shared-board.css";
 import { historyUnavailableCopy } from "./history-copy";
@@ -334,6 +335,7 @@ function SharedHeader({
   readonly showLinks: boolean;
   readonly setShowLinks: (open: boolean) => void;
 }): ReactNode {
+  const exportPreferences = useExportPreferences();
   const discussion = useDiscussion();
   const activity = useHeaderActivity();
   const linkPanel = useRef<HTMLElement>(null);
@@ -434,6 +436,7 @@ function SharedHeader({
           data-blanco-header-tools=""
         >
           <BoardFiles
+            preferences={exportPreferences}
             source={session}
             desktop={{
               action: "picture",

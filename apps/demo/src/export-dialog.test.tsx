@@ -73,6 +73,7 @@ describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
     render(
       <BoardProvider session={warnSession} plugins={[]}>
         <ExportDialog
+          preferences={{ current: { scale: "2×", transparent: false } }}
           source={warnSession}
           container={container}
           close={vi.fn()}
@@ -98,6 +99,7 @@ describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
     render(
       <BoardProvider session={refuseSession} plugins={[]}>
         <ExportDialog
+          preferences={{ current: { scale: "2×", transparent: false } }}
           source={refuseSession}
           container={container}
           close={vi.fn()}

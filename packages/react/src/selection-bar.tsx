@@ -24,7 +24,7 @@ import { useSelectionPlacement, type Area } from "./floating-placement";
 import { CONNECTOR } from "./connector-gesture";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import { frameMove, frameTargets, MOVE_TO_FRAME } from "./frame-move";
-import { revealWorkspace } from "./workspace-camera";
+import { revealWorkspace, sectionTitleRise } from "./workspace-camera";
 import { sectionName } from "./section-list";
 import { Button, Icon } from "./ui/button";
 import { Menu, MenuItem } from "./ui/menu";
@@ -274,7 +274,18 @@ export function SelectionBar(): ReactNode {
       width: (b.maxX - b.minX) * zoom,
       height: (b.maxY - b.minY) * zoom,
     });
-    const anchor = bounds ? screen(bounds) : null;
+    const anchor = bounds ? { ...screen(bounds) } : null;
+    if (anchor) {
+      const titleTop = records.reduce(
+        (top, item) =>
+          item.kind === "node" && item.node.type === "core.section"
+            ? Math.min(top, screen(item.worldBounds).y - sectionTitleRise)
+            : top,
+        anchor.y,
+      );
+      anchor.height += anchor.y - titleTop;
+      anchor.y = titleTop;
+    }
     const obstacles: Area[] = [];
     if (index && bounds) {
       const margin = size["inspector.width"] / zoom;
@@ -304,7 +315,11 @@ export function SelectionBar(): ReactNode {
   const placement = useSelectionPlacement(bar, !hidden, geometry.anchor, geometry.obstacles);
 
   const connectionFocus = activeConnection ? (
-    <SelectedConnectorFocus key={activeConnection.id} name={activeConnection.name} />
+    <SelectedConnectorFocus
+      editor={editor}
+      key={activeConnection.id}
+      name={activeConnection.name}
+    />
   ) : null;
   if (hidden || !bounds) return connectionFocus;
 
@@ -390,7 +405,11 @@ export function SelectionBar(): ReactNode {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLElement)) return;
-    if (!event.currentTarget.contains(event.target)) return;
+    if (
+      !event.currentTarget.contains(event.target) ||
+      event.target.hasAttribute("data-blanco-confirmed-connector")
+    )
+      return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -606,15 +625,23 @@ export function SelectionBar(): ReactNode {
               }}
             />
           )}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setSourceId(undefined);
-              connector.close();
+          <footer
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              marginBlockStart: size.space["3"],
             }}
           >
-            Cancel
-          </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSourceId(undefined);
+                connector.close();
+              }}
+            >
+              Cancel
+            </Button>
+          </footer>
         </section>
       </Dialog>
       {nodes.length > 0 && (

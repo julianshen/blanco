@@ -74,8 +74,14 @@ export function fitLabelLines(
   if (lines.length <= count) return lines;
   const visible = lines.slice(0, count);
   const chars = Array.from(visible[count - 1] ?? "");
-  let used = textWidth(chars.join(""), fontSize) + textWidth("…", fontSize);
+  const first = chars[0] ?? "";
+  // The ellipsis occupies an em. Keep the identifying initial in narrow labels.
+  if (first && textWidth(first, fontSize) + fontSize > width) {
+    visible[count - 1] = textWidth(first, fontSize) <= width ? first : "";
+    return visible;
+  }
+  let used = textWidth(chars.join(""), fontSize) + fontSize;
   while (chars.length && used > width) used -= textWidth(chars.pop() ?? "", fontSize);
-  visible[count - 1] = width >= textWidth("…", fontSize) ? chars.join("").trimEnd() + "…" : "";
+  visible[count - 1] = width >= fontSize ? chars.join("").trimEnd() + "…" : "";
   return visible;
 }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { freePlace, observePlacement } from "./floating-placement";
+import { size, type as typography } from "@blanco/theme";
 import { fitCamera, type Editor } from "@blanco/editor";
 import {
   applyTransform,
@@ -286,11 +287,7 @@ export function revealWorkspace(
     screenBottom <= area.bottom
   )
     return;
-  const objW = screenRight - screenLeft;
-  const objH = screenBottom - screenTop;
-  const availW = area.right;
-  const availH = area.bottom - area.top;
-  if (id && (element?.closest(".blanco-phone-sheet") || (objW <= availW && objH <= availH))) {
+  if (id) {
     const offsetX = camera.offsetX + revealAxis(screenLeft, screenRight, 0, area.right);
     const offsetY = camera.offsetY + revealAxis(screenTop, screenBottom, area.top, area.bottom);
     editor.execute(
@@ -300,7 +297,11 @@ export function revealWorkspace(
     );
     return;
   }
-  const fitted = fitCamera(bounds, { width: availW, height: availH }, restored ? 1 : camera.zoom);
+  const fitted = fitCamera(
+    bounds,
+    { width: area.right, height: area.bottom - area.top },
+    restored ? 1 : camera.zoom,
+  );
   editor.execute(
     "core.view.set",
     {
@@ -311,28 +312,41 @@ export function revealWorkspace(
   );
 }
 
+export const sectionTitleRise =
+  size["frame.titleGap"] + typography.frameTitle.size * typography.frameTitle.lineHeight;
+
 export function fitWorkspace(
   editor: Editor,
   element: Element | null,
   target: "board" | "selection",
-): void {
+  source: "toolbar" | "touch" = "toolbar",
+): ReturnType<Editor["execute"]> {
   const area = workspace(element);
-  if (!area) {
-    editor.execute("core.view.fit", { target }, "toolbar");
-    return;
-  }
+  if (!area) return editor.execute("core.view.fit", { target }, source);
   const actual = { width: area.stage.clientWidth, height: area.stage.clientHeight };
-  editor.setViewport({ width: area.right, height: area.bottom - area.top });
+  const selected = new Set(editor.view().selection);
+  const hasTitle = editor.session
+    .snapshot()
+    .scene.nodes.some(
+      (node) => node.type === "core.section" && (target === "board" || selected.has(node.id)),
+    );
+  const bar = area.stage
+    .closest("[data-blanco-board]")
+    ?.querySelector("[data-blanco-selection-bar]");
+  const top =
+    area.top + (hasTitle ? sectionTitleRise : 0) + (bar?.getBoundingClientRect().height ?? 0);
+  editor.setViewport({ width: area.right, height: Math.max(1, area.bottom - top) });
   try {
-    const result = editor.execute("core.view.fit", { target }, "toolbar");
-    if (result.ok && area.top) {
+    const result = editor.execute("core.view.fit", { target }, source);
+    if (result.ok && top) {
       const { camera, selection } = editor.view();
-      editor.execute(
+      return editor.execute(
         "core.view.set",
-        { camera: { ...camera, offsetY: camera.offsetY + area.top }, selection: [...selection] },
-        "toolbar",
+        { camera: { ...camera, offsetY: camera.offsetY + top }, selection: [...selection] },
+        source,
       );
     }
+    return result;
   } finally {
     editor.setViewport(actual);
   }

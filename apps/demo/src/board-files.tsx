@@ -2,17 +2,19 @@ import type { Result } from "@blanco/model";
 import { Button, FileField } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color } from "@blanco/theme";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ExportDialog } from "./export-dialog";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ExportDialog, type ExportPreferences } from "./export-dialog";
 export { canExportBoardPicture } from "./export-dialog";
 
 export function BoardFiles({
+  preferences,
   importFile,
   source,
   title,
   desktop,
 }: {
   readonly importFile?: (file: File) => Promise<Result<void>>;
+  readonly preferences: RefObject<ExportPreferences>;
   readonly source: Session;
   readonly title?: string;
   readonly desktop?: {
@@ -92,6 +94,7 @@ export function BoardFiles({
       )}
       {open && board && (
         <ExportDialog
+          preferences={preferences}
           source={source}
           title={title}
           container={{ current: board }}

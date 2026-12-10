@@ -6,7 +6,7 @@ import { Icon } from "./ui/button";
 import { readableInk } from "@blanco/konva";
 import { ColourField, isHex } from "./ui/colour-field";
 import { useEditor } from "./hooks";
-import { pickerCss } from "./colour-picker-styles";
+import { noColour, pickerCss } from "./colour-picker-styles";
 import { MenuItem } from "./ui/menu";
 
 export type FillProperty = "stroke" | "color" | "fill" | "fillPattern" | "fillOpacity";
@@ -229,7 +229,7 @@ export function ColorPicker({
           aria-hidden="true"
           className="blanco-color-circle"
           style={{
-            background: sample,
+            background: value === null ? noColour : sample,
             color: readableInk(sample === "transparent" ? color["surface.panel"] : sample),
           }}
         >

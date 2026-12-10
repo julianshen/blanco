@@ -118,9 +118,9 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
   {
     id: "zoom-100",
     label: "Zoom to 100%",
-    key: "0",
+    key: "0 / Ctrl/Cmd+0",
     desktopOnly: true,
-    matches: (e) => noModifiers(e) && e.key === "0",
+    matches: (e) => e.key === "0" && !e.altKey && !e.shiftKey && !(e.ctrlKey && e.metaKey),
   },
   {
     id: "fit",

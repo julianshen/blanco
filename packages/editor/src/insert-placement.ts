@@ -147,3 +147,42 @@ export function freeInsertPose(scene: Scene, spot: InsertSpot): Pose {
   }
   return base;
 }
+
+/** Place in section-local space. When nothing fits, overlap at the requested centre. */
+export function sectionInsertPose(
+  desired: Pose,
+  frame: Pose,
+  occupied: readonly Bounds[],
+  fallback = desired,
+): Pose {
+  const bounds = poseBounds(desired);
+  const width = bounds.maxX - bounds.minX;
+  const height = bounds.maxY - bounds.minY;
+  const maxX = frame.w - width;
+  const maxY = frame.h - height;
+  const x = Math.max(0, Math.min(bounds.minX, maxX));
+  const y = Math.max(0, Math.min(bounds.minY, maxY));
+  const place = (left: number, top: number): Pose => ({
+    ...desired,
+    x: desired.x + left - bounds.minX,
+    y: desired.y + top - bounds.minY,
+  });
+  if (!occupied.some((b) => x < b.maxX && x + width > b.minX && y < b.maxY && y + height > b.minY))
+    return place(x, y);
+  // A free rectangle can slide up until it meets the frame or a sibling.
+  // Scan those rows from left to right, skipping each blocked interval.
+  const sorted = [...occupied].sort((a, b) => a.minX - b.minX);
+  const rows = new Set([y, 0, ...sorted.map((b) => b.maxY)]);
+  for (const top of rows) {
+    if (top < 0 || top > maxY) continue;
+    let left = 0;
+    for (const b of sorted) {
+      if (top >= b.maxY || top + height <= b.minY || left >= b.maxX) continue;
+      if (left + width <= b.minX) break;
+      left = b.maxX;
+    }
+    if (left <= maxX) return place(left, top);
+  }
+  const centre = poseBounds(fallback);
+  return place(Math.max(0, Math.min(centre.minX, maxX)), Math.max(0, Math.min(centre.minY, maxY)));
+}

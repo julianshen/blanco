@@ -533,7 +533,7 @@ test("TASK-138 N4: Select all and Delete removes stickies and free-ended connect
 });
 
 for (const action of ["shortcut", "paste", "menu"] as const) {
-  test(`M1 R-30: ${action} copies a connected sticky alone into visible free space`, async ({
+  test(`M1 R-30: ${action} copies a connected sticky alone into view`, async ({
     page,
     context,
   }, info) => {
@@ -562,12 +562,16 @@ for (const action of ["shortcut", "paste", "menu"] as const) {
     const copy = scene.nodes.find((n) => n.id !== sticky.id && n.id !== rectangle.id);
     if (!copy) throw new Error("Missing sticky copy");
     const p = copy.pose;
-    expect(
-      p.x >= sticky.pose.x + sticky.pose.w ||
-        p.x + p.w <= sticky.pose.x ||
-        p.y >= sticky.pose.y + sticky.pose.h ||
-        p.y + p.h <= sticky.pose.y,
-    ).toBe(true);
+    if (action === "paste") {
+      expect(
+        p.x >= sticky.pose.x + sticky.pose.w ||
+          p.x + p.w <= sticky.pose.x ||
+          p.y >= sticky.pose.y + sticky.pose.h ||
+          p.y + p.h <= sticky.pose.y,
+      ).toBe(true);
+    } else {
+      expect(p).toMatchObject({ x: sticky.pose.x + 16, y: sticky.pose.y + 16 });
+    }
     expect(p.x).toBeGreaterThanOrEqual(0);
     expect(p.y).toBeGreaterThanOrEqual(0);
     expect(p.x + p.w).toBeLessThanOrEqual(1440);
@@ -575,7 +579,10 @@ for (const action of ["shortcut", "paste", "menu"] as const) {
     await page.screenshot({ path: info.outputPath(`M1-${action}.png`) });
     if (action === "menu") {
       await expect(page.getByText("Duplicated 1 object", { exact: true })).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(async () => (await state(page)).scene.nodes.length).toBe(2);
       await click(page, centre(sticky.pose));
+      await expect.poll(async () => (await state(page)).selection).toContain(sticky.id);
       await page.keyboard.down("Shift");
       await click(page, centre(rectangle.pose));
       await page.keyboard.up("Shift");

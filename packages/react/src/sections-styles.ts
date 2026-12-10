@@ -98,6 +98,15 @@ export const sectionsCss = `
   border: 0;
   padding: 0;
 }
+.blanco-outline-move > span { display: none; }
+[data-blanco-phone] .blanco-board-outline [data-blanco-outline-row] > .blanco-outline-move {
+  display: inline-flex;
+  align-items: center;
+  gap: ${String(size.space["1"])}px;
+  inline-size: auto;
+  padding-inline: ${String(size.space["2"])}px;
+}
+[data-blanco-phone] .blanco-outline-move > span { display: inline; }
 .blanco-board-outline button[aria-pressed="true"] {
   background: ${color["surface.primarySubtle"]};
 }

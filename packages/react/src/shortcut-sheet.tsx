@@ -1,5 +1,5 @@
 import { color, shadow, size } from "@blanco/theme";
-import type { ReactNode, RefObject } from "react";
+import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import { activeShortcut, BOARD_KEYMAP } from "./board-shortcuts";
 import { tools, type Action } from "./chrome-actions";
 import { Button } from "./ui/button";
@@ -39,6 +39,30 @@ export function ShortcutSheet({
   readonly shortcuts: Readonly<Record<string, string>> | undefined;
   readonly comments: boolean;
 }): ReactNode {
+  const [scroll, setScroll] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!scroll) return;
+    const update = (): void => {
+      const above = scroll.scrollTop > 1;
+      const below = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 1;
+      const ink = color["text.primary"];
+      const fade = String(size.space["4"]) + "px";
+      scroll.style.maskImage =
+        above || below
+          ? `linear-gradient(to bottom, ${above ? "transparent" : ink}, ${ink} ${fade}, ${ink} calc(100% - ${fade}), ${below ? "transparent" : ink})`
+          : "none";
+    };
+    update();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    observer?.observe(scroll);
+    const list = scroll.querySelector("dl");
+    if (list) observer?.observe(list);
+    scroll.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer?.disconnect();
+      scroll.removeEventListener("scroll", update);
+    };
+  }, [scroll]);
   const rows = boardShortcutRows(shortcuts, comments);
   return (
     <Dialog
@@ -57,6 +81,7 @@ export function ShortcutSheet({
       }}
     >
       <section
+        ref={setScroll}
         style={{
           position: "absolute",
           zIndex: 15,
