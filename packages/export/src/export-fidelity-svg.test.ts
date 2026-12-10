@@ -257,3 +257,21 @@ it.each(["core.rect", "core.text"])(
     expect(result.value.svg).not.toContain("hidden");
   },
 );
+
+it.each(["board", "canvas", "diagram", "object"])(
+  "P9: a narrow fixture label retains its initial (%s)",
+  (word) => {
+    const node = makeNode("tiny", "core.rect", {
+      pose: { x: 0, y: 0, w: 46, h: 58, r: 0 },
+      texts: { label: word + " layout" },
+    });
+    const result = exportSvg({
+      scene: makeScene([node]),
+      shape: shapeLookup,
+      scope: { kind: "board" },
+      fallback: "placeholder",
+    });
+    if (!result.ok) throw new Error(result.problem.message);
+    expect(result.value.svg).toContain(">" + word.charAt(0) + "</text>");
+  },
+);

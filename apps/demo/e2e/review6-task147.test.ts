@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { PNG } from "pngjs";
 import { color, size, type as typography } from "@blanco/theme";
 import { expect, test } from "@playwright/test";
@@ -550,3 +551,44 @@ for (const phone of [false, true]) {
     });
   });
 }
+
+test("P9: narrow seed-39 shapes export the same bare initials the canvas paints", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  await page.evaluate(() => {
+    ["board layout", "canvas review", "diagram frame", "object layout"].forEach((label, i) => {
+      window.__blancoTest!.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x: 240 + i * 75, y: 280, w: 46, h: 58, r: 0 },
+        texts: { label },
+      });
+    });
+  });
+  await page.keyboard.press("Escape");
+  const painted = () =>
+    page.evaluate(() => {
+      const konva = (
+        window as Window & {
+          Konva?: { stages: { find(selector: string): { textArr: { text: string }[] }[] }[] };
+        }
+      ).Konva;
+      return konva?.stages
+        .flatMap((s) => s.find("Text"))
+        .flatMap((t) => t.textArr.map((line) => line.text));
+    });
+  await expect.poll(painted).toEqual(expect.arrayContaining(["b", "c", "d", "o"]));
+  await page.screenshot({ path: info.outputPath("seed-39-initials.png") });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "SVG", exact: true }).click();
+  const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const path = await (await downloaded).path();
+  if (!path) throw new Error("Missing SVG download");
+  const svg = await readFile(path, "utf8");
+  for (const initial of ["b", "c", "d", "o"]) expect(svg).toContain(">" + initial + "</text>");
+});
