@@ -423,6 +423,15 @@ test("R6: Pen options occupy the dock until expanded and finished strokes stay u
   const expand = options.getByRole("button", { name: "Pen settings" });
   await expand.click();
   await options.getByRole("button", { name: "Thick" }).click();
+  const thick = options.getByRole("button", { name: "Thick", exact: true });
+  const medium = options.getByRole("button", { name: "Medium", exact: true });
+  await expect(thick).toHaveAttribute("aria-pressed", "true");
+  await expect(medium).toHaveAttribute("aria-pressed", "false");
+  await expect(expand).toContainText("Thick");
+  await page.mouse.move(340, 340);
+  const channels = [1, 3, 5].map((i) => parseInt(color["action.primary"].slice(i, i + 2), 16));
+  await expect(thick).toHaveCSS("background-color", "rgb(" + channels.join(", ") + ")");
+  await expect(medium).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: info.outputPath("pen-expanded.png") });
   await options.getByRole("button", { name: "Accent blue" }).click();
   await expect(expand).toHaveAttribute("aria-expanded", "false");

@@ -25,7 +25,7 @@ export function PenWidthControl({
       {PEN_WIDTHS.map((entry) => (
         <Button
           key={entry.name}
-          variant="ghost"
+          variant={value === entry.value ? "primary" : "ghost"}
           aria-pressed={value === entry.value}
           disabled={disabled}
           onClick={() => {

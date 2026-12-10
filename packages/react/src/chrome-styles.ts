@@ -307,7 +307,7 @@ export const chromeCss = `
   gap: ${String(size.space["1"])}px;
   flex-wrap: wrap;
 }
-.blanco-pen-widths button[aria-pressed="true"] {
+[data-blanco-board] .blanco-pen-widths button[aria-pressed="true"] {
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
 }
