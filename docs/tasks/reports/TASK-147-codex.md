@@ -1,34 +1,75 @@
-# TASK-147 checkpoint
+# TASK-147 · Review 6 polish
 
-Items 1–13 are committed on `task/147` against `29a7dc7`. The last implementation commit in this checkpoint is `8993793`. The full acceptance gate is pending.
+The 23 real-input browser journeys in `review6-task147.test.ts` failed on the exact base `29a7dc7` with only the test overlay and the disposable Playwright port change. The four affected unit files produced nine failures on that base. Failure details are in `exact-complete.log` and `base-units.log` in `/tmp/blanco-task147-evidence/`.
 
 ## Changes and focused browser results
 
-The cases below ran in Chromium on friday. Raw before and after logs, screenshots and reverse diffs are in `/tmp/blanco-task147-evidence/`. Screenshot directories use `t147-<item>-base` and `t147-<item>-final`, except that item 3 uses `t147-3-before`. A failing run against the preceding item establishes the observed defect. Running every new test together against the exact original base is still outstanding.
+Each behavioural row below identifies the corresponding failing base test or tests. The 61 screenshots are indexed by item, state, dimensions and relative path in `screenshots.tsv`. Desktop captures are 1440 × 900. Items 1, 7, 8, 9 and 13 also have 390 × 844 phone captures. The desktop controls for the two phone-only changes in items 7 and 9 were captured separately on both revisions.
 
-| Item | Commit  | Observed before and after                                                                                                                                                                                                                                                                                        |
-| ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | 85d4039 | Moving an oversized member reduced zoom to about 47% on desktop and 39% on phone. Both journeys now keep 100% and pan to reveal the member. See `oversized-reveal.png`.                                                                                                                                          |
-| 2    | 67daf58 | Enter and multiline paste could place members beyond a crowded section. Both tests now keep members inside without growing the section. See `crowded-section.png`.                                                                                                                                               |
-| 3    | b3bd978 | Direct Delete already removed only the confirmed edge. Escape lost focus when its target unmounted. The combined test now verifies that Escape retains the edge and returns focus to the stage. See `connector-Delete.png` and `connector-Escape.png`.                                                           |
-| 4    | 55d9f33 | Documented the optional placement, pointer and visible-area inputs in contracts.md. Documentation only.                                                                                                                                                                                                          |
-| 5    | e137b5c | Editing turned the sampled interior and exterior of an ellipse or diamond white. Both shapes now retain their paint and silhouette. See `shape-edit.png`.                                                                                                                                                        |
-| 6    | 78ec37b | A 144 px edit field sat on a 160 px sticky. The editor now spans the painted note and reserves the creator footer. See `sticky-editor.png`.                                                                                                                                                                      |
-| 7    | ce53e85 | Typing on phone produced “AgendaUntitled section”. The first input now replaces the selected title with “Agenda”. See `section-title.png`.                                                                                                                                                                       |
-| 8    | 8211f5a | Armed insert tools lacked consistent hints, cursor or Text ghost, and More lacked its pressed state on phone. The desktop and phone tests pass. See `armed-*.png` and `phone-armed-*.png`.                                                                                                                       |
-| 9    | 416c6fa | Twenty phone taps just outside a sticky hit it. All twenty now place text, and a tap inside edits the sticky. See `edge-tap.png`.                                                                                                                                                                                |
-| 10   | ed15d00 | A completed stroke stayed selected, and pen options occupied drawing space. The proposed layout puts the width name and stroke colour sample beside Pen in one dock button. It expands on request and collapses after colour selection, Escape or an outside press. See `pen-docked.png` and `pen-expanded.png`. |
-| 11   | e09b7b6 | Two selected stickies produced two inspector close buttons. The inspector now shows one selection, reports mixed values and changes both colours in one undoable edit. See `mixed-inspector.png`.                                                                                                                |
-| 12   | 62a15bb | None resembled White and inspector labels had two typography styles. The test now verifies the slash on None, its absence on White, and matching field label typography. See `stroke-none.png`.                                                                                                                  |
-| 13   | 8993793 | The desktop tooltip and phone text were both absent. Both tests now pass, including moving a rectangle into the chosen frame. See desktop and phone `outline-move.png`.                                                                                                                                          |
+| Item | Commit  | Observed before and after                                                                                                                                                                                                                                                                                                                                                                     |
+| ---- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | 85d4039 | Moving an oversized member reduced zoom to about 47% on desktop and 39% on phone. Both journeys now keep 100% and pan to reveal the member. See `oversized-reveal.png`.                                                                                                                                                                                                                       |
+| 2    | 67daf58 | Enter and multiline paste could place members beyond a crowded section. Both tests now keep members inside without growing the section. See `crowded-section.png`.                                                                                                                                                                                                                            |
+| 3    | b3bd978 | Direct Delete already removed only the confirmed edge. Escape lost focus when its target unmounted. The combined test now verifies that Escape retains the edge and returns focus to the stage. See `connector-Delete.png` and `connector-Escape.png`.                                                                                                                                        |
+| 4    | 55d9f33 | Documented the optional placement, pointer and visible-area inputs in contracts.md. Documentation only.                                                                                                                                                                                                                                                                                       |
+| 5    | e137b5c | Editing turned the sampled interior and exterior of an ellipse or diamond white. Both shapes now retain their paint and silhouette. See `shape-edit.png`.                                                                                                                                                                                                                                     |
+| 6    | 78ec37b | A 144 px edit field sat on a 160 px sticky. The editor now spans the painted note and reserves the creator footer. See `sticky-editor.png`.                                                                                                                                                                                                                                                   |
+| 7    | ce53e85 | Typing on phone produced “AgendaUntitled section”. The first input now replaces the selected title with “Agenda”. See `section-title.png`.                                                                                                                                                                                                                                                    |
+| 8    | 8211f5a | Armed insert tools lacked consistent hints, cursor or Text ghost, and More lacked its pressed state on phone. The desktop and phone tests pass. See `armed-*.png` and `phone-armed-*.png`.                                                                                                                                                                                                    |
+| 9    | 416c6fa | Twenty phone taps just outside a sticky hit it. All twenty now place text, and a tap inside edits the sticky. See `edge-tap.png`.                                                                                                                                                                                                                                                             |
+| 10   | ed15d00 | A completed stroke stayed selected, and pen options occupied drawing space. The proposed layout puts the width name and stroke colour sample beside Pen in one dock button. It expands on request and collapses after colour selection, Escape or an outside press. See `pen-docked.png` and `pen-expanded.png`.                                                                              |
+| 11   | e09b7b6 | Two selected stickies produced two inspector close buttons. The inspector now shows one selection, reports mixed values and changes both colours in one undoable edit. See `mixed-inspector.png`.                                                                                                                                                                                             |
+| 12   | 62a15bb | None resembled White and inspector labels had two typography styles. The test now verifies the slash on None, its absence on White, and matching field label typography. See `stroke-none.png`.                                                                                                                                                                                               |
+| 13   | 8993793 | The desktop tooltip and phone text were both absent. Both tests now pass, including moving a rectangle into the chosen frame. See desktop and phone `outline-move.png`.                                                                                                                                                                                                                       |
+| 14   | 5ab00ce | Chromium painted bare b, c, d and o in the 46 × 58 fixture shapes while the downloaded SVG appended an ellipsis to each. The shared fit reserves an em for an ellipsis and retains the initial if both cannot fit. The wider cropped-label case retains its ellipsis. See `seed-39-initials.png` for the canvas and `exported-initials.png` for the downloaded SVG rendered on each revision. |
+| 15   | 28d577e | Transparent background was initially checked and choosing 1× reverted to 2× on reopening. The scale and background choices now belong to the editor instance. The journey downloads all three scopes, checks dismissal each time, and reloads to verify fresh defaults. See `export-choices.png`.                                                                                             |
+| 16   | 24420c9 | The selection bar overlapped the outside title. Fit left 8 px above the title. Phone More → Fit placed the title 48 px behind the header. The phone now dismisses the sheet before measuring. The bar now accounts for screen-sized title geometry and Fit reserves headroom for it and the active selection bar. See `section-selection.png` and `section-fit.png`.                          |
+| 17   | 0272a51 | Modified zero left the camera at 125% or 156%. Both modifiers now reset zoom and the shortcut sheet identifies the keys and fades its cut edge. Duplicate moves the selection 16 world units in each axis. Cancel is a secondary button below the targets with a separate footer. See `shortcut-scroll.png` and `connector-cancel.png`.                                                       |
 
-Unit coverage extends the workspace-camera reveal and editor object-command placement tests. The existing Pen browser journey in `tools-task137.test.ts` now opens the settings disclosure before choosing its width and colour. Its assertions remain. The intermediate unit run identified a sticky text masking regression. After the fix, the focused canvas masking test passed.
+## Unit and existing test coverage
 
-## Remaining
+- The workspace-camera and object-command tests cover oversized reveals, crowded-section placement, and duplicate displacement. Geometry and SVG fidelity cases exercise the narrow label and its initial. The sticky masking test still verifies that the underlying text is hidden during editing.
+- `tools-task137.test.ts` opens the new Pen settings disclosure before choosing its width and colour.
+- `export-fidelity.test.ts` explicitly chooses a transparent background for its existing SVG and PNG alpha assertions. `polish-output.test.ts` exercises the background switch and returns it to opaque before checking the downloaded background. `export-dialog.test.tsx` supplies independent editor preferences to its two existing dialog fixtures.
 
-- Item 14, P9. Make canvas and export agree on ellipsis for the 10k fixture's one-letter labels.
-- Item 15, R12. Remember export choices per editor, default to an opaque background and close the dialog on download in every scope.
-- Item 16, R15. Clear section titles when placing the selection bar and clear the top chrome when fitting content.
-- Item 17, R16. Finish modified-zero zoom reset, duplicate offset, connector Cancel placement and shortcut-sheet scroll feedback.
-- Complete the exact-base run, replay each isolated mutation on the final implementation, and finish the screenshot inventory, including the desktop reference captures for the phone-specific changes in items 7 and 9.
-- Run a fresh full `npm run check` and all three configured browser suites without retries, recording the final implementation SHA in each log. The interrupted checkpoint default run does not establish a suite result.
+## Verification
+
+The full workspace check on `0272a51` passed formatting, lint, typechecking and 1,646 tests in 172 files. Run command: `VITEST_MAX_WORKERS=3 npm run check`. See `check.log`.
+
+The tested production files and new regression tests on `0272a51` are identical to those on `74daee9`, where the mutation matrix ran. On friday, each production change was reversed alone while all tests and the other items remained in place. The runner restored the production tree after each test and verified it against the implementation commit. All 16 reversions were killed. Item 4 changes only the contract documentation. The exact diffs and output are paired in `t147-final-mutations/item<N>.diff` and `item<N>.log`.
+
+| Item | Failing browser cases on the original base and under the isolated reversion            |
+| ---- | -------------------------------------------------------------------------------------- |
+| 1    | Move to frame reveals an oversized member, desktop and phone                           |
+| 2    | Crowded section, Enter and multiline paste                                             |
+| 3    | Connector target, direct Delete and Escape                                             |
+| 5    | Editing preserves the ellipse and diamond silhouettes                                  |
+| 6    | Sticky edit surface covers the note and clears its footer                              |
+| 7    | Phone typing replaces the entire section title                                         |
+| 8    | Armed desktop tools, hint, crosshair and Text ghost; armed phone More tile             |
+| 9    | Twenty near-edge phone taps and one inside the sticky                                  |
+| 10   | Docked Pen options and unselected finished strokes                                     |
+| 11   | One inspector for shared fields with one Undo                                          |
+| 12   | Stroke None and White differ and field labels share one style                          |
+| 13   | Discoverable Outline action and successful frame move, desktop and phone               |
+| 14   | Downloaded seed-39 initials match the visible canvas glyphs                            |
+| 15   | Export defaults, remembered scale/background, and download dismissal across all scopes |
+| 16   | Desktop title and Fit clearance; phone More-sheet Fit clearance                        |
+| 17   | Modified-zero reset and scroll fade; duplicate displacement and Cancel footer          |
+
+### Existing browser journeys
+
+- The alpha checks in `color-picker.test.ts`, `files.test.ts`, `grid-canvas.test.ts` and `navigation-output.test.ts` now choose Transparent background. They still inspect the exported pixels, including the transparent margin around the arrow.
+- `connector-gestures.test.ts` still checks that copying one connected sticky excludes its edge, copying both endpoints includes it, and every copy stays visible. Paste retains its free-space assertion. The menu and shortcut now assert the specified 16-unit diagonal displacement. The menu journey undoes the first copy before selecting the two original endpoints.
+- `insert-placement.test.ts` checks the duplicate's exact displacement at the right edge and keeps all four viewport bounds. A separate paste in the same journey checks the free-space guarantee against both stickies.
+- `section-gestures.test.ts` uses one near-edge frame whose offset copy fits and one whose copy requires a pan. The journeys retain their camera, screen-bound and Undo assertions.
+
+### Full browser gate
+
+Friday ran all three suites at `0272a5186841f3ae1359a9218e0de490453523b4` using their configured workers and zero retries. Each raw log starts with the tested SHA.
+
+| Command                            | Result                 | Log                 |
+| ---------------------------------- | ---------------------- | ------------------- |
+| `npm run e2e -w apps/demo`         | 487 passed in 20.0 min | `suite-default.log` |
+| `npm run e2e:shared -w apps/demo`  | 33 passed in 6.2 min   | `suite-shared.log`  |
+| `npm run e2e:offline -w apps/demo` | 4 passed in 11.5 s     | `suite-offline.log` |
