@@ -65,6 +65,7 @@ export function PhoneSheet({
   const [editingField, setEditingField] = useState(false);
   const editing = sheet === "full" || (sheet === "half" && (keyboard || editingField));
   const shortEditor = editing && viewportHeight < size["sheet.shortHeight"];
+  const sectionTitle = node?.type === "core.section";
   const name = node
     ? (editor.shape(node.type)?.accessibleName(node) ?? node.type)
     : edge
@@ -78,14 +79,17 @@ export function PhoneSheet({
     const root = dialog;
     if (!root) return;
     if (focusText) {
-      const field = root.querySelector<HTMLElement>("textarea, input:not([type='number'])");
+      const field = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        "textarea, input:not([type='number'])",
+      );
       field?.focus({ preventScroll: true });
+      if (sectionTitle) field?.select();
       phone.update({ focusText: false });
     } else if (!root.contains(document.activeElement)) {
       title.current?.focus({ preventScroll: true });
     }
     if (!keyboard && target) revealWorkspace(editor, root, target);
-  }, [dialog, editor, focusText, hidden, keyboard, phone, sheet, target]);
+  }, [dialog, editor, focusText, hidden, keyboard, phone, sectionTitle, sheet, target]);
   useLayoutEffect(() => {
     if (dialog && (keyboard || shortEditor)) scrollField(dialog);
   }, [dialog, keyboard, shortEditor, viewportHeight]);

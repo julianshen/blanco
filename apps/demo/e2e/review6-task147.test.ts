@@ -253,3 +253,26 @@ test("R14: sticky edit surface covers the note and keeps its creator footer clea
   };
   await expect.poll(cleanStrip).toBe(0);
 });
+
+test.describe("phone section title", () => {
+  test.use({ ...phoneViewport, hasTouch: true, isMobile: true });
+  test("R8: typing immediately after placement replaces the entire section title", async ({
+    page,
+  }, info) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.getByRole("button", { name: "Section", exact: true }).tap();
+    await page.touchscreen.tap(195, 360);
+    const field = page.getByRole("textbox", { name: "title", exact: true });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Untitled section");
+    await page.screenshot({ path: info.outputPath("section-title.png") });
+    await page.keyboard.type("Agenda");
+    await page.getByRole("button", { name: "Done", exact: true }).tap();
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]?.texts["title"]))
+      .toBe("Agenda");
+  });
+});
