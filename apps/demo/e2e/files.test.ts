@@ -14,9 +14,10 @@ async function createStickies(page: Page): Promise<void> {
     await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   }
 }
-async function downloadAs(page: Page, name: string): Promise<Download> {
+async function downloadAs(page: Page, name: string, transparent = false): Promise<Download> {
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("button", { name, exact: true }).click();
+  if (transparent) await page.getByRole("switch", { name: "Transparent background" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download", exact: true }).click(),
@@ -76,7 +77,7 @@ test("D-02: PNG is 2× the document bounds and paints the two sticky notes with 
     };
   });
 
-  const download = await downloadAs(page, "PNG");
+  const download = await downloadAs(page, "PNG", true);
   const data = (await readDownload(download)).toString("base64");
   const image = await page.evaluate(
     async ([base64, doc]) => {

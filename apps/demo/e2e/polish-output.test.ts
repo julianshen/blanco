@@ -29,7 +29,10 @@ for (const viewport of [
       const original = await preview.getAttribute("src");
       await dialog.getByRole("switch", { name: "Include grid" }).click();
       await expect(preview).not.toHaveAttribute("src", original!);
-      await dialog.getByRole("switch", { name: "Transparent background" }).press("Space");
+      const backgroundSwitch = dialog.getByRole("switch", { name: "Transparent background" });
+      await backgroundSwitch.press("Space");
+      await expect(backgroundSwitch).toBeChecked();
+      await backgroundSwitch.press("Space");
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         dialog.getByRole("button", { name: "Download", exact: true }).click(),

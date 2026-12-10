@@ -162,6 +162,7 @@ test("Owner request G-18: solid and hatch rendering and one shape property per c
   expect(svg).toContain('fill-opacity="0.5"');
   expect(svg).not.toContain('stroke-opacity="0.5"');
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("switch", { name: "Transparent background" }).click();
   const raster = page.waitForEvent("download");
   await page.getByRole("button", { name: "PNG", exact: true }).click();
   await page.getByRole("button", { name: "Download", exact: true }).click();

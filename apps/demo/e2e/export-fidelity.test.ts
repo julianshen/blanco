@@ -108,6 +108,7 @@ test("TASK-128: exported SVG and PNG match canvas pixels for section, transparen
 
   // Export SVG: must download directly without "No vector exporter" fallback for section
   await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("switch", { name: "Transparent background" }).click();
   const exportGroup = page.getByRole("group", { name: "Export format" });
   await expect(exportGroup.getByRole("button", { name: "SVG", exact: true })).toHaveClass(
     /blanco-ui-button/,

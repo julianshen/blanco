@@ -592,3 +592,49 @@ test("P9: narrow seed-39 shapes export the same bare initials the canvas paints"
   const svg = await readFile(path, "utf8");
   for (const initial of ["b", "c", "d", "o"]) expect(svg).toContain(">" + initial + "</text>");
 });
+
+test("R12: Export remembers choices across scopes for this editor and closes on download", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.section",
+      pose: { x: 120, y: 160, w: 260, h: 220, r: 0 },
+      texts: { title: "Ideas" },
+    });
+  });
+  const open = () => page.getByRole("button", { name: "Export", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Export" });
+  const background = dialog.getByRole("switch", { name: "Transparent background" });
+  for (const scope of ["Selection", "Section", "Whole board"]) {
+    await open();
+    if (scope === "Selection") {
+      await page.screenshot({ path: info.outputPath("export-choices.png") });
+      await expect.soft(background).not.toBeChecked();
+      if (!(await background.isChecked())) await background.click();
+      await dialog.getByRole("button", { name: "1×", exact: true }).click();
+    } else {
+      await expect.soft(background).toBeChecked();
+      await expect
+        .soft(dialog.getByRole("button", { name: "1×", exact: true }))
+        .toHaveAttribute("aria-pressed", "true");
+    }
+    await dialog.getByRole("button", { name: scope, exact: true }).click();
+    const started = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download", exact: true }).click();
+    await started;
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.reload();
+  await open();
+  await expect(background).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "2×", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

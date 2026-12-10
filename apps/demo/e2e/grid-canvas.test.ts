@@ -66,6 +66,10 @@ async function download(page: Page, name: string, includeGrid = false) {
   const option = page.getByRole("switch", { name: "Include grid" });
   await expect(option).not.toBeChecked();
   if (includeGrid) await option.click();
+  if (name === "PNG") {
+    const background = page.getByRole("switch", { name: "Transparent background" });
+    if (!(await background.isChecked())) await background.click();
+  }
   await page.getByRole("button", { name, exact: true }).click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
