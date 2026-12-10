@@ -428,3 +428,40 @@ test("R6: Pen options occupy the dock until expanded and finished strokes stay u
   ).toMatchObject({ width: 4, stroke: "accent.blue" });
   expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
 });
+
+test("R9: one inspector shows and edits shared fields of a mixed selection in one undo", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+  const ids = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    for (const [i, colour] of ["green", "purple"].entries())
+      b.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 180 + i * 350, y: 300 },
+        props: { color: colour },
+      });
+    return b.snapshot().nodes.map((n) => n.id);
+  });
+  const first = await projectNode(page, ids[0]!);
+  await page.mouse.click(first.centerX, first.centerY);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const inspector = page.locator(".blanco-desktop-inspector");
+  const second = await projectNode(page, ids[1]!);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(second.centerX, second.centerY);
+  await page.keyboard.up("Shift");
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection().length)).toBe(2);
+  await page.screenshot({ path: info.outputPath("mixed-inspector.png") });
+  await expect(inspector.getByRole("button", { name: "Close inspector" })).toHaveCount(1);
+  await expect(inspector.getByText("Mixed", { exact: true }).first()).toBeVisible();
+  await inspector.getByRole("button", { name: "Yellow", exact: true }).click();
+  const colours = () =>
+    page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.props["color"]));
+  await expect.poll(colours).toEqual(["yellow", "yellow"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(colours).toEqual(["green", "purple"]);
+});

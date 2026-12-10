@@ -841,6 +841,109 @@ function ScalarPropField({
   );
 }
 
+function SelectionInspector({
+  editor,
+  scene,
+  selection,
+  canWrite,
+  close,
+}: {
+  editor: Editor;
+  scene: Scene;
+  selection: readonly Id[];
+  canWrite: boolean;
+  close: (() => void) | undefined;
+}): ReactNode {
+  const { onProblem } = useBoardContext();
+  const ids = new Set(selection);
+  const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
+  const first = items[0];
+  if (!first) return null;
+  const shared = <T,>(values: readonly T[]) =>
+    values.every((value) => value === values[0]) ? values[0] : undefined;
+  const commonProps = Object.keys(first.props).filter((key) =>
+    items.every((item) => Object.hasOwn(item.props, key)),
+  );
+  const commonTexts = Object.keys(first.texts).filter((key) =>
+    items.every((item) => Object.hasOwn(item.texts, key)),
+  );
+  const allNodes = items.every((item) => "pose" in item);
+  const field = (key: string, value: string | number | boolean | null | undefined) => (
+    <div key={key} style={labelStyle}>
+      <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+      <span>{value === undefined ? "Mixed" : String(value ?? "None")}</span>
+    </div>
+  );
+  return (
+    <section
+      aria-label="Selection properties"
+      style={{ ...sectionStyle, padding: size.space["4"] }}
+    >
+      <InspectorHeader title={String(items.length) + " objects"} onClose={close} inset={false} />
+      {commonTexts.map((key) => field(key, shared(items.map((item) => item.texts[key]))))}
+      {commonProps.map((key) => {
+        const values = items.map((item) => item.props[key]);
+        if (!values.every((value) => typeof value !== "object" || value === null)) return null;
+        if (allNodes && (key === "color" || key === "fill" || key === "stroke")) {
+          const nodes = items;
+          const permitted = (prop: string, value: JsonValue) =>
+            canWrite &&
+            nodes.every(
+              (node) =>
+                editor.availability("core.field.set", {
+                  target: "node",
+                  id: node.id,
+                  path: [prop],
+                  value,
+                }).available,
+            );
+          const patterned = key === "fill" && nodes.every(closedShape);
+          return (
+            <div key={key} style={labelStyle}>
+              <span>{key === "color" ? "Colour" : key === "fill" ? "Fill" : "Stroke"}</span>
+              <ColorPicker
+                kind={key === "color" ? "sticky" : key === "stroke" ? "stroke" : "shape"}
+                current={shared(values)}
+                supportsPattern={patterned}
+                pattern={shared(nodes.map((n) => styleValue(n, "fillPattern")))}
+                opacity={shared(nodes.map((n) => styleValue(n, "fillOpacity")))}
+                supportsCustom={patterned || nodes.every((n) => n.type === "core.sticky")}
+                disabled={!permitted(key, values[0] ?? null)}
+                apply={(prop, value) => {
+                  if (!permitted(prop, value)) return;
+                  const result = editor.session.submit(
+                    nodes.map((n) => ({
+                      op: "field.set",
+                      target: "node",
+                      id: n.id,
+                      path: [prop],
+                      value,
+                    })),
+                    { description: "Change selection properties" },
+                  );
+                  if (!result.ok) onProblem?.(result.problem);
+                  else
+                    void result.value.settled.then((done) => {
+                      if (!done.ok) onProblem?.(done.problem);
+                    });
+                }}
+              />
+            </div>
+          );
+        }
+        if (
+          allNodes &&
+          items.every(closedShape) &&
+          (key === "fillPattern" || key === "fillOpacity")
+        )
+          return null;
+        return field(key, shared(values));
+      })}
+      {allNodes && field("lock", shared(items.map((n) => (n.locked ? "Locked" : "Unlocked"))))}
+    </section>
+  );
+}
+
 function DefaultInspector({
   editor,
   selection,
@@ -1132,7 +1235,15 @@ export function InspectorContent({
       {surface === "sidebar" && (
         <AttributionLine editor={editor} nodes={selectedNodes} store={attribution} />
       )}
-      {Panel ? (
+      {selection.length > 1 && !retained ? (
+        <SelectionInspector
+          editor={editor}
+          scene={scene}
+          selection={selection}
+          canWrite={canWrite}
+          close={close}
+        />
+      ) : Panel ? (
         <>
           {close && selectedNodes.length > 0 && (
             <InspectorHeader title={panelTitle} onClose={close} />
