@@ -286,11 +286,7 @@ export function revealWorkspace(
     screenBottom <= area.bottom
   )
     return;
-  const objW = screenRight - screenLeft;
-  const objH = screenBottom - screenTop;
-  const availW = area.right;
-  const availH = area.bottom - area.top;
-  if (id && (element?.closest(".blanco-phone-sheet") || (objW <= availW && objH <= availH))) {
+  if (id) {
     const offsetX = camera.offsetX + revealAxis(screenLeft, screenRight, 0, area.right);
     const offsetY = camera.offsetY + revealAxis(screenTop, screenBottom, area.top, area.bottom);
     editor.execute(
@@ -300,7 +296,11 @@ export function revealWorkspace(
     );
     return;
   }
-  const fitted = fitCamera(bounds, { width: availW, height: availH }, restored ? 1 : camera.zoom);
+  const fitted = fitCamera(
+    bounds,
+    { width: area.right, height: area.bottom - area.top },
+    restored ? 1 : camera.zoom,
+  );
   editor.execute(
     "core.view.set",
     {
