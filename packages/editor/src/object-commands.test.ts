@@ -1089,7 +1089,7 @@ it("R2 E-06: both pointer paste paths put the new root in the destination frame"
   const s = setup(makeScene([frame]));
   s.execute("paste.stickies", { lines: "Notes", at: { x: 230, y: 230 } });
   const [pasted] = s.execute("template.insert", {
-    fragment: { nodes: [node("source")], edges: [] },
+    fragment: JSON.parse(JSON.stringify({ nodes: [node("source")], edges: [] })) as JsonValue,
     at: { x: 530, y: 400 },
   }).affected;
   expect(s.scene().nodes[1]).toMatchObject({ parentId: "agenda", pose: { x: 50, y: 50 } });
