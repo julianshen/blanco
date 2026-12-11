@@ -26,7 +26,7 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { boardElements } from "./board-dom";
-import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
+import { editableNode, EDIT_TEXT_ID, nextSticky } from "./canvas-editing";
 import { placeTypeForTool } from "./place-tool";
 import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
@@ -227,6 +227,22 @@ function FieldEditor({
       },
       {
         ...(presence ? { presence, decoratePresence: false } : {}),
+        ...(field === "body" &&
+        editor.session
+          .snapshot()
+          .scene.nodes.some((n) => n.id === nodeId && n.type === "core.sticky")
+          ? {
+              nextSticky: () =>
+                nextSticky(
+                  editor,
+                  nodeId,
+                  (id) => {
+                    editor.execute(EDIT_TEXT_ID, id, "keyboard");
+                  },
+                  callbacks.current.onProblem,
+                ),
+            }
+          : {}),
         selectAll: field === "title",
         enterCommits: field === "title",
         isDeleted: () =>

@@ -242,3 +242,60 @@ test.describe("phone quick-add", () => {
     ).toBe("green");
   });
 });
+
+for (const occupied of [false, true]) {
+  test(
+    "X-12: next sticky " +
+      (occupied ? "falls below an occupied right spot" : "opens to the right") +
+      " after committing text",
+    async ({ page }, info) => {
+      await blank(page);
+      if (occupied) await rect(page, 476, 360);
+      const id = await page.evaluate(() => {
+        const b = window.__blancoTest!;
+        b.execute("core.node.create", {
+          type: "core.sticky",
+          pose: { x: 300, y: 350, w: 160, h: 140, r: 0 },
+          texts: { body: "Seed" },
+          props: { color: "green" },
+        });
+        return b.selection()[0]!;
+      });
+      const box = await projectNode(page, id);
+      await page.mouse.dblclick(box.centerX, box.centerY);
+      const input = page.getByRole("textbox", { name: "Edit text" });
+      await expect(input).toBeFocused();
+      await input.fill("First");
+      await input.press("Enter");
+      await input.press("A");
+      await expect(input).toHaveValue("First\nA");
+      await input.dispatchEvent("compositionstart");
+      await input.press("ControlOrMeta+Enter");
+      await expect(input).toBeFocused();
+      await input.evaluate((el) =>
+        el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" })),
+      );
+      await input.press("ControlOrMeta+Enter");
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("");
+      await page.screenshot({ path: info.outputPath("next-sticky.png") });
+      const notes = () =>
+        page.evaluate(() =>
+          window.__blancoTest!.snapshot().nodes.filter((n) => n.type === "core.sticky"),
+        );
+      const [source, added] = await notes();
+      if (!source || !added) throw Error("Missing adjacent sticky");
+      expect(source.texts["body"]).toBe("First\nA");
+      expect(added.pose.x - source.pose.x).toBe(occupied ? 0 : source.pose.w + 16);
+      expect(added.pose.y - source.pose.y).toBe(occupied ? source.pose.h + 16 : 0);
+      expect(added.props["color"]).toBe(source.props["color"]);
+      await input.press("Escape");
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect
+        .poll(async () => (await notes()).map((n) => n.texts["body"]))
+        .toEqual(["First\nA"]);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(async () => (await notes())[0]?.texts["body"]).toBe("Seed");
+    },
+  );
+}

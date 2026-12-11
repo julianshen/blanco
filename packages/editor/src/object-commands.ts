@@ -520,7 +520,16 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       )
         throw new CommandError("Choose a sticky or shape");
       requireUnlocked(scene, [source], context);
-      const spot = adjacentPlacement(scene.nodes, source, direction);
+      let spot = adjacentPlacement(scene.nodes, source, direction);
+      if (
+        input["preferBelow"] === true &&
+        source.type === "core.sticky" &&
+        direction === "right" &&
+        !spot.immediate
+      ) {
+        const below = adjacentPlacement(scene.nodes, source, "below");
+        if (below.immediate) spot = below;
+      }
       const node = makeNode(
         context,
         source.type,

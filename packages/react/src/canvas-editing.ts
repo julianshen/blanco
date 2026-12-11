@@ -1,7 +1,7 @@
 import { textBoxSize } from "@blanco/konva";
 import type { CommandContext, Editor, Plugin } from "@blanco/editor";
 import { parseTextKey } from "@blanco/model";
-import type { Id, NodeTextAddress, Pose, SceneNode } from "@blanco/model";
+import type { Id, NodeTextAddress, Pose, Problem, SceneNode } from "@blanco/model";
 import {
   createPlaceTool,
   PLACEABLE_TYPES,
@@ -147,4 +147,24 @@ export function createCanvasEditing(
       },
     },
   };
+}
+
+/** Flush the old binding before opening this new, separately undoable sticky. */
+export function nextSticky(
+  editor: Editor,
+  id: string,
+  open: (id: string) => void,
+  report?: (problem: Problem) => void,
+): void {
+  const added = editor.execute(
+    "core.node.quickAdd",
+    { id, direction: "right", preferBelow: true },
+    "keyboard",
+  );
+  if (!added.ok) {
+    report?.(added.problem);
+    return;
+  }
+  const next = editor.view().selection[0];
+  if (next) open(next);
 }

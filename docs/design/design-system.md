@@ -411,6 +411,7 @@ them (product p13).
 | "Text"                                                                                                 | Text tool and its canvas placement preview      | R11         |
 | "Pen settings"                                                                                         | Expand the docked pen width and colour controls | R6          |
 | "Add [object] to the left/right", "Add [object] above/below"                                           | Create an adjacent sticky or shape              | X-11        |
+| "Next sticky while editing", "Ctrl/Cmd+Enter"                                                          | Commit and open the next sticky                 | X-12        |
 | "Alignment guides"                                                                                     | Personal alignment snapping                     | X-01        |
 | "Selection properties", "Mixed", "N objects"                                                           | Shared inspector fields for multiple objects    | R9          |
 | "Title", "Label", "Colour", "Fill", "Stroke", "Lock", "Locked", "Unlocked"                             | Shared selection field labels and lock values   | R9          |

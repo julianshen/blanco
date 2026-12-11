@@ -1,3 +1,4 @@
+import { nextSticky, EDIT_TEXT_ID } from "./canvas-editing";
 import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
 import { useInspectorState } from "./inspector-state";
@@ -500,7 +501,8 @@ function TextField({
 }) {
   const deleted = deletedLabel !== undefined;
   const value = node.texts[textKeyName] ?? "";
-  const { presence } = useBoardContext();
+  const { presence, phone, onProblem } = useBoardContext();
+  const mobile = usePhoneLayout();
   const readonlyField = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
@@ -536,12 +538,39 @@ function TextField({
       () => undefined,
       {
         autofocus: false,
+        ...(node.type === "core.sticky" && textKeyName === "body"
+          ? {
+              nextSticky: () =>
+                nextSticky(
+                  editor,
+                  node.id,
+                  (id) => {
+                    if (mobile) phone.inspect(id, true);
+                    else editor.execute(EDIT_TEXT_ID, id, "keyboard");
+                  },
+                  onProblem,
+                ),
+            }
+          : {}),
         idleMs: 16,
         ...(presence ? { presence } : {}),
         isDeleted: () => !!editor.session.drafts && !nodeExists(editor, node.id),
       },
     );
-  }, [address, deleted, editSession, editor, node.id, presence, writable]);
+  }, [
+    address,
+    deleted,
+    editSession,
+    editor,
+    node.id,
+    node.type,
+    textKeyName,
+    mobile,
+    phone,
+    onProblem,
+    presence,
+    writable,
+  ]);
 
   if (!writable && !deleted)
     return (

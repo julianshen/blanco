@@ -182,3 +182,9 @@ features:
     aliases: ["adjacent shape", "adjacent sticky"]
     route: /
     expect: X-11. Each direction creates a blank object with the source style and parent.
+
+  - id: canvas.next-sticky
+    name: Next sticky while editing
+    aliases: ["Ctrl+Enter", "Cmd+Enter"]
+    route: /
+    expect: X-12. Commit the field and open an adjacent sticky of the same colour.
