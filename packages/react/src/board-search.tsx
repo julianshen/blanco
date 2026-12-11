@@ -34,7 +34,7 @@ type SearchState =
   | { readonly kind: "result"; readonly match: SearchMatch; readonly query: string };
 interface SearchController {
   readonly state: SearchState | null;
-  readonly open: () => void;
+  readonly open: (query?: string) => void;
   readonly finish: () => void;
   readonly choose: (match: SearchMatch, query: string) => void;
   readonly step?: (by: 1 | -1) => void;
@@ -86,9 +86,9 @@ export function useSearchController(
   };
   return {
     state,
-    open() {
+    open(initial) {
       if (state?.kind === "result") {
-        setState({ kind: "query", query: state.query });
+        setState({ kind: "query", query: initial ?? state.query });
         return;
       }
       if (state) return;
@@ -99,7 +99,7 @@ export function useSearchController(
         selection,
         opener: active instanceof HTMLElement ? active : null,
       };
-      setState({ kind: "query", query: "" });
+      setState({ kind: "query", query: initial ?? "" });
     },
     finish() {
       previous.current = null;
@@ -138,7 +138,9 @@ export function SearchTrigger({ disabled }: { readonly disabled?: boolean } = {}
       aria-keyshortcuts={searchKey}
       disabled={disabled}
       title="Search board (/)"
-      onClick={search.open}
+      onClick={() => {
+        search.open();
+      }}
     >
       Search
     </button>
@@ -333,7 +335,13 @@ export function SearchOverlay({
               ? `${String(index + 1)} of ${String(matches.length)}`
               : `0 of ${String(matches.length)}`}
           </span>
-          <Button variant="ghost" aria-label="Show search results" onClick={search.open}>
+          <Button
+            variant="ghost"
+            aria-label="Show search results"
+            onClick={() => {
+              search.open();
+            }}
+          >
             {match.name}
           </Button>
           <span>{sectionLabel(match.section)}</span>

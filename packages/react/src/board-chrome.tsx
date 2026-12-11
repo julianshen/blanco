@@ -1,3 +1,6 @@
+import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
+import { selectionCommands } from "./palette-commands";
+import type { PaletteEntry } from "./palette-ranking";
 import { Input } from "./ui/fields";
 import { InspectorContext } from "./inspector-state";
 import { keyboardStage, useCanvasKeyboard } from "./canvas-keyboard";
@@ -47,7 +50,13 @@ import type { CommandSource, Editor } from "@blanco/editor";
 import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
-import { applyTransform, invertTransform, nudgeStep } from "@blanco/geometry";
+import {
+  type GridPreferences,
+  defaultGrid,
+  applyTransform,
+  invertTransform,
+  nudgeStep,
+} from "@blanco/geometry";
 import { nodeTransform } from "./phone-geometry";
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
@@ -62,7 +71,7 @@ import {
   pasteFromClipboard,
   type PastePointer,
 } from "./board-clipboard";
-import { activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
+import { BOARD_KEYMAP, commentKey, activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
 import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
@@ -98,6 +107,8 @@ import { searchCss } from "./search-styles";
 import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
 interface Chrome {
+  readonly openPalette: (from?: "header" | "phone") => void;
+  readonly menuCommands: { current: readonly HeaderMenuEntry[] };
   readonly openShortcuts: () => void;
   readonly editor: Editor;
   readonly status: SessionStatus;
@@ -133,7 +144,10 @@ function availability(
   action: Action,
   shape: ShapeType,
 ) {
-  if (!chrome.writable && (action === "text" || action === "connector" || action === "pen"))
+  if (
+    !chrome.writable &&
+    ["text", "connector", "pen", "sticky", "shape", "section"].includes(action)
+  )
     return { available: false, reason: "Session is read-only" } as const;
   if (action === "pen") {
     const draw = chrome.editor.availability("core.node.create", { type: "core.freehand" });
@@ -144,7 +158,7 @@ function availability(
 }
 
 const actionNames = Object.keys(tools) as Action[];
-const commentKey = "M";
+
 const tabletQuery = `(${String(breakpoint.tablet.min)}px <= width < ${String(breakpoint.desktop.min)}px)`;
 const tabletMatches = (): boolean =>
   typeof globalThis.matchMedia === "function" && matchMedia(tabletQuery).matches;
@@ -181,7 +195,7 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
-  const { keepPlacing, placeNode, subscribeProblem } = useBoardContext();
+  const { keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -191,6 +205,23 @@ export function BoardRoot({
   const comment = useRef<(() => void) | null>(null);
   const keyboard = useCanvasKeyboard(editor, selectTool);
   const inspectorMode = useSyncExternalStore(phone.subscribe, () => phone.read().inspectorMode);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteOpener = useRef<HTMLElement | null>(null);
+  const [sources] = useState(() => new Map<symbol, readonly PaletteEntry[]>());
+  const menuCommands = useRef<readonly HeaderMenuEntry[]>([]);
+  const openPalette = (from?: "header" | "phone"): void => {
+    const active = root.current?.ownerDocument.activeElement;
+    const trigger = from
+      ? root.current?.querySelector<HTMLElement>(
+          from === "header" ? "[data-blanco-board-actions]" : "[data-blanco-phone-more]",
+        )
+      : null;
+    paletteOpener.current = trigger ?? (active instanceof HTMLElement ? active : null);
+    beforePanel("palette", () => {
+      setPaletteOpen(false);
+    });
+    setPaletteOpen(true);
+  };
   const [helpOpen, setHelpOpen] = useState(false);
   const helpOpener = useRef<HTMLElement | null>(null);
   const openShortcuts = (): void => {
@@ -240,10 +271,10 @@ export function BoardRoot({
       sectionsController.mode === "present");
   const search = {
     ...searchController,
-    open() {
+    open(query?: string) {
       if (sectionsController.mode !== "closed") sectionsController.dismiss?.();
       beforePanel("search");
-      searchController.open();
+      searchController.open(query);
     },
   };
   const sections = {
@@ -393,10 +424,166 @@ export function BoardRoot({
     });
   };
 
+  const reportFailure = (failure: Problem): void => {
+    setProblem(failure);
+    onProblem?.(failure);
+  };
+  const boardAction = (
+    label: string,
+    key: string,
+    available: boolean,
+    runAction: () => void,
+  ): PaletteEntry => ({
+    label,
+    available,
+    shortcut: BOARD_KEYMAP.find((entry) => entry.id === key)?.key,
+    run: runAction,
+  });
+  const paletteEntries = (): PaletteEntry[] => [
+    ...Array.from(sources.values()).flat(),
+    ...actionNames.map((action) => ({
+      label: action === "fit" ? "Fit board" : tools[action].name,
+      available: availability({ editor, writable, selectTool }, action, "core.rect").available,
+      aliases: action === "sticky" ? ["note", "post it"] : [],
+      shortcut: activeShortcut(action, shortcuts)?.text,
+      run: () => {
+        if (action === "fit" || action === "fitSelection")
+          fitWorkspace(editor, root.current, action === "fit" ? "board" : "selection");
+        else if (
+          phoneLayout &&
+          ["select", "pan", "sticky", "pen", "connector", "escape"].includes(action)
+        )
+          phone.mode(
+            action === "connector"
+              ? "connect"
+              : action === "pen"
+                ? "pen"
+                : action === "pan"
+                  ? "pan"
+                  : action === "sticky"
+                    ? "sticky"
+                    : "select",
+          );
+        else if (phoneLayout && (action === "section" || action === "shape" || action === "text"))
+          phone.armPlace(
+            action === "section" ? "core.section" : action === "text" ? "core.text" : "core.rect",
+          );
+        else run(action, "menu");
+      },
+    })),
+    ...(["dots", "lines", "none"] as const).map((mode) => ({
+      label: mode === "dots" ? "Dots" : mode === "lines" ? "Lines" : "No grid",
+      available: true,
+      run: () => {
+        setGrid({ ...(editor.view().grid ?? defaultGrid), mode });
+      },
+    })),
+    ...(["snap", "guides"] as const).map((key) => ({
+      label: key === "snap" ? "Snap to grid" : "Alignment guides",
+      available: true,
+      run: () => {
+        const grid: GridPreferences = editor.view().grid ?? defaultGrid;
+        setGrid({ ...grid, [key]: key === "guides" ? grid.guides === false : !grid.snap });
+      },
+    })),
+    {
+      label: "Keep placing",
+      available: writable,
+      run: () => {
+        keepPlacing.set(!keepPlacing.read());
+      },
+    },
+    ...shapes.map(([type, label]) => ({
+      label,
+      available: availability({ editor, writable, selectTool }, "shape", type).available,
+      run: () => {
+        if (phoneLayout) phone.armPlace(type);
+        else run("shape", "menu", type);
+      },
+    })),
+    ...selectionCommands(editor, writable, reportFailure),
+    boardAction("Copy", "copy", editor.view().selection.length > 0, () => {
+      void copySelectionToClipboard(editor, clipboardFallback);
+    }),
+    boardAction(
+      "Cut",
+      "cut",
+      writable &&
+        editor.view().selection.length > 0 &&
+        editor.availability("core.node.delete", { ids: [...editor.view().selection] }).available,
+      () => {
+        void copySelectionToClipboard(editor, clipboardFallback).then((ok) => {
+          if (ok) {
+            const result = deleteSelection(editor);
+            if (result && !result.ok) reportFailure(result.problem);
+          }
+        });
+      },
+    ),
+    boardAction("Paste", "paste", writable, () => {
+      void pasteFromClipboard(editor, clipboardFallback, reportFailure, { board: root.current });
+    }),
+    boardAction("Select all", "select-all", true, () => {
+      const { scene } = session.snapshot();
+      editor.execute(
+        "core.select.set",
+        { ids: [...scene.nodes, ...scene.edges].map((n) => n.id) },
+        "menu",
+      );
+    }),
+    ...(["Zoom in", "Zoom out", "Zoom to 100%"] as const).map((label) =>
+      boardAction(label, label === "Zoom to 100%" ? "zoom-100" : "zoom", true, () => {
+        editor.execute(
+          "core.view.zoom",
+          {
+            factor:
+              label === "Zoom in"
+                ? zoomInFactor
+                : label === "Zoom out"
+                  ? 1 / zoomInFactor
+                  : 1 / editor.view().camera.zoom,
+          },
+          "menu",
+        );
+      }),
+    ),
+
+    ...menuCommands.current.map((entry) => ({
+      label: entry.label,
+      available: !entry.disabled,
+      run: () => {
+        if (entry.onDismiss) beforePanel(entry.label, entry.onDismiss);
+        entry.onSelect();
+      },
+    })),
+    {
+      label: "Keyboard shortcuts",
+      available: true,
+      run: openShortcuts,
+      shortcut: BOARD_KEYMAP.find((k) => k.id === "shortcuts")?.key,
+    },
+    {
+      label: "Object list",
+      available: true,
+      run: () => {
+        sections.openObjectList();
+      },
+    },
+    {
+      label: "Search board",
+      available: true,
+      run: () => {
+        search.open();
+      },
+      shortcut: BOARD_KEYMAP.find((k) => k.id === "search")?.key,
+    },
+  ];
   return (
     <ChromeContext.Provider
       value={{
         openShortcuts,
+        openPalette,
+        menuCommands,
         editor,
         status,
         writable,
@@ -544,6 +731,11 @@ export function BoardRoot({
             return;
           }
           const boardKey = matchBoardKey(event, phoneLayout);
+          if (boardKey?.id === "palette") {
+            event.preventDefault();
+            openPalette();
+            return;
+          }
           if (boardKey?.id === "shortcuts") {
             event.preventDefault();
             openShortcuts();
@@ -849,10 +1041,24 @@ export function BoardRoot({
                     notifyRef.current = notify;
                   }}
                 >
-                  {children}
+                  <PaletteSources.Provider value={sources}>{children}</PaletteSources.Provider>
                 </Notifications>
               </InspectorContext.Provider>
               {keyboard.ring}
+              {paletteOpen && (
+                <CommandPalette
+                  root={root}
+                  entries={paletteEntries()}
+                  phone={phoneLayout}
+                  opener={paletteOpener.current}
+                  close={() => {
+                    setPaletteOpen(false);
+                  }}
+                  search={(query) => {
+                    search.open(query);
+                  }}
+                />
+              )}
               <ShortcutSheet
                 root={root}
                 open={helpOpen}
@@ -1066,7 +1272,13 @@ export function Header({
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
-  const { openShortcuts } = useChrome();
+  const { openShortcuts, openPalette, menuCommands } = useChrome();
+  useEffect(() => {
+    menuCommands.current = moreEntries;
+    return () => {
+      menuCommands.current = [];
+    };
+  }, [moreEntries, menuCommands]);
   const phone = usePhoneLayout();
   const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
   const session = editor.session;
@@ -1147,7 +1359,14 @@ export function Header({
           <Menu
             label="Board actions"
             placement="header"
-            trigger={<IconButton name="Board actions" icon={Ellipsis} ref={moreTriggerRef} />}
+            trigger={
+              <IconButton
+                data-blanco-board-actions=""
+                name="Board actions"
+                icon={Ellipsis}
+                ref={moreTriggerRef}
+              />
+            }
           >
             {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
               <MenuItem
@@ -1161,6 +1380,13 @@ export function Header({
                 <Button variant="ghost">{label}</Button>
               </MenuItem>
             ))}
+            <MenuItem
+              onSelect={() => {
+                openPalette("header");
+              }}
+            >
+              <Button variant="ghost">Command palette…</Button>
+            </MenuItem>
             <MenuItem onSelect={openShortcuts}>
               <Button variant="ghost" title="Keyboard shortcuts (?)">
                 Keyboard shortcuts
@@ -1184,7 +1410,9 @@ export function Header({
               aria-haspopup="dialog"
               aria-expanded={search.state !== null}
               aria-keyshortcuts={searchKey}
-              onClick={search.open}
+              onClick={() => {
+                search.open();
+              }}
             />
           )}
           {!phone && comments && (
@@ -1314,18 +1542,51 @@ export function Toolbar({
   insertEntries,
   ...props
 }: ToolbarProps): ReactNode {
-  return usePhoneLayout() ? (
-    insertOnly ? null : (
-      <PhoneToolbar {...props} />
-    )
-  ) : (
-    <DesktopToolbar
-      {...props}
-      insertImage={insertImage}
-      insertOnly={insertOnly}
-      comment={comment}
-      {...(insertEntries ? { insertEntries } : {})}
-    />
+  const { openPalette, writable, editor } = useChrome();
+  const { phone } = useBoardContext();
+  const mobile = usePhoneLayout();
+  const entries: PaletteEntry[] = [
+    ...(insertImage ? [{ label: "Insert image", available: writable, run: insertImage }] : []),
+    ...(insertEntries ?? []).map((e) => ({
+      label: e.label,
+      available: writable && !e.disabled,
+      run: e.onSelect,
+    })),
+    ...(comment
+      ? [{ label: "Comment", available: true, run: comment.onClick, shortcut: commentKey }]
+      : []),
+    ...(props.phonePluginTools ?? []).map(({ tool, label }) => ({
+      label,
+      available: writable && editor.availability("core.tool.set", { tool }).available,
+      run: () => {
+        if (mobile) phone.activatePlugin(tool, label);
+        else editor.execute("core.tool.set", { tool }, "menu");
+      },
+    })),
+  ];
+  return (
+    <>
+      <PaletteCommands entries={entries} />
+      {mobile ? (
+        insertOnly ? null : (
+          <PaletteContext.Provider
+            value={() => {
+              openPalette("phone");
+            }}
+          >
+            <PhoneToolbar {...props} />
+          </PaletteContext.Provider>
+        )
+      ) : (
+        <DesktopToolbar
+          {...props}
+          insertImage={insertImage}
+          insertOnly={insertOnly}
+          comment={comment}
+          {...(insertEntries ? { insertEntries } : {})}
+        />
+      )}
+    </>
   );
 }
 

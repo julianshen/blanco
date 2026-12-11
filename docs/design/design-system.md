@@ -391,6 +391,7 @@ them (product p13).
 
 | String                                                                                                 | Where                                                   | Page        |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----------- |
+| "Command palette…", "Command palette", "Search board for '…'"                                          | Board actions, phone More, and the final palette row    | X-02        |
 | "Local document"                                                                                       | Header, local board                                     | product p3  |
 | "Create shared copy"                                                                                   | Share panel                                             | product p3  |
 | "Saved locally"                                                                                        | Save state                                              | product p10 |

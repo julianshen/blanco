@@ -194,3 +194,9 @@ features:
     aliases: ["spacing", "reorder row", "reorder column"]
     route: /
     expect: X-13. Desktop siblings sharing a perpendicular band use one gesture to space or reorder.
+
+  - id: board.command-palette
+    name: Command palette
+    aliases: ["find command", "Ctrl+K"]
+    route: /
+    expect: X-02. Run an available command or pass the query to board search.

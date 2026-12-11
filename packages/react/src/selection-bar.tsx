@@ -1,3 +1,4 @@
+import { PaletteCommands } from "./command-palette";
 import { unionBounds, type Bounds } from "@blanco/geometry";
 import { createSceneIndex } from "@blanco/konva";
 import type { Editor } from "@blanco/editor";
@@ -400,6 +401,30 @@ export function SelectionBar(): ReactNode {
   const announce = (message: string, result: ReturnType<Editor["execute"]>): void => {
     if (result.ok) void notifyAfterCommand(editor, notify, result.value, message);
   };
+  const openConnect = () => {
+    if (!target) return;
+    dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+    if (
+      connector.from(target, {
+        confirmed(outcome, from, to) {
+          setSourceId(undefined);
+          const id = editor.view().selection[0];
+          if (id) {
+            setConnection({ id, name: `Connector from ${from} to ${to}` });
+          }
+          void notifyAfterCommand(editor, notify, outcome, `${from} connects to ${to}`);
+        },
+        problem(problem) {
+          onProblem?.(problem);
+        },
+      })
+    )
+      setSourceId(target.id);
+  };
+  const openPose = (): void => {
+    dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+    setPoseOpen(true);
+  };
   const objects = (count: number): string =>
     `${String(count)} ${count === 1 ? "object" : "objects"}`;
 
@@ -450,6 +475,38 @@ export function SelectionBar(): ReactNode {
       onKeyDownCapture={onKeyDown}
     >
       <style aria-hidden="true">{selectionBarCss}</style>
+      <PaletteCommands
+        entries={[
+          {
+            label: "Fill",
+            available: fillable,
+            run: () => {
+              setFillOpen(true);
+            },
+          },
+          {
+            label: "Position and size…",
+            available: !!target && writable && !!editableNode(scene.nodes, target.id),
+            run: openPose,
+          },
+          {
+            label: "Connect to…",
+            available: writable && connect.available && !!connectAvailable,
+            run: openConnect,
+          },
+          ...(inspector
+            ? [
+                {
+                  label: "Details",
+                  available: true,
+                  run: () => {
+                    inspector.show();
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
       {connectionFocus}
       {nodes.length > 0 && allLocked && (
         <Button
@@ -701,26 +758,7 @@ export function SelectionBar(): ReactNode {
             "connect",
             "Connect to…",
             !writable || !connect.available || !connectAvailable,
-            () => {
-              if (!target) return;
-              dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-              if (
-                connector.from(target, {
-                  confirmed(outcome, from, to) {
-                    setSourceId(undefined);
-                    const id = editor.view().selection[0];
-                    if (id) {
-                      setConnection({ id, name: `Connector from ${from} to ${to}` });
-                    }
-                    void notifyAfterCommand(editor, notify, outcome, `${from} connects to ${to}`);
-                  },
-                  problem(problem) {
-                    onProblem?.(problem);
-                  },
-                })
-              )
-                setSourceId(target.id);
-            },
+            openConnect,
             !writable
               ? "Session is read-only"
               : !connect.available
@@ -748,11 +786,7 @@ export function SelectionBar(): ReactNode {
               "pose",
               "Position and size…",
               !writable || !editableNode(scene.nodes, target.id),
-              () => {
-                dialogRoot.current =
-                  bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-                setPoseOpen(true);
-              },
+              openPose,
             )}
           {menuItem(
             "lock",

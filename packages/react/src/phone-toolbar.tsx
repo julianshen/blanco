@@ -1,3 +1,4 @@
+import { PaletteContext } from "./command-palette";
 import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
 import { Input } from "./ui/fields";
@@ -39,6 +40,7 @@ import type { Availability, Editor } from "@blanco/editor";
 import { canvasMetrics, type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
 import {
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -342,6 +344,7 @@ function PhoneMenuSheet({
   readonly selected: SceneNode | undefined;
   readonly pluginTools: NonNullable<PhoneToolbarProps["phonePluginTools"]>;
 }): ReactNode {
+  const openPalette = useContext(PaletteContext);
   const search = useSearchState();
   const zoom = useSyncExternalStore(
     (listener) => editor.subscribeView(listener),
@@ -508,6 +511,16 @@ function PhoneMenuSheet({
                 onClick={() => {
                   phone.mode("multiple");
                   focusBoard();
+                }}
+              />
+            )}
+            {openPalette && (
+              <PhoneToolButton
+                icon={List}
+                label="Command palette…"
+                onClick={() => {
+                  phone.update({ menu: null });
+                  openPalette();
                 }}
               />
             )}

@@ -1,3 +1,4 @@
+export const commentKey = "M";
 import { BOARD_SHORTCUT_IDS, tools, type Action } from "./chrome-actions";
 
 interface Shortcut {
@@ -85,6 +86,13 @@ const noModifiers = (event: {
 
 /** Single source of truth for board-level keyboard shortcuts and the shortcut sheet. */
 export const BOARD_KEYMAP: readonly KeymapEntry[] = [
+  {
+    id: "palette",
+    label: "Command palette…",
+    key: "Ctrl/Cmd+K",
+    matches: (e) =>
+      e.ctrlKey !== e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k",
+  },
   { id: "next-object", label: "Next object", key: "Tab / → / ↓" },
   { id: "prev-object", label: "Previous object", key: "Shift+Tab / ← / ↑" },
   { id: "next-sticky", label: "Next sticky while editing", key: "Ctrl/Cmd+Enter" },
