@@ -94,7 +94,7 @@ export function QuickAddHandles({
                 ? stickyFill(source.props["color"])
                 : closedFill(source.props).effective,
             opacity: size["selection.marqueeOpacity"],
-            outline: `1px solid ${color["focus.ring"]}`,
+            outline: `${String(size["selection.previewOutline"])}px solid ${color["focus.ring"]}`,
             borderRadius: name === "ellipse" ? "50%" : undefined,
             clipPath: name === "diamond" ? "polygon(50% 0,100% 50%,50% 100%,0 50%)" : undefined,
           }}

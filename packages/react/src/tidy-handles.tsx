@@ -107,7 +107,7 @@ export function TidyHandles({
                 transform: "translate(-50%,-50%)",
                 height: p.h * camera.zoom,
                 width: p.w * camera.zoom,
-                outline: `1px dashed ${color["focus.ring"]}`,
+                outline: `${String(size["selection.previewOutline"])}px dashed ${color["focus.ring"]}`,
               }}
             />
           );
@@ -220,15 +220,13 @@ export function TidyHandles({
             }}
             onDoubleClick={(e) => {
               if (!dot) return;
-              e.currentTarget.parentElement
-                ?.querySelector("[data-blanco-stage]")
-                ?.dispatchEvent(
-                  new MouseEvent("dblclick", {
-                    bubbles: true,
-                    clientX: e.clientX,
-                    clientY: e.clientY,
-                  }),
-                );
+              e.currentTarget.parentElement?.querySelector("[data-blanco-stage]")?.dispatchEvent(
+                new MouseEvent("dblclick", {
+                  bubbles: true,
+                  clientX: e.clientX,
+                  clientY: e.clientY,
+                }),
+              );
             }}
             onLostPointerCapture={() => {
               setDrag(null);

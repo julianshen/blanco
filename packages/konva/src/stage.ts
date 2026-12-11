@@ -1016,7 +1016,7 @@ export function createStage(
         new Konva.Line({
           points: [line.from.x, line.from.y, line.to.x, line.to.y],
           stroke: color["action.primary"],
-          strokeWidth: size["canvas.grid.lineWidth"],
+          strokeWidth: size["canvas.guide.lineWidth"],
           strokeScaleEnabled: false,
           listening: false,
         }),
