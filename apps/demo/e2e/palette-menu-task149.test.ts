@@ -99,6 +99,26 @@ test("X-14: context menu selects its target, copies PNG, duplicates in one undo 
   await page.screenshot({ path: info.outputPath("context-object.png") });
   await expect(menu).toBeVisible();
   expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  const labels = await menu
+    .getByRole("menuitem")
+    .evaluateAll((items) => items.map((item) => item.firstChild?.textContent));
+  expect(labels).toEqual([
+    "Copy",
+    "Paste",
+    "Duplicate",
+    "Copy as PNG",
+    "Export selection…",
+    "Bring to front",
+    "Bring forward",
+    "Send backward",
+    "Send to back",
+    "Lock",
+    "Delete",
+  ]);
+  const rightEdges = await menu
+    .locator("kbd")
+    .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().right)));
+  expect(new Set(rightEdges).size).toBe(1);
   await menu.getByRole("menuitem", { name: "Copy as PNG" }).click();
   await expect
     .poll(() =>

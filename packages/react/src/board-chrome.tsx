@@ -607,6 +607,8 @@ export function BoardRoot({
             "Copy",
             "Paste",
             "Duplicate",
+            "Copy as PNG",
+            "Export selection…",
             "Bring to front",
             "Bring forward",
             "Send backward",
@@ -615,12 +617,12 @@ export function BoardRoot({
             "Unlock",
             "Delete",
           ]
-        : ["Copy"]
+        : ["Copy", "Export selection…"]
       : ["Paste", "Select all", "Fit board"];
-    const entries = names.flatMap((name) => rows.filter((r) => r.label === name));
+    const commands = [...rows];
     if (context.object && picture) {
       if (writable && picture.copy)
-        entries.push({
+        commands.push({
           label: "Copy as PNG",
           available: true,
           run: () => {
@@ -636,8 +638,9 @@ export function BoardRoot({
             });
           },
         });
-      entries.push({ label: "Export selection…", available: true, run: picture.export });
+      commands.push({ label: "Export selection…", available: true, run: picture.export });
     }
+    const entries = names.flatMap((name) => commands.filter((row) => row.label === name));
     if (!context.object)
       entries.push(boardAction("Command palette…", "palette", true, openPalette));
     return entries.map((entry) =>

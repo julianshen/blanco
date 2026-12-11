@@ -1,7 +1,7 @@
 import { searchTargetCenter, type Editor } from "@blanco/editor";
 import { clientToWorld } from "@blanco/geometry";
 import { createSceneIndex, hitTest } from "@blanco/konva";
-import { size } from "@blanco/theme";
+import { color, size } from "@blanco/theme";
 import type { Point } from "@blanco/model";
 import type { ReactNode } from "react";
 import { Menu, MenuItem } from "./ui/menu";
@@ -103,9 +103,21 @@ export function CanvasMenu({
               e.run?.();
             }}
           >
-            <Button variant="ghost">
+            <Button
+              variant="ghost"
+              style={{
+                display: "flex",
+                width: "100%",
+                justifyContent: "space-between",
+                gap: size.space["4"],
+              }}
+            >
               {e.label}
-              {e.shortcut && <kbd>{e.shortcut}</kbd>}
+              {e.shortcut && (
+                <kbd style={{ marginInlineStart: "auto", color: color["text.secondary"] }}>
+                  {e.shortcut}
+                </kbd>
+              )}
             </Button>
           </MenuItem>
         ))}
