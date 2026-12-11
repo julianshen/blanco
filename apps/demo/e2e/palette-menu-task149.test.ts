@@ -67,6 +67,7 @@ test.describe("phone palette", () => {
     const dialog = page.getByRole("dialog", { name: "Command palette" });
     await expect(dialog).toBeVisible();
     expect((await dialog.boundingBox())?.width).toBe(390);
+    expect((await dialog.getByRole("combobox").boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await dialog.getByRole("combobox").fill("note");
     expect((await dialog.getByRole("option").first().boundingBox())?.height).toBeGreaterThanOrEqual(
       44,

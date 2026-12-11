@@ -109,6 +109,11 @@ export function CommandPalette({
           ref={input}
           aria-label="Command palette"
           role="combobox"
+          style={{
+            minHeight: phone ? size["target.min"] : size["target.desktop"],
+            paddingInline: size.space["3"],
+            boxSizing: "border-box",
+          }}
           value={query}
           aria-expanded="true"
           aria-autocomplete="list"
