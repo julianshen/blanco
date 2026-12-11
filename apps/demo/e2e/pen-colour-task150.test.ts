@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { PNG } from "pngjs";
 import { expect, test, type Page } from "@playwright/test";
 import { color, size } from "@blanco/theme";
 import { projectNode } from "./camera-projection.config";
@@ -59,6 +61,9 @@ test("X-04 R7: presets paint red and blue strokes and restore a personal edit af
   await options.getByRole("button", { name: "Pen: preset 3", exact: true }).click();
   await line(page, 300, 460, 600, 460);
   await expect.poll(() => pixel(page, 450, 461)).toEqual(rgb(color["pen.blue"]));
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.at(-1)?.props["width"]))
+    .toBe(size["pen.width.thick"]);
   await page.screenshot({ path: info.outputPath("red-blue.png") });
   await page.reload();
   await pen.click();
@@ -140,7 +145,14 @@ test("X-04: a single highlighter loop blends with the sticky once and exports to
     .click();
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download", exact: true }).click();
-  await (await downloading).saveAs(info.outputPath("highlighter-export.png"));
+  const path = info.outputPath("highlighter-export.png");
+  await (await downloading).saveAs(path);
+  const png = PNG.sync.read(await readFile(path));
+  // The sticky determines the export bounds. The stroke crosses its centre.
+  const index = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+  expect(png.data[index + 3]).toBe(255);
+  for (const [i, channel] of expected.entries())
+    expect(Math.abs(png.data[index + i]! - channel)).toBeLessThanOrEqual(2);
 });
 test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in one undo", async ({
   page,
@@ -165,17 +177,26 @@ test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in o
   const protectedIds = await page.evaluate(() =>
     window.__blancoTest!.snapshot().nodes.map((n) => n.id),
   );
+  const sticky = await projectNode(page, protectedIds[0]!);
+  const locked = await projectNode(page, protectedIds[1]!);
+  const x = sticky.centerX;
+  const zoom = await page.evaluate(() => window.__blancoTest!.camera().zoom);
+  // The locked stroke runs horizontally from its origin for 200 world units.
+  expect(x).toBeGreaterThan(locked.x);
+  expect(x).toBeLessThan(locked.x + 200 * zoom);
+  const penY = Math.min(sticky.centerY, locked.y) - 45;
+  const markerY = Math.max(sticky.centerY, locked.y) + 45;
   await stage.press("d");
-  await line(page, 350, 300, 550, 300);
+  await line(page, x - 80, penY, x + 80, penY);
   await stage.press("Shift+d");
-  await line(page, 350, 380, 550, 380);
+  await line(page, x - 80, markerY, x + 80, markerY);
   const ids = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.id));
   await expect.poll(ids).toHaveLength(4);
   const original = await ids();
   await stage.press("e");
-  await page.mouse.move(425, 260);
+  await page.mouse.move(x, penY - 20);
   await page.mouse.down();
-  await page.mouse.move(425, 420, { steps: 10 });
+  await page.mouse.move(x, markerY + 20, { steps: 10 });
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.fadedInk?.length))
     .toBe(2);
@@ -185,12 +206,12 @@ test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in o
   await page.mouse.up();
   expect(await ids()).toEqual(original);
   await stage.press("e");
-  await line(page, 425, 260, 425, 420);
+  await line(page, x, penY - 20, x, markerY + 20);
   await expect.poll(ids).toEqual(protectedIds);
   await stage.press("Control+z");
   await expect.poll(ids).toEqual(expect.arrayContaining(original));
   await stage.press("v");
-  await page.mouse.click(460, 300);
+  await page.mouse.click(x + 25, penY);
   await page.keyboard.press("Delete");
   await expect
     .poll(async () => (await ids()).sort())

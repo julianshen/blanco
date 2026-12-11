@@ -30,3 +30,28 @@ it("X-04: locked ink and other objects survive", () => {
   expect(hit({ ...ink, locked: true }, 0, 0)).toBe(false);
   expect(hit({ ...ink, type: "core.sticky" }, 0, 0)).toBe(false);
 });
+
+it("X-04: a sweep inside diagonal ink bounds can miss its painted path", () => {
+  const diagonal = {
+    ...ink,
+    pose: { ...ink.pose, w: 100, h: 100 },
+    props: { points: [0, 0, 100, 100], width: 4 },
+  };
+  expect(hit(diagonal, 5, 15)).toBe(false);
+  expect(hit(diagonal, 45, 55)).toBe(true);
+});
+it("X-04: a locked ancestor protects an unlocked stroke", () => {
+  const parent = { ...ink, id: "frame", type: "core.section", locked: true };
+  const child = { ...ink, parentId: parent.id };
+  expect(
+    erasesStroke(
+      new Map([
+        [parent.id, parent],
+        [child.id, child],
+      ]),
+      child.id,
+      { a: { x: 50, y: -10 }, b: { x: 50, y: 10 } },
+      8,
+    ),
+  ).toBe(false);
+});

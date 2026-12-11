@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { color } from "@blanco/theme";
 import { PEN_COLOURS, createPenPreferences } from "./pen-options";
@@ -23,4 +24,21 @@ it("X-04: editing a preset changes only the active slot", () => {
   expect(p.read().stroke).toBe("text.primary");
   p.select(1);
   expect(p.read().stroke).toBe("pen.green");
+});
+it("X-04: presets reload by key and reject corrupt persisted slots", () => {
+  const key = "test.pen";
+  try {
+    const prefs = createPenPreferences(undefined, key);
+    prefs.select(2);
+    prefs.setStroke("pen.green");
+    const restored = createPenPreferences(undefined, key);
+    expect(restored.active()).toBe(2);
+    expect(restored.presets()).toEqual(prefs.presets());
+    localStorage.setItem(key, JSON.stringify({ active: 2, slots: [null, null, null] }));
+    const fallback = createPenPreferences(undefined, key);
+    expect(fallback.active()).toBe(0);
+    expect(fallback.presets()).toEqual(createPenPreferences().presets());
+  } finally {
+    localStorage.removeItem(key);
+  }
 });
