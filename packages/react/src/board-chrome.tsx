@@ -865,6 +865,7 @@ export function BoardRoot({
             return;
           }
           if (boardKey?.id === "palette") {
+            if (isOverlayBlockingSearch(target)) return;
             event.preventDefault();
             openPalette();
             return;

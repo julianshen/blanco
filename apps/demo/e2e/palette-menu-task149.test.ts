@@ -382,3 +382,13 @@ test("X-14: denying clipboard write reports the Copy as PNG problem", async ({ p
       .first(),
   ).toBeVisible();
 });
+
+test("X-02: Ctrl+K leaves the open shortcuts modal in control", async ({ page }) => {
+  await blank(page);
+  await page.locator("[data-blanco-stage]").press("?");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: "Command palette" })).toHaveCount(0);
+  await expect(dialog).toHaveCount(1);
+});
