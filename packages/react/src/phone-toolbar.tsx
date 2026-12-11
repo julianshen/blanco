@@ -996,7 +996,7 @@ function PhoneTools({
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
-          {state.mode === "plugin" && state.pluginLabel === "Highlighter" && (
+          {state.mode === "plugin" && editor.view().tool === BOARD_SHORTCUT_IDS.highlighter && (
             <MarkerOptions preferences={penPreferences} />
           )}
           {state.mode === "pen" && (

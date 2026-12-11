@@ -1,3 +1,4 @@
+import { placementKind } from "./placement-colours";
 import { nextSticky, EDIT_TEXT_ID } from "./canvas-editing";
 import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
@@ -761,8 +762,9 @@ function ColorField({
             setError(problemMessage(result.problem));
             return;
           }
-          if (field === "color" || field === "fill")
-            placementColours.set(field === "color" ? "sticky" : "shape", choice);
+          const kind = placementKind(node.type);
+          if ((kind === "sticky" && field === "color") || (kind === "shape" && field === "fill"))
+            placementColours.set(kind, choice);
           setError(null);
           void result.value.receipt?.settled.then((settled) => {
             if (!settled.ok) setError(problemMessage(settled.problem));
@@ -1011,8 +1013,11 @@ function SelectionInspector({
                   })),
                   { description: "Change selection properties" },
                 );
-                if (result.ok && (prop === "color" || prop === "fill"))
-                  placementColours.set(prop === "color" ? "sticky" : "shape", value);
+                if (result.ok && (prop === "color" || prop === "fill")) {
+                  const kind = prop === "color" ? "sticky" : "shape";
+                  if (nodes.some((node) => placementKind(node.type) === kind))
+                    placementColours.set(kind, value);
+                }
                 if (!result.ok) onProblem?.(result.problem);
                 else
                   void result.value.settled.then((done) => {
