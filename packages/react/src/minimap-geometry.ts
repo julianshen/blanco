@@ -35,6 +35,16 @@ export function mapToWorld(
 ): { x: number; y: number } {
   return { x: (x - map.x) / map.scale, y: (y - map.y) / map.scale };
 }
+export function centreDelta(
+  camera: CameraView,
+  viewport: { width: number; height: number },
+  point: { x: number; y: number },
+): { dx: number; dy: number } {
+  return {
+    dx: viewport.width / 2 - camera.offsetX - point.x * camera.zoom,
+    dy: viewport.height / 2 - camera.offsetY - point.y * camera.zoom,
+  };
+}
 export function mapPanStep(key: string, shift: boolean): { dx: number; dy: number } | null {
   const n = size["target.min"] * (shift ? 10 : 1);
   switch (key) {

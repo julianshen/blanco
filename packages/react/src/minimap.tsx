@@ -16,7 +16,13 @@ import { color, size, shadow } from "@blanco/theme";
 import { useBoardContext } from "./board-provider";
 import { usePhoneLayout } from "./phone-layout";
 import { Button } from "./ui/button";
-import { mapTransform, mapToWorld, mapPanStep, visibleWorld } from "./minimap-geometry";
+import {
+  centreDelta,
+  mapTransform,
+  mapToWorld,
+  mapPanStep,
+  visibleWorld,
+} from "./minimap-geometry";
 function useVisible(editor: Editor) {
   return useSyncExternalStore(
     useCallback((f) => editor.subscribeView(f), [editor]),
@@ -177,10 +183,7 @@ function Overview({
         e.currentTarget.focus();
         const r = e.currentTarget.getBoundingClientRect();
         const p = mapToWorld(map, e.clientX - r.left, e.clientY - r.top);
-        const click = {
-          dx: viewport.width / 2 - camera.offsetX - p.x * camera.zoom,
-          dy: viewport.height / 2 - camera.offsetY - p.y * camera.zoom,
-        };
+        const click = centreDelta(camera, viewport, p);
         const outside = p.x < view.minX || p.x > view.maxX || p.y < view.minY || p.y > view.maxY;
         if (outside) editor.execute("core.view.pan", click, "toolbar");
         const current = editor.view().camera;

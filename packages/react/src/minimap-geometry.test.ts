@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { size } from "@blanco/theme";
-import { visibleWorld, mapTransform, mapToWorld, mapPanStep } from "./minimap-geometry";
+import {
+  centreDelta,
+  visibleWorld,
+  mapTransform,
+  mapToWorld,
+  mapPanStep,
+} from "./minimap-geometry";
 it("X-03 maps the visible world and distant content to and from the overview", () => {
   const viewport = { width: 200, height: 100 };
   for (const zoom of [0.5, 1, 2]) {
@@ -21,4 +27,16 @@ it("X-03 maps the visible world and distant content to and from the overview", (
   }
   expect(mapPanStep("ArrowRight", false)).toEqual({ dx: -size["target.min"], dy: 0 });
   expect(mapPanStep("ArrowUp", true)).toEqual({ dx: 0, dy: 10 * size["target.min"] });
+});
+it("X-03: known world bounds project into a padded 200 by 140 map and a click recentres both axes", () => {
+  const map = mapTransform(
+    { minX: -100, minY: 0, maxX: 100, maxY: 100 },
+    { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+  );
+  expect(map).toEqual({ scale: 0.92, x: 100, y: 24 });
+  const point = mapToWorld(map, 54, 70);
+  expect(point).toEqual({ x: -50, y: 50 });
+  expect(
+    centreDelta({ zoom: 2, offsetX: 0, offsetY: 0 }, { width: 200, height: 100 }, point),
+  ).toEqual({ dx: 200, dy: -50 });
 });
