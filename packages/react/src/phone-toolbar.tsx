@@ -21,6 +21,7 @@ import {
   Maximize,
   MessageCircle,
   MousePointer2,
+  Highlighter,
   PenLine,
   Puzzle,
   Redo2,
@@ -56,7 +57,7 @@ import {
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
 import { ColorPicker, colorChoice } from "./color-picker";
-import { PenPresets, PenWidthControl } from "./pen-panel";
+import { MarkerOptions, PenPresets, PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
@@ -459,6 +460,15 @@ function PhoneMenuSheet({
                       active={mode === "pen"}
                       onClick={() => {
                         changeMode("pen");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Highlighter}
+                      label="Highlighter"
+                      reason={writeReason}
+                      onClick={() => {
+                        phone.activatePlugin(BOARD_SHORTCUT_IDS.highlighter, "Highlighter");
+                        focusBoard();
                       }}
                     />
                     <PhoneToolButton
@@ -975,6 +985,9 @@ function PhoneTools({
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
+          {state.mode === "plugin" && state.pluginLabel === "Highlighter" && (
+            <MarkerOptions preferences={penPreferences} />
+          )}
           {state.mode === "pen" && (
             <>
               <PenPresets preferences={penPreferences} phone />

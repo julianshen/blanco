@@ -486,3 +486,17 @@ it("TASK-137 fix2 (5): core.freehand geometry.bounds reads points in a single pa
   // 4,000 numbers: copying + scanning reads >= 8,000; single pass reads 4,000 (<= 5,000).
   expect(reads).toBeLessThanOrEqual(5000);
 });
+it("X-04: freehand highlighter is boolean and future props survive", () => {
+  const shape = def("core.freehand");
+  const props = {
+    points: [0, 0],
+    width: 8,
+    stroke: "marker.green",
+    highlighter: true,
+    futureProp: "keep",
+  };
+  expect(shape.validate(makeNode("core.freehand", "marker", { props }))).toEqual([]);
+  expect(
+    shape.validate(makeNode("core.freehand", "marker", { props: { ...props, highlighter: 3 } })),
+  ).not.toEqual([]);
+});

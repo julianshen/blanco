@@ -223,3 +223,8 @@ features:
     name: Pen presets
     route: /
     expect: Three personal width and colour choices on desktop and phone (X-04).
+
+  - id: highlighter
+    name: Highlighter
+    route: /
+    expect: Draw a wide translucent stroke or tap a dot with Shift+D (X-04).

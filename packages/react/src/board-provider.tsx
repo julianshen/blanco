@@ -319,6 +319,7 @@ function createInstance(
         },
         connector.tool,
         penPreferences.read,
+        penPreferences.marker,
       ),
       ...plugins,
     ],

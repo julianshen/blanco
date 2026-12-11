@@ -589,6 +589,8 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
           /<polyline(?=[\s>])/u,
           `<polyline stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round"`,
         );
+      if (node.props["highlighter"] === true)
+        styled = `<g opacity="${fmt(size["marker.opacity"])}">${styled}</g>`;
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(

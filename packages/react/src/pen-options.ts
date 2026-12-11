@@ -1,6 +1,7 @@
 import { size } from "@blanco/theme";
 
 export interface PenStyle {
+  readonly highlighter?: boolean;
   readonly width: number;
   readonly stroke: string;
 }
@@ -18,6 +19,8 @@ export const DEFAULT_PEN_STYLE: PenStyle = {
 
 export interface PenPreferences {
   readonly read: () => PenStyle;
+  marker(): PenStyle;
+  setMarker(stroke: string): void;
   presets(): readonly PenStyle[];
   active(): number;
   select(index: number): void;
@@ -32,6 +35,12 @@ export const PEN_COLOURS = [
   { name: "Blue", value: "pen.blue" },
   { name: "Green", value: "pen.green" },
 ] as const;
+export const markerColours = [
+  "marker.yellow",
+  "marker.green",
+  "marker.pink",
+  "marker.blue",
+] as const;
 export function createPenPreferences(
   initial: PenStyle = { width: PEN_WIDTHS[0].value, stroke: "text.primary" },
   key?: string,
@@ -42,6 +51,18 @@ export function createPenPreferences(
     { width: PEN_WIDTHS[2].value, stroke: "pen.blue" },
   ];
   let active = 0;
+  let marker: PenStyle = {
+    highlighter: true,
+    width: size["pen.width.medium"] * size["marker.widthFactor"],
+    stroke: "marker.yellow",
+  };
+  if (key)
+    try {
+      const stored = localStorage.getItem(key + ".marker");
+      if (markerColours.some((c) => c === stored) && stored) marker = { ...marker, stroke: stored };
+    } catch {
+      /* Storage is optional. */
+    }
   if (key)
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -89,6 +110,18 @@ export function createPenPreferences(
   };
   return {
     read,
+    marker: () => marker,
+    setMarker(stroke) {
+      if (stroke === marker.stroke || !markerColours.some((c) => c === stroke)) return;
+      marker = { ...marker, stroke };
+      if (key)
+        try {
+          localStorage.setItem(key + ".marker", stroke);
+        } catch {
+          /* Keep the current choice. */
+        }
+      notify();
+    },
     active: () => active,
     presets: () => slots,
     select(index) {

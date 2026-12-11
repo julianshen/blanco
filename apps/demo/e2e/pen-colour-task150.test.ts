@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { color, size } from "@blanco/theme";
+import { projectNode } from "./camera-projection.config";
 import { saveState } from "./demo-example.config";
 test.use({ viewport: { width: 1440, height: 900 } });
 async function blank(page: Page) {
@@ -81,4 +82,55 @@ test.describe("phone", () => {
       expect(b?.width).toBeGreaterThanOrEqual(size["target.min"]);
     }
   });
+});
+test("X-04: a single highlighter loop blends with the sticky once and exports to PNG", async ({
+  page,
+}, info) => {
+  await blank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.sticky",
+      exact: true,
+      pose: { x: 250, y: 200, w: 350, h: 340, r: 0 },
+      props: { color: "pink" },
+    });
+    window.__blancoTest!.execute("core.select.set", { ids: [] });
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.press("Shift+d");
+  const group = page.getByRole("group", { name: "Highlighter colour" });
+  await group.getByRole("button", { name: "Blue" }).click();
+  const id = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.id);
+  const b = await projectNode(page, id);
+  const x = b.centerX,
+    y = b.centerY;
+  const bg = rgb(color["sticky.pink"]);
+  const marker = rgb(color["marker.blue"]);
+  const expected = marker.map((v, i) =>
+    Math.round(v * size["marker.opacity"] + bg[i]! * (1 - size["marker.opacity"])),
+  );
+  await expect.poll(() => pixel(page, x - 40, y)).toEqual(bg);
+  await page.mouse.move(x - 80, y);
+  await page.mouse.down();
+  for (const [dx, dy] of [
+    [80, 0],
+    [0, 0],
+  ])
+    await page.mouse.move(x + dx!, y + dy!, { steps: 12 });
+  await page.mouse.up();
+  for (const dx of [-40, 40])
+    await expect
+      .poll(async () =>
+        Math.max(...(await pixel(page, x + dx, y)).map((v, i) => Math.abs(v - expected[i]!))),
+      )
+      .toBeLessThanOrEqual(2);
+  await page.screenshot({ path: info.outputPath("highlighter.png") });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Export format" })
+    .getByRole("button", { name: "PNG", exact: true })
+    .click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  await (await downloading).saveAs(info.outputPath("highlighter-export.png"));
 });
