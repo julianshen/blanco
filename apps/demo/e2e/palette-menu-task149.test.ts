@@ -125,6 +125,14 @@ test("X-14: context menu selects its target, copies PNG, duplicates in one undo 
       page.evaluate(async () => (await navigator.clipboard.read()).flatMap((i) => i.types)),
     )
     .toContain("image/png");
+  const dimensions = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const bitmap = await createImageBitmap(await item!.getType("image/png"));
+    const result = [bitmap.width, bitmap.height];
+    bitmap.close();
+    return result;
+  });
+  expect(dimensions).toEqual([192, 192]);
   const stage = page.locator("[data-blanco-stage]");
   await stage.focus();
   await stage.press("Shift+F10");
@@ -351,4 +359,26 @@ test("X-02: frame titles appear only after opening Move to frame", async ({ page
   await input.fill("Move to frame");
   await page.getByRole("option", { name: "Move to frame…", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /Private planning/ })).toBeVisible();
+});
+
+test("X-14: denying clipboard write reports the Copy as PNG problem", async ({ page, context }) => {
+  await blank(page);
+  await context.grantPermissions(["clipboard-read"]);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Browser.setPermission", {
+    origin: new URL(page.url()).origin,
+    permission: { name: "clipboard-write" },
+    setting: "denied",
+  });
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", { type: "core.rect" });
+  });
+  await page.locator("[data-blanco-stage]").press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Copy as PNG" }).click();
+  await expect(
+    page
+      .locator(".blanco-notification")
+      .filter({ hasText: "Could not copy the selection as PNG." })
+      .first(),
+  ).toBeVisible();
 });

@@ -116,7 +116,7 @@ import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
 interface SelectionPictureActions {
   readonly export: () => void;
-  readonly copy?: ((editor: Editor) => Promise<void>) | undefined;
+  readonly copy?: ((editor: Editor) => Promise<Problem | undefined>) | undefined;
 }
 interface Chrome {
   readonly pictureActions: { current: SelectionPictureActions | undefined };
@@ -626,16 +626,20 @@ export function BoardRoot({
           label: "Copy as PNG",
           available: true,
           run: () => {
-            void picture.copy?.(editor).catch(() => {
-              const message = "Could not copy the selection as PNG.";
-              notifyRef.current(message, { priority: "assertive" });
-              reportFailure({
-                code: "PERMISSION_DENIED",
-                requestId: "clipboard",
+            void picture
+              .copy?.(editor)
+              .catch((): Problem => ({
+                code: "UNAVAILABLE",
+                requestId: "export",
                 retryable: true,
-                message,
+                message: "Could not render the selection as PNG.",
+              }))
+              .then((problem) => {
+                if (problem) {
+                  notifyRef.current(problem.message, { priority: "assertive" });
+                  reportFailure(problem);
+                }
               });
-            });
           },
         });
       commands.push({ label: "Export selection…", available: true, run: picture.export });
