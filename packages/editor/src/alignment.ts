@@ -67,19 +67,20 @@ export function movedPoses(
 ): { nodes: SceneNode[]; guides: GuideLine[] } {
   const scene = context.session.snapshot().scene;
   const guide = disabled ? {} : moveGuides(context, nodes, delta, nudge);
-  const first = nodes[0];
-  if (!first) return { nodes: [], guides: [] };
-  const raw = translated(scene, first, delta);
-  const grid = snapPlacement(context, scene, first.type, first.parentId, raw);
-  const dx = grid.x - raw.x,
-    dy = grid.y - raw.y;
-  const [a, b, c, d] = world(scene, first.parentId);
-  const shift = {
-    x: delta.x + (guide.x?.delta ?? a * dx + c * dy),
-    y: delta.y + (guide.y?.delta ?? b * dx + d * dy),
-  };
   return {
-    nodes: nodes.map((node) => ({ ...node, pose: translated(scene, node, shift) })),
+    nodes: nodes.map((node) => {
+      const raw = translated(scene, node, delta);
+      const grid = snapPlacement(context, scene, node.type, node.parentId, raw);
+      if (!guide.x && !guide.y) return { ...node, pose: grid };
+      const dx = grid.x - raw.x,
+        dy = grid.y - raw.y;
+      const [a, b, c, d] = world(scene, node.parentId);
+      const shift = {
+        x: delta.x + (guide.x?.delta ?? a * dx + c * dy),
+        y: delta.y + (guide.y?.delta ?? b * dx + d * dy),
+      };
+      return { ...node, pose: translated(scene, node, shift) };
+    }),
     guides: [...(guide.x?.lines ?? []), ...(guide.y?.lines ?? [])],
   };
 }

@@ -104,3 +104,25 @@ it("X-01: a bounded sibling query overrides the crossed axis and leaves the othe
   release();
   editor.dispose();
 });
+
+it("G-07: moving a mixed selection snaps each shape even when a freehand is first", () => {
+  const pen = makeNode("pen", { type: "core.freehand", pose: { x: 3, y: 7, w: 30, h: 20, r: 0 } });
+  const rect = makeNode("rect", { pose: { x: 22, y: 36, w: 80, h: 60, r: 0 } });
+  const { session, submitted } = createFakeSession({ scene: makeScene([pen, rect]) });
+  const editor = createEditor(session, { plugins: [], newId: () => "unused" });
+  editor.setGrid({ mode: "dots", snap: true });
+  for (const nudge of [false, true]) {
+    expect(
+      editor.execute(
+        "core.node.move",
+        { ids: ["pen", "rect"], delta: { x: 9, y: 9 }, nudge },
+        "keyboard",
+      ).ok,
+    ).toBe(true);
+    expect(submitted.at(-1)?.ops).toMatchObject([
+      { id: "pen", pose: { x: 12, y: 16 } },
+      { id: "rect", pose: { x: 32, y: 48 } },
+    ]);
+  }
+  editor.dispose();
+});
