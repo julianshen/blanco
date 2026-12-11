@@ -700,22 +700,7 @@ export function createSelectTransformTool(options: {
           dropTarget =
             target !== undefined && target.id !== single.node.parentId ? target.id : undefined;
         }
-        const scene = context.session.snapshot().scene;
-        const byId = new Map<Id, SceneNode>();
-        const showSelection = moved.length > 1 && context.view.grid?.dimensions !== false;
-        if (showSelection) for (const node of scene.nodes) byId.set(node.id, node);
         context.setPreview({
-          ...(showSelection
-            ? {
-                dimensions: {
-                  anchor: pointer.world,
-                  action: "selection",
-                  boxes: previewNodes.flatMap(
-                    (node) => pointsBounds(worldCorners(context, scene, node, byId)) ?? [],
-                  ),
-                },
-              }
-            : {}),
           nodes: previewNodes,
           guides,
           edges: [],

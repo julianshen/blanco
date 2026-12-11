@@ -41,10 +41,6 @@ export function DimensionsOverlay({
       frame = requestAnimationFrame(() => {
         const after = editor.session.snapshot().scene;
         if (before === after) return;
-        if (d.action === "selection") {
-          setAnnouncement("Selection size " + dimensionText(d.boxes));
-          return;
-        }
         // Release can land beyond the last painted preview. Announce the committed pose.
         const id = editor.view().selection[0];
         const target = after.nodes.find((node) => node.id === id);

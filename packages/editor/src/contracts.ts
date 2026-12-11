@@ -137,7 +137,7 @@ export interface Preview {
   /** World-space pointer anchor and measured boxes for the transient size readout. */
   readonly dimensions?: {
     readonly anchor: Point;
-    readonly action: "resize" | "create" | "selection";
+    readonly action: "resize" | "create";
     readonly boxes: readonly { minX: number; minY: number; maxX: number; maxY: number }[];
   };
   /** Existing ink faded until the eraser gesture ends. */
