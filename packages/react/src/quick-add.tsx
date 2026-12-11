@@ -3,6 +3,8 @@ import {
   adjacentDirections,
   adjacentPlacement,
   quickAddName,
+  visibleHandleIds,
+  transformHandles,
   type AdjacentDirection,
   type Camera,
 } from "@blanco/editor";
@@ -54,7 +56,24 @@ export function QuickAddHandles({
   };
   const b = bounds(source.pose);
   const target = mobile ? size["target.min"] : size["selection.handleHit"];
-  const inset = target / 2 + size["selection.handle"];
+  const metrics = {
+    handle: size["selection.handle"],
+    mouseHit: size["selection.handleHit"] / 2,
+    touchHit: size["selection.handleHitTouch"],
+    rotateGap: size["handle.rotateGap"],
+  };
+  const radius = mobile ? metrics.touchHit / 2 : metrics.mouseHit;
+  const inset = target / 2 + radius;
+  const visible = visibleHandleIds(source.type, source.pose, camera.zoom);
+  const handles = transformHandles(source.pose, camera.zoom, metrics)
+    .filter((h) => visible.has(h.id))
+    .map((h) => {
+      const point = applyTransform(parent, h.at);
+      return {
+        x: point.x * camera.zoom + camera.offsetX,
+        y: point.y * camera.zoom + camera.offsetY,
+      };
+    });
   const verticalInset = mobile ? inset : size.space["2"] / 2;
   const ghost = hover ? bounds(adjacentPlacement(nodes, source, hover).pose) : null;
   return (
@@ -94,6 +113,17 @@ export function QuickAddHandles({
             : dir === "below"
               ? b.bottom + verticalInset
               : (b.top + b.bottom) / 2;
+        // Compare the entire button hit rectangle with each circular transform target.
+        if (
+          handles.some(
+            (h) =>
+              Math.hypot(
+                Math.max(0, Math.abs(h.x - x) - target / 2),
+                Math.max(0, Math.abs(h.y - y) - target / 2),
+              ) < radius,
+          )
+        )
+          return null;
         return (
           <button
             key={dir}

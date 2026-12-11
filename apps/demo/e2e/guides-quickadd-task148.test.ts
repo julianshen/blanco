@@ -391,3 +391,20 @@ for (const multi of [false, true])
       await expect(handles).toBeVisible();
     },
   );
+
+test("X-11: small rectangle corners keep their resize target clear of quick-add", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const id = await rect(page, 420, 380, 64, 60);
+  const b = await projectNode(page, id);
+  await expect(page.getByRole("button", { name: "Add rectangle above" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add rectangle below" })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("clear-resize-corners.png") });
+  await page.mouse.move(b.x + b.width - 5, b.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width + 18, b.y - 20, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await pose(page, id))?.w ?? 0).toBeGreaterThan(64);
+  expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.length)).toBe(1);
+});
