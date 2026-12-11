@@ -12,7 +12,7 @@ const groups = [
   "[data-blanco-header-tools]",
   ".blanco-dock",
   ".blanco-history-tools",
-  ".blanco-zoom-tools",
+  ".blanco-zoom-tools,.blanco-minimap",
   ".blanco-desktop-inspector",
   ".blanco-notification",
   ".blanco-positioned-menu,.blanco-phone-menu",
@@ -287,7 +287,10 @@ export function useSelectionPlacement(
         // the bar above a low selection instead of flipping beside it at dock height.
         const dockTop = Math.min(
           v.bottom,
-          ...boardElements(board, ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools")
+          ...boardElements(
+            board,
+            ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap",
+          )
             .filter((control) => control.getClientRects().length)
             .map((control) => control.getBoundingClientRect().top),
         );
@@ -339,7 +342,7 @@ export function useMenuPlacement(
         if (!v.width || !element.offsetWidth) return;
         const a = anchor.getBoundingClientRect();
         const parent = anchor.closest<HTMLElement>(
-          ".blanco-header-identity,.blanco-header-actions,[data-blanco-header-tools],.blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-selection-bar",
+          ".blanco-header-identity,.blanco-header-actions,[data-blanco-header-tools],.blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap,.blanco-selection-bar",
         );
         const anchorBounds = parent?.getBoundingClientRect();
         // Keep the trigger as the horizontal anchor, but clear the whole toolbar vertically.

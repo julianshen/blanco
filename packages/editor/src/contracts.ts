@@ -134,6 +134,12 @@ export interface ToolPointer {
  * only. [arch p7 "Intermediate drag frames stay out of history"; shape is draft]
  */
 export interface Preview {
+  /** World-space pointer anchor and measured boxes for the transient size readout. */
+  readonly dimensions?: {
+    readonly anchor: Point;
+    readonly action: "resize" | "create";
+    readonly boxes: readonly { minX: number; minY: number; maxX: number; maxY: number }[];
+  };
   /** Existing ink faded until the eraser gesture ends. */
   readonly fadedInk?: readonly Id[];
   readonly guides?: readonly GuideLine[];
@@ -219,6 +225,8 @@ export interface Editor {
   setViewport(size: { readonly width: number; readonly height: number }): void;
   /** The canvas size last reported via `setViewport`, or null before the first report. [draft] */
   viewport(): { readonly width: number; readonly height: number } | null;
+  /** Notifies after the reported viewport dimensions change. */
+  subscribeViewport(listener: () => void): Cleanup;
   /** The active tool's preview, or null. [draft] */
   preview(): Preview | null;
   subscribePreview(listener: (preview: Preview | null) => void): Cleanup;

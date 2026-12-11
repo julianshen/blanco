@@ -120,6 +120,7 @@ export const createEditor: CreateEditor = (
 
   const viewListeners = new Set<(view: ViewState) => void>();
   const previewListeners = new Set<(preview: Preview | null) => void>();
+  const viewportListeners = new Set<() => void>();
   const availabilityListeners = new Set<() => void>();
   const registry = createEditorRegistry();
   const availabilityCache = new Map<string, Map<string, CachedAvailability>>();
@@ -442,7 +443,10 @@ export const createEditor: CreateEditor = (
       if (
         viewState.grid?.mode !== grid.mode ||
         viewState.grid.snap !== grid.snap ||
-        viewState.grid.guides !== grid.guides
+        viewState.grid.guides !== grid.guides ||
+        viewState.grid.dimensions !== grid.dimensions ||
+        viewState.grid.wheel !== grid.wheel ||
+        viewState.grid.minimap !== grid.minimap
       )
         setView({ grid: { ...grid } });
     },
@@ -461,8 +465,9 @@ export const createEditor: CreateEditor = (
     pluginStatus: () => [...registry.statuses],
     setViewport(size) {
       const changed = viewport?.width !== size.width || viewport.height !== size.height;
-      viewport = size;
       if (changed) {
+        viewport = size;
+        for (const listener of viewportListeners) listener();
         invalidateViewDeps(["viewport"]);
         const cursor = viewState.presentation;
         if (cursor) setView(presentationView(commandContext(), cursor));
@@ -471,6 +476,12 @@ export const createEditor: CreateEditor = (
     preview: () => currentPreview,
     toolTransforms: () => registry.tools.get(viewState.tool)?.transform === true,
     viewport: () => viewport,
+    subscribeViewport(listener) {
+      if (!disposed) viewportListeners.add(listener);
+      return () => {
+        viewportListeners.delete(listener);
+      };
+    },
     subscribePreview(listener): Cleanup {
       if (disposed) return () => undefined;
       previewListeners.add(listener);
@@ -574,6 +585,7 @@ export const createEditor: CreateEditor = (
       disposed = true;
       runCleanups([
         () => {
+          viewportListeners.clear();
           viewListeners.clear();
           previewListeners.clear();
           availabilityListeners.clear();

@@ -95,6 +95,13 @@ export const selectionKeys = [
 ] as const;
 /** Single source of truth for board-level keyboard shortcuts and the shortcut sheet. */
 export const BOARD_KEYMAP: readonly KeymapEntry[] = [
+  {
+    id: "minimap",
+    label: "Minimap",
+    key: "Shift+M",
+    desktopOnly: true,
+    matches: (e) => noModifiers(e) && e.shiftKey && e.key.toLowerCase() === "m",
+  },
   ...selectionKeys.map(([id, label, symbol, shift, code]): KeymapEntry => ({
     id,
     label,

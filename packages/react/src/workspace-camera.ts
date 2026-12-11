@@ -54,7 +54,7 @@ export function workspace(
       .filter((r) => r.top >= canvas.top + canvas.height / 2)
       .map((r) => r.top - canvas.top),
     ...visible(
-      ".blanco-dock, .blanco-zoom-tools, .blanco-history-tools, .blanco-phone-bar, .blanco-phone-fit, .blanco-phone-selection, .blanco-phone-sheet",
+      ".blanco-dock, .blanco-zoom-tools,.blanco-minimap, .blanco-history-tools, .blanco-phone-bar, .blanco-phone-fit, .blanco-phone-selection, .blanco-phone-sheet",
     ).map((rect) => rect.top - canvas.top),
   );
   return right > 0 && bottom > top ? { stage, right, bottom, top } : null;
@@ -108,7 +108,7 @@ export function usePanelReveal(editor: Editor, root: RefObject<HTMLElement | nul
         return;
       const walls = boardElements(
         board,
-        ".blanco-header-identity,.blanco-header-actions,.blanco-history-tools,.blanco-zoom-tools,.blanco-dock",
+        ".blanco-header-identity,.blanco-header-actions,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap,.blanco-dock",
       )
         .map((i) => i.getBoundingClientRect())
         .filter((r) => r.width && r.height);

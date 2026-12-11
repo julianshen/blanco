@@ -67,6 +67,8 @@ export const color = {
 } as const;
 
 export const size = {
+  "minimap.width": 200,
+  "minimap.height": 140,
   "eraser.radius": 8,
   "eraser.previewOpacity": 0.25,
   "marker.widthFactor": 4,

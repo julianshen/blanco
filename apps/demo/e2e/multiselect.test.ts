@@ -143,6 +143,10 @@ for (const centreGrab of [false, true])
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
       await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 });
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes.length))
+        .toBe(2);
+      await expect(page.locator("[data-blanco-dimensions]")).toHaveCount(0);
       await page.mouse.up();
       await expect.poll(async () => (await state(page)).writes).toBe(before.writes + 1);
       const nodes = (await state(page)).scene.nodes;
@@ -150,5 +154,6 @@ for (const centreGrab of [false, true])
       expect(nodes[0]!.pose.y).toBe(a.pose.y + dy);
       expect(nodes[1]!.pose.x).toBe(b.pose.x + dx);
       expect(nodes[1]!.pose.y).toBe(b.pose.y + dy);
+      await expect(page.getByRole("status", { name: "Object dimensions" })).toBeEmpty();
     },
   );

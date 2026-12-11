@@ -22,6 +22,12 @@ function useGrid() {
     choose: (mode: GridMode): void => {
       setGrid({ ...grid, mode });
     },
+    setWheel: (wheel: "mouse" | "trackpad"): void => {
+      setGrid({ ...grid, wheel });
+    },
+    toggleDimensions: (): void => {
+      setGrid({ ...grid, dimensions: grid.dimensions === false });
+    },
     toggleGuides: (): void => {
       setGrid({ ...grid, guides: grid.guides === false });
     },
@@ -32,7 +38,7 @@ function useGrid() {
 }
 
 export function GridViewMenu(): ReactNode {
-  const { grid, choose, toggle, toggleGuides } = useGrid();
+  const { grid, choose, toggle, toggleGuides, setWheel, toggleDimensions } = useGrid();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const board = anchor?.closest("[data-blanco-board]");
   return (
@@ -84,6 +90,38 @@ export function GridViewMenu(): ReactNode {
                 </Menu.ItemIndicator>
               </Button>
             </Menu.CheckboxItem>
+            <Menu.CheckboxItem
+              checked={grid.dimensions !== false}
+              onCheckedChange={toggleDimensions}
+              asChild
+            >
+              <Button variant="ghost">
+                Show dimensions
+                <Menu.ItemIndicator>
+                  <Icon icon={Check} />
+                </Menu.ItemIndicator>
+              </Button>
+            </Menu.CheckboxItem>
+            <Menu.Label>Scroll wheel</Menu.Label>
+            <Menu.RadioGroup aria-label="Scroll wheel" value={grid.wheel ?? "trackpad"}>
+              {(["trackpad", "mouse"] as const).map((mode) => (
+                <Menu.RadioItem
+                  key={mode}
+                  value={mode}
+                  onSelect={() => {
+                    setWheel(mode);
+                  }}
+                  asChild
+                >
+                  <Button variant="ghost">
+                    {mode === "mouse" ? "Mouse" : "Trackpad"}
+                    <Menu.ItemIndicator>
+                      <Icon icon={Check} />
+                    </Menu.ItemIndicator>
+                  </Button>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
           </Menu.SubContent>
         </Menu.Portal>
       )}
@@ -92,7 +130,7 @@ export function GridViewMenu(): ReactNode {
 }
 
 export function PhoneGridView({ children }: { readonly children?: ReactNode }): ReactNode {
-  const { grid, choose, toggle, toggleGuides } = useGrid();
+  const { grid, choose, toggle, toggleGuides, setWheel } = useGrid();
   return (
     <section className="blanco-phone-view" aria-label="View">
       <h3>View</h3>
@@ -122,6 +160,21 @@ export function PhoneGridView({ children }: { readonly children?: ReactNode }): 
       >
         Alignment guides <span aria-hidden="true">{grid.guides === false ? "Off" : "On"}</span>
       </button>
+      <div role="group" aria-label="Scroll wheel">
+        <span>Scroll wheel</span>
+        {(["trackpad", "mouse"] as const).map((mode) => (
+          <button
+            type="button"
+            key={mode}
+            aria-pressed={(grid.wheel ?? "trackpad") === mode}
+            onClick={() => {
+              setWheel(mode);
+            }}
+          >
+            {mode === "mouse" ? "Mouse" : "Trackpad"}
+          </button>
+        ))}
+      </div>
       {children}
     </section>
   );

@@ -9,6 +9,9 @@ export interface GridPreferences {
   readonly snap: boolean;
   /** Enabled unless explicitly disabled, including legacy settings. */
   readonly guides?: boolean;
+  readonly dimensions?: boolean;
+  readonly wheel?: "trackpad" | "mouse";
+  readonly minimap?: boolean;
 }
 
 export const defaultGrid = Object.freeze({ mode: "dots", snap: false } satisfies GridPreferences);

@@ -29,6 +29,8 @@ import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
 import { connectorEndpointDrag } from "./connector-endpoint-drag";
 
+import { wheelNavigation } from "./wheel-navigation";
+
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 /** Handle metrics for the transform overlay; same values the host's transform tool uses. */
 export const handleMetrics: TransformMetrics = {
@@ -1195,23 +1197,14 @@ export function createStage(
     event.preventDefault();
     instantCamera = true;
     const rect = container.getBoundingClientRect();
-    const multiplier =
-      event.deltaMode === 1 ? size.space["4"] : event.deltaMode === 2 ? viewport.height : 1;
-    if (event.ctrlKey || event.metaKey)
+    const motion = wheelNavigation(editor.view().grid?.wheel, event, viewport.height);
+    if ("factor" in motion)
       editor.execute(
         "core.view.zoom",
-        {
-          factor: Math.exp(-Math.max(-1000, Math.min(1000, event.deltaY * multiplier)) * 0.002),
-          at: { x: event.clientX - rect.left, y: event.clientY - rect.top },
-        },
+        { ...motion, at: { x: event.clientX - rect.left, y: event.clientY - rect.top } },
         "host",
       );
-    else
-      editor.execute(
-        "core.view.pan",
-        { dx: -event.deltaX * multiplier, dy: -event.deltaY * multiplier },
-        "host",
-      );
+    else editor.execute("core.view.pan", motion, "host");
   };
   const observer = new ResizeObserver(() => {
     if (disposed) return;

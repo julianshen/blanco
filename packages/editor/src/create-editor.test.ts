@@ -244,3 +244,20 @@ describe("createEditor lifecycle, isolation, and tool host", () => {
     expect(fake.submitted).toHaveLength(0);
   });
 });
+
+it("X-03: viewport subscribers observe changed dimensions without a camera or availability change", () => {
+  const editor = createEditor(createFakeSession().session, { newId: createTestId(), plugins: [] });
+  const widths: number[] = [];
+  const off = editor.subscribeViewport(() => {
+    widths.push(editor.viewport()!.width);
+  });
+  const camera = editor.view().camera;
+  editor.setViewport({ width: 1440, height: 900 });
+  editor.setViewport({ width: 1440, height: 900 });
+  editor.setViewport({ width: 1200, height: 900 });
+  off();
+  editor.setViewport({ width: 1000, height: 900 });
+  expect(widths).toEqual([1440, 1200]);
+  expect(editor.view().camera).toEqual(camera);
+  editor.dispose();
+});

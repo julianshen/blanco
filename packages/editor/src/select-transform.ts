@@ -712,12 +712,18 @@ export function createSelectTransformTool(options: {
         updateMarquee(context, pointer, gesture, true);
         return;
       }
+      const pose = poseFor(context, gesture, pointer);
       context.setPreview({
-        nodes: transformedNodes(
-          context.session.snapshot().scene,
-          gesture,
-          poseFor(context, gesture, pointer),
-        ),
+        ...(gesture.kind === "resize" && context.view.grid?.dimensions !== false
+          ? {
+              dimensions: {
+                anchor: pointer.world,
+                action: "resize",
+                boxes: [{ minX: 0, minY: 0, maxX: pose.w, maxY: pose.h }],
+              },
+            }
+          : {}),
+        nodes: transformedNodes(context.session.snapshot().scene, gesture, pose),
         edges: [],
         guides,
       });

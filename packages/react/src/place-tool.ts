@@ -122,6 +122,22 @@ export function createPlaceTool(
       if (!drag.moved && Math.hypot(dx, dy) * context.view.camera.zoom < DRAG_THRESHOLD_PX) return;
       drag.moved = true;
       context.setPreview({
+        ...(context.view.grid?.dimensions !== false
+          ? {
+              dimensions: {
+                anchor: pointer.world,
+                action: "create",
+                boxes: [
+                  {
+                    minX: 0,
+                    minY: 0,
+                    maxX: Math.max(MIN_PLACE_SIZE, Math.abs(dx)),
+                    maxY: Math.max(MIN_PLACE_SIZE, Math.abs(dy)),
+                  },
+                ],
+              },
+            }
+          : {}),
         nodes: [],
         edges: [],
         marquee: {
