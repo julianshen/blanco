@@ -255,3 +255,36 @@ test("X-10: live resize and placement dimensions follow the gesture, announce on
   await expect(readout).toHaveCount(0);
   await page.mouse.up();
 });
+
+test("X-03: Fit board keeps the lower corner of content above the open minimap", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(stage(page)).toBeVisible();
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    for (const [x, y] of [
+      [0, 0],
+      [1320, 760],
+    ] as const)
+      b.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x, y, w: 120, h: 100 },
+      });
+    return b.selection()[0]!;
+  });
+  await stage(page).press("Escape");
+  await stage(page).press("Shift+m");
+  const panel = await map(page).boundingBox();
+  if (!panel) throw Error("Missing minimap");
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Fit board", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const b = await projectNode(page, id);
+      return b.y + b.height;
+    })
+    .toBeLessThanOrEqual(panel.y);
+});

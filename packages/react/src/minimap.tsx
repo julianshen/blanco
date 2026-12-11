@@ -167,6 +167,7 @@ function Overview({
   });
   return (
     <div
+      className="blanco-minimap"
       role="application"
       aria-label="Minimap"
       aria-describedby={desc}
