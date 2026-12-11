@@ -392,3 +392,38 @@ test("X-02: Ctrl+K leaves the open shortcuts modal in control", async ({ page })
   await expect(page.getByRole("combobox", { name: "Command palette" })).toHaveCount(0);
   await expect(dialog).toHaveCount(1);
 });
+
+test("X-05: plain Tab orders ink by its document box", async ({ page }) => {
+  await blank(page);
+  const ids = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.freehand",
+      props: {
+        points: [0, 0, 10, 10],
+        width: 2,
+      },
+      exact: true,
+      pose: { x: 100, y: 100, w: 160, h: 160, r: 0 },
+    });
+    const ink = b.selection()[0];
+    b.execute("core.node.create", {
+      type: "core.rect",
+      exact: true,
+      pose: { x: 300, y: 125, w: 50, h: 50, r: 0 },
+    });
+    const rect = b.selection()[0];
+    b.execute("core.select.set", { ids: [] });
+    return [rect, ink];
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  expect(ids.every(Boolean)).toBe(true);
+  for (const [i, id] of ids.entries()) {
+    await page.keyboard.press(i === 0 ? "ArrowDown" : "Tab");
+    await expect(stage.locator("[data-blanco-keyboard-object]")).toHaveAttribute(
+      "data-blanco-keyboard-object",
+      id!,
+    );
+  }
+});

@@ -1,7 +1,7 @@
 import { createSceneIndex } from "@blanco/konva";
 import { spatialNearest } from "./spatial-navigation";
 import { revealAxis, workspace } from "./workspace-camera";
-import { type Editor } from "@blanco/editor";
+import { searchTargetCenter, type Editor } from "@blanco/editor";
 import type { Id } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -50,16 +50,18 @@ function FocusRing({ focus }: { readonly focus: ObjectFocus }): ReactNode {
   );
 }
 
-function readingOrder(editor: Editor) {
+function readingOrder(editor: Editor, spatial: boolean) {
   const { scene } = editor.session.snapshot();
-  const index = createSceneIndex((type) => editor.shape(type));
+  const index = spatial ? createSceneIndex((type) => editor.shape(type)) : null;
   try {
-    index.update(scene);
+    index?.update(scene);
     return [...scene.nodes, ...scene.edges]
       .flatMap((item) => {
-        const bounds = index.get(item.id)?.worldBounds;
-        if (!bounds) return [];
-        const point = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+        const bounds = index?.get(item.id)?.worldBounds;
+        const point = bounds
+          ? { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 }
+          : searchTargetCenter(scene, item.id, (type) => editor.shape(type));
+        if (!point) return [];
         const name =
           "pose" in item
             ? (editor.shape(item.type)?.accessibleName(item) ?? "Board object")
@@ -70,7 +72,7 @@ function readingOrder(editor: Editor) {
       })
       .sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x || a.id.localeCompare(b.id));
   } finally {
-    index.dispose();
+    index?.dispose();
   }
 }
 
@@ -92,6 +94,12 @@ export function keyboardStage(target: Element): HTMLElement | null {
 export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKeyboard {
   const [focus, setFocus] = useState<ObjectFocus>();
   const pointerSelection = useRef(false);
+  const cache = useRef<{
+    editor: Editor;
+    scene: ReturnType<Editor["session"]["snapshot"]>["scene"];
+    spatial?: ReturnType<typeof readingOrder>;
+    plain?: ReturnType<typeof readingOrder>;
+  }>(undefined);
   return {
     ring: focus ? <FocusRing focus={focus} /> : null,
     clear() {
@@ -163,7 +171,11 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
       )
         return false;
       if (tab && event.shiftKey && !object) return false;
-      const choices = readingOrder(editor);
+      const scene = editor.session.snapshot().scene;
+      if (cache.current?.editor !== editor || cache.current.scene !== scene)
+        cache.current = { editor, scene };
+      const mode = spatial ? "spatial" : "plain";
+      const choices = (cache.current[mode] ??= readingOrder(editor, spatial));
       if (!choices.length) return false;
       const reverse = event.shiftKey || event.key === "ArrowUp" || event.key === "ArrowLeft";
       const index = object
