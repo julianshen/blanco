@@ -83,6 +83,8 @@ export const size = {
   "icon.sizeLarge": 24,
   "canvas.dotSize": 1,
   "canvas.dotSpacing": 20,
+  "guides.threshold": 6,
+  "guides.search": 192,
   "canvas.grid.spacing": 16,
   "canvas.grid.dotSize": 1.5,
   "canvas.grid.lineWidth": 1,

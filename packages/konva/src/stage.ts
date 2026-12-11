@@ -193,6 +193,14 @@ export function createStage(
     ...(options.onIndexBuild ? { onBuild: options.onIndexBuild } : {}),
   });
   const index = renderCache.index;
+  const detachGuides = editor.registerGuideIndex((area) =>
+    index.query(area).flatMap((item) => {
+      const rec = index.get(item.id);
+      return rec?.kind === "node"
+        ? [{ ...rec.worldBounds, id: item.id, parentId: rec.node.parentId }]
+        : [];
+    }),
+  );
   const endpointDrag = connectorEndpointDrag(editor, index);
   let lastViewCamera: Camera | null = null;
   let displayCamera: Camera = editor.view().camera;
@@ -1003,6 +1011,28 @@ export function createStage(
           }),
         );
     }
+    for (const line of preview?.guides ?? []) {
+      overlay.add(
+        new Konva.Line({
+          points: [line.from.x, line.from.y, line.to.x, line.to.y],
+          stroke: color["action.primary"],
+          strokeWidth: size["canvas.grid.lineWidth"],
+          strokeScaleEnabled: false,
+          listening: false,
+        }),
+      );
+      if (line.gap !== undefined)
+        overlay.add(
+          new Konva.Text({
+            x: (line.from.x + line.to.x) / 2,
+            y: (line.from.y + line.to.y) / 2,
+            text: String(Math.round(line.gap)),
+            fontSize: typography.metadata.size / view.camera.zoom,
+            fill: color["action.primary"],
+            listening: false,
+          }),
+        );
+    }
     if (preview?.marquee)
       overlay.add(
         new Konva.Rect({
@@ -1279,6 +1309,7 @@ export function createStage(
       container.removeEventListener("pointercancel", cancel);
       container.removeEventListener("lostpointercapture", cancel);
       container.removeEventListener("wheel", wheel);
+      detachGuides();
       renderCache.dispose();
       for (const cancelDecode of pendingDecodes) cancelDecode();
       for (const entry of assetCache.values()) {

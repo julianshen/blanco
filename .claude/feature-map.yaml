@@ -170,3 +170,9 @@ features:
     aliases: ["fab", "equipment layout", "plan A and plan B"]
     route: /
     expect: U-08. Hard overlaps versus clearance warnings. Independent alternatives.
+
+  - id: canvas.alignment-guides
+    name: Alignment guides
+    aliases: ["smart guides", "equal gaps"]
+    route: /
+    expect: X-01. Nearby sibling edges and centres guide a move, resize or nudge.

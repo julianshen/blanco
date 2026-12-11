@@ -6,7 +6,11 @@ function readGrid(value: unknown): GridPreferences {
     return defaultGrid;
   const { mode, snap } = value;
   return (mode === "dots" || mode === "lines" || mode === "none") && typeof snap === "boolean"
-    ? { mode, snap }
+    ? {
+        mode,
+        snap,
+        ...("guides" in value && typeof value.guides === "boolean" ? { guides: value.guides } : {}),
+      }
     : defaultGrid;
 }
 
@@ -25,7 +29,7 @@ export function createBoardGrid(
       };
     },
     set(next) {
-      if (next.mode === grid.mode && next.snap === grid.snap) return;
+      if (next.mode === grid.mode && next.snap === grid.snap && next.guides === grid.guides) return;
       grid = { ...next };
       save?.(grid);
       for (const listener of listeners) listener();

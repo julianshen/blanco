@@ -724,7 +724,7 @@ export function BoardRoot({
               const step = nudgeStep(grid, event.shiftKey);
               const moved = editor.execute(
                 "core.node.move",
-                { ids, delta: { x: x * step, y: y * step } },
+                { ids, delta: { x: x * step, y: y * step }, nudge: true },
                 "keyboard",
               );
               if (!moved.ok) {

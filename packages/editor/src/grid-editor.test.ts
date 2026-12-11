@@ -78,3 +78,29 @@ it("R-28 G-07 hard rule 12: reparent snaps in board space even inside a rotated 
   expect(center.x - w / 2).toBeCloseTo(32);
   expect(center.y - h / 2).toBeCloseTo(48);
 });
+
+it("X-01: a bounded sibling query overrides the crossed axis and leaves the other axis to grid", () => {
+  const n = makeNode("moving", { pose: { x: 14, y: 20, w: 20, h: 20, r: 0 } });
+  const { session, submitted } = createFakeSession({ scene: makeScene([n]) });
+  const editor = createEditor(session, { plugins: [], newId: () => "unused" });
+  editor.setViewport({ width: 1000, height: 800 });
+  editor.setGrid({ mode: "dots", snap: true });
+  const release = editor.registerGuideIndex((area) => {
+    expect(area.maxX - area.minX).toBeLessThan(450);
+    return [
+      { id: "moving", parentId: null, minX: 29, maxX: 49, minY: 20, maxY: 40 },
+      { id: "child", parentId: "moving", minX: 30, maxX: 50, minY: 20, maxY: 40 },
+      { id: "sibling", parentId: null, minX: 28, maxX: 48, minY: 100, maxY: 120 },
+    ];
+  });
+  expect(
+    editor.execute(
+      "core.node.move",
+      { ids: ["moving"], delta: { x: 16, y: 0 }, nudge: true },
+      "keyboard",
+    ).ok,
+  ).toBe(true);
+  expect(submitted.at(-1)?.ops[0]).toMatchObject({ pose: { x: 28, y: 16 } });
+  release();
+  editor.dispose();
+});

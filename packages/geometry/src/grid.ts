@@ -7,6 +7,8 @@ export type GridMode = "dots" | "lines" | "none";
 export interface GridPreferences {
   readonly mode: GridMode;
   readonly snap: boolean;
+  /** Enabled unless explicitly disabled, including legacy settings. */
+  readonly guides?: boolean;
 }
 
 export const defaultGrid = Object.freeze({ mode: "dots", snap: false } satisfies GridPreferences);

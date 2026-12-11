@@ -22,7 +22,7 @@ import type {
   TextAddress,
 } from "@blanco/model";
 import type { DomainRules, ShapeDefinition } from "@blanco/rules";
-import type { GridPreferences } from "@blanco/geometry";
+import type { Bounds, GuideLine, GridPreferences } from "@blanco/geometry";
 
 /** Re-exported so rendering packages, which may not import `@blanco/rules`, can name them. */
 export type { Port, ShapeDefinition, ShapeGeometry } from "@blanco/rules";
@@ -76,7 +76,12 @@ export interface CommandOutcome {
   readonly incomplete?: Problem;
 }
 
+export type GuideCandidates = (
+  area: Bounds,
+) => readonly (Bounds & { id: Id; parentId: Id | null })[];
+
 export interface CommandContext {
+  readonly guideCandidates?: GuideCandidates;
   readonly session: Session;
   readonly view: ViewState;
   setView(patch: Partial<ViewState>): void;
@@ -129,6 +134,7 @@ export interface ToolPointer {
  * only. [arch p7 "Intermediate drag frames stay out of history"; shape is draft]
  */
 export interface Preview {
+  readonly guides?: readonly GuideLine[];
   readonly nodes: readonly SceneNode[];
   readonly edges: readonly SceneEdge[];
   /** Section that would adopt the single dragged object at this pointer position. */
@@ -197,6 +203,7 @@ export interface Editor {
   readonly session: Session;
   view(): ViewState;
   /** Updates this editor's personal grid settings without submitting a transaction. */
+  registerGuideIndex(query: GuideCandidates): Cleanup;
   setGrid(grid: GridPreferences): void;
   subscribeView(listener: (view: ViewState) => void): Cleanup;
   /** The shape registered for a type in this editor. Renderers use it for bounds and hit tests. [draft] */

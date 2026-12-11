@@ -27,6 +27,7 @@ import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
+import { movedPoses } from "./alignment";
 import { adoptionTarget } from "./select-transform";
 import { freeInsertPose, sectionInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
@@ -636,7 +637,12 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           `All objects are locked: ${plan.skipped.join(", ")}`,
           "RULE_VIOLATION",
         );
-      plan.ops = roots(scene, movable).flatMap((n) => {
+      const moving = roots(scene, movable);
+      if (input["nudge"] === true) {
+        plan.ops = movedPoses(context, moving, delta, false, true).nodes.map((n) => placed(n));
+        break;
+      }
+      plan.ops = moving.flatMap((n) => {
         const target = snapPlacement(
           context,
           scene,
