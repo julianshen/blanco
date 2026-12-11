@@ -943,7 +943,7 @@ function SelectionInspector({
           return (
             <label style={labelStyle}>
               Spacing
-              <input
+              <Input
                 key={JSON.stringify([selection, line.gap])}
                 type="number"
                 min={0}

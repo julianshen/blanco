@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   adjacentDirections,
   adjacentPlacement,
@@ -29,10 +29,11 @@ export function QuickAddHandles({
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   const [hover, setHover] = useState<AdjacentDirection | null>(null);
   const name = quickAddName(source.type);
+  const editable = useMemo(() => name && editableNode(nodes, source.id), [name, nodes, source.id]);
   if (
     !name ||
     editor.shape(source.type)?.v !== source.v ||
-    !editableNode(nodes, source.id) ||
+    !editable ||
     (mobile
       ? state.mode !== "select" || state.sheet !== "closed" || state.menu !== null
       : editor.view().tool !== selectTool)

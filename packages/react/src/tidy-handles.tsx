@@ -28,9 +28,11 @@ export function TidyHandles({
   const line = useMemo(() => {
     const selected = new Set(ids);
     const ns = nodes.filter((n) => selected.has(n.id));
-    return ns.length === ids.length && ns.every((n) => editableNode(nodes, n.id))
-      ? tidyLine(ns)
-      : null;
+    if (ns.length !== ids.length || ns.some((n) => n.locked)) return null;
+    const layout = tidyLine(ns);
+    const first = layout?.members[0];
+    // Members of a tidy line share their entire ancestor chain.
+    return first && editableNode(nodes, first.node.id) ? layout : null;
   }, [nodes, ids]);
   const [drag, setDrag] = useState<Drag | null>(null);
   if (!line || editor.view().tool !== selectTool) return null;

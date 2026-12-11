@@ -244,7 +244,7 @@ it("E-05: ordinary Enter is left to the textarea and idle commits once at 500ms"
   });
   expect(s.replace).toHaveBeenCalledOnce();
   expect(s.replace).toHaveBeenCalledWith(expect.any(String), expect.any(String), "\n");
-  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  fireEvent.keyDown(input, { key: "Escape" });
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByLabelText("Whiteboard")).toBe(document.activeElement);
   expect(s.replace).toHaveBeenCalledOnce();
