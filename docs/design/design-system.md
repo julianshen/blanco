@@ -460,4 +460,4 @@ Rules for new copy (proposed):
 
 Desktop tidy controls appear when at least two selected siblings form a single row or column. Their bounds must share a perpendicular band of positive width. Along the row or column, adjacent bounds may touch but cannot overlap.
 
-Quick-add uses the gap below the desktop selection toolbar. If a button would cover any visible resize or rotation target, omit that direction at the current zoom. This preserves the toolbar's placement and the full resize hit radius on small objects.
+Quick-add places one button on each side of the selection, three quarters along the edge to leave the centre port clear. At small sizes a button moves farther outward until its entire target clears the resize and rotation hit rings. The desktop toolbar leaves room for these buttons above and below the selection. All four directions remain keyboard reachable.

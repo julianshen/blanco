@@ -17,6 +17,8 @@ import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
 import { revealPoint } from "./floating-placement";
 import { nodeTransform } from "./phone-geometry";
 
+const SIDE_FRACTION = 0.75;
+
 export function QuickAddHandles({
   nodes,
   source,
@@ -101,33 +103,37 @@ export function QuickAddHandles({
         />
       )}
       {adjacentDirections.map((dir) => {
-        const x =
+        let x =
           dir === "left"
             ? b.left - inset
             : dir === "right"
               ? b.right + inset
-              : b.left + (b.right - b.left) * 0.75;
-        const y =
+              : b.left + (b.right - b.left) * SIDE_FRACTION;
+        let y =
           dir === "above"
             ? b.top - verticalInset
             : dir === "below"
               ? b.bottom + verticalInset + (mobile ? metrics.rotateGap : 0)
-              : b.top + (b.bottom - b.top) * 0.75;
+              : b.top + (b.bottom - b.top) * SIDE_FRACTION;
         // Compare the entire button hit rectangle with each circular transform target.
-        if (
-          handles.some(
-            (h) =>
-              Math.hypot(
-                Math.max(0, Math.abs(h.x - x) - target / 2),
-                Math.max(0, Math.abs(h.y - y) - target / 2),
-              ) < radius,
-          )
-        )
-          return null;
+        const needsClearance = handles.some(
+          (h) =>
+            Math.hypot(
+              Math.max(0, Math.abs(h.x - x) - target / 2),
+              Math.max(0, Math.abs(h.y - y) - target / 2),
+            ) < radius,
+        );
+        if (needsClearance) {
+          if (dir === "above") y = Math.min(b.top, ...handles.map((h) => h.y)) - inset;
+          if (dir === "below") y = Math.max(b.bottom, ...handles.map((h) => h.y)) + inset;
+          if (dir === "left") x = Math.min(b.left, ...handles.map((h) => h.x)) - inset;
+          if (dir === "right") x = Math.max(b.right, ...handles.map((h) => h.x)) + inset;
+        }
         return (
           <button
             key={dir}
             data-blanco-quick-add=""
+            data-blanco-quick-clearance={needsClearance || undefined}
             type="button"
             aria-label={`Add ${name} ${dir === "left" || dir === "right" ? "to the " : ""}${dir}`}
             style={{

@@ -403,15 +403,42 @@ test("X-11: small rectangle corners keep their resize target clear of quick-add"
   page,
 }, info) => {
   await blank(page);
-  const id = await rect(page, 420, 380, 64, 60);
+  const id = await rect(page, 420, 380);
+  await page.evaluate((id) => {
+    window.__blancoTest!.execute("core.view.set", {
+      camera: { zoom: 0.5, offsetX: 240, offsetY: 180 },
+      selection: [id],
+    });
+  }, id);
   const b = await projectNode(page, id);
-  await expect(page.getByRole("button", { name: "Add rectangle above" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add rectangle below" })).toHaveCount(0);
+  const buttons = page.getByRole("button", { name: /^Add rectangle / });
+  await expect(buttons).toHaveCount(4);
+  await page.mouse.click(b.centerX, b.centerY);
+  await page.locator("[data-blanco-stage]").focus();
+  for (const suffix of ["to the right", "to the left", "above", "below"]) {
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Add rectangle " + suffix })).toBeFocused();
+    expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  }
+  await page.screenshot({ path: info.outputPath("half-zoom-keyboard.png") });
+  for (const suffix of ["to the right", "to the left", "above", "below"]) {
+    await page.getByRole("button", { name: "Add rectangle " + suffix }).click();
+    await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+    expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.length)).toBe(2);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.mouse.click(b.centerX, b.centerY);
+    await expect(buttons).toHaveCount(4);
+  }
   await page.screenshot({ path: info.outputPath("clear-resize-corners.png") });
   await page.mouse.move(b.x + b.width - 5, b.y + 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width + 18, b.y - 20, { steps: 4 });
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes[0]?.pose.w ?? 0))
+    .toBeGreaterThan(80);
+  await page.screenshot({ path: info.outputPath("half-zoom-corner-resize.png") });
   await page.mouse.up();
-  await expect.poll(async () => (await pose(page, id))?.w ?? 0).toBeGreaterThan(64);
+  await expect.poll(async () => (await pose(page, id))?.w ?? 0).toBeGreaterThan(80);
   expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.length)).toBe(1);
 });

@@ -269,7 +269,14 @@ export function useSelectionPlacement(
         const v = stage.getBoundingClientRect(),
           b = element.getBoundingClientRect();
         if (!v.width || !b.width) return;
-        const a = translate(anchor, v.x, v.y);
+        const object = translate(anchor, v.x, v.y);
+        const targets = boardElements(board, "[data-blanco-quick-clearance]").map((el) =>
+          el.getBoundingClientRect(),
+        );
+        // anchoredPlace adds its own gap. Clear each hit box without counting the gap twice.
+        const top = Math.min(object.y, ...targets.map((r) => r.top + gap));
+        const bottom = Math.max(object.y + object.height, ...targets.map((r) => r.bottom - gap));
+        const a = { ...object, y: top, height: bottom - top };
         const walls = [
           ...floatingElements(board, element)
             .filter((i) => !i.matches(".blanco-positioned-menu"))
