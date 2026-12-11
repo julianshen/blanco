@@ -87,6 +87,7 @@ const noModifiers = (event: {
 export const BOARD_KEYMAP: readonly KeymapEntry[] = [
   { id: "next-object", label: "Next object", key: "Tab / → / ↓" },
   { id: "prev-object", label: "Previous object", key: "Shift+Tab / ← / ↑" },
+  { id: "next-sticky", label: "Next sticky while editing", key: "Ctrl/Cmd+Enter" },
   { id: "edit-object", label: "Edit focused object", key: "Enter" },
   { id: "select-all", label: "Select all objects", key: "Ctrl/Cmd+A" },
   { id: "delete", label: "Delete selection", key: "Delete / Backspace" },

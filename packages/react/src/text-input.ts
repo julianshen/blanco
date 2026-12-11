@@ -47,6 +47,7 @@ export function bindTextInput(
     readonly selectAll?: boolean;
     /** Plain Enter commits the field (no newline); a trailing newline is stripped. [N13] */
     readonly enterCommits?: boolean;
+    readonly nextSticky?: () => void;
   } = {},
 ): Cleanup {
   let base = binding.read();
@@ -326,7 +327,9 @@ export function bindTextInput(
       event.preventDefault();
       event.stopPropagation();
       flush();
-      close(true);
+      if (event.key === "Enter" && options.nextSticky && !options.isDeleted?.())
+        options.nextSticky();
+      else close(true);
     }
   };
   const unsubscribe = binding.subscribe((text) => {

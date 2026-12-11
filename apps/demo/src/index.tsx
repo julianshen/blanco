@@ -413,8 +413,12 @@ async function mount(): Promise<void> {
     const savedGrid = tabOnly ? undefined : await backend.settings.read(gridKey);
     const gridPreferences =
       temporary.get(id)?.gridPreferences ??
-      createBoardGrid(savedGrid?.ok ? savedGrid.value : undefined, ({ mode, snap }) => {
-        void backend.settings.write(gridKey, { mode, snap });
+      createBoardGrid(savedGrid?.ok ? savedGrid.value : undefined, ({ mode, snap, guides }) => {
+        void backend.settings.write(gridKey, {
+          mode,
+          snap,
+          ...(guides === undefined ? {} : { guides }),
+        });
       });
     if (isClosed() || version !== routeVersion) {
       await local.close();

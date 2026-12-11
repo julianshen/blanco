@@ -110,6 +110,7 @@ export const createEditor: CreateEditor = (
     selection: [],
     groupPath: [],
   };
+  let guideCandidates: CommandContext["guideCandidates"];
   let viewport: { readonly width: number; readonly height: number } | null = null;
   let currentPreview: Preview | null = null;
   let previousCamera: Camera | null = null;
@@ -200,6 +201,7 @@ export const createEditor: CreateEditor = (
     shape: (type) => registry.shapes.get(type),
     viewport,
     newId: options.newId,
+    ...(guideCandidates ? { guideCandidates } : {}),
   });
 
   const toolContext = (): ToolContext => {
@@ -430,8 +432,18 @@ export const createEditor: CreateEditor = (
   return {
     session,
     view: () => viewState,
+    registerGuideIndex(query) {
+      guideCandidates = query;
+      return () => {
+        if (guideCandidates === query) guideCandidates = undefined;
+      };
+    },
     setGrid(grid) {
-      if (viewState.grid?.mode !== grid.mode || viewState.grid.snap !== grid.snap)
+      if (
+        viewState.grid?.mode !== grid.mode ||
+        viewState.grid.snap !== grid.snap ||
+        viewState.grid.guides !== grid.guides
+      )
         setView({ grid: { ...grid } });
     },
     shape: (type) => registry.shapes.get(type),

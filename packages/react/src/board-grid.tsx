@@ -1,5 +1,5 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { defaultGrid, type GridMode } from "@blanco/geometry";
+import { defaultGrid, type GridPreferences, type GridMode } from "@blanco/geometry";
 import { Check, ChevronRight } from "lucide-react";
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useBoardContext } from "./board-provider";
@@ -13,7 +13,7 @@ const choices = [
 
 function useGrid() {
   const { editor, setGrid } = useBoardContext();
-  const grid = useSyncExternalStore(
+  const grid: GridPreferences = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     () => editor.view().grid ?? defaultGrid,
   );
@@ -22,6 +22,9 @@ function useGrid() {
     choose: (mode: GridMode): void => {
       setGrid({ ...grid, mode });
     },
+    toggleGuides: (): void => {
+      setGrid({ ...grid, guides: grid.guides === false });
+    },
     toggle: (): void => {
       setGrid({ ...grid, snap: !grid.snap });
     },
@@ -29,7 +32,7 @@ function useGrid() {
 }
 
 export function GridViewMenu(): ReactNode {
-  const { grid, choose, toggle } = useGrid();
+  const { grid, choose, toggle, toggleGuides } = useGrid();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const board = anchor?.closest("[data-blanco-board]");
   return (
@@ -69,6 +72,18 @@ export function GridViewMenu(): ReactNode {
                 </Menu.ItemIndicator>
               </Button>
             </Menu.CheckboxItem>
+            <Menu.CheckboxItem
+              checked={grid.guides !== false}
+              onCheckedChange={toggleGuides}
+              asChild
+            >
+              <Button variant="ghost">
+                Alignment guides
+                <Menu.ItemIndicator>
+                  <Icon icon={Check} />
+                </Menu.ItemIndicator>
+              </Button>
+            </Menu.CheckboxItem>
           </Menu.SubContent>
         </Menu.Portal>
       )}
@@ -77,7 +92,7 @@ export function GridViewMenu(): ReactNode {
 }
 
 export function PhoneGridView({ children }: { readonly children?: ReactNode }): ReactNode {
-  const { grid, choose, toggle } = useGrid();
+  const { grid, choose, toggle, toggleGuides } = useGrid();
   return (
     <section className="blanco-phone-view" aria-label="View">
       <h3>View</h3>
@@ -98,6 +113,14 @@ export function PhoneGridView({ children }: { readonly children?: ReactNode }): 
       </div>
       <button type="button" role="switch" aria-checked={grid.snap} onClick={toggle}>
         Snap to grid <span aria-hidden="true">{grid.snap ? "On" : "Off"}</span>
+      </button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={grid.guides !== false}
+        onClick={toggleGuides}
+      >
+        Alignment guides <span aria-hidden="true">{grid.guides === false ? "Off" : "On"}</span>
       </button>
       {children}
     </section>

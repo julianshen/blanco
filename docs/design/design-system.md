@@ -389,41 +389,45 @@ and `icon.stroke` (1.75). TASK-107 adds the dependency and applies the icons.
 Strings the spec gives literally. Use them as written. They are defaults and hosts may replace
 them (product p13).
 
-| String                                                                                                 | Where                                           | Page        |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | ----------- |
-| "Local document"                                                                                       | Header, local board                             | product p3  |
-| "Create shared copy"                                                                                   | Share panel                                     | product p3  |
-| "Saved locally"                                                                                        | Save state                                      | product p10 |
-| "Local storage full"                                                                                   | Save state                                      | product p10 |
-| "Pending sync · n changes"                                                                             | Save state                                      | product p10 |
-| "Syncing"                                                                                              | Save state                                      | product p10 |
-| "Synced"                                                                                               | Save state                                      | product p10 |
-| "A version was restored"                                                                               | Banner                                          | product p10 |
-| "Your access changed"                                                                                  | Banner                                          | product p10 |
-| "This tab only"                                                                                        | Save state                                      | product p22 |
-| "Ready offline"                                                                                        | Start screen, header details                    | product p22 |
-| "Add object", "Choose example"                                                                         | Empty board                                     | product p4  |
-| "Create copy"                                                                                          | Second tab, read-only                           | product p22 |
-| "Select multiple"                                                                                      | Phone sheet                                     | product p8  |
-| "Move to"                                                                                              | Kanban phone action                             | product p16 |
-| "Done"                                                                                                 | Phone text editing                              | product p8  |
-| "Click or drag to place"                                                                               | Desktop insert tool hint                        | R11         |
-| "Text"                                                                                                 | Text tool and its canvas placement preview      | R11         |
-| "Pen settings"                                                                                         | Expand the docked pen width and colour controls | R6          |
-| "Selection properties", "Mixed", "N objects"                                                           | Shared inspector fields for multiple objects    | R9          |
-| "Title", "Label", "Colour", "Fill", "Stroke", "Lock", "Locked", "Unlocked"                             | Shared selection field labels and lock values   | R9          |
-| "0 / Ctrl/Cmd+0"                                                                                       | Keyboard shortcuts, Zoom to 100%                | R16         |
-| "Keep placing"                                                                                         | Sticky placement hint                           | proposed    |
-| "One sticky per line"                                                                                  | Paste option                                    | product p5  |
-| "Save editable file"                                                                                   | Export                                          | product p6  |
-| "W × H px, about N MB in memory"                                                                       | Export PNG size estimate                        | proposed    |
-| "Large PNGs may fail on iPhone and iPad. Choose a lower scale or export a section."                    | Export PNG warning                              | proposed    |
-| "PNG would be W × H px. The limit is 16,384 px per side. Choose a lower scale or export a section."    | Export PNG side limit                           | proposed    |
-| "PNG would be W × H px (N px). The limit is 268,435,456 px. Choose a lower scale or export a section." | Export PNG area limit                           | proposed    |
-| "Too many unsent changes. Save an editable file to keep them."                                         | Queue overflow                                  | arch p25    |
-| "Deleted"                                                                                              | Object removed while editing                    | arch p16    |
-| "Unassigned"                                                                                           | Rack equipment returned after a conflict        | product p20 |
-| "Ian just updated this card."                                                                          | Attribution line                                | arch p16    |
+| String                                                                                                 | Where                                                   | Page        |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----------- |
+| "Local document"                                                                                       | Header, local board                                     | product p3  |
+| "Create shared copy"                                                                                   | Share panel                                             | product p3  |
+| "Saved locally"                                                                                        | Save state                                              | product p10 |
+| "Local storage full"                                                                                   | Save state                                              | product p10 |
+| "Pending sync · n changes"                                                                             | Save state                                              | product p10 |
+| "Syncing"                                                                                              | Save state                                              | product p10 |
+| "Synced"                                                                                               | Save state                                              | product p10 |
+| "A version was restored"                                                                               | Banner                                                  | product p10 |
+| "Your access changed"                                                                                  | Banner                                                  | product p10 |
+| "This tab only"                                                                                        | Save state                                              | product p22 |
+| "Ready offline"                                                                                        | Start screen, header details                            | product p22 |
+| "Add object", "Choose example"                                                                         | Empty board                                             | product p4  |
+| "Create copy"                                                                                          | Second tab, read-only                                   | product p22 |
+| "Select multiple"                                                                                      | Phone sheet                                             | product p8  |
+| "Move to"                                                                                              | Kanban phone action                                     | product p16 |
+| "Done"                                                                                                 | Phone text editing                                      | product p8  |
+| "Click or drag to place"                                                                               | Desktop insert tool hint                                | R11         |
+| "Text"                                                                                                 | Text tool and its canvas placement preview              | R11         |
+| "Pen settings"                                                                                         | Expand the docked pen width and colour controls         | R6          |
+| "Add [object] to the left/right", "Add [object] above/below"                                           | Create an adjacent sticky or shape                      | X-11        |
+| "Next sticky while editing", "Ctrl/Cmd+Enter"                                                          | Commit and open the next sticky                         | X-12        |
+| "Spacing", "Adjust gap [n]", "Reorder object [n]"                                                      | Desktop tidy controls for siblings in one row or column | X-13        |
+| "Alignment guides"                                                                                     | Personal alignment snapping                             | X-01        |
+| "Selection properties", "Mixed", "N objects"                                                           | Shared inspector fields for multiple objects            | R9          |
+| "Title", "Label", "Colour", "Fill", "Stroke", "Lock", "Locked", "Unlocked"                             | Shared selection field labels and lock values           | R9          |
+| "0 / Ctrl/Cmd+0"                                                                                       | Keyboard shortcuts, Zoom to 100%                        | R16         |
+| "Keep placing"                                                                                         | Sticky placement hint                                   | proposed    |
+| "One sticky per line"                                                                                  | Paste option                                            | product p5  |
+| "Save editable file"                                                                                   | Export                                                  | product p6  |
+| "W × H px, about N MB in memory"                                                                       | Export PNG size estimate                                | proposed    |
+| "Large PNGs may fail on iPhone and iPad. Choose a lower scale or export a section."                    | Export PNG warning                                      | proposed    |
+| "PNG would be W × H px. The limit is 16,384 px per side. Choose a lower scale or export a section."    | Export PNG side limit                                   | proposed    |
+| "PNG would be W × H px (N px). The limit is 268,435,456 px. Choose a lower scale or export a section." | Export PNG area limit                                   | proposed    |
+| "Too many unsent changes. Save an editable file to keep them."                                         | Queue overflow                                          | arch p25    |
+| "Deleted"                                                                                              | Object removed while editing                            | arch p16    |
+| "Unassigned"                                                                                           | Rack equipment returned after a conflict                | product p20 |
+| "Ian just updated this card."                                                                          | Attribution line                                        | arch p16    |
 
 The save chip uses “Pending sync · 1 change” at n = 1 (owner, 2026-12-01).
 Every other count uses “changes”.
@@ -447,6 +451,12 @@ Rules for new copy (proposed):
 - A message that blocks the user has three parts: what happened, what is safe, what to do next.
 - Name the object and the person. "Yuki deleted TR-46", not "This item was removed".
 - Never show a raw error code alone. Show it after the sentence, for support.
+
+## Canvas selection controls
+
+[draft] Desktop tidy controls appear when at least two selected siblings form a single row or column. Their bounds must share a perpendicular band of positive width. Along the row or column, adjacent bounds may touch but cannot overlap.
+
+Quick-add places one button on each side of the selection, three quarters along the edge to leave the centre port clear. At small sizes a button moves farther outward until its entire target clears the resize and rotation hit rings. The desktop toolbar leaves room for these buttons above and below the selection. All four directions remain keyboard reachable.
 
 ## Not covered
 

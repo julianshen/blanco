@@ -25,8 +25,11 @@ import {
 } from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
+import { adjacentPlacement, adjacentDirections, quickAddName } from "./adjacent-placement";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
+import { tidyLine, tidyPoses } from "./tidy";
+import { movedPoses } from "./alignment";
 import { adoptionTarget } from "./select-transform";
 import { freeInsertPose, sectionInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
@@ -67,6 +70,7 @@ interface Plan {
   copySeals?: ReadonlySet<string>;
 }
 const DESCRIPTIONS = {
+  "core.node.quickAdd": "Add adjacent object",
   "core.node.create": "Create object",
   "core.node.move": "Move objects",
   "core.node.setPose": "Set object pose",
@@ -75,6 +79,7 @@ const DESCRIPTIONS = {
   "core.node.duplicate": "Duplicate objects",
   "core.group.create": "Group objects",
   "core.group.dissolve": "Ungroup objects",
+  "core.arrange.tidy": "Set spacing",
   "core.arrange.align": "Align objects",
   "core.arrange.distribute": "Distribute objects",
   "core.arrange.order": "Reorder objects",
@@ -506,6 +511,38 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const plan: Plan = { ops: [], affected: [], skipped: [] };
   const parentId = context.view.groupPath.at(-1) ?? null;
   switch (id) {
+    case "core.node.quickAdd": {
+      const source = scene.nodes.find((n) => n.id === input["id"]);
+      const direction = adjacentDirections.find((d) => d === input["direction"]);
+      if (
+        !source ||
+        !direction ||
+        !quickAddName(source.type) ||
+        context.shape(source.type)?.v !== source.v
+      )
+        throw new CommandError("Choose a sticky or shape");
+      requireUnlocked(scene, [source], context);
+      let spot = adjacentPlacement(scene.nodes, source, direction);
+      if (
+        input["preferBelow"] === true &&
+        source.type === "core.sticky" &&
+        direction === "right" &&
+        !spot.immediate
+      ) {
+        const below = adjacentPlacement(scene.nodes, source, "below");
+        if (below.immediate) spot = below;
+      }
+      const node = makeNode(
+        context,
+        source.type,
+        { pose: { ...spot.pose }, props: { ...source.props } },
+        source.parentId,
+        lastKey(scene, source.parentId),
+      );
+      plan.ops.push({ op: "node.add", node });
+      plan.selection = [node.id];
+      break;
+    }
     case "core.node.create": {
       if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]), context);
       const node = makeNode(
@@ -636,7 +673,12 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
           `All objects are locked: ${plan.skipped.join(", ")}`,
           "RULE_VIOLATION",
         );
-      plan.ops = roots(scene, movable).flatMap((n) => {
+      const moving = roots(scene, movable);
+      if (input["nudge"] === true) {
+        plan.ops = movedPoses(context, moving, delta, false, true).nodes.map((n) => placed(n));
+        break;
+      }
+      plan.ops = moving.flatMap((n) => {
         const target = snapPlacement(
           context,
           scene,
@@ -823,6 +865,33 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       }
       plan.ops.push({ op: "node.remove", id: group.id });
       plan.selection = children.map((n) => n.id);
+      break;
+    }
+    case "core.arrange.tidy": {
+      const nodes = selected(scene, input);
+      requireUnlocked(scene, nodes, context);
+      const line = tidyLine(nodes);
+      if (!line) throw new CommandError("Choose objects in a row or column");
+      const gap = number(input["gap"]);
+      if (gap < 0) throw new CommandError("Spacing must be zero or greater");
+      const move =
+        input["moveId"] === undefined
+          ? undefined
+          : { id: string(input["moveId"]), index: number(input["index"]) };
+      if (
+        move &&
+        (!nodes.some((n) => n.id === move.id) ||
+          !Number.isInteger(move.index) ||
+          move.index < 0 ||
+          move.index >= nodes.length)
+      )
+        throw new CommandError("Invalid tidy position");
+      const poses = tidyPoses(line, gap, move);
+      for (const node of nodes) {
+        const pose = poses.get(node.id);
+        if (pose && (pose.x !== node.pose.x || pose.y !== node.pose.y))
+          plan.ops.push(placed(node, pose));
+      }
       break;
     }
     case "core.arrange.align":

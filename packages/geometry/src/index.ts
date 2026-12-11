@@ -4,6 +4,7 @@ export * from "./bounds";
 export * from "./camera";
 export * from "./hit";
 export * from "./grid";
+export * from "./alignment";
 export * from "./freehand";
 export { connectorPath } from "./connector-path";
 

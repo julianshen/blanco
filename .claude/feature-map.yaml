@@ -170,3 +170,27 @@ features:
     aliases: ["fab", "equipment layout", "plan A and plan B"]
     route: /
     expect: U-08. Hard overlaps versus clearance warnings. Independent alternatives.
+
+  - id: canvas.alignment-guides
+    name: Alignment guides
+    aliases: ["smart guides", "equal gaps"]
+    route: /
+    expect: X-01. Nearby sibling edges and centres guide a move, resize or nudge.
+
+  - id: canvas.quick-add
+    name: Quick-add handles
+    aliases: ["adjacent shape", "adjacent sticky"]
+    route: /
+    expect: X-11. Each direction creates a blank object with the source style and parent.
+
+  - id: canvas.next-sticky
+    name: Next sticky while editing
+    aliases: ["Ctrl+Enter", "Cmd+Enter"]
+    route: /
+    expect: X-12. Commit the field and open an adjacent sticky of the same colour.
+
+  - id: canvas.tidy
+    name: Tidy handles
+    aliases: ["spacing", "reorder row", "reorder column"]
+    route: /
+    expect: X-13. Desktop siblings sharing a perpendicular band use one gesture to space or reorder.

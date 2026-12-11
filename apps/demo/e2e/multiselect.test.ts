@@ -122,25 +122,33 @@ test("N2: Shift+marquee adds to the selection", async ({ page }) => {
 
 /* Multi-selection moves as one gesture and one transaction. Fails on 8bcbeb7: a multi-selection
    cannot be made in the first place, and drags move only the pressed object. */
-test("N2: a multi-selection moves as one gesture in one transaction", async ({ page }) => {
-  await openBlank(page);
-  const { a, b } = await seed(page);
-  const cam = (await state(page)).camera;
-  await page.mouse.move(250, 250);
-  await page.mouse.down();
-  await page.mouse.move(640, 420, { steps: 6 });
-  await page.mouse.up();
-  expect((await state(page)).selection.sort()).toEqual([a.id, b.id].sort());
-  const before = await state(page);
-  const from = toScreen(cam, centre(a.pose));
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x + 60, from.y + 40, { steps: 5 });
-  await page.mouse.up();
-  await expect.poll(async () => (await state(page)).writes).toBe(before.writes + 1);
-  const nodes = (await state(page)).scene.nodes;
-  expect(nodes[0]!.pose.x).toBe(a.pose.x + 60);
-  expect(nodes[0]!.pose.y).toBe(a.pose.y + 40);
-  expect(nodes[1]!.pose.x).toBe(b.pose.x + 60);
-  expect(nodes[1]!.pose.y).toBe(b.pose.y + 40);
-});
+for (const centreGrab of [false, true])
+  test(
+    "N2: a multi-selection moves as one gesture in one transaction " +
+      (centreGrab ? "across the row from the centre" : "diagonally from the body"),
+    async ({ page }) => {
+      await openBlank(page);
+      const { a, b } = await seed(page);
+      const cam = (await state(page)).camera;
+      await page.mouse.move(250, 250);
+      await page.mouse.down();
+      await page.mouse.move(640, 420, { steps: 6 });
+      await page.mouse.up();
+      expect((await state(page)).selection.sort()).toEqual([a.id, b.id].sort());
+      const before = await state(page);
+      const from = toScreen(cam, centre(a.pose));
+      if (!centreGrab) from.x += 16;
+      const dx = centreGrab ? 40 : 60,
+        dy = centreGrab ? 60 : 40;
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 });
+      await page.mouse.up();
+      await expect.poll(async () => (await state(page)).writes).toBe(before.writes + 1);
+      const nodes = (await state(page)).scene.nodes;
+      expect(nodes[0]!.pose.x).toBe(a.pose.x + dx);
+      expect(nodes[0]!.pose.y).toBe(a.pose.y + dy);
+      expect(nodes[1]!.pose.x).toBe(b.pose.x + dx);
+      expect(nodes[1]!.pose.y).toBe(b.pose.y + dy);
+    },
+  );

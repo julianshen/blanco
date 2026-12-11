@@ -26,7 +26,7 @@ import { canWriteWithRole, useBoardContext } from "./board-provider";
 import { CopyDraftText, draftReason, rejectedOutline, useDrafts } from "./drafts";
 import { Header, Toolbar, useBoardPanel } from "./board-chrome";
 import { boardElements } from "./board-dom";
-import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
+import { editableNode, EDIT_TEXT_ID, nextSticky } from "./canvas-editing";
 import { placeTypeForTool } from "./place-tool";
 import { EmptyBoard } from "./empty-board";
 import { Inspector } from "./panels";
@@ -38,6 +38,8 @@ import { usePhoneLayout } from "./phone-layout";
 import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
+import { TidyHandles } from "./tidy-handles";
+import { QuickAddHandles } from "./quick-add";
 import { SelectionBar } from "./selection-bar";
 
 function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
@@ -226,6 +228,23 @@ function FieldEditor({
       },
       {
         ...(presence ? { presence, decoratePresence: false } : {}),
+        ...(field === "body" &&
+        editor.session
+          .snapshot()
+          .scene.nodes.some((n) => n.id === nodeId && n.type === "core.sticky")
+          ? {
+              nextSticky: () => {
+                nextSticky(
+                  editor,
+                  nodeId,
+                  (id) => {
+                    editor.execute(EDIT_TEXT_ID, id, "keyboard");
+                  },
+                  callbacks.current.onProblem,
+                );
+              },
+            }
+          : {}),
         selectAll: field === "title",
         enterCommits: field === "title",
         isDeleted: () =>
@@ -518,6 +537,14 @@ function Canvas({
     },
     [clearTextFocus],
   );
+  const previewActive = useSyncExternalStore(
+    useCallback((listener) => editor.subscribePreview(listener), [editor]),
+    useCallback(() => editor.preview() !== null, [editor]),
+  );
+  const quickSource =
+    writable && !focus && view.selection.length === 1
+      ? scene.nodes.find((n) => n.id === view.selection[0])
+      : undefined;
   const open = (id: string): void => {
     if (writable) editor.execute(EDIT_TEXT_ID, id, "host");
   };
@@ -638,6 +665,23 @@ function Canvas({
           }
         }}
       />
+      {!previewActive && !phoneLayout && writable && !focus && view.selection.length > 1 && (
+        <TidyHandles
+          key={JSON.stringify(view.selection)}
+          nodes={scene.nodes}
+          ids={view.selection}
+          camera={view.camera}
+        />
+      )}
+      {!previewActive && quickSource && (
+        <QuickAddHandles
+          key={quickSource.id}
+          nodes={scene.nodes}
+          source={quickSource}
+          camera={view.camera}
+          mobile={phoneLayout}
+        />
+      )}
       {selectionBar && <SelectionBar />}
       <FollowingFrame />
       {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}

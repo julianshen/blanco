@@ -14,7 +14,6 @@ import {
   poseCorners,
   poseToTransform,
   reparentPose,
-  snapGridPose,
   worldTransformOf,
   type Bounds,
   type Transform,
@@ -29,6 +28,9 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import type { ToolContext, ToolDefinition, ToolPointer } from "./contracts";
+import { movedPoses, nearbyGuides } from "./alignment";
+import { box } from "./object-command-data";
+import { type GuideLine, type GuideAnchors, snapGridPoint } from "@blanco/geometry";
 import { key, siblings } from "./object-command-data";
 
 export type HandleId = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "rotate";
@@ -387,9 +389,6 @@ type Gesture =
       dragged?: boolean;
     };
 
-const applySnap = (pose: Pose, snap: boolean, type: string): Pose =>
-  snap && type !== "core.freehand" ? snapGridPose(pose) : pose;
-
 /**
  * The desktop select tool: click selects, drag moves, and the transform handles of the single
  * selection resize and rotate. One gesture is one transaction; previews stay out of history;
@@ -402,6 +401,8 @@ export function createSelectTransformTool(options: {
 }): ToolDefinition {
   let lastPointer: ToolPointer | null = null;
   let gesture: Gesture | null = null;
+  let bypassGuides = false;
+  let guides: readonly GuideLine[] = [];
 
   const parentLocal = (context: ToolContext, node: SceneNode, world: Point): Point => {
     const scene = context.session.snapshot().scene;
@@ -411,13 +412,61 @@ export function createSelectTransformTool(options: {
 
   const poseFor = (context: ToolContext, current: TransformGesture, pointer: ToolPointer): Pose => {
     const local = parentLocal(context, current.node, pointer.world);
-    const snap = context.view.grid?.snap ?? false;
-    if (current.kind === "resize")
-      return applySnap(
-        resizePose(current.startPose, current.handle, local, { shift: pointer.modifiers.shift }),
-        snap,
-        current.node.type,
-      );
+    if (current.kind === "resize") {
+      const resize = (point: Point) =>
+        resizePose(current.startPose, current.handle, point, { shift: pointer.modifiers.shift });
+      const raw = resize(local),
+        scene = context.session.snapshot().scene;
+      const bounds = (pose: Pose) => box(context, scene, { ...current.node, pose });
+      const base = bounds(raw);
+      // Choose the moving side of the world AABB, including rotated shapes.
+      const start = bounds(current.startPose);
+      const anchors = (lo: number, hi: number): GuideAnchors =>
+        Math.max(Math.abs(lo), Math.abs(hi)) < 1e-7
+          ? []
+          : Math.abs(lo) > Math.abs(hi)
+            ? ["min"]
+            : ["max"];
+      const x = anchors(base.minX - start.minX, base.maxX - start.maxX);
+      const y = anchors(base.minY - start.minY, base.maxY - start.maxY);
+      const match = bypassGuides ? {} : nearbyGuides(context, base, [current.node], { x, y });
+      const kx = x[0] === "min" ? "minX" : "maxX",
+        ky = y[0] === "min" ? "minY" : "maxY";
+      const at = { x: base[kx], y: base[ky] };
+      const grid = context.view.grid?.snap ? snapGridPoint(at) : at;
+      const dx = x.length ? (match.x?.delta ?? grid.x - at.x) : 0,
+        dy = y.length ? (match.y?.delta ?? grid.y - at.y) : 0;
+      const px = bounds(resize({ x: local.x + 1, y: local.y })),
+        py = bounds(resize({ x: local.x, y: local.y + 1 }));
+      const a = px[kx] - at.x,
+        b = py[kx] - at.x,
+        c = px[ky] - at.y,
+        d = py[ky] - at.y;
+      const det = a * d - b * c;
+      let u = 0,
+        v = 0;
+      if (Math.abs(det) > 1e-7) {
+        u = (dx * d - b * dy) / det;
+        v = (a * dy - dx * c) / det;
+      } else if (
+        x.length &&
+        a * a + b * b > 1e-7 &&
+        (!y.length || !match.y || (match.x && Math.abs(dx) <= Math.abs(dy)))
+      ) {
+        u = (a * dx) / (a * a + b * b);
+        v = (b * dx) / (a * a + b * b);
+      } else if (c * c + d * d > 1e-7) {
+        u = (c * dy) / (c * c + d * d);
+        v = (d * dy) / (c * c + d * d);
+      }
+      const pose = resize({ x: local.x + u, y: local.y + v }),
+        final = bounds(pose);
+      guides = [
+        ...(match.x && Math.abs(final[kx] - at.x - match.x.delta) < 1e-6 ? match.x.lines : []),
+        ...(match.y && Math.abs(final[ky] - at.y - match.y.delta) < 1e-6 ? match.y.lines : []),
+      ];
+      return pose;
+    }
     return rotatePose(current.startPose, current.start, local);
   };
 
@@ -446,29 +495,24 @@ export function createSelectTransformTool(options: {
     return result;
   }
 
-  /** The moved pose of one item of a multi-selection: each node in its own parent space. */
-  const movedItem = (
+  const movingNodes = (
     context: ToolContext,
-    item: MoveItem,
-    gesture: Extract<Gesture, { kind: "move" }>,
+    current: Extract<Gesture, { kind: "move" }>,
     pointer: ToolPointer,
-  ): { readonly node: SceneNode; readonly pose: Pose } | null => {
+  ) => {
     const scene = context.session.snapshot().scene;
-    const node = scene.nodes.find((candidate) => candidate.id === item.id);
-    if (!node) return null;
-    const snap = context.view.grid?.snap ?? false;
-    const local = parentLocal(context, node, pointer.world);
-    const origin = parentLocal(context, node, gesture.start);
-    const pose = applySnap(
-      {
-        ...item.startPose,
-        x: item.startPose.x + (local.x - origin.x),
-        y: item.startPose.y + (local.y - origin.y),
-      },
-      snap,
-      node.type,
+    const nodes = current.items.flatMap((item) => {
+      const node = scene.nodes.find((n) => n.id === item.id);
+      return node ? [{ ...node, pose: item.startPose }] : [];
+    });
+    const moved = movedPoses(
+      context,
+      nodes,
+      { x: pointer.world.x - current.start.x, y: pointer.world.y - current.start.y },
+      bypassGuides,
     );
-    return { node, pose };
+    guides = moved.guides;
+    return nodes.map((node, i) => ({ node, pose: moved.nodes[i]?.pose ?? node.pose }));
   };
 
   const worldCorners = (
@@ -542,6 +586,8 @@ export function createSelectTransformTool(options: {
       lastPointer = pointer;
       options.observe?.("down", pointer);
       gesture = null;
+      bypassGuides = pointer.modifiers.alt;
+      guides = [];
       const scene = context.session.snapshot().scene;
       // Handles of the single selection take priority, even on a press just outside the shape.
       const selected =
@@ -628,15 +674,11 @@ export function createSelectTransformTool(options: {
       lastPointer = pointer;
       options.observe?.("move", pointer);
       if (!gesture) return;
+      bypassGuides ||= pointer.modifiers.alt;
       if (gesture.kind === "move") {
         const previewNodes: SceneNode[] = [];
-        const moved: { readonly node: SceneNode; readonly pose: Pose }[] = [];
-        for (const item of gesture.items) {
-          const movedPair = movedItem(context, item, gesture, pointer);
-          if (!movedPair) continue;
-          moved.push(movedPair);
-          previewNodes.push({ ...movedPair.node, pose: movedPair.pose });
-        }
+        const moved = movingNodes(context, gesture, pointer);
+        for (const { node, pose } of moved) previewNodes.push({ ...node, pose });
         const single = moved.length === 1 ? moved[0] : undefined;
         let dropTarget: Id | undefined;
         if (single) {
@@ -660,6 +702,7 @@ export function createSelectTransformTool(options: {
         }
         context.setPreview({
           nodes: previewNodes,
+          guides,
           edges: [],
           ...(dropTarget === undefined ? {} : { dropTarget }),
         });
@@ -676,10 +719,12 @@ export function createSelectTransformTool(options: {
           poseFor(context, gesture, pointer),
         ),
         edges: [],
+        guides,
       });
     },
     onPointerUp(context, pointer) {
       lastPointer = null;
+      bypassGuides ||= pointer.modifiers.alt;
       options.observe?.("up", pointer);
       const current = gesture;
       gesture = null;
@@ -700,10 +745,7 @@ export function createSelectTransformTool(options: {
           readonly pose: Pose;
           readonly between?: { readonly after: Id | null; readonly before: null };
         }[] = [];
-        for (const item of current.items) {
-          const movedPair = movedItem(context, item, current, pointer);
-          if (!movedPair) continue;
-          const { node, pose } = movedPair;
+        for (const { node, pose } of movingNodes(context, current, pointer)) {
           if (lockedNode(scene, node)) continue;
           if (
             pose.x === node.pose.x &&

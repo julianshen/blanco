@@ -1,3 +1,4 @@
+import { nextSticky, EDIT_TEXT_ID } from "./canvas-editing";
 import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
 import { useInspectorState } from "./inspector-state";
@@ -16,7 +17,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { Editor } from "@blanco/editor";
+import { tidyLine, type Editor } from "@blanco/editor";
 import {
   parseTextKey,
   type Id,
@@ -500,7 +501,8 @@ function TextField({
 }) {
   const deleted = deletedLabel !== undefined;
   const value = node.texts[textKeyName] ?? "";
-  const { presence } = useBoardContext();
+  const { presence, phone, onProblem } = useBoardContext();
+  const mobile = usePhoneLayout();
   const readonlyField = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
@@ -536,12 +538,40 @@ function TextField({
       () => undefined,
       {
         autofocus: false,
+        ...(node.type === "core.sticky" && textKeyName === "body"
+          ? {
+              nextSticky: () => {
+                nextSticky(
+                  editor,
+                  node.id,
+                  (id) => {
+                    if (mobile) phone.inspect(id, true);
+                    else editor.execute(EDIT_TEXT_ID, id, "keyboard");
+                  },
+                  onProblem,
+                );
+              },
+            }
+          : {}),
         idleMs: 16,
         ...(presence ? { presence } : {}),
         isDeleted: () => !!editor.session.drafts && !nodeExists(editor, node.id),
       },
     );
-  }, [address, deleted, editSession, editor, node.id, presence, writable]);
+  }, [
+    address,
+    deleted,
+    editSession,
+    editor,
+    node.id,
+    node.type,
+    textKeyName,
+    mobile,
+    phone,
+    onProblem,
+    presence,
+    writable,
+  ]);
 
   if (!writable && !deleted)
     return (
@@ -859,6 +889,7 @@ function SelectionInspector({
   close: (() => void) | undefined;
 }): ReactNode {
   const { onProblem } = useBoardContext();
+  const mobile = usePhoneLayout();
   const ids = new Set(selection);
   const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
   const first = items[0];
@@ -885,6 +916,53 @@ function SelectionInspector({
       style={{ ...sectionStyle, padding: size.space["4"] }}
     >
       <InspectorHeader title={String(items.length) + " objects"} onClose={close} inset={false} />
+      {!mobile &&
+        allNodes &&
+        (() => {
+          const line = tidyLine(items);
+          if (!line) return null;
+          const apply = (el: HTMLInputElement) => {
+            const gap = el.valueAsNumber;
+            if (
+              !canWrite ||
+              !el.validity.valid ||
+              !Number.isFinite(gap) ||
+              (gap === line.gap &&
+                line.members.every(
+                  (m, i) => !i || m.start - (line.members[i - 1]?.end ?? 0) === gap,
+                ))
+            )
+              return;
+            const result = editor.execute(
+              "core.arrange.tidy",
+              { ids: [...selection], gap },
+              "host",
+            );
+            if (!result.ok) onProblem?.(result.problem);
+          };
+          return (
+            <label style={labelStyle}>
+              Spacing
+              <Input
+                key={JSON.stringify([selection, line.gap])}
+                type="number"
+                min={0}
+                step="any"
+                disabled={!canWrite}
+                defaultValue={line.gap}
+                onBlur={(e) => {
+                  apply(e.currentTarget);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            </label>
+          );
+        })()}
       {textFields.map(([key, label]) =>
         items.every((item) => Object.hasOwn(item.texts, key))
           ? field(label, shared(items.map((item) => item.texts[key])))

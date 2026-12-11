@@ -89,7 +89,18 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
       if (focus) setFocus(undefined);
     },
     handle(event, target, writable) {
-      if (event.key === "Tab") pointerSelection.current = false;
+      if (event.key === "Tab") {
+        const fromPointer = pointerSelection.current;
+        pointerSelection.current = false;
+        // A pointer-selected shape exposes its adjacent-add controls next in DOM order.
+        if (
+          fromPointer &&
+          !event.shiftKey &&
+          target.hasAttribute("data-blanco-stage") &&
+          target.parentElement?.querySelector("[data-blanco-quick-add]")
+        )
+          return false;
+      }
       const stage = keyboardStage(target);
       if (!stage) return false;
       const object = target.getAttribute("data-blanco-keyboard-object");

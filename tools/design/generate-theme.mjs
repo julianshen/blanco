@@ -48,6 +48,8 @@ export async function renderFrameMetrics(tokens) {
 
 export async function renderCanvasMetrics(tokens) {
   const metrics = {
+    guideThreshold: tokens.size["guides.threshold"].value,
+    guideSearch: tokens.size["guides.search"].value,
     penTension: tokens.size["pen.tension"].value,
     smallSelectionThreshold: tokens.size["selection.smallThreshold"].value,
     zoomMin: tokens.size["camera.zoomMin"].value,

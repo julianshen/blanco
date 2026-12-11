@@ -19,6 +19,8 @@ describe("theme generation", () => {
         "icon.stroke": 1.75,
         "canvas.dotSize": 1,
         "canvas.dotSpacing": 20,
+        "canvas.guide.lineWidth": 1,
+        "selection.previewOutline": 1,
       },
       shadow: {
         raised: "0 1px 3px rgba(41,39,53,0.08)",
