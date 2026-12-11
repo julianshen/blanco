@@ -215,7 +215,7 @@ it("X-04, hard rule 11: native round-trip retains the marker and unknown freehan
     type: "core.freehand",
     v: 1,
     parentId: null,
-    order: "a0",
+    order: "h",
     pose: { x: 0, y: 0, w: 40, h: 20, r: 0 },
     assetIds: [],
     texts: {},
