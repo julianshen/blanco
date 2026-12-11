@@ -435,6 +435,7 @@ test("X-02: arrows choose a palette row and a synonym row is clickable", async (
   const box = page.getByRole("combobox");
   await box.fill("post it");
   const sticky = page.getByRole("option", { name: /Sticky note/ });
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText("1 command");
   await expect(sticky).toHaveAttribute("aria-selected", "true");
   await box.press("ArrowDown");
   await expect(page.getByRole("option").last()).toHaveAttribute("aria-selected", "true");

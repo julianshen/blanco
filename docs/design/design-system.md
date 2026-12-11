@@ -391,6 +391,7 @@ them (product p13).
 
 | String                                                                                                 | Where                                                                                                     | Page        |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------- |
+| "1 command", "{n} commands"                                                                            | Count of available commands matching the palette query                                                    | X-02        |
 | "Command palette…", "Command palette", "Search board for '…'"                                          | Board actions, phone More, and the final palette row                                                      | X-02        |
 | "Canvas actions", "Copy as PNG", "Export selection…", "Could not copy the selection as PNG."           | Canvas context menu and clipboard failure                                                                 | X-14        |
 | "Bring forward", "Send backward", "Bring to front", "Send to back"                                     | Layer shortcuts and palette                                                                               | X-06        |

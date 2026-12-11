@@ -83,14 +83,14 @@ export function CommandPalette({
       <section
         style={{
           position: "absolute",
-          zIndex: 15,
+          zIndex: size["palette.layer"],
           left: "50%",
-          top: phone ? undefined : "15%",
+          top: phone ? undefined : size["palette.desktopTop"],
           bottom: phone ? 0 : undefined,
           translate: "-50% 0",
           width: phone ? "100%" : size["shortcut.width"],
           maxWidth: "100%",
-          maxHeight: "80%",
+          maxHeight: size["palette.maxHeight"],
           display: "flex",
           flexDirection: "column",
           boxSizing: "border-box",
@@ -138,7 +138,9 @@ export function CommandPalette({
             }
           }}
         />
-        <span role="status">{rows.length - 1} commands</span>
+        <span role="status">
+          {rows.length - 1} {rows.length === 2 ? "command" : "commands"}
+        </span>
         <div role="listbox" id={id} aria-label="Commands" style={{ overflow: "auto" }}>
           {rows.map((row, i) => (
             <div
