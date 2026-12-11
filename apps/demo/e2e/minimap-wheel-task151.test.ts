@@ -81,3 +81,55 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
   await expect.poll(() => view.boundingBox()).not.toEqual(before);
   await page.screenshot({ path: info.outputPath("outside-content.png") });
 });
+
+async function settings(page: Page) {
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).press("ArrowRight");
+  return page.getByRole("menu", { name: "View", exact: true });
+}
+test("X-07: trackpad and mouse wheel modes preserve the pointer anchor and remember the choice", async ({
+  page,
+}, info) => {
+  await openExample(page, "ER tables");
+  const s = await stage(page).boundingBox();
+  if (!s) throw Error("No canvas");
+  const x = 400,
+    y = 350;
+  async function wheel(delta: number, key?: string) {
+    await page.mouse.move(s!.x + x, s!.y + y);
+    if (key) await page.keyboard.down(key);
+    await page.mouse.wheel(0, delta);
+    if (key) await page.keyboard.up(key);
+  }
+  const start = await camera(page);
+  await wheel(100);
+  await expect.poll(() => camera(page)).toMatchObject({ ...start, offsetY: start.offsetY - 100 });
+  async function zoom(delta: number, key?: string) {
+    const before = await camera(page);
+    await wheel(delta, key);
+    await expect.poll(async () => (await camera(page)).zoom).not.toBe(before.zoom);
+    const after = await camera(page);
+    expect((x - after.offsetX) / after.zoom).toBeCloseTo((x - before.offsetX) / before.zoom);
+    expect((y - after.offsetY) / after.zoom).toBeCloseTo((y - before.offsetY) / before.zoom);
+  }
+  await zoom(-10, "Control");
+  const menu = await settings(page);
+  await expect(menu.getByRole("menuitemradio", { name: "Trackpad" })).toBeChecked();
+  await menu.getByRole("menuitemradio", { name: "Mouse", exact: true }).click();
+  await page.reload();
+  const persisted = await settings(page);
+  await expect(persisted.getByRole("menuitemradio", { name: "Mouse", exact: true })).toBeChecked();
+  await page.screenshot({ path: info.outputPath("settings.png") });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await zoom(-100);
+  await zoom(12, "Control");
+  const before = await camera(page);
+  await wheel(100, "Shift");
+  await expect.poll(() => camera(page)).toMatchObject({ ...before, offsetX: before.offsetX - 100 });
+  const shifted = await camera(page);
+  await wheel(100, "Control");
+  await expect
+    .poll(() => camera(page))
+    .toMatchObject({ ...shifted, offsetY: shifted.offsetY - 100 });
+});

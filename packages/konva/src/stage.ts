@@ -1,3 +1,4 @@
+import { wheelNavigation } from "./wheel-navigation";
 import Konva from "konva";
 import {
   endpointPosition,
@@ -1195,23 +1196,14 @@ export function createStage(
     event.preventDefault();
     instantCamera = true;
     const rect = container.getBoundingClientRect();
-    const multiplier =
-      event.deltaMode === 1 ? size.space["4"] : event.deltaMode === 2 ? viewport.height : 1;
-    if (event.ctrlKey || event.metaKey)
+    const motion = wheelNavigation(editor.view().grid?.wheel, event, viewport.height);
+    if ("factor" in motion)
       editor.execute(
         "core.view.zoom",
-        {
-          factor: Math.exp(-Math.max(-1000, Math.min(1000, event.deltaY * multiplier)) * 0.002),
-          at: { x: event.clientX - rect.left, y: event.clientY - rect.top },
-        },
+        { ...motion, at: { x: event.clientX - rect.left, y: event.clientY - rect.top } },
         "host",
       );
-    else
-      editor.execute(
-        "core.view.pan",
-        { dx: -event.deltaX * multiplier, dy: -event.deltaY * multiplier },
-        "host",
-      );
+    else editor.execute("core.view.pan", motion, "host");
   };
   const observer = new ResizeObserver(() => {
     if (disposed) return;

@@ -243,3 +243,8 @@ features:
     name: Minimap
     route: /
     expect: Shift+M opens a personal board overview with pointer and keyboard panning.
+
+  - id: scroll-wheel
+    name: Scroll wheel
+    route: /
+    expect: Personal mouse or trackpad wheel behaviour with pointer-anchored zoom.

@@ -9,6 +9,7 @@ export interface GridPreferences {
   readonly snap: boolean;
   /** Enabled unless explicitly disabled, including legacy settings. */
   readonly guides?: boolean;
+  readonly wheel?: "trackpad" | "mouse";
   readonly minimap?: boolean;
 }
 
