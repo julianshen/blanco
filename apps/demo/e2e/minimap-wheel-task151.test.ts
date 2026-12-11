@@ -61,6 +61,9 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
       Math.abs((await projectNode(page, id)).centerX - object.stage.x - object.stage.width / 2),
     )
     .toBeLessThan(30);
+  expect(
+    Math.abs((await projectNode(page, id)).centerY - object.stage.y - object.stage.height / 2),
+  ).toBeLessThan(30);
   expect((await camera(page)).zoom).toBe(initial.zoom);
   const active = await view.boundingBox();
   if (!active) throw Error("Missing viewport");
@@ -74,6 +77,11 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
   const drag = await camera(page);
   await mini.press("ArrowRight");
   await expect.poll(async () => (await camera(page)).offsetX).toBeLessThan(drag.offsetX);
+  const one = await camera(page);
+  await mini.press("Shift+ArrowRight");
+  await expect
+    .poll(async () => (await camera(page)).offsetX)
+    .toBeCloseTo(one.offsetX + 10 * (one.offsetX - drag.offsetX));
   await mini.press("Escape");
   await expect(stage(page)).toBeFocused();
   const before = await view.boundingBox();
@@ -81,6 +89,12 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
   await page.mouse.wheel(3100, 0);
   await expect.poll(() => view.boundingBox()).not.toEqual(before);
   await page.screenshot({ path: info.outputPath("outside-content.png") });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate((id) => window.__blancoTest!.snapshot().nodes.some((n) => n.id === id), id),
+    )
+    .toBe(false);
 });
 
 async function settings(page: Page) {
@@ -102,6 +116,8 @@ test("X-07: trackpad and mouse wheel modes preserve the pointer anchor and remem
     await page.mouse.wheel(0, delta);
     if (key) await page.keyboard.up(key);
   }
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeDisabled();
   const start = await camera(page);
   await wheel(100);
   await expect.poll(() => camera(page)).toMatchObject({ ...start, offsetY: start.offsetY - 100 });
@@ -114,9 +130,11 @@ test("X-07: trackpad and mouse wheel modes preserve the pointer anchor and remem
     expect((y - after.offsetY) / after.zoom).toBeCloseTo((y - before.offsetY) / before.zoom);
   }
   await zoom(-10, "Control");
+  await zoom(-1.5, "Control");
   const menu = await settings(page);
   await expect(menu.getByRole("menuitemradio", { name: "Trackpad" })).toBeChecked();
   await menu.getByRole("menuitemradio", { name: "Mouse", exact: true }).click();
+  await expect(undo).toBeDisabled();
   await page.reload();
   const persisted = await settings(page);
   await expect(persisted.getByRole("menuitemradio", { name: "Mouse", exact: true })).toBeChecked();
@@ -133,9 +151,10 @@ test("X-07: trackpad and mouse wheel modes preserve the pointer anchor and remem
   await expect
     .poll(() => camera(page))
     .toMatchObject({ ...shifted, offsetY: shifted.offsetY - 100 });
+  await expect(undo).toBeDisabled();
 });
 
-test("X-10: live resize and placement dimensions follow the gesture, announce on release and stay out of PNG", async ({
+test("X-10: live resize and placement dimensions follow the gesture, announce on release and export ignores live previews", async ({
   page,
 }, info) => {
   await page.goto("/");
@@ -202,8 +221,24 @@ test("X-10: live resize and placement dimensions follow the gesture, announce on
   await page.screenshot({ path: info.outputPath("create.png") });
   await page.mouse.up();
   await expect(readout).toHaveCount(0);
+  await stage(page).press("n");
+  await page.mouse.move(950, 490);
+  await page.mouse.down();
+  await page.mouse.move(1130, 670, { steps: 5 });
+  await expect(readout).toHaveText(
+    String(Math.round(180 / zoom)) + " × " + String(Math.round(180 / zoom)),
+  );
+  await page.mouse.up();
+  await stage(page).press("Escape");
   const menu = await settings(page);
   await menu.getByRole("menuitemcheckbox", { name: "Show dimensions" }).click();
+  await page.reload();
+  const restored = await settings(page);
+  await expect(
+    restored.getByRole("menuitemcheckbox", { name: "Show dimensions" }),
+  ).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await stage(page).press("r");
   await page.mouse.move(740, 600);
   await page.mouse.down();
