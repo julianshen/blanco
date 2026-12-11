@@ -248,3 +248,8 @@ features:
     name: Scroll wheel
     route: /
     expect: Personal mouse or trackpad wheel behaviour with pointer-anchored zoom.
+
+  - id: object-dimensions
+    name: Show dimensions
+    route: /
+    expect: Desktop pointer resizing and drag placement display rounded board-unit dimensions.

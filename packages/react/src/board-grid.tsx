@@ -25,6 +25,9 @@ function useGrid() {
     setWheel: (wheel: "mouse" | "trackpad"): void => {
       setGrid({ ...grid, wheel });
     },
+    toggleDimensions: (): void => {
+      setGrid({ ...grid, dimensions: grid.dimensions === false });
+    },
     toggleGuides: (): void => {
       setGrid({ ...grid, guides: grid.guides === false });
     },
@@ -35,7 +38,7 @@ function useGrid() {
 }
 
 export function GridViewMenu(): ReactNode {
-  const { grid, choose, toggle, toggleGuides, setWheel } = useGrid();
+  const { grid, choose, toggle, toggleGuides, setWheel, toggleDimensions } = useGrid();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const board = anchor?.closest("[data-blanco-board]");
   return (
@@ -82,6 +85,18 @@ export function GridViewMenu(): ReactNode {
             >
               <Button variant="ghost">
                 Alignment guides
+                <Menu.ItemIndicator>
+                  <Icon icon={Check} />
+                </Menu.ItemIndicator>
+              </Button>
+            </Menu.CheckboxItem>
+            <Menu.CheckboxItem
+              checked={grid.dimensions !== false}
+              onCheckedChange={toggleDimensions}
+              asChild
+            >
+              <Button variant="ghost">
+                Show dimensions
                 <Menu.ItemIndicator>
                   <Icon icon={Check} />
                 </Menu.ItemIndicator>

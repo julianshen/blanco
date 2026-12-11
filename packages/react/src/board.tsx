@@ -1,3 +1,4 @@
+import { DimensionsOverlay } from "./dimensions-overlay";
 import { SearchTrigger } from "./board-search";
 import {
   useCallback,
@@ -665,6 +666,9 @@ function Canvas({
           }
         }}
       />
+      {!phoneLayout && view.grid?.dimensions !== false && (
+        <DimensionsOverlay editor={editor} stage={stage} />
+      )}
       {!previewActive && !phoneLayout && writable && !focus && view.selection.length > 1 && (
         <TidyHandles
           key={JSON.stringify(view.selection)}

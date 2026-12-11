@@ -13,6 +13,9 @@ function readGrid(value: unknown): GridPreferences {
         ...("wheel" in value && (value.wheel === "trackpad" || value.wheel === "mouse")
           ? { wheel: value.wheel }
           : {}),
+        ...("dimensions" in value && typeof value.dimensions === "boolean"
+          ? { dimensions: value.dimensions }
+          : {}),
         mode,
         snap,
         ...("guides" in value && typeof value.guides === "boolean" ? { guides: value.guides } : {}),
@@ -39,6 +42,7 @@ export function createBoardGrid(
         next.mode === grid.mode &&
         next.snap === grid.snap &&
         next.guides === grid.guides &&
+        next.dimensions === grid.dimensions &&
         next.wheel === grid.wheel &&
         next.minimap === grid.minimap
       )

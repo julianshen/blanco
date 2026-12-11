@@ -443,6 +443,7 @@ export const createEditor: CreateEditor = (
         viewState.grid?.mode !== grid.mode ||
         viewState.grid.snap !== grid.snap ||
         viewState.grid.guides !== grid.guides ||
+        viewState.grid.dimensions !== grid.dimensions ||
         viewState.grid.wheel !== grid.wheel ||
         viewState.grid.minimap !== grid.minimap
       )

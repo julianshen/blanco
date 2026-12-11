@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { openExample } from "./demo-example.config";
 import { projectNode } from "./camera-projection.config";
@@ -132,4 +133,84 @@ test("X-07: trackpad and mouse wheel modes preserve the pointer anchor and remem
   await expect
     .poll(() => camera(page))
     .toMatchObject({ ...shifted, offsetY: shifted.offsetY - 100 });
+});
+
+test("X-10: live resize and placement dimensions follow the gesture, announce on release and stay out of PNG", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(stage(page)).toBeVisible();
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.rect",
+      exact: true,
+      pose: { x: 300, y: 300, w: 200, h: 100, r: 0 },
+    });
+    return b.selection()[0]!;
+  });
+  const readout = page.locator("[data-blanco-dimensions]");
+  async function exportPng() {
+    await page.getByRole("button", { name: "Export", exact: true }).press("Enter");
+    await page
+      .getByRole("group", { name: "Export format" })
+      .getByRole("button", { name: "PNG", exact: true })
+      .press("Enter");
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).press("Enter");
+    return readFile(await (await pending).path());
+  }
+  const reference = await exportPng();
+  const b = await projectNode(page, id);
+  await page.mouse.click(b.centerX, b.centerY);
+  const corner = { x: b.x + b.width, y: b.y + b.height };
+  const zoom = (await camera(page)).zoom;
+  async function resize() {
+    await page.mouse.move(corner.x, corner.y);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 40 * zoom, corner.y + 60 * zoom, { steps: 6 });
+  }
+  await resize();
+  await expect(readout).toHaveText("240 × 160");
+  await page.screenshot({ path: info.outputPath("resize.png") });
+  expect((await exportPng()).equals(reference)).toBe(true);
+  await page.mouse.up();
+  await expect(readout).toHaveCount(0);
+  // Start a fresh gesture to exercise the live announcement independently of dialog focus.
+  const current = await projectNode(page, id);
+  await page.mouse.click(current.centerX, current.centerY);
+  await page.mouse.move(current.x + current.width, current.y + current.height);
+  await page.mouse.down();
+  await page.mouse.move(
+    current.x + current.width + 20 * zoom,
+    current.y + current.height + 20 * zoom,
+    { steps: 5 },
+  );
+  const final = await readout.innerText();
+  await page.mouse.up();
+  await expect(page.getByRole("status", { name: "Object dimensions" })).toHaveText(
+    "Resized to " + final,
+  );
+  await stage(page).press("r");
+  await page.mouse.move(740, 410);
+  await page.mouse.down();
+  await page.mouse.move(860, 470, { steps: 5 });
+  await expect(readout).toHaveText(
+    String(Math.round(120 / zoom)) + " × " + String(Math.round(60 / zoom)),
+  );
+  await page.screenshot({ path: info.outputPath("create.png") });
+  await page.mouse.up();
+  await expect(readout).toHaveCount(0);
+  const menu = await settings(page);
+  await menu.getByRole("menuitemcheckbox", { name: "Show dimensions" }).click();
+  await stage(page).press("r");
+  await page.mouse.move(740, 600);
+  await page.mouse.down();
+  await page.mouse.move(860, 660, { steps: 5 });
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.marquee?.w))
+    .toBeGreaterThan(0);
+  await expect(readout).toHaveCount(0);
+  await page.mouse.up();
 });

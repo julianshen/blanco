@@ -700,7 +700,22 @@ export function createSelectTransformTool(options: {
           dropTarget =
             target !== undefined && target.id !== single.node.parentId ? target.id : undefined;
         }
+        const scene = context.session.snapshot().scene;
+        const byId = new Map<Id, SceneNode>();
+        const showSelection = moved.length > 1 && context.view.grid?.dimensions !== false;
+        if (showSelection) for (const node of scene.nodes) byId.set(node.id, node);
         context.setPreview({
+          ...(showSelection
+            ? {
+                dimensions: {
+                  anchor: pointer.world,
+                  action: "selection",
+                  boxes: previewNodes.flatMap(
+                    (node) => pointsBounds(worldCorners(context, scene, node, byId)) ?? [],
+                  ),
+                },
+              }
+            : {}),
           nodes: previewNodes,
           guides,
           edges: [],
@@ -712,12 +727,18 @@ export function createSelectTransformTool(options: {
         updateMarquee(context, pointer, gesture, true);
         return;
       }
+      const pose = poseFor(context, gesture, pointer);
       context.setPreview({
-        nodes: transformedNodes(
-          context.session.snapshot().scene,
-          gesture,
-          poseFor(context, gesture, pointer),
-        ),
+        ...(gesture.kind === "resize" && context.view.grid?.dimensions !== false
+          ? {
+              dimensions: {
+                anchor: pointer.world,
+                action: "resize",
+                boxes: [{ minX: 0, minY: 0, maxX: pose.w, maxY: pose.h }],
+              },
+            }
+          : {}),
+        nodes: transformedNodes(context.session.snapshot().scene, gesture, pose),
         edges: [],
         guides,
       });
