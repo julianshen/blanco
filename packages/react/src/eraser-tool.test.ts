@@ -46,7 +46,7 @@ it("X-04: a locked ancestor protects an unlocked stroke", () => {
   const child = { ...ink, parentId: parent.id };
   expect(
     erasesStroke(
-      new Map([
+      new Map<string, SceneNode>([
         [parent.id, parent],
         [child.id, child],
       ]),
