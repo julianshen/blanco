@@ -433,12 +433,12 @@ test("R6: Pen options occupy the dock until expanded and finished strokes stay u
   await expect(thick).toHaveCSS("background-color", "rgb(" + channels.join(", ") + ")");
   await expect(medium).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: info.outputPath("pen-expanded.png") });
-  await options.getByRole("button", { name: "Accent blue" }).click();
+  await options.getByRole("button", { name: "Blue" }).click();
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page.mouse.click(450, 450);
   expect(
     await page.evaluate(() => window.__blancoTest!.snapshot().nodes.at(-1)?.props),
-  ).toMatchObject({ width: 4, stroke: "accent.blue" });
+  ).toMatchObject({ width: 4, stroke: "pen.blue" });
   expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
 });
 

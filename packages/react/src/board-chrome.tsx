@@ -208,7 +208,7 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
-  const { keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
+  const { penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -518,6 +518,16 @@ export function BoardRoot({
       run: () => {
         if (phoneLayout) phone.armPlace(type);
         else run("shape", "menu", type);
+      },
+    })),
+    ...penPreferences.presets().map((_, i) => ({
+      label: "Pen: preset " + String(i + 1),
+      available:
+        writable && availability({ editor, writable, selectTool }, "pen", "core.rect").available,
+      run: () => {
+        penPreferences.select(i);
+        if (phoneLayout) phone.mode("pen");
+        else run("pen", "menu");
       },
     })),
     ...selectionCommands(editor, writable, reportFailure),

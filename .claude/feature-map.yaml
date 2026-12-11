@@ -218,3 +218,8 @@ features:
     aliases: ["bring forward", "grow selection"]
     route: /
     expect: X-06. Modified brackets change stacking and modified punctuation resizes the selection.
+
+  - id: pen-presets
+    name: Pen presets
+    route: /
+    expect: Three personal width and colour choices on desktop and phone (X-04).

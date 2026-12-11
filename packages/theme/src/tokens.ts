@@ -1,6 +1,9 @@
 // Generated from docs/design/tokens.json by tools/design/generate-theme.mjs. Do not edit.
 
 export const color = {
+  "pen.red": "#c32d3b",
+  "pen.blue": "#235cc0",
+  "pen.green": "#13764c",
   "text.primary": "#292735",
   "text.secondary": "#676478",
   "text.onPrimary": "#ffffff",

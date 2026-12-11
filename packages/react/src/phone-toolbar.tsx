@@ -56,7 +56,7 @@ import {
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
 import { ColorPicker, colorChoice } from "./color-picker";
-import { PenWidthControl } from "./pen-panel";
+import { PenPresets, PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
@@ -977,7 +977,7 @@ function PhoneTools({
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
           {state.mode === "pen" && (
             <>
-              <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
+              <PenPresets preferences={penPreferences} phone />
               <Button
                 variant="ghost"
                 aria-label="Pen colour"
@@ -1001,6 +1001,7 @@ function PhoneTools({
               </Button>
               {penColorOpen && (
                 <div className="blanco-pen-panel" role="region" aria-label="Pen colour options">
+                  <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"
                     current={penStyle.stroke}

@@ -51,6 +51,50 @@ export function PenWidthControl({
   );
 }
 
+export function PenPresets({
+  preferences,
+  phone = false,
+}: {
+  readonly preferences: PenPreferences;
+  readonly phone?: boolean;
+}): ReactNode {
+  useSyncExternalStore(preferences.subscribe, preferences.read);
+  return (
+    <div role="group" aria-label="Pen presets" style={{ display: "flex" }}>
+      {preferences.presets().map((style, i) => (
+        <Button
+          key={i}
+          variant="ghost"
+          aria-label={"Pen: preset " + String(i + 1)}
+          aria-pressed={preferences.active() === i}
+          title={
+            PEN_WIDTHS.find((w) => w.value === style.width)?.name +
+            " · " +
+            colorChoice(style.stroke).name
+          }
+          style={{
+            minWidth: phone ? size["target.min"] : size["target.desktop"],
+            minHeight: phone ? size["target.min"] : size["target.desktop"],
+          }}
+          onClick={() => {
+            preferences.select(i);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: size.space["4"],
+              height: style.width,
+              background: colorChoice(style.stroke).sample,
+              borderRadius: style.width,
+            }}
+          />
+        </Button>
+      ))}
+    </div>
+  );
+}
 export function PenPanel({ preferences }: { readonly preferences: PenPreferences }): ReactNode {
   const style = useSyncExternalStore(
     useCallback((listener) => preferences.subscribe(listener), [preferences]),
@@ -77,6 +121,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
   const colour = colorChoice(style.stroke);
   return (
     <div
+      style={{ display: "flex", alignItems: "center" }}
       ref={root}
       role="region"
       aria-label="Pen options"
@@ -88,6 +133,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
         }
       }}
     >
+      <PenPresets preferences={preferences} />
       <Button
         ref={trigger}
         variant="ghost"

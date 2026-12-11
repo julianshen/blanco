@@ -409,7 +409,11 @@ const coreFreehand: ShapeDefinition = {
       "stroke" in node.props &&
       node.props["stroke"] !== null &&
       !isCustomColor(node.props["stroke"]) &&
-      !(typeof node.props["stroke"] === "string" && supportedFillTokens.has(node.props["stroke"]))
+      !(
+        typeof node.props["stroke"] === "string" &&
+        (supportedFillTokens.has(node.props["stroke"]) ||
+          ["pen.red", "pen.blue", "pen.green"].includes(node.props["stroke"]))
+      )
     ) {
       issues.push({
         path: ["stroke"],

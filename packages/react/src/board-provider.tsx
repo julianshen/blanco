@@ -211,7 +211,10 @@ function createInstance(
       status !== "opening"
     );
   };
-  const penPreferences = createPenPreferences();
+  const penPreferences = createPenPreferences(
+    undefined,
+    "blanco.pen:" + (gridPreferences?.personalKey ?? session.boardId),
+  );
   const keepPlacing = createKeepPlacingStore();
   const problemListeners = new Set<(problem: Problem) => void>();
   const reportProblem = (problem: Problem): void => {

@@ -1,3 +1,4 @@
+import { PEN_COLOURS } from "./pen-options";
 import { Check, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { JsonValue, SceneNode } from "@blanco/model";
@@ -70,10 +71,7 @@ const strokeExtras = [
   { name: "Outline grey", value: "border.strong", sample: color["border.strong"] },
   ...shapeExtras,
 ];
-const penExtras = [
-  { name: "Ink", value: "text.primary", sample: color["text.primary"] },
-  ...shapeExtras,
-];
+const penExtras = PEN_COLOURS.map((entry) => ({ ...entry, sample: color[entry.value] }));
 
 export function colorChoice(value: string | null): { name: string; sample: string } {
   const known =
