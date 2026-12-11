@@ -139,3 +139,106 @@ test("X-01: Alignment guides default on and persist for this board independently
     "false",
   );
 });
+
+for (const dir of ["right", "left", "above", "below"]) {
+  test(
+    "X-11: quick-add " + dir + " copies style, opens an empty editor and keeps the source section",
+    async ({ page }, info) => {
+      await blank(page);
+      const id = await page.evaluate(() => {
+        const b = window.__blancoTest!;
+        b.execute("core.node.create", {
+          type: "core.section",
+          exact: true,
+          pose: { x: 200, y: 160, w: 940, h: 620, r: 0 },
+        });
+        b.execute("core.node.create", {
+          type: "core.rect",
+          placement: "point",
+          pose: { x: 600, y: 400, w: 100, h: 80, r: 0 },
+          props: { fill: "accent.blue" },
+          texts: { label: "Source" },
+        });
+        return b.selection()[0]!;
+      });
+      const box = await projectNode(page, id);
+      await page.mouse.click(box.centerX, box.centerY);
+      await page.screenshot({ path: info.outputPath("quick-add-dots.png") });
+      const button = page.getByRole("button", {
+        name: "Add rectangle " + (dir === "left" || dir === "right" ? "to the " : "") + dir,
+        exact: true,
+      });
+      await button.hover();
+      await expect(page.locator(".blanco-quick-add-ghost")).toBeVisible();
+      await page.screenshot({ path: info.outputPath("quick-add-ghost.png") });
+      await button.click();
+      await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+      const pair = await page.evaluate(() =>
+        window.__blancoTest!.snapshot().nodes.filter((n) => n.type === "core.rect"),
+      );
+      const [a, b] = pair;
+      if (!a || !b) throw Error("Missing rectangle");
+      expect(b.parentId).toBeTruthy();
+      expect(b.parentId).toBe(a.parentId);
+      expect(b.props).toEqual(a.props);
+      expect(b.texts["label"]).toBeFalsy();
+      expect(b.pose.x - a.pose.x).toBe(dir === "right" ? 116 : dir === "left" ? -116 : 0);
+      expect(b.pose.y - a.pose.y).toBe(dir === "below" ? 96 : dir === "above" ? -96 : 0);
+      await expect(button).toHaveCount(0);
+    },
+  );
+}
+test("X-11: Tab and Enter add beyond an occupied spot", async ({ page }) => {
+  await blank(page);
+  await rect(page, 396, 400);
+  const id = await rect(page, 300, 400);
+  const box = await projectNode(page, id);
+  await page.mouse.click(box.centerX, box.centerY);
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  const right = page.getByRole("button", { name: "Add rectangle to the right" });
+  for (
+    let i = 0;
+    i < 5 &&
+    !(await right.evaluateAll((els) => els.includes(document.activeElement as HTMLElement)));
+    i++
+  )
+    await page.keyboard.press("Tab");
+  await expect(right).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+  expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes.at(-1)?.pose.x)).toBe(492);
+});
+test.describe("phone quick-add", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("X-11: the four sticky dots have 44 px targets and open the new sticky", async ({
+    page,
+  }, info) => {
+    await blank(page);
+    const id = await page.evaluate(() => {
+      const b = window.__blancoTest!;
+      b.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 100, y: 250 },
+        props: { color: "green" },
+        texts: { body: "Original" },
+      });
+      return b.selection()[0]!;
+    });
+    const box = await projectNode(page, id);
+    await page.touchscreen.tap(box.centerX, box.centerY);
+    await page.screenshot({ path: info.outputPath("phone-quick-add.png") });
+    const dots = page.getByRole("button", { name: /^Add sticky (to the |above|below)/ });
+    await expect(dots).toHaveCount(4);
+    for (const dot of await dots.all()) {
+      const b = await dot.boundingBox();
+      expect(b?.width).toBeGreaterThanOrEqual(44);
+      expect(b?.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByRole("button", { name: "Add sticky below" }).tap();
+    await expect(page.getByRole("textbox").filter({ visible: true }).last()).toBeFocused();
+    expect(
+      await page.evaluate(() => window.__blancoTest!.snapshot().nodes.at(-1)?.props["color"]),
+    ).toBe("green");
+  });
+});

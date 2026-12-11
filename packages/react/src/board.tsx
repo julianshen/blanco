@@ -38,6 +38,7 @@ import { usePhoneLayout } from "./phone-layout";
 import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
+import { QuickAddHandles } from "./quick-add";
 import { SelectionBar } from "./selection-bar";
 
 function hideText(node: SceneNode, focus: NodeTextAddress): SceneNode {
@@ -518,6 +519,10 @@ function Canvas({
     },
     [clearTextFocus],
   );
+  const quickSource =
+    writable && !focus && view.selection.length === 1
+      ? scene.nodes.find((n) => n.id === view.selection[0])
+      : undefined;
   const open = (id: string): void => {
     if (writable) editor.execute(EDIT_TEXT_ID, id, "host");
   };
@@ -638,6 +643,15 @@ function Canvas({
           }
         }}
       />
+      {quickSource && (
+        <QuickAddHandles
+          key={quickSource.id}
+          nodes={scene.nodes}
+          source={quickSource}
+          camera={view.camera}
+          mobile={phoneLayout}
+        />
+      )}
       {selectionBar && <SelectionBar />}
       <FollowingFrame />
       {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}

@@ -25,6 +25,7 @@ import {
 } from "@blanco/geometry";
 import { removalOps } from "@blanco/rules";
 import type { Receipt } from "@blanco/session";
+import { adjacentPlacement, adjacentDirections, quickAddName } from "./adjacent-placement";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 import { movedPoses } from "./alignment";
@@ -68,6 +69,7 @@ interface Plan {
   copySeals?: ReadonlySet<string>;
 }
 const DESCRIPTIONS = {
+  "core.node.quickAdd": "Add adjacent object",
   "core.node.create": "Create object",
   "core.node.move": "Move objects",
   "core.node.setPose": "Set object pose",
@@ -507,6 +509,29 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
   const plan: Plan = { ops: [], affected: [], skipped: [] };
   const parentId = context.view.groupPath.at(-1) ?? null;
   switch (id) {
+    case "core.node.quickAdd": {
+      const source = scene.nodes.find((n) => n.id === input["id"]);
+      const direction = adjacentDirections.find((d) => d === input["direction"]);
+      if (
+        !source ||
+        !direction ||
+        !quickAddName(source.type) ||
+        context.shape(source.type)?.v !== source.v
+      )
+        throw new CommandError("Choose a sticky or shape");
+      requireUnlocked(scene, [source], context);
+      const spot = adjacentPlacement(scene.nodes, source, direction);
+      const node = makeNode(
+        context,
+        source.type,
+        { pose: { ...spot.pose }, props: { ...source.props } },
+        source.parentId,
+        lastKey(scene, source.parentId),
+      );
+      plan.ops.push({ op: "node.add", node });
+      plan.selection = [node.id];
+      break;
+    }
     case "core.node.create": {
       if (parentId !== null) requireUnlocked(scene, nodesFor(scene, [parentId]), context);
       const node = makeNode(

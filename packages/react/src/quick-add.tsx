@@ -1,0 +1,146 @@
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  adjacentDirections,
+  adjacentPlacement,
+  quickAddName,
+  type AdjacentDirection,
+  type Camera,
+} from "@blanco/editor";
+import { applyTransform, poseCorners } from "@blanco/geometry";
+import { closedFill, stickyFill } from "@blanco/konva";
+import type { Pose, SceneNode } from "@blanco/model";
+import { color, size } from "@blanco/theme";
+import { useBoardContext } from "./board-provider";
+import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
+import { nodeTransform } from "./phone-geometry";
+
+export function QuickAddHandles({
+  nodes,
+  source,
+  camera,
+  mobile,
+}: {
+  nodes: readonly SceneNode[];
+  source: SceneNode;
+  camera: Camera;
+  mobile: boolean;
+}): ReactNode {
+  const { editor, phone, selectTool, onProblem } = useBoardContext();
+  const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
+  const [hover, setHover] = useState<AdjacentDirection | null>(null);
+  const name = quickAddName(source.type);
+  if (
+    !name ||
+    editor.shape(source.type)?.v !== source.v ||
+    !editableNode(nodes, source.id) ||
+    (mobile
+      ? state.mode !== "select" || state.sheet !== "closed" || state.menu !== null
+      : editor.view().tool !== selectTool)
+  )
+    return null;
+  const parent = nodeTransform(nodes, source.parentId);
+  const bounds = (pose: Pose) => {
+    const corners = poseCorners(pose).map((p) => applyTransform(parent, p));
+    const xs = corners.map((p) => p.x * camera.zoom + camera.offsetX),
+      ys = corners.map((p) => p.y * camera.zoom + camera.offsetY);
+    return {
+      left: Math.min(...xs),
+      top: Math.min(...ys),
+      right: Math.max(...xs),
+      bottom: Math.max(...ys),
+    };
+  };
+  const b = bounds(source.pose);
+  const target = mobile ? size["target.min"] : size["selection.handleHit"];
+  const inset = target / 2 + size["selection.handle"];
+  const ghost = hover ? bounds(adjacentPlacement(nodes, source, hover).pose) : null;
+  return (
+    <>
+      {ghost && (
+        <div
+          className="blanco-quick-add-ghost"
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            pointerEvents: "none",
+            left: ghost.left,
+            top: ghost.top,
+            width: ghost.right - ghost.left,
+            height: ghost.bottom - ghost.top,
+            background:
+              name === "sticky"
+                ? stickyFill(source.props["color"])
+                : closedFill(source.props).effective,
+            opacity: size["selection.marqueeOpacity"],
+            outline: `1px solid ${color["focus.ring"]}`,
+            borderRadius: name === "ellipse" ? "50%" : undefined,
+            clipPath: name === "diamond" ? "polygon(50% 0,100% 50%,50% 100%,0 50%)" : undefined,
+          }}
+        />
+      )}
+      {adjacentDirections.map((dir) => {
+        const x =
+          dir === "left"
+            ? b.left - inset
+            : dir === "right"
+              ? b.right + inset
+              : b.left + (b.right - b.left) * 0.75;
+        const y =
+          dir === "above"
+            ? b.top - inset
+            : dir === "below"
+              ? b.bottom + inset
+              : (b.top + b.bottom) / 2;
+        return (
+          <button
+            key={dir}
+            type="button"
+            aria-label={`Add ${name} ${dir === "left" || dir === "right" ? "to the " : ""}${dir}`}
+            style={{
+              position: "absolute",
+              left: x - target / 2,
+              top: y - target / 2,
+              width: target,
+              height: target,
+              background: "transparent",
+              border: 0,
+              padding: 0,
+              display: "grid",
+              placeItems: "center",
+              cursor: "pointer",
+            }}
+            onMouseEnter={() => setHover(dir)}
+            onMouseLeave={() => setHover(null)}
+            onFocus={() => setHover(dir)}
+            onBlur={() => setHover(null)}
+            onClick={() => {
+              const result = editor.execute(
+                "core.node.quickAdd",
+                { id: source.id, direction: dir },
+                mobile ? "touch" : "host",
+              );
+              if (!result.ok) {
+                onProblem?.(result.problem);
+                return;
+              }
+              const id = editor.view().selection[0];
+              if (id) {
+                if (mobile) phone.inspect(id, true);
+                else editor.execute(EDIT_TEXT_ID, id, "host");
+              }
+            }}
+          >
+            <span
+              style={{
+                width: size["selection.handle"],
+                height: size["selection.handle"],
+                borderRadius: "50%",
+                background: color["action.primary"],
+              }}
+            />
+          </button>
+        );
+      })}
+    </>
+  );
+}

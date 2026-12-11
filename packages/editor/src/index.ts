@@ -29,3 +29,9 @@ export {
 } from "./connector-routing";
 export { copiedNodeIds, copiedEdges } from "./copy-selection";
 export { clampCamera, clampZoom, fitCamera } from "./camera-fit";
+export {
+  adjacentPlacement,
+  adjacentDirections,
+  quickAddName,
+  type AdjacentDirection,
+} from "./adjacent-placement";

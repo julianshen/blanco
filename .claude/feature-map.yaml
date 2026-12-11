@@ -176,3 +176,9 @@ features:
     aliases: ["smart guides", "equal gaps"]
     route: /
     expect: X-01. Nearby sibling edges and centres guide a move, resize or nudge.
+
+  - id: canvas.quick-add
+    name: Quick-add handles
+    aliases: ["adjacent shape", "adjacent sticky"]
+    route: /
+    expect: X-11. Each direction creates a blank object with the source style and parent.
