@@ -22,8 +22,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const plugins = [] as const;
-function setup(initial = "hello", role?: "viewer") {
-  const node = makeNode("sticky", { type: "core.sticky", texts: { body: initial } });
+function setup(initial = "hello", role?: "viewer", type = "core.sticky") {
+  const node = makeNode("sticky", {
+    type,
+    texts: { [type === "core.sticky" ? "body" : "label"]: initial },
+  });
   const scene = makeScene([node]);
   const fake = createFakeSession({ scene });
   let current = initial;
@@ -357,4 +360,16 @@ it("R4: embedded canvases opt in to opening focus and respect the focused host o
   expect(document.activeElement).toBe(first);
   canvas(true);
   expect(document.activeElement).toBe(first);
+});
+
+it("E-05: Ctrl+Enter commits a rectangle label once and returns focus to the board", () => {
+  const s = setup("hello", undefined, "core.rect");
+  s.open();
+  const input = screen.getByRole("textbox");
+  fireEvent.input(input, { target: { value: "hello!" } });
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  expect(s.replace).toHaveBeenCalledOnce();
+  expect(s.replace).toHaveBeenCalledWith(expect.any(String), expect.any(String), "!");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Whiteboard"));
 });
