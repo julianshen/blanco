@@ -32,7 +32,7 @@ import { MobileCommentsAction, SharedComments, useDiscussion } from "./shared-co
 import { RestoreNotice, VersionsPanel } from "./shared-versions";
 import { ActivityHost, useHeaderActivity } from "./shared-activity";
 import { canSaveSessionEditableFile, saveSessionEditableFile } from "./native-download";
-import { useExportPreferences } from "./export-dialog";
+import { selectionPictures, useExportPreferences } from "./export-dialog";
 import { BoardFiles, canExportBoardPicture } from "./board-files";
 import "./shared-board.css";
 import { historyUnavailableCopy } from "./history-copy";
@@ -343,7 +343,7 @@ function SharedHeader({
     if (showLinks) linkPanel.current?.querySelector("a")?.focus({ preventScroll: true });
   }, [showLinks]);
   const [exportError, setExportError] = useState("");
-  const [showPictures, setShowPictures] = useState(false);
+  const [showPictures, setShowPictures] = useState<false | "picture" | "selection">(false);
   const closePictures = (): void => {
     setShowPictures(false);
   };
@@ -381,6 +381,9 @@ function SharedHeader({
           </button>
         }
         dismissPrimaryPanel={dismissShare}
+        selectionPicture={selectionPictures(session, () => {
+          setShowPictures("selection");
+        })}
         moreEntries={[
           { label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
           ...(canExportBoardPicture(session)
@@ -388,7 +391,7 @@ function SharedHeader({
                 {
                   label: "Export PNG or SVG",
                   onSelect: () => {
-                    setShowPictures(true);
+                    setShowPictures("picture");
                   },
                   onDismiss: closePictures,
                 },
@@ -439,7 +442,7 @@ function SharedHeader({
             preferences={exportPreferences}
             source={session}
             desktop={{
-              action: "picture",
+              action: showPictures,
               close: closePictures,
               restoreFocus: () => {
                 (moreTrigger.current ?? phoneMore())?.focus({ preventScroll: true });

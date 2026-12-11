@@ -1805,3 +1805,31 @@ test("R-29: remote avatars and the canvas cursor name clear the floating phone h
     await Promise.all([phone.close(), desktop.close()]);
   }
 });
+
+test("X-14: a viewer's object menu offers only Copy and Export selection", async ({
+  page,
+  service,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await join(page, service, await fixture(service), "viewer");
+  const canvas = page.getByRole("button", { name: "Show canvas", exact: true });
+  if (await canvas.isVisible()) await canvas.click();
+  const stage = page.getByRole("region", { name: "Whiteboard" });
+  await stage.focus();
+  await stage.press("Control+k");
+  const palette = page.getByRole("combobox", { name: "Command palette" });
+  await palette.fill("Sticky note");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await palette.press("Escape");
+  await stage.press("Control+a");
+  await stage.press("Shift+F10");
+  const menu = page.getByRole("menu", { name: "Canvas actions" });
+  await page.screenshot({ path: info.outputPath("context-viewer.png") });
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await expect(menu.getByRole("menuitem", { name: /^Copy/ })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Export selection…" }).click();
+  await expect(page.getByRole("button", { name: "Selection", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

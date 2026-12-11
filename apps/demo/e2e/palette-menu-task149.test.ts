@@ -75,6 +75,54 @@ test.describe("phone palette", () => {
   });
 });
 
+test("X-14: context menu selects its target, copies PNG, duplicates in one undo and opens at a keyboard anchor", async ({
+  page,
+  context,
+}, info) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await blank(page);
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.sticky",
+      exact: true,
+      pose: { x: 200, y: 200, w: 160, h: 160, r: 0 },
+    });
+    const id = b.selection()[0]!;
+    b.execute("core.select.set", { ids: [] });
+    return id;
+  });
+  const box = await projectNode(page, id);
+  await page.mouse.click(box.centerX, box.centerY, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Canvas actions" });
+  await page.screenshot({ path: info.outputPath("context-object.png") });
+  await expect(menu).toBeVisible();
+  expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  await menu.getByRole("menuitem", { name: "Copy as PNG" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await navigator.clipboard.read()).flatMap((i) => i.types)),
+    )
+    .toContain("image/png");
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  await stage.press("Shift+F10");
+  await menu.getByRole("menuitem", { name: /Duplicate/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
+    .toBe(2);
+  await stage.focus();
+  await stage.press("Control+z");
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length))
+    .toBe(1);
+  await page.mouse.click(800, 550, { button: "right" });
+  await expect(menu.getByRole("menuitem", { name: /Fit board/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("context-blank.png") });
+  await page.keyboard.press("Escape");
+  await expect(stage).toBeFocused();
+});
+
 test("X-02: Board actions opens the palette while a sticky editor keeps Ctrl+K", async ({
   page,
 }) => {
@@ -99,4 +147,53 @@ test("X-02: Board actions opens the palette while a sticky editor keeps Ctrl+K",
   await expect(page.getByRole("option").first()).toContainText("Sticky note");
   await query.press("Escape");
   await expect(page.getByRole("button", { name: "Board actions", exact: true })).toBeFocused();
+});
+test("X-14: bring to front changes the painted overlap and locked objects offer Unlock", async ({
+  page,
+}) => {
+  await blank(page);
+  const ids = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    return ["#cc3311", "#1155aa"].map((fill, i) => {
+      b.execute("core.node.create", {
+        type: "core.rect",
+        props: { fill },
+        pose: { x: 200 + 60 * i, y: 240, w: 160, h: 160, r: 0 },
+        exact: true,
+      });
+      return b.selection()[0]!;
+    });
+  });
+  const first = await projectNode(page, ids[0]!);
+  const pixel = () =>
+    page
+      .locator("[data-blanco-stage] canvas")
+      .first()
+      .evaluate(
+        (el: HTMLCanvasElement, p) => {
+          const box = el.getBoundingClientRect();
+          return Array.from(
+            el
+              .getContext("2d")!
+              .getImageData(
+                Math.floor(((p.x - box.x) * el.width) / box.width),
+                Math.floor(((p.y - box.y) * el.height) / box.height),
+                1,
+                1,
+              )
+              .data.slice(0, 3),
+          );
+        },
+        { x: first.x + first.width * 0.8, y: first.centerY },
+      );
+  await expect.poll(pixel).toEqual([17, 85, 170]);
+  await page.mouse.click(first.x + first.width * 0.2, first.centerY, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Canvas actions" });
+  await menu.getByRole("menuitem", { name: /Bring to front/ }).click();
+  await expect.poll(pixel).toEqual([204, 51, 17]);
+  await page.mouse.click(first.centerX, first.centerY, { button: "right" });
+  await menu.getByRole("menuitem", { name: "Lock", exact: true }).click();
+  await page.mouse.click(first.centerX, first.centerY, { button: "right" });
+  await expect(menu.getByRole("menuitem", { name: "Unlock", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
 });

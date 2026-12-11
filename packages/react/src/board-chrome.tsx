@@ -1,3 +1,4 @@
+import { CanvasMenu, canvasTarget, menuAnchor } from "./canvas-menu";
 import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
 import { selectionCommands } from "./palette-commands";
 import type { PaletteEntry } from "./palette-ranking";
@@ -106,7 +107,12 @@ import { sectionsCss } from "./sections-styles";
 import { searchCss } from "./search-styles";
 import { PhoneToolbar, type PhoneToolbarProps } from "./phone-toolbar";
 
+interface SelectionPictureActions {
+  readonly export: () => void;
+  readonly copy?: ((editor: Editor) => Promise<void>) | undefined;
+}
 interface Chrome {
+  readonly pictureActions: { current: SelectionPictureActions | undefined };
   readonly openPalette: (from?: "header" | "phone") => void;
   readonly menuCommands: { current: readonly HeaderMenuEntry[] };
   readonly openShortcuts: () => void;
@@ -207,6 +213,12 @@ export function BoardRoot({
   const inspectorMode = useSyncExternalStore(phone.subscribe, () => phone.read().inspectorMode);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const paletteOpener = useRef<HTMLElement | null>(null);
+  const pictureActions = useRef<SelectionPictureActions | undefined>(undefined);
+  const [context, setContext] = useState<{
+    point: PastePointer;
+    stage: HTMLElement;
+    object: boolean;
+  } | null>(null);
   const [sources] = useState(() => new Map<symbol, readonly PaletteEntry[]>());
   const menuCommands = useRef<readonly HeaderMenuEntry[]>([]);
   const openPalette = (from?: "header" | "phone"): void => {
@@ -578,12 +590,70 @@ export function BoardRoot({
       shortcut: BOARD_KEYMAP.find((k) => k.id === "search")?.key,
     },
   ];
+  const canvasEntries = (): PaletteEntry[] => {
+    if (!context) return [];
+    const rows = paletteEntries();
+    const picture = pictureActions.current;
+    const names = context.object
+      ? writable
+        ? [
+            "Copy",
+            "Paste",
+            "Duplicate",
+            "Bring to front",
+            "Bring forward",
+            "Send backward",
+            "Send to back",
+            "Lock",
+            "Unlock",
+            "Delete",
+          ]
+        : ["Copy"]
+      : ["Paste", "Select all", "Fit board"];
+    const entries = names.flatMap((name) => rows.filter((r) => r.label === name));
+    if (context.object && picture) {
+      if (writable && picture.copy)
+        entries.push({
+          label: "Copy as PNG",
+          available: true,
+          run: () => {
+            void picture.copy?.(editor).catch(() => {
+              const message = "Could not copy the selection as PNG.";
+              notifyRef.current(message, { priority: "assertive" });
+              reportFailure({
+                code: "PERMISSION_DENIED",
+                requestId: "clipboard",
+                retryable: true,
+                message,
+              });
+            });
+          },
+        });
+      entries.push({ label: "Export selection…", available: true, run: picture.export });
+    }
+    if (!context.object)
+      entries.push(boardAction("Command palette…", "palette", true, openPalette));
+    return entries.map((entry) =>
+      entry.label === "Paste"
+        ? {
+            ...entry,
+            run: () => {
+              void pasteFromClipboard(editor, clipboardFallback, reportFailure, {
+                pointer: context.point,
+                board: root.current,
+              });
+            },
+          }
+        : entry,
+    );
+  };
   return (
     <ChromeContext.Provider
       value={{
         openShortcuts,
         openPalette,
         menuCommands,
+        pictureActions,
         editor,
         status,
         writable,
@@ -606,6 +676,18 @@ export function BoardRoot({
         data-blanco-phone={phoneLayout ? "" : undefined}
         data-blanco-tablet={tablet ? "" : undefined}
         data-blanco-sections={sections.mode}
+        onContextMenu={(event) => {
+          const target = event.target;
+          if (phoneLayout || !(target instanceof Element) || isTextInput(target)) return;
+          const stage = target.closest<HTMLElement>("[data-blanco-stage]");
+          if (!stage) return;
+          event.preventDefault();
+          const point = { x: event.clientX, y: event.clientY };
+          const id = canvasTarget(editor, stage, point);
+          if (!id || !editor.view().selection.includes(id))
+            editor.execute("core.select.set", { ids: id ? [id] : [] }, "menu");
+          setContext({ stage, point, object: id !== undefined });
+        }}
         onPointerMoveCapture={(event) => {
           lastPointer.current =
             event.target instanceof Element && event.target.closest("[data-blanco-stage]") !== null
@@ -729,6 +811,25 @@ export function BoardRoot({
             event.preventDefault();
             sections.list();
             return;
+          }
+          if (
+            event.key === "ContextMenu" ||
+            (event.key === "F10" &&
+              event.shiftKey &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey)
+          ) {
+            const stage = keyboardStage(target);
+            if (stage) {
+              event.preventDefault();
+              setContext({
+                stage,
+                point: menuAnchor(editor, stage),
+                object: editor.view().selection.length > 0,
+              });
+              return;
+            }
           }
           const boardKey = matchBoardKey(event, phoneLayout);
           if (boardKey?.id === "palette") {
@@ -1044,6 +1145,16 @@ export function BoardRoot({
                   <PaletteSources.Provider value={sources}>{children}</PaletteSources.Provider>
                 </Notifications>
               </InspectorContext.Provider>
+              {context && (
+                <CanvasMenu
+                  point={context.point}
+                  stage={context.stage}
+                  entries={canvasEntries()}
+                  close={() => {
+                    setContext(null);
+                  }}
+                />
+              )}
               {keyboard.ring}
               {paletteOpen && (
                 <CommandPalette
@@ -1148,6 +1259,7 @@ interface HeaderMenuEntry {
 
 /** [draft] Board identity and host actions for the board header. */
 export interface HeaderProps {
+  readonly selectionPicture?: SelectionPictureActions | undefined;
   readonly className?: string;
   readonly leading?: ReactNode;
   readonly title?: string | undefined;
@@ -1265,6 +1377,7 @@ export function Header({
   actions,
   comments,
   moreEntries = [],
+  selectionPicture,
   moreTriggerRef,
   primaryAction,
   dismissPrimaryPanel,
@@ -1272,7 +1385,13 @@ export function Header({
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
-  const { openShortcuts, openPalette, menuCommands } = useChrome();
+  const { openShortcuts, openPalette, menuCommands, pictureActions } = useChrome();
+  useEffect(() => {
+    pictureActions.current = selectionPicture;
+    return () => {
+      pictureActions.current = undefined;
+    };
+  }, [pictureActions, selectionPicture]);
   useEffect(() => {
     menuCommands.current = moreEntries;
     return () => {

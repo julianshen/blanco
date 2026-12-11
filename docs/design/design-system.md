@@ -392,6 +392,7 @@ them (product p13).
 | String                                                                                                 | Where                                                   | Page        |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ----------- |
 | "Command palette…", "Command palette", "Search board for '…'"                                          | Board actions, phone More, and the final palette row    | X-02        |
+| "Canvas actions", "Copy as PNG", "Export selection…", "Could not copy the selection as PNG."           | Canvas context menu and clipboard failure               | X-14        |
 | "Local document"                                                                                       | Header, local board                                     | product p3  |
 | "Create shared copy"                                                                                   | Share panel                                             | product p3  |
 | "Saved locally"                                                                                        | Save state                                              | product p10 |
