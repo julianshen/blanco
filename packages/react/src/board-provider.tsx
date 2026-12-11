@@ -324,7 +324,12 @@ function createInstance(
       editing.plugin,
       chromeTools(
         (id, input, source) => {
-          editor.execute(id, input, source);
+          const result = editor.execute(id, input, source);
+          if (!result.ok) reportProblem(result.problem);
+          else
+            void result.value.receipt?.settled.then((settled) => {
+              if (!settled.ok) reportProblem(settled.problem);
+            });
         },
         connector.tool,
         penPreferences.read,

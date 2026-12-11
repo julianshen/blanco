@@ -14,6 +14,18 @@ import { size } from "@blanco/theme";
 
 export const ERASER = "blanco.chrome.eraser";
 
+function editableStrokePoses(nodes: ReadonlyMap<Id, SceneNode>, id: Id) {
+  let node = nodes.get(id);
+  if (node?.type !== "core.freehand" || node.v !== 1) return null;
+  const poses = [];
+  while (node && !node.locked && poses.length < nodes.size) {
+    poses.push(node.pose);
+    if (node.parentId === null) return poses;
+    node = nodes.get(node.parentId);
+  }
+  return null;
+}
+
 export function erasesStroke(
   nodes: ReadonlyMap<Id, SceneNode>,
   id: Id,
@@ -25,14 +37,8 @@ export function erasesStroke(
   const raw = node.props["points"],
     width = node.props["width"];
   if (!Array.isArray(raw) || typeof width !== "number") return false;
-  const poses = [];
-  let ancestor: SceneNode | undefined = node;
-  while (ancestor) {
-    if (ancestor.locked || poses.length > nodes.size) return false;
-    poses.push(ancestor.pose);
-    if (!ancestor.parentId) break;
-    ancestor = nodes.get(ancestor.parentId);
-  }
+  const poses = editableStrokePoses(nodes, id);
+  if (!poses) return false;
   const inv = invertTransform(worldTransformOf(poses.reverse()));
   if (!inv.ok) return false;
   const drag = { a: applyTransform(inv.value, sweep.a), b: applyTransform(inv.value, sweep.b) };
@@ -87,10 +93,13 @@ export function eraserTool(
     onPointerMove: sample,
     onPointerUp(ctx, pointer) {
       sample(ctx, pointer);
-      const ids = [...(gesture?.hits ?? [])];
+      const hits = gesture?.hits;
       gesture = null;
       ctx.setPreview(null);
-      if (ids.length && writable()) execute("core.node.delete", { ids }, "toolbar");
+      if (!hits?.size || !writable()) return;
+      const nodes = new Map(ctx.session.snapshot().scene.nodes.map((node) => [node.id, node]));
+      const ids = [...hits].filter((id) => editableStrokePoses(nodes, id) !== null);
+      if (ids.length) execute("core.node.delete", { ids }, "toolbar");
     },
     cancel(ctx) {
       gesture = null;

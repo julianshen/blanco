@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { SceneNode } from "@blanco/model";
-import { erasesStroke } from "./eraser-tool";
+import type { ToolContext, ToolPointer } from "@blanco/editor";
+import { erasesStroke, eraserTool } from "./eraser-tool";
 const ink: SceneNode = {
   id: "ink",
   type: "core.freehand",
@@ -54,4 +55,23 @@ it("X-04: a locked ancestor protects an unlocked stroke", () => {
       8,
     ),
   ).toBe(false);
+});
+it("X-04: release deletes only surviving hits still editable after a remote change", () => {
+  const frame = { ...ink, id: "frame", type: "core.section" };
+  const removed = { ...ink, id: "removed" };
+  const child = { ...ink, id: "child", parentId: frame.id };
+  let nodes: SceneNode[] = [frame, ink, removed, child];
+  const ctx = {
+    view: { camera: { zoom: 1 } },
+    session: { snapshot: () => ({ scene: { nodes } }) },
+    guideCandidates: () => [ink, removed, child],
+    setPreview: vi.fn(),
+  } as unknown as ToolContext;
+  const pointer = { buttons: 1, world: { x: 50, y: 0 } } as ToolPointer;
+  const execute = vi.fn();
+  const tool = eraserTool(execute, () => true);
+  tool.onPointerDown(ctx, pointer);
+  nodes = [ink, child, { ...frame, locked: true }];
+  tool.onPointerUp(ctx, pointer);
+  expect(execute.mock.calls).toEqual([["core.node.delete", { ids: ["ink"] }, "toolbar"]]);
 });
