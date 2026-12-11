@@ -25,7 +25,7 @@ The keyboard handler in `board-chrome.tsx` marks arrow-key moves as nudges so th
 
 ## Exact-base and mutation evidence
 
-On Friday, only the new browser test file and disposable ports were overlaid on `d447682`. All 13 tests failed. The baseline and mutation runs used a 12 s per-test cap for missing controls. The full suites use their configured timeouts and workers.
+On 2026-12-11, only the new browser test file and disposable ports were overlaid on `d447682`. All 13 tests failed. The baseline and mutation runs used a 12 s per-test cap for missing controls. The full suites use their configured timeouts and workers.
 
 | Browser case                      | Failure on the base                              |
 | --------------------------------- | ------------------------------------------------ |
@@ -69,7 +69,7 @@ The desktop pairs are 1440 × 900. The touch pair is 390 × 844. Quick-add compa
 
 ## Final gate
 
-Tested implementation `ea1b5fcb7f8d30a8e471abdcd683cc46a1dbc5f1`. The local check and all three Friday browser suites exited 0. Browser logs begin with the tested SHA. The Friday checkout used ports 4548/4549, the configured workers and zero retries.
+Tested implementation `ea1b5fcb7f8d30a8e471abdcd683cc46a1dbc5f1`. The local check and all three Linux browser suites on 2026-12-11 exited 0. Browser logs begin with the tested SHA. The disposable checkout used ports 4548/4549, the configured workers and zero retries.
 
 | Command                              | Result                                                                  |
 | ------------------------------------ | ----------------------------------------------------------------------- |
@@ -82,7 +82,7 @@ Raw logs, paired screenshots, isolated mutation diffs and performance samples ar
 
 ## Review rework
 
-The seed-39 board contains 8,000 nodes and 2,000 edges. On Friday, each timing started before a pointer move and ended after its animation frame produced a fresh preview for the dragged rectangle. The harness sampled four 100-move drags per viewport in on/off/off/on order, with 200 samples per setting. Values are milliseconds per processed move.
+The seed-39 board contains 8,000 nodes and 2,000 edges. On 2026-12-11 at `602cd8e`, each timing started before a pointer move and ended after its animation frame produced a fresh preview for the dragged rectangle. The harness sampled four 100-move drags per viewport in on/off/off/on order, with 200 samples per setting. Values are milliseconds per processed move.
 
 | Zoom        | Guides on p50 | Guides off p50 | Median increase (budget ≤ 2 ms) | Guides on p95 | Guides off p95 |
 | ----------- | ------------: | -------------: | ------------------------------: | ------------: | -------------: |
@@ -91,14 +91,37 @@ The seed-39 board contains 8,000 nodes and 2,000 edges. On Friday, each timing s
 
 Fit had no median headroom, and the p95 increased by 12.2 ms. The benchmark includes frame scheduling and rendering. Raw samples are in [100%](/tmp/blanco-task148-evidence/review/perf-100%.json) and [Fit](/tmp/blanco-task148-evidence/review/perf-Fit.json).
 
-- **Tidy and quick-add.** A perpendicular centre drag moves the entire selection. A double-click opens the object's editor. The reorder dot has a 12 px target and disappears below a 24 px projected object dimension. Both sets of handles disappear during a canvas move preview and return on release. Quick-add reserves the resize and rotation hit regions. On phone the bottom action clears the rotation handle. On desktop a conflicting direction drops out while the toolbar keeps its place.
+- **Tidy and quick-add.** A perpendicular centre drag moves the entire selection. A double-click opens the object's editor. The reorder dot has a 12 px target and disappears below a 24 px projected object dimension. Both sets of handles disappear during a canvas move preview and return on release. Quick-add reserves the resize and rotation hit regions. On phone the bottom action clears the rotation handle. At `cddca52`, desktop omitted a conflicting direction. Round 2 restores all four.
 - **Movement.** A Shift or grid nudge stops at the first guide it crosses, in either direction. On axes without guide alignment, each selected shape snaps its own translated origin to the grid. Freehand strokes preserve their unsnapped placement.
 - **Tests and contracts.** The rectangle-label Ctrl+Enter test complements sticky Escape. Browser assertions check the sticky count during composition, unchanged selection on every Tab to quick-add, and pixels in both equal-gap markers. Guide strokes and preview outlines use independent theme sizes. The design system documents row and column eligibility, and the editor interface documents guide registration separately from personal grid settings.
 
 The refreshed captures show the [centre targets](/tmp/blanco-task148-evidence/review/tidy-centre-targets.png), [single-selection drag](/tmp/blanco-task148-evidence/review/moving-single.png), [multi-selection drag](/tmp/blanco-task148-evidence/review/moving-multi.png), [alignment guide during a drag](/tmp/blanco-task148-evidence/review/guide-drag.png), [small-object resize corners](/tmp/blanco-task148-evidence/review/clear-resize-corners.png), and [four phone targets](/tmp/blanco-task148-evidence/review/phone-quick-add.png).
 
-Friday's check log starts with the tested SHA, `cddca523526e046dbbb9759e92ddc2ff07f8dc2b`. Formatting, lint and typechecking passed, followed by 1,655 tests across 175 files with `VITEST_MAX_WORKERS=3 npm run check`. The first checkout lacked the lockfile's nested AJV dependency under `contracts-draft`. Restoring that dependency in the disposable checkout resolved the lint failure. [Check log](/tmp/blanco-task148-evidence/review/check.log)
+The 2026-12-11 check log starts with the tested SHA, `cddca523526e046dbbb9759e92ddc2ff07f8dc2b`. Formatting, lint and typechecking passed, followed by 1,655 tests across 175 files with `VITEST_MAX_WORKERS=3 npm run check`. The first checkout lacked the lockfile's nested AJV dependency under `contracts-draft`. Restoring that dependency in the disposable checkout resolved the lint failure. [Check log](/tmp/blanco-task148-evidence/review/check.log)
 
 The first connector regression run showed that clicking a rerouted edge could activate its endpoint's side quick-add button. Moving the side buttons away from centre-port routes restored edge selection. The original N15 case and 15 guide and handle cases passed together. [Focused browser log](/tmp/blanco-task148-evidence/review/connector-and-handles.log)
 
-All three full browser suites passed on Friday at the same SHA, using their configured worker counts and zero retries. The default suite passed 504 tests in 20.3 minutes, shared passed 33 in 6.2 minutes, and offline passed 4 in 11.5 seconds. [Default log](/tmp/blanco-task148-evidence/review/default.log) · [Shared log](/tmp/blanco-task148-evidence/review/shared.log) · [Offline log](/tmp/blanco-task148-evidence/review/offline.log)
+All three full browser suites passed on 2026-12-11 at `cddca52`, using their configured worker counts and zero retries. The default suite passed 504 tests in 20.3 minutes, shared passed 33 in 6.2 minutes, and offline passed 4 in 11.5 seconds. [Default log](/tmp/blanco-task148-evidence/review/default.log) · [Shared log](/tmp/blanco-task148-evidence/review/shared.log) · [Offline log](/tmp/blanco-task148-evidence/review/offline.log)
+
+## Review round 2 — 2026-12-11
+
+**A.** At `969f176` an 80 × 80 rectangle at 50% zoom exposed only two quick-add buttons. At `4122ea1` the rendered rectangle is 40 × 40 CSS pixels. Tab reaches all four buttons without changing the selection, each direction creates a sibling, and dragging the northeast corner resizes the original. The buttons keep their off-centre positions and move outward when their targets would intersect a transform handle. The toolbar clears those targets using its existing gap. Counting the gap a second time had placed the toolbar over a nearby connector. The unchanged edge-inspector, Tab-order and Fit tests pass with the corrected clearance. [Four buttons](/tmp/blanco-task148-evidence/round2/half-zoom-four-buttons.png) · [Keyboard focus](/tmp/blanco-task148-evidence/round2/half-zoom-keyboard.png) · [Corner resize](/tmp/blanco-task148-evidence/round2/half-zoom-corner-resize.png)
+
+**B.** The guide search extends at most 192 canvas units beyond the moving bounds. At 9.16% zoom this replaces a roughly 2,095-unit radius. At 100% and higher the search is unchanged. The editor test checks the index query at 10%, 100% and 200%. The snap threshold remains six screen pixels.
+
+Each row is an independent seed-39 Playwright run with four 100-move drags in enabled/disabled/disabled/enabled order. Timings include processing and painting the frame. Both enabled drags had to produce a nonempty guide preview, and both disabled drags had to produce zero. Values are milliseconds per move. [Raw samples](/tmp/blanco-task148-evidence/round2/)
+
+| Zoom        | Run | Off p50 | On p50 | Median difference (budget ≤ 2) | Off p95 | On p95 | Moves with guides per enabled drag |
+| ----------- | --: | ------: | -----: | -----------------------------: | ------: | -----: | ---------------------------------: |
+| 100%        |   1 |    25.8 |   28.4 |                     +2.6, miss |    34.9 |   55.4 |                                100 |
+| 100%        |   2 |    26.5 |   27.2 |                     +0.7, pass |    31.0 |   43.0 |                                100 |
+| 100%        |   3 |    26.9 |   27.7 |                     +0.8, pass |    43.0 |   62.0 |                                100 |
+| Fit (9.16%) |   1 |    32.0 |   32.3 |                     +0.3, pass |    36.5 |   48.5 |                                 16 |
+| Fit (9.16%) |   2 |    33.2 |   32.4 |                     −0.8, pass |    45.3 |   49.7 |                                 16 |
+| Fit (9.16%) |   3 |    32.6 |   33.2 |                     +0.6, pass |    36.7 |   54.7 |                                 16 |
+
+At Fit the smallest observed margin was 1.4 ms. The first 100% run exceeded the budget by 0.6 ms. The three-run performance command consequently returned a failure. Enabled p95 was higher in all six comparisons.
+
+**C–E.** The original (+60, +40) body drag and the perpendicular centre drag both move the selection in one write. An along-row centre drag reorders it. The design system now groups tidy and quick-add under Canvas selection controls and marks the row/column rule [draft]. The historical verification sections identify their dates and revisions. [Focused tests](/tmp/blanco-task148-evidence/round2/focused.log)
+
+**Full gate.** On 2026-12-11 the Linux checkout at `4122ea174463f177cb60b55e64ace69c86422f19` passed `VITEST_MAX_WORKERS=3 npm run check` (1,656 tests in 175 files). With zero retries, the default suite passed 505 tests in 20.4 minutes, shared passed 33 in 6.4 minutes and offline passed 4 in 11.5 seconds. Each log begins with the tested SHA. Only the report was amended after this gate. [Check](/tmp/blanco-task148-evidence/round2/check.log) · [Default](/tmp/blanco-task148-evidence/round2/default.log) · [Shared](/tmp/blanco-task148-evidence/round2/shared.log) · [Offline](/tmp/blanco-task148-evidence/round2/offline.log)
