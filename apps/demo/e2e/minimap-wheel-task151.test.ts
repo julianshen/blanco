@@ -47,6 +47,8 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
   const id = await page.evaluate(() => window.__blancoTest!.selection()[0]!);
   await stage(page).press("Shift+m");
   const mini = map(page);
+  const live = mini.locator('[aria-live="polite"]');
+  await expect(live).toBeEmpty();
   const view = mini.locator("[data-minimap-view]");
   await expect(mini.locator("canvas")).toBeVisible();
   const box = await view.boundingBox(),
@@ -82,12 +84,16 @@ test("X-03: minimap click centres an object, drag and keys pan, and the viewport
   await expect
     .poll(async () => (await camera(page)).offsetX)
     .toBeCloseTo(one.offsetX + 10 * (one.offsetX - drag.offsetX));
+  await expect.poll(async () => live.textContent()).toBe(await mini.locator("[id]").innerText());
+  const announced = await live.textContent();
   await mini.press("Escape");
   await expect(stage(page)).toBeFocused();
   const before = await view.boundingBox();
   await page.mouse.move(630, 420);
   await page.mouse.wheel(3100, 0);
   await expect.poll(() => view.boundingBox()).not.toEqual(before);
+  await expect(live).toHaveText(announced ?? "");
+  await expect(mini).not.toHaveAccessibleDescription(announced ?? "");
   await page.screenshot({ path: info.outputPath("outside-content.png") });
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect

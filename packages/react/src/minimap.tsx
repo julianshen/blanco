@@ -61,6 +61,16 @@ export function MinimapControls({ returnFocus }: { returnFocus: () => void }): R
 }
 const width = size["minimap.width"],
   height = size["minimap.height"];
+const visuallyHidden: CSSProperties = {
+  position: "absolute",
+  clipPath: "inset(50%)",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+};
+function describe(view: Bounds): string {
+  return `Visible area from ${Math.round(view.minX)}, ${Math.round(view.minY)} to ${Math.round(view.maxX)}, ${Math.round(view.maxY)}`;
+}
 function Overview({
   editor,
   returnFocus,
@@ -135,6 +145,15 @@ function Overview({
     moved: boolean;
   } | null>(null);
   const desc = useId();
+  const [announcement, setAnnouncement] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function pan(delta: { dx: number; dy: number }, source: "keyboard" | "toolbar"): void {
+    if (!editor.execute("core.view.pan", delta, source).ok) return;
+    clearTimeout(timer.current);
+    const message = describe(visibleWorld(editor.view().camera, viewport));
+    timer.current = setTimeout(() => setAnnouncement(message), 250);
+  }
 
   const view = visibleWorld(camera, viewport),
     map = mapTransform(content, view);
@@ -175,7 +194,7 @@ function Overview({
         if (delta) {
           e.preventDefault();
           e.stopPropagation();
-          editor.execute("core.view.pan", delta, "keyboard");
+          pan(delta, "keyboard");
         }
       }}
       onPointerDown={(e) => {
@@ -185,7 +204,7 @@ function Overview({
         const p = mapToWorld(map, e.clientX - r.left, e.clientY - r.top);
         const click = centreDelta(camera, viewport, p);
         const outside = p.x < view.minX || p.x > view.maxX || p.y < view.minY || p.y > view.maxY;
-        if (outside) editor.execute("core.view.pan", click, "toolbar");
+        if (outside) pan(click, "toolbar");
         const current = editor.view().camera;
         drag.current = {
           x: e.clientX,
@@ -205,8 +224,7 @@ function Overview({
         if (e.clientX === d.x && e.clientY === d.y && !d.moved) return;
         d.moved = true;
         const c = editor.view().camera;
-        editor.execute(
-          "core.view.pan",
+        pan(
           {
             dx: d.ox - (e.clientX - d.x) * d.scale - c.offsetX,
             dy: d.oy - (e.clientY - d.y) * d.scale - c.offsetY,
@@ -216,8 +234,7 @@ function Overview({
       }}
       onPointerUp={(e) => {
         const d = drag.current;
-        if (d?.id === e.pointerId && !d.moved && d.click)
-          editor.execute("core.view.pan", d.click, "toolbar");
+        if (d?.id === e.pointerId && !d.moved && d.click) pan(d.click, "toolbar");
         drag.current = null;
       }}
       onLostPointerCapture={() => {
@@ -240,19 +257,11 @@ function Overview({
           border: String(size["selection.outline"]) + "px solid " + color["action.primary"],
         }}
       />
-      <span
-        id={desc}
-        style={{
-          position: "absolute",
-          clipPath: "inset(50%)",
-          width: 1,
-          height: 1,
-          overflow: "hidden",
-        }}
-        aria-live="polite"
-      >
-        Visible area from {Math.round(view.minX)}, {Math.round(view.minY)} to{" "}
-        {Math.round(view.maxX)}, {Math.round(view.maxY)}
+      <span id={desc} style={visuallyHidden}>
+        {describe(view)}
+      </span>
+      <span aria-live="polite" aria-atomic="true" style={visuallyHidden}>
+        {announcement}
       </span>
     </div>
   );
