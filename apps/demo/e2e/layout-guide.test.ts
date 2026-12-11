@@ -99,7 +99,7 @@ test("R-28 G-04 G-10 Q-02 Q-04: desktop dock has ordered tools, hints and distin
 }) => {
   await openLocal(page, 1100);
   const buttons = dock(page).getByRole("button");
-  await expect(buttons).toHaveCount(7);
+  await expect(buttons).toHaveCount(9);
   expect(
     await buttons.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
   ).toEqual([
