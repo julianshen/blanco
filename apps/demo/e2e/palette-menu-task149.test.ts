@@ -309,3 +309,26 @@ test("X-02: the Fab example has one placement command and unique option keys", a
   await expect(page.getByRole("option", { name: "Fab placement" })).toHaveCount(1);
   expect(errors.filter((e) => /same key|unique.*key/i.test(e))).toEqual([]);
 });
+
+test("X-02: frame titles appear only after opening Move to frame", async ({ page }) => {
+  await blank(page);
+  await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.section",
+      texts: { title: "Private planning" },
+      pose: { x: 500, y: 200, w: 300, h: 300, r: 0 },
+    });
+    b.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 200, y: 200, w: 80, h: 80, r: 0 },
+    });
+  });
+  await page.locator("[data-blanco-stage]").press("Control+k");
+  const input = page.getByRole("combobox");
+  await input.fill("Private planning");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await input.fill("Move to frame");
+  await page.getByRole("option", { name: "Move to frame…", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: /Private planning/ })).toBeVisible();
+});

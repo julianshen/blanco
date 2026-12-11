@@ -187,6 +187,7 @@ export function SelectionBar(): ReactNode {
   const view = useView(editor);
   const scene = useScene(editor);
   const preview = usePreview(editor);
+  const framePickerTrigger = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLElement | null>(null);
   const returnToStage = useRef(false);
@@ -478,6 +479,18 @@ export function SelectionBar(): ReactNode {
       <PaletteCommands
         entries={[
           {
+            label: "Move to frame…",
+            available:
+              !!target &&
+              writable &&
+              sections.some(
+                (section) => frameMove(editor, target.id, section.id).availability.available,
+              ),
+            run: () => {
+              framePickerTrigger.current?.click();
+            },
+          },
+          {
             label: "Fill",
             available: fillable,
             run: () => {
@@ -708,7 +721,12 @@ export function SelectionBar(): ReactNode {
           selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
-            <Button variant="ghost" aria-label="Selection actions" title="Selection actions">
+            <Button
+              ref={framePickerTrigger}
+              variant="ghost"
+              aria-label="Selection actions"
+              title="Selection actions"
+            >
               <Icon icon={Ellipsis} />
             </Button>
           }

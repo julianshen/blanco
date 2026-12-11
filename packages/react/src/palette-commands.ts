@@ -1,5 +1,3 @@
-import { frameTargets, MOVE_TO_FRAME } from "./frame-move";
-import { sectionName } from "./section-list";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import type { Editor } from "@blanco/editor";
 import type { JsonValue, Problem } from "@blanco/model";
@@ -52,11 +50,6 @@ export function selectionCommands(
   if (target) {
     if (editableNode(nodes, target.id))
       add("Edit text", EDIT_TEXT_ID, () => selection()[0] ?? "", "edit-object");
-    for (const frame of frameTargets(nodes, target))
-      add("Move to frame: " + sectionName(frame), MOVE_TO_FRAME, () => ({
-        id: selection()[0] ?? "",
-        parent: frame.id,
-      }));
   }
   return rows;
 }

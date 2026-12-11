@@ -1,4 +1,4 @@
-import { PaletteContext } from "./command-palette";
+import { PaletteCommands, PaletteContext } from "./command-palette";
 import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
 import { Input } from "./ui/fields";
@@ -940,6 +940,22 @@ function PhoneTools({
       data-moving={state.menu === "move" || undefined}
       data-selection-bar={selectionBar || undefined}
     >
+      <PaletteCommands
+        entries={[
+          {
+            label: "Move to frame…",
+            available:
+              writable &&
+              !!selected &&
+              frameTargets(scene.nodes, selected).some(
+                (frame) => frameMove(editor, selected.id, frame.id).availability.available,
+              ),
+            run: () => {
+              phone.update({ menu: "frames" });
+            },
+          },
+        ]}
+      />
       {state.message && (
         <output className="blanco-phone-message" aria-label="Phone board feedback">
           {state.message}
