@@ -89,6 +89,11 @@ describe("G-17 text tool", () => {
       nodes: [],
       edges: [],
       marquee: { x: 600, y: 400, w: 300, h: 60 },
+      dimensions: {
+        action: "create",
+        anchor: { x: 900, y: 460 },
+        boxes: [{ minX: 0, minY: 0, maxX: 300, maxY: 60 }],
+      },
     });
     expect(createText).not.toHaveBeenCalled();
     tool.onPointerUp(context, pointer(900, 460));
