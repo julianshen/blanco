@@ -123,6 +123,43 @@ test("X-14: context menu selects its target, copies PNG, duplicates in one undo 
   await expect(stage).toBeFocused();
 });
 
+test("X-05: directional selection and section entry share canvas keyboard focus", async ({
+  page,
+}) => {
+  await blank(page);
+  const ids = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    const add = (type: string, x: number, y: number) => {
+      b.execute("core.node.create", {
+        type,
+        exact: true,
+        pose: { x, y, w: type === "core.section" ? 300 : 100, h: 150, r: 0 },
+      });
+      return b.selection()[0]!;
+    };
+    const left = add("core.rect", 100, 200),
+      frame = add("core.section", 500, 200),
+      child = add("core.rect", 850, 500);
+    b.execute("core.node.moveToFrame", { id: child, parent: frame });
+    b.execute("core.select.set", { ids: [left] });
+    if (b.snapshot().nodes.find((n) => n.id === child)?.parentId !== frame)
+      throw Error("Fixture child was not placed in frame");
+    return { frame, child };
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  for (const [key, id] of [
+    ["Control+ArrowRight", ids.frame],
+    ["Meta+Shift+ArrowDown", ids.child],
+    ["Control+Shift+ArrowUp", ids.frame],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.selection()), { message: key })
+      .toEqual([id]);
+    await expect(stage.locator("[data-blanco-keyboard-object]")).toBeFocused();
+  }
+});
 test("X-02: Board actions opens the palette while a sticky editor keeps Ctrl+K", async ({
   page,
 }) => {

@@ -93,6 +93,9 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
     matches: (e) =>
       e.ctrlKey !== e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k",
   },
+  { id: "spatial", label: "Select nearest object in direction", key: "Ctrl/Cmd+Arrow" },
+  { id: "enter-group", label: "Enter group or frame", key: "Ctrl/Cmd+Shift+↓" },
+  { id: "exit-group", label: "Leave group or frame", key: "Ctrl/Cmd+Shift+↑" },
   { id: "next-object", label: "Next object", key: "Tab / → / ↓" },
   { id: "prev-object", label: "Previous object", key: "Shift+Tab / ← / ↑" },
   { id: "next-sticky", label: "Next sticky while editing", key: "Ctrl/Cmd+Enter" },

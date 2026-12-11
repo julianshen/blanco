@@ -206,3 +206,9 @@ features:
     aliases: ["right click", "Shift+F10"]
     route: /
     expect: X-14. The selection or empty canvas determines the available actions.
+
+  - id: canvas.spatial-keys
+    name: Directional keyboard selection
+    aliases: ["nearest object", "enter frame"]
+    route: /
+    expect: X-05. Modified arrows navigate siblings and enter or leave a group or frame.

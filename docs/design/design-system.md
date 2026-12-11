@@ -465,3 +465,7 @@ Quick-add places one button on each side of the selection, three quarters along 
 - Dark theme.
 - Illustrations, logo and marketing surfaces.
 - Per-plugin visual detail beyond what the mockups on p14 to p21 show.
+
+### Spatial keyboard selection [draft]
+
+Ctrl/Cmd with an arrow chooses a sibling within 45 degrees of that direction. Rank by forward distance plus twice the perpendicular distance, then by object ID. With no selection, use distance to the viewport centre. Ctrl/Cmd+Shift+Down enters a group or frame at its first child in reading order. Ctrl/Cmd+Shift+Up returns to its parent.

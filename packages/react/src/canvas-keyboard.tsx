@@ -1,4 +1,7 @@
-import { searchTargetCenter, type Editor } from "@blanco/editor";
+import { createSceneIndex } from "@blanco/konva";
+import { spatialNearest } from "./spatial-navigation";
+import { revealAxis, workspace } from "./workspace-camera";
+import { type Editor } from "@blanco/editor";
 import type { Id } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -49,19 +52,26 @@ function FocusRing({ focus }: { readonly focus: ObjectFocus }): ReactNode {
 
 function readingOrder(editor: Editor) {
   const { scene } = editor.session.snapshot();
-  return [...scene.nodes, ...scene.edges]
-    .flatMap((item) => {
-      const point = searchTargetCenter(scene, item.id, (type) => editor.shape(type));
-      if (!point) return [];
-      const name =
-        "pose" in item
-          ? (editor.shape(item.type)?.accessibleName(item) ?? "Board object")
-          : item.texts["label"]
-            ? `Connector: ${item.texts["label"]}`
-            : "Connector";
-      return [{ id: item.id, name, point }];
-    })
-    .sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x || a.id.localeCompare(b.id));
+  const index = createSceneIndex((type) => editor.shape(type));
+  try {
+    index.update(scene);
+    return [...scene.nodes, ...scene.edges]
+      .flatMap((item) => {
+        const bounds = index.get(item.id)?.worldBounds;
+        if (!bounds) return [];
+        const point = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+        const name =
+          "pose" in item
+            ? (editor.shape(item.type)?.accessibleName(item) ?? "Board object")
+            : item.texts["label"]
+              ? "Connector: " + item.texts["label"]
+              : "Connector";
+        return [{ id: item.id, name, point, parent: "parentId" in item ? item.parentId : null }];
+      })
+      .sort((a, b) => a.point.y - b.point.y || a.point.x - b.point.x || a.id.localeCompare(b.id));
+  } finally {
+    index.dispose();
+  }
 }
 
 interface CanvasKeyboard {
@@ -121,7 +131,12 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
         );
         return true;
       }
-      if (event.ctrlKey || event.metaKey || event.altKey) return false;
+      const spatial =
+        event.ctrlKey !== event.metaKey &&
+        !event.altKey &&
+        ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key) &&
+        (!event.shiftKey || event.key === "ArrowUp" || event.key === "ArrowDown");
+      if (!spatial && (event.ctrlKey || event.metaKey || event.altKey)) return false;
       if (object && event.key === "Escape") {
         event.preventDefault();
         stage.focus({ preventScroll: true });
@@ -139,6 +154,7 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
       const tab = event.key === "Tab";
       const arrow = ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(event.key);
       if (
+        !spatial &&
         !tab &&
         (!arrow ||
           event.shiftKey ||
@@ -155,7 +171,41 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
         : reverse
           ? choices.length
           : -1;
-      const chosen = choices[index + (reverse ? -1 : 1)];
+      let chosen = choices[index + (reverse ? -1 : 1)];
+      if (spatial) {
+        event.preventDefault();
+        const view = editor.view(),
+          parent = view.groupPath.at(-1) ?? null;
+        if (event.shiftKey) {
+          const id = view.selection.length === 1 ? view.selection[0] : undefined;
+          if (event.key === "ArrowDown") {
+            const node = editor.session.snapshot().scene.nodes.find((n) => n.id === id);
+            if (!node || !(node.type === "core.section" || node.type === "core.group")) return true;
+            chosen = choices.find((c) => c.parent === id);
+            if (!chosen || !editor.execute("core.group.enter", { id: node.id }, "keyboard").ok)
+              return true;
+          } else {
+            if (!parent || !editor.execute("core.group.exit", {}, "keyboard").ok) return true;
+            chosen = choices.find((c) => c.id === parent);
+          }
+        } else {
+          const centre = {
+            x: (stage.clientWidth / 2 - view.camera.offsetX) / view.camera.zoom,
+            y: (stage.clientHeight / 2 - view.camera.offsetY) / view.camera.zoom,
+          };
+          const match = spatialNearest(
+            choices,
+            view.selection,
+            centre,
+            {
+              x: Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft"),
+              y: Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp"),
+            },
+            parent,
+          );
+          chosen = choices.find((c) => c.id === match?.id);
+        }
+      }
       if (!chosen) {
         if (tab && reverse && object) {
           event.preventDefault();
@@ -171,14 +221,21 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
         x: chosen.point.x * camera.zoom + camera.offsetX,
         y: chosen.point.y * camera.zoom + camera.offsetY,
       };
+      if (spatial) {
+        const area = workspace(stage.closest("[data-blanco-board]"));
+        if (area) {
+          point.x += revealAxis(point.x, point.x, 0, area.right);
+          point.y += revealAxis(point.y, point.y, area.top, area.bottom);
+        }
+      }
       const safe = revealPoint(stage, point.x, point.y, size["target.min"] / 2);
       const result = editor.execute(
         "core.view.set",
         {
           camera: {
             ...camera,
-            offsetX: camera.offsetX + safe.x - point.x,
-            offsetY: camera.offsetY + safe.y - point.y,
+            offsetX: safe.x - chosen.point.x * camera.zoom,
+            offsetY: safe.y - chosen.point.y * camera.zoom,
           },
           selection: [chosen.id],
         },
