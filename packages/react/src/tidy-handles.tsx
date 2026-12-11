@@ -14,6 +14,7 @@ interface Drag {
   y: number;
   delta: number;
   pointer: number;
+  reorderStarted: boolean;
 }
 export function TidyHandles({
   nodes,
@@ -70,9 +71,11 @@ export function TidyHandles({
   const controls = line.members.flatMap((m, index) => {
     const next = line.members[index + 1];
     const dot = { kind: "reorder" as const, index, along: (m.start + m.end) / 2, cross: m.cross };
+    const dotHit = size["selection.handle"] + size.space["1"];
+    const dots = Math.min(m.node.pose.w, m.node.pose.h) * camera.zoom >= 2 * dotHit ? [dot] : [];
     return next
       ? [
-          dot,
+          ...dots,
           {
             kind: "gap" as const,
             index,
@@ -80,7 +83,7 @@ export function TidyHandles({
             cross: (m.cross + next.cross) / 2,
           },
         ]
-      : [dot];
+      : dots;
   });
   return (
     <>
@@ -125,8 +128,8 @@ export function TidyHandles({
               left: pos.x,
               top: pos.y,
               transform: "translate(-50%,-50%)",
-              height: length,
-              width: length,
+              height: dot ? diameter + size.space["1"] : length,
+              width: dot ? diameter + size.space["1"] : length,
               border: 0,
               padding: 0,
               background: "transparent",
@@ -157,10 +160,50 @@ export function TidyHandles({
                 y: e.clientY,
                 delta: 0,
                 pointer: e.pointerId,
+                reorderStarted: false,
               });
             }}
             onPointerMove={(e) => {
-              if (drag?.pointer === e.pointerId) setDrag({ ...drag, delta: delta(e, drag) });
+              if (drag?.pointer !== e.pointerId) return;
+              const step = localVector(nodes, first.node.parentId, {
+                x: e.clientX - drag.x,
+                y: e.clientY - drag.y,
+              });
+              if (!drag.reorderStarted && dot) {
+                if (Math.max(Math.abs(step.x), Math.abs(step.y)) < size.space["1"]) return;
+                if (Math.abs(step[line.axis === "x" ? "y" : "x"]) > Math.abs(step[line.axis])) {
+                  const stage =
+                    e.currentTarget.parentElement?.querySelector<HTMLElement>(
+                      "[data-blanco-stage]",
+                    );
+                  if (!stage) return;
+                  // Transfer capture to the stage, replaying the original press for the Select tool.
+                  const init = {
+                    pointerId: e.pointerId,
+                    pointerType: e.pointerType,
+                    buttons: e.buttons,
+                    altKey: e.altKey,
+                    shiftKey: e.shiftKey,
+                    ctrlKey: e.ctrlKey,
+                    metaKey: e.metaKey,
+                    bubbles: true,
+                    cancelable: true,
+                  };
+                  stage.dispatchEvent(
+                    new PointerEvent("pointerdown", { ...init, clientX: drag.x, clientY: drag.y }),
+                  );
+                  stage.dispatchEvent(
+                    new PointerEvent("pointermove", {
+                      ...init,
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                    }),
+                  );
+                  setDrag(null);
+                  return;
+                }
+              }
+              setDrag({ ...drag, delta: delta(e, drag), reorderStarted: true });
             }}
             onPointerUp={(e) => {
               if (drag?.pointer !== e.pointerId) return;
@@ -174,6 +217,18 @@ export function TidyHandles({
                 "host",
               );
               if (!result.ok) onProblem?.(result.problem);
+            }}
+            onDoubleClick={(e) => {
+              if (!dot) return;
+              e.currentTarget.parentElement
+                ?.querySelector("[data-blanco-stage]")
+                ?.dispatchEvent(
+                  new MouseEvent("dblclick", {
+                    bubbles: true,
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                  }),
+                );
             }}
             onLostPointerCapture={() => {
               setDrag(null);

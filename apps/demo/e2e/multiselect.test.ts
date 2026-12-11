@@ -132,16 +132,15 @@ test("N2: a multi-selection moves as one gesture in one transaction", async ({ p
   await page.mouse.up();
   expect((await state(page)).selection.sort()).toEqual([a.id, b.id].sort());
   const before = await state(page);
-  // The centre dot reorders. Drag the object body to move the whole selection.
-  const from = toScreen(cam, { x: a.pose.x + a.pose.w / 4, y: a.pose.y + a.pose.h / 4 });
+  const from = toScreen(cam, centre(a.pose));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
-  await page.mouse.move(from.x + 60, from.y + 40, { steps: 5 });
+  await page.mouse.move(from.x + 40, from.y + 60, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => (await state(page)).writes).toBe(before.writes + 1);
   const nodes = (await state(page)).scene.nodes;
-  expect(nodes[0]!.pose.x).toBe(a.pose.x + 60);
-  expect(nodes[0]!.pose.y).toBe(a.pose.y + 40);
-  expect(nodes[1]!.pose.x).toBe(b.pose.x + 60);
-  expect(nodes[1]!.pose.y).toBe(b.pose.y + 40);
+  expect(nodes[0]!.pose.x).toBe(a.pose.x + 40);
+  expect(nodes[0]!.pose.y).toBe(a.pose.y + 60);
+  expect(nodes[1]!.pose.x).toBe(b.pose.x + 40);
+  expect(nodes[1]!.pose.y).toBe(b.pose.y + 60);
 });

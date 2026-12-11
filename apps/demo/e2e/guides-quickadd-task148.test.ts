@@ -340,3 +340,26 @@ test("X-13: gap handles distribute in one undo, centre handles reorder, and Spac
   await field.press("Enter");
   await expect.poll(positions).toEqual([488, 280, 384]);
 });
+
+test("X-13: centre dots leave small objects clear and double-click opens the selected object's editor", async ({
+  page,
+}, info) => {
+  await blank(page);
+  await rect(page, 260, 400);
+  await rect(page, 450, 400);
+  await page.keyboard.press("ControlOrMeta+a");
+  const dot = page.getByRole("button", { name: "Reorder object 1" });
+  const box = await dot.boundingBox();
+  expect(box?.width).toBeLessThan(24);
+  await page.screenshot({ path: info.outputPath("tidy-centre-targets.png") });
+  await dot.dblclick();
+  await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.evaluate(() =>
+    window.__blancoTest!.execute("core.view.set", {
+      camera: { zoom: 0.2, offsetX: 250, offsetY: 200 },
+    }),
+  );
+  await expect(dot).toHaveCount(0);
+});
