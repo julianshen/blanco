@@ -71,6 +71,7 @@ export interface KeymapEntry {
   readonly desktopOnly?: boolean;
   readonly matches?: (event: {
     readonly key: string;
+    readonly code?: string;
     readonly ctrlKey: boolean;
     readonly metaKey: boolean;
     readonly altKey: boolean;
@@ -84,8 +85,27 @@ const noModifiers = (event: {
   readonly altKey: boolean;
 }) => !event.ctrlKey && !event.metaKey && !event.altKey;
 
+export const selectionKeys = [
+  ["forward", "Bring forward", "]", false, "BracketRight"],
+  ["backward", "Send backward", "[", false, "BracketLeft"],
+  ["front", "Bring to front", "]", true, "BracketRight"],
+  ["back", "Send to back", "[", true, "BracketLeft"],
+  ["grow", "Grow selection", ".", true, "Period"],
+  ["shrink", "Shrink selection", ",", true, "Comma"],
+] as const;
 /** Single source of truth for board-level keyboard shortcuts and the shortcut sheet. */
 export const BOARD_KEYMAP: readonly KeymapEntry[] = [
+  ...selectionKeys.map(([id, label, symbol, shift, code]): KeymapEntry => ({
+    id,
+    label,
+    key: "Ctrl/Cmd+" + (shift ? "Shift+" : "") + symbol,
+    matches: (e) =>
+      e.ctrlKey !== e.metaKey &&
+      !e.altKey &&
+      e.shiftKey === shift &&
+      (e.key === symbol || e.code === code),
+  })),
+
   {
     id: "palette",
     label: "Command palette…",
@@ -152,6 +172,7 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
 export function matchBoardKey(
   event: {
     readonly key: string;
+    readonly code?: string;
     readonly ctrlKey: boolean;
     readonly metaKey: boolean;
     readonly altKey: boolean;

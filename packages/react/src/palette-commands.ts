@@ -3,7 +3,7 @@ import { sectionName } from "./section-list";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import type { Editor } from "@blanco/editor";
 import type { JsonValue, Problem } from "@blanco/model";
-import { BOARD_KEYMAP } from "./board-shortcuts";
+import { BOARD_KEYMAP, selectionKeys } from "./board-shortcuts";
 import type { PaletteEntry } from "./palette-ranking";
 
 export function selectionCommands(
@@ -37,13 +37,13 @@ export function selectionCommands(
     add("Align " + mode, "core.arrange.align", () => ({ ids: selection(), mode }));
   for (const mode of ["horizontal", "vertical"])
     add("Distribute " + mode + "ly", "core.arrange.distribute", () => ({ ids: selection(), mode }));
-  for (const [direction, label] of [
-    ["forward", "Bring forward"],
-    ["front", "Bring to front"],
-    ["backward", "Send backward"],
-    ["back", "Send to back"],
-  ] as const)
-    add(label, "core.arrange.order", () => ({ ids: selection(), direction }), direction);
+  for (const [direction, label] of selectionKeys)
+    add(
+      label,
+      direction === "grow" || direction === "shrink" ? "core.node.stepSize" : "core.arrange.order",
+      () => ({ ids: selection(), direction }),
+      direction,
+    );
   add("Duplicate", "core.node.duplicate", () => ({ ids: selection() }), "duplicate");
   add(locked ? "Unlock" : "Lock", "core.lock.set", () => ({ ids: selection(), locked: !locked }));
   add("Delete", "core.node.delete", () => ({ ids: selection() }), "delete");

@@ -72,7 +72,14 @@ import {
   pasteFromClipboard,
   type PastePointer,
 } from "./board-clipboard";
-import { BOARD_KEYMAP, commentKey, activeShortcut, isTextInput, matchBoardKey } from "./board-shortcuts";
+import {
+  BOARD_KEYMAP,
+  selectionKeys,
+  commentKey,
+  activeShortcut,
+  isTextInput,
+  matchBoardKey,
+} from "./board-shortcuts";
 import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
@@ -832,6 +839,24 @@ export function BoardRoot({
             }
           }
           const boardKey = matchBoardKey(event, phoneLayout);
+          if (
+            boardKey &&
+            keyboardStage(target) &&
+            selectionKeys.some(([key]) => key === boardKey.id)
+          ) {
+            event.preventDefault();
+            const ids = [...editor.view().selection],
+              direction = boardKey.id;
+            const command =
+              direction === "grow" || direction === "shrink"
+                ? "core.node.stepSize"
+                : "core.arrange.order";
+            if (writable && editor.availability(command, { ids, direction }).available) {
+              const result = editor.execute(command, { ids, direction }, "keyboard");
+              if (!result.ok) reportFailure(result.problem);
+            }
+            return;
+          }
           if (boardKey?.id === "palette") {
             event.preventDefault();
             openPalette();

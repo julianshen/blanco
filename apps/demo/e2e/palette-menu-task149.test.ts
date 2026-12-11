@@ -160,6 +160,62 @@ test("X-05: directional selection and section entry share canvas keyboard focus"
     await expect(stage.locator("[data-blanco-keyboard-object]")).toBeFocused();
   }
 });
+test("X-06: all four layer shortcuts and selection size steps work from the canvas", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    const ids = [200, 230, 260].map((x) => {
+      b.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x, y: 250, w: 100, h: 100, r: 0 },
+      });
+      return b.selection()[0]!;
+    });
+    b.execute("core.select.set", { ids: [ids[0]!] });
+    return ids[0]!;
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  for (const [key, position] of [
+    ["Control+BracketRight", 1],
+    ["Meta+Shift+BracketRight", 2],
+    ["Meta+BracketLeft", 1],
+    ["Control+Shift+BracketLeft", 0],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            (id) =>
+              [...window.__blancoTest!.snapshot().nodes]
+                .sort((a, b) => (a.order < b.order ? -1 : 1))
+                .findIndex((n) => n.id === id),
+            id,
+          ),
+        { message: key },
+      )
+      .toBe(position);
+  }
+  const width = () =>
+    page.evaluate(
+      (id) => window.__blancoTest!.snapshot().nodes.find((n) => n.id === id)?.pose.w,
+      id,
+    );
+  await stage.press("Control+Shift+Period");
+  await expect.poll(width).toBeCloseTo(110);
+  await stage.press("Control+z");
+  await expect.poll(width).toBe(100);
+  await stage.press("Meta+Shift+Comma");
+  await expect.poll(width).toBeCloseTo(90);
+  await stage.press("?");
+  await expect(page.getByText("Grow selection", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("shortcut-sheet.png") });
+});
+
 test("X-02: Board actions opens the palette while a sticky editor keeps Ctrl+K", async ({
   page,
 }) => {
