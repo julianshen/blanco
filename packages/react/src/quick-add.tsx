@@ -109,10 +109,18 @@ export function QuickAddHandles({
               placeItems: "center",
               cursor: "pointer",
             }}
-            onMouseEnter={() => setHover(dir)}
-            onMouseLeave={() => setHover(null)}
-            onFocus={() => setHover(dir)}
-            onBlur={() => setHover(null)}
+            onMouseEnter={() => {
+              setHover(dir);
+            }}
+            onMouseLeave={() => {
+              setHover(null);
+            }}
+            onFocus={() => {
+              setHover(dir);
+            }}
+            onBlur={() => {
+              setHover(null);
+            }}
             onClick={() => {
               const result = editor.execute(
                 "core.node.quickAdd",

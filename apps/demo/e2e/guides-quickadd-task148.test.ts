@@ -299,3 +299,44 @@ for (const occupied of [false, true]) {
     },
   );
 }
+
+test("X-13: gap handles distribute in one undo, centre handles reorder, and Spacing works without a drag", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const ids = [await rect(page, 280, 420), await rect(page, 400, 420), await rect(page, 550, 420)];
+  await page.keyboard.press("ControlOrMeta+a");
+  const gap = page.getByRole("button", { name: "Adjust gap 1", exact: true });
+  const centre = page.getByRole("button", { name: "Reorder object 1", exact: true });
+  await page.screenshot({ path: info.outputPath("tidy-handles.png") });
+  const box = await gap.boundingBox();
+  if (!box) throw Error("Missing gap bar");
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 15, y, { steps: 4 });
+  await page.mouse.up();
+  const positions = () =>
+    page.evaluate(
+      (ids) =>
+        ids.map((id) => window.__blancoTest!.snapshot().nodes.find((n) => n.id === id)?.pose.x),
+      ids,
+    );
+  await expect.poll(positions).toEqual([280, 415, 550]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(positions).toEqual([280, 400, 550]);
+  await page.keyboard.press("ControlOrMeta+a");
+  const dot = await centre.boundingBox();
+  if (!dot) throw Error("Missing reorder handle");
+  await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(dot.x + dot.width / 2 + 300, dot.y + dot.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(positions).toEqual([550, 280, 415]);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const field = page.getByRole("spinbutton", { name: "Spacing", exact: true });
+  await field.fill("24");
+  await field.press("Enter");
+  await expect.poll(positions).toEqual([488, 280, 384]);
+});

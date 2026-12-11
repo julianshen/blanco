@@ -38,6 +38,7 @@ import { usePhoneLayout } from "./phone-layout";
 import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
+import { TidyHandles } from "./tidy-handles";
 import { QuickAddHandles } from "./quick-add";
 import { SelectionBar } from "./selection-bar";
 
@@ -232,7 +233,7 @@ function FieldEditor({
           .snapshot()
           .scene.nodes.some((n) => n.id === nodeId && n.type === "core.sticky")
           ? {
-              nextSticky: () =>
+              nextSticky: () => {
                 nextSticky(
                   editor,
                   nodeId,
@@ -240,7 +241,8 @@ function FieldEditor({
                     editor.execute(EDIT_TEXT_ID, id, "keyboard");
                   },
                   callbacks.current.onProblem,
-                ),
+                );
+              },
             }
           : {}),
         selectAll: field === "title",
@@ -659,6 +661,14 @@ function Canvas({
           }
         }}
       />
+      {!phoneLayout && writable && !focus && view.selection.length > 1 && (
+        <TidyHandles
+          key={JSON.stringify(view.selection)}
+          nodes={scene.nodes}
+          ids={view.selection}
+          camera={view.camera}
+        />
+      )}
       {quickSource && (
         <QuickAddHandles
           key={quickSource.id}

@@ -28,6 +28,7 @@ import type { Receipt } from "@blanco/session";
 import { adjacentPlacement, adjacentDirections, quickAddName } from "./adjacent-placement";
 import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
+import { tidyLine, tidyPoses } from "./tidy";
 import { movedPoses } from "./alignment";
 import { adoptionTarget } from "./select-transform";
 import { freeInsertPose, sectionInsertPose } from "./insert-placement";
@@ -78,6 +79,7 @@ const DESCRIPTIONS = {
   "core.node.duplicate": "Duplicate objects",
   "core.group.create": "Group objects",
   "core.group.dissolve": "Ungroup objects",
+  "core.arrange.tidy": "Set spacing",
   "core.arrange.align": "Align objects",
   "core.arrange.distribute": "Distribute objects",
   "core.arrange.order": "Reorder objects",
@@ -863,6 +865,33 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
       }
       plan.ops.push({ op: "node.remove", id: group.id });
       plan.selection = children.map((n) => n.id);
+      break;
+    }
+    case "core.arrange.tidy": {
+      const nodes = selected(scene, input);
+      requireUnlocked(scene, nodes, context);
+      const line = tidyLine(nodes);
+      if (!line) throw new CommandError("Choose objects in a row or column");
+      const gap = number(input["gap"]);
+      if (gap < 0) throw new CommandError("Spacing must be zero or greater");
+      const move =
+        input["moveId"] === undefined
+          ? undefined
+          : { id: string(input["moveId"]), index: number(input["index"]) };
+      if (
+        move &&
+        (!nodes.some((n) => n.id === move.id) ||
+          !Number.isInteger(move.index) ||
+          move.index < 0 ||
+          move.index >= nodes.length)
+      )
+        throw new CommandError("Invalid tidy position");
+      const poses = tidyPoses(line, gap, move);
+      for (const node of nodes) {
+        const pose = poses.get(node.id);
+        if (pose && (pose.x !== node.pose.x || pose.y !== node.pose.y))
+          plan.ops.push(placed(node, pose));
+      }
       break;
     }
     case "core.arrange.align":

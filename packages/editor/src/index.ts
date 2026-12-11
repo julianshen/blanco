@@ -35,3 +35,4 @@ export {
   quickAddName,
   type AdjacentDirection,
 } from "./adjacent-placement";
+export { tidyLine, tidyPoses, type TidyLine } from "./tidy";

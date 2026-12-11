@@ -188,3 +188,9 @@ features:
     aliases: ["Ctrl+Enter", "Cmd+Enter"]
     route: /
     expect: X-12. Commit the field and open an adjacent sticky of the same colour.
+
+  - id: canvas.tidy
+    name: Tidy handles
+    aliases: ["spacing", "reorder row", "reorder column"]
+    route: /
+    expect: X-13. Desktop siblings sharing a perpendicular band use one gesture to space or reorder.

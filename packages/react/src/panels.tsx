@@ -17,7 +17,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import type { Editor } from "@blanco/editor";
+import { tidyLine, type Editor } from "@blanco/editor";
 import {
   parseTextKey,
   type Id,
@@ -540,7 +540,7 @@ function TextField({
         autofocus: false,
         ...(node.type === "core.sticky" && textKeyName === "body"
           ? {
-              nextSticky: () =>
+              nextSticky: () => {
                 nextSticky(
                   editor,
                   node.id,
@@ -549,7 +549,8 @@ function TextField({
                     else editor.execute(EDIT_TEXT_ID, id, "keyboard");
                   },
                   onProblem,
-                ),
+                );
+              },
             }
           : {}),
         idleMs: 16,
@@ -888,6 +889,7 @@ function SelectionInspector({
   close: (() => void) | undefined;
 }): ReactNode {
   const { onProblem } = useBoardContext();
+  const mobile = usePhoneLayout();
   const ids = new Set(selection);
   const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
   const first = items[0];
@@ -914,6 +916,53 @@ function SelectionInspector({
       style={{ ...sectionStyle, padding: size.space["4"] }}
     >
       <InspectorHeader title={String(items.length) + " objects"} onClose={close} inset={false} />
+      {!mobile &&
+        allNodes &&
+        (() => {
+          const line = tidyLine(items);
+          if (!line) return null;
+          const apply = (el: HTMLInputElement) => {
+            const gap = el.valueAsNumber;
+            if (
+              !canWrite ||
+              !el.validity.valid ||
+              !Number.isFinite(gap) ||
+              (gap === line.gap &&
+                line.members.every(
+                  (m, i) => !i || m.start - (line.members[i - 1]?.end ?? 0) === gap,
+                ))
+            )
+              return;
+            const result = editor.execute(
+              "core.arrange.tidy",
+              { ids: [...selection], gap },
+              "host",
+            );
+            if (!result.ok) onProblem?.(result.problem);
+          };
+          return (
+            <label style={labelStyle}>
+              Spacing
+              <input
+                key={JSON.stringify([selection, line.gap])}
+                type="number"
+                min={0}
+                step="any"
+                disabled={!canWrite}
+                defaultValue={line.gap}
+                onBlur={(e) => {
+                  apply(e.currentTarget);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            </label>
+          );
+        })()}
       {textFields.map(([key, label]) =>
         items.every((item) => Object.hasOwn(item.texts, key))
           ? field(label, shared(items.map((item) => item.texts[key])))
