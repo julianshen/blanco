@@ -18,7 +18,7 @@ export function BoardFiles({
   readonly source: Session;
   readonly title?: string;
   readonly desktop?: {
-    readonly action: "picture" | "import";
+    readonly action: "picture" | "import" | "selection";
     readonly close: () => void;
     readonly restoreFocus: () => void;
   };
@@ -31,7 +31,7 @@ export function BoardFiles({
     setBoard(node?.closest("[data-blanco-board]") ?? null);
   }, []);
   const opener = useRef<HTMLButtonElement>(null);
-  const open = desktop ? desktop.action === "picture" : menu;
+  const open = desktop ? desktop.action !== "import" : menu;
   const close = (): void => {
     if (desktop) {
       desktop.close();
@@ -94,6 +94,7 @@ export function BoardFiles({
       )}
       {open && board && (
         <ExportDialog
+          initialSelection={desktop?.action === "selection"}
           preferences={preferences}
           source={source}
           title={title}

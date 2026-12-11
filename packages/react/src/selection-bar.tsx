@@ -1,3 +1,4 @@
+import { PaletteCommands } from "./command-palette";
 import { unionBounds, type Bounds } from "@blanco/geometry";
 import { createSceneIndex } from "@blanco/konva";
 import type { Editor } from "@blanco/editor";
@@ -186,6 +187,7 @@ export function SelectionBar(): ReactNode {
   const view = useView(editor);
   const scene = useScene(editor);
   const preview = usePreview(editor);
+  const framePickerTrigger = useRef<HTMLButtonElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLElement | null>(null);
   const returnToStage = useRef(false);
@@ -400,6 +402,30 @@ export function SelectionBar(): ReactNode {
   const announce = (message: string, result: ReturnType<Editor["execute"]>): void => {
     if (result.ok) void notifyAfterCommand(editor, notify, result.value, message);
   };
+  const openConnect = () => {
+    if (!target) return;
+    dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+    if (
+      connector.from(target, {
+        confirmed(outcome, from, to) {
+          setSourceId(undefined);
+          const id = editor.view().selection[0];
+          if (id) {
+            setConnection({ id, name: `Connector from ${from} to ${to}` });
+          }
+          void notifyAfterCommand(editor, notify, outcome, `${from} connects to ${to}`);
+        },
+        problem(problem) {
+          onProblem?.(problem);
+        },
+      })
+    )
+      setSourceId(target.id);
+  };
+  const openPose = (): void => {
+    dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
+    setPoseOpen(true);
+  };
   const objects = (count: number): string =>
     `${String(count)} ${count === 1 ? "object" : "objects"}`;
 
@@ -450,6 +476,50 @@ export function SelectionBar(): ReactNode {
       onKeyDownCapture={onKeyDown}
     >
       <style aria-hidden="true">{selectionBarCss}</style>
+      <PaletteCommands
+        entries={[
+          {
+            label: "Move to frame…",
+            available:
+              !!target &&
+              writable &&
+              sections.some(
+                (section) => frameMove(editor, target.id, section.id).availability.available,
+              ),
+            run: () => {
+              framePickerTrigger.current?.click();
+            },
+          },
+          {
+            label: "Fill",
+            available: fillable,
+            run: () => {
+              setFillOpen(true);
+            },
+          },
+          {
+            label: "Position and size…",
+            available: !!target && writable && !!editableNode(scene.nodes, target.id),
+            run: openPose,
+          },
+          {
+            label: "Connect to…",
+            available: writable && connect.available && !!connectAvailable,
+            run: openConnect,
+          },
+          ...(inspector
+            ? [
+                {
+                  label: "Details",
+                  available: true,
+                  run: () => {
+                    inspector.show();
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
       {connectionFocus}
       {nodes.length > 0 && allLocked && (
         <Button
@@ -651,7 +721,12 @@ export function SelectionBar(): ReactNode {
           selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
-            <Button variant="ghost" aria-label="Selection actions" title="Selection actions">
+            <Button
+              ref={framePickerTrigger}
+              variant="ghost"
+              aria-label="Selection actions"
+              title="Selection actions"
+            >
               <Icon icon={Ellipsis} />
             </Button>
           }
@@ -701,26 +776,7 @@ export function SelectionBar(): ReactNode {
             "connect",
             "Connect to…",
             !writable || !connect.available || !connectAvailable,
-            () => {
-              if (!target) return;
-              dialogRoot.current = bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-              if (
-                connector.from(target, {
-                  confirmed(outcome, from, to) {
-                    setSourceId(undefined);
-                    const id = editor.view().selection[0];
-                    if (id) {
-                      setConnection({ id, name: `Connector from ${from} to ${to}` });
-                    }
-                    void notifyAfterCommand(editor, notify, outcome, `${from} connects to ${to}`);
-                  },
-                  problem(problem) {
-                    onProblem?.(problem);
-                  },
-                })
-              )
-                setSourceId(target.id);
-            },
+            openConnect,
             !writable
               ? "Session is read-only"
               : !connect.available
@@ -748,11 +804,7 @@ export function SelectionBar(): ReactNode {
               "pose",
               "Position and size…",
               !writable || !editableNode(scene.nodes, target.id),
-              () => {
-                dialogRoot.current =
-                  bar.current?.closest<HTMLElement>("[data-blanco-board]") ?? null;
-                setPoseOpen(true);
-              },
+              openPose,
             )}
           {menuItem(
             "lock",

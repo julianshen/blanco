@@ -56,7 +56,7 @@ export interface HandleLayout {
   readonly at: Point;
 }
 
-const MIN_SIZE = 16;
+export const MIN_RESIZE_SIZE = 16;
 
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
@@ -295,7 +295,7 @@ export function resizePose(
   pointerParent: Point,
   options: { readonly shift: boolean; readonly min?: number },
 ): Pose {
-  const min = options.min ?? MIN_SIZE;
+  const min = options.min ?? MIN_RESIZE_SIZE;
   const cos = Math.cos(start.r);
   const sin = Math.sin(start.r);
   const ex = { x: cos, y: sin };

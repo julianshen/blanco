@@ -194,3 +194,27 @@ features:
     aliases: ["spacing", "reorder row", "reorder column"]
     route: /
     expect: X-13. Desktop siblings sharing a perpendicular band use one gesture to space or reorder.
+
+  - id: board.command-palette
+    name: Command palette
+    aliases: ["find command", "Ctrl+K"]
+    route: /
+    expect: X-02. Run an available command or pass the query to board search.
+
+  - id: canvas.context-menu
+    name: Canvas context menu
+    aliases: ["right click", "Shift+F10"]
+    route: /
+    expect: X-14. The selection or empty canvas determines the available actions.
+
+  - id: canvas.spatial-keys
+    name: Directional keyboard selection
+    aliases: ["nearest object", "enter frame"]
+    route: /
+    expect: X-05. Modified arrows navigate siblings and enter or leave a group or frame.
+
+  - id: canvas.layer-size-keys
+    name: Layer and size shortcuts
+    aliases: ["bring forward", "grow selection"]
+    route: /
+    expect: X-06. Modified brackets change stacking and modified punctuation resizes the selection.

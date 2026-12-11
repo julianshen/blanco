@@ -1,6 +1,6 @@
 import { color, shadow, size } from "@blanco/theme";
 import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
-import { activeShortcut, BOARD_KEYMAP } from "./board-shortcuts";
+import { activeShortcut, BOARD_KEYMAP, commentKey } from "./board-shortcuts";
 import { tools, type Action } from "./chrome-actions";
 import { Button } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
@@ -20,7 +20,7 @@ export function boardShortcutRows(
   return [
     ...BOARD_KEYMAP.map((entry) => [entry.label, entry.key] as const),
     ...actions,
-    ...(comments ? ([["Comment", "M"]] as const) : []),
+    ...(comments ? ([["Comment", commentKey]] as const) : []),
   ];
 }
 

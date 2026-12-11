@@ -1,6 +1,6 @@
 import { exportPng, exportSvg, pngSizeInfo, readSvgImages, type SvgExport } from "@blanco/export";
 import { ROLES, sectionDisplayTitle } from "@blanco/model";
-import type { Scene } from "@blanco/model";
+import type { Problem, Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
 import { Button, Dialog, DialogTitle, Switch, useEditor, useSelection } from "@blanco/react";
@@ -58,6 +58,77 @@ export function canExportBoardPicture(source: Session): boolean {
   );
 }
 
+function clipboardAllowed(source: Session): boolean {
+  const policy = source.exportPolicy?.clipboard;
+  return (
+    policy === undefined ||
+    (policy !== "none" && ROLES.indexOf(source.role) <= ROLES.indexOf(policy))
+  );
+}
+export function selectionPictures(
+  source: Session,
+  open: () => void,
+):
+  | {
+      export: () => void;
+      copy: ((editor: ReturnType<typeof useEditor>) => Promise<Problem | undefined>) | undefined;
+    }
+  | undefined {
+  if (!canExportBoardPicture(source)) return undefined;
+  return {
+    export: open,
+    copy: clipboardAllowed(source)
+      ? async (editor: ReturnType<typeof useEditor>): Promise<Problem | undefined> => {
+          const permitted = () => canExportBoardPicture(source) && clipboardAllowed(source);
+          const denied: Problem = {
+            code: "RULE_VIOLATION",
+            message: "Export is turned off for this board.",
+            requestId: "export",
+            retryable: false,
+          };
+          if (!permitted()) return denied;
+          const scene = pictureScene(source.snapshot().scene),
+            ids = [...editor.view().selection];
+          const imageSources = await readSvgImages(scene, (id) =>
+            source.assets.read(id, "original"),
+          );
+          const svg = exportSvg({
+            fallback: "placeholder",
+            scene,
+            scope: { kind: "selection", ids },
+            shape: (type) => editor.shape(type),
+            imageSources,
+            ...(source.creatorName ? { creatorName: source.creatorName } : {}),
+          });
+          if (!svg.ok) return svg.problem;
+          const png = await exportPng({ ...svg.value, scale: 1 });
+          if (!png.ok) return png.problem;
+          if (!permitted()) return denied;
+          if (typeof ClipboardItem === "undefined" || typeof navigator.clipboard === "undefined")
+            return {
+              code: "UNAVAILABLE",
+              message: "Image clipboard is unavailable.",
+              requestId: "clipboard",
+              retryable: false,
+            };
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ "image/png": png.value })]);
+            return undefined;
+          } catch (error) {
+            return {
+              code:
+                error instanceof DOMException && error.name === "NotAllowedError"
+                  ? "PERMISSION_DENIED"
+                  : "UNAVAILABLE",
+              requestId: "clipboard",
+              retryable: true,
+              message: "Could not copy the selection as PNG.",
+            };
+          }
+        }
+      : undefined,
+  };
+}
 type Format = "PNG" | "SVG" | "Editable file (.blanco)";
 type Scope = "Whole board" | "Section" | "Selection";
 
@@ -109,12 +180,14 @@ export function useExportPreferences(): RefObject<ExportPreferences> {
 
 export function ExportDialog({
   preferences,
+  initialSelection = false,
   source,
   title,
   container,
   close,
   restoreFocus,
 }: {
+  readonly initialSelection?: boolean;
   readonly preferences: RefObject<ExportPreferences>;
   readonly source: Session;
   readonly title?: string | undefined;
@@ -142,7 +215,7 @@ export function ExportDialog({
     sections.find((n) => n.id === sectionId) ??
     sections.find((n) => selected.includes(n.id)) ??
     sections[0];
-  const [scope, setScope] = useState<Scope>("Whole board");
+  const [scope, setScope] = useState<Scope>(initialSelection ? "Selection" : "Whole board");
   const [format, setFormat] = useState<Format>("PNG");
   const native = format === "Editable file (.blanco)";
   const [grid, setGrid] = useState(false);
@@ -243,16 +316,9 @@ export function ExportDialog({
     gridMode,
   ]);
   const mime = format === "SVG" ? "image/svg+xml" : "image/png";
-  const clipboardAllowed = (): boolean => {
-    const policy = source.exportPolicy?.clipboard;
-    return (
-      policy === undefined ||
-      (policy !== "none" && ROLES.indexOf(source.role) <= ROLES.indexOf(policy))
-    );
-  };
   const canCopy =
     !native &&
-    clipboardAllowed() &&
+    clipboardAllowed(source) &&
     "clipboard" in navigator &&
     typeof navigator.clipboard.write === "function" &&
     typeof ClipboardItem !== "undefined" &&
@@ -279,7 +345,7 @@ export function ExportDialog({
           return;
         }
       } else {
-        if (!canExportBoardPicture(source) || (action === "copy" && !clipboardAllowed())) {
+        if (!canExportBoardPicture(source) || (action === "copy" && !clipboardAllowed(source))) {
           setNotice("Export is turned off for this board.");
           return;
         }
@@ -300,7 +366,7 @@ export function ExportDialog({
           blob = png.value;
         }
         if (!live.current) return;
-        if (!canExportBoardPicture(source) || (action === "copy" && !clipboardAllowed())) {
+        if (!canExportBoardPicture(source) || (action === "copy" && !clipboardAllowed(source))) {
           setNotice("Export is turned off for this board.");
           return;
         }
@@ -561,7 +627,7 @@ export function ExportDialog({
         )}
         {!native && !canCopy && (
           <span>
-            {clipboardAllowed()
+            {clipboardAllowed(source)
               ? "Clipboard unavailable. Download the file instead."
               : "Copy is turned off for this board."}
           </span>

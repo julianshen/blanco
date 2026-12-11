@@ -21,7 +21,7 @@ export function Menu({
   readonly children: ReactNode;
   readonly buttonGroup?: boolean;
   readonly selectionBounds?: readonly Area[];
-  readonly placement?: "rail" | "header" | "dock";
+  readonly placement?: "rail" | "header" | "dock" | "pointer";
   readonly within?: string;
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;

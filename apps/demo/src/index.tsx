@@ -26,7 +26,7 @@ import {
   newBoardRecord,
   type BoardEntry,
 } from "./board-catalog";
-import { useExportPreferences } from "./export-dialog";
+import { selectionPictures, useExportPreferences } from "./export-dialog";
 import { BoardFiles } from "./board-files";
 import { boardIdFromHash, boardLink } from "./board-route";
 import { BoardViews } from "./board-views";
@@ -520,12 +520,15 @@ function Demo({
   const editor = useEditor();
   const [canvasVisible, setCanvasVisible] = useState(true);
   const [title, setTitle] = useState(initialTitle);
-  const [fileAction, setFileAction] = useState<"picture" | "import">();
+  const [fileAction, setFileAction] = useState<"picture" | "import" | "selection">();
   const exportTrigger = useRef<HTMLButtonElement>(null);
   const exportPreferences = useExportPreferences();
   const fileOpener = useRef<HTMLElement | null>(null);
   const moreTrigger = useRef<HTMLButtonElement>(null);
-  const openFileAction = (action: "picture" | "import", trigger = moreTrigger.current): void => {
+  const openFileAction = (
+    action: "picture" | "import" | "selection",
+    trigger = moreTrigger.current,
+  ): void => {
     fileOpener.current = trigger;
     setFileAction(action);
   };
@@ -573,6 +576,9 @@ function Demo({
           if (result.ok) setTitle(name);
           return result;
         }}
+        selectionPicture={selectionPictures(source, () => {
+          openFileAction("selection");
+        })}
         moreEntries={[
           {
             label: "Export PNG or SVG",
