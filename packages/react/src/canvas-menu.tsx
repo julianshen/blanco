@@ -63,7 +63,7 @@ export function CanvasMenu({
     <Menu
       label="Canvas actions"
       open
-      placement="header"
+      placement="pointer"
       onOpenChange={(open) => {
         if (!open) close();
       }}

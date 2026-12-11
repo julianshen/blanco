@@ -427,3 +427,127 @@ test("X-05: plain Tab orders ink by its document box", async ({ page }) => {
     );
   }
 });
+
+test("X-02: arrows choose a palette row and a synonym row is clickable", async ({ page }) => {
+  await blank(page);
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.press("Control+k");
+  const box = page.getByRole("combobox");
+  await box.fill("post it");
+  const sticky = page.getByRole("option", { name: /Sticky note/ });
+  await expect(sticky).toHaveAttribute("aria-selected", "true");
+  await box.press("ArrowDown");
+  await expect(page.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
+  await box.press("ArrowUp");
+  await expect(sticky).toHaveAttribute("aria-selected", "true");
+  await box.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Sticky note", exact: true }).first(),
+  ).toHaveAttribute("aria-pressed", "true");
+  await stage.press("Escape");
+  await stage.press("Control+k");
+  await box.fill("post it");
+  await sticky.click();
+  await expect(
+    page.getByRole("button", { name: "Sticky note", exact: true }).first(),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+test("X-14: Menu key opens the selection menu and a corner menu fits the viewport", async ({
+  page,
+}) => {
+  await blank(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.rect",
+      exact: true,
+      pose: { x: 360, y: 300 },
+    });
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.press("ContextMenu");
+  const menu = page.getByRole("menu", { name: "Canvas actions" });
+  await expect(menu.getByRole("menuitem", { name: /Duplicate/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const bounds = await stage.boundingBox();
+  if (!bounds) throw Error("Missing canvas");
+  await page.mouse.click(bounds.x + bounds.width - 4, bounds.y + bounds.height - 4, {
+    button: "right",
+  });
+  await expect(menu.getByRole("menuitem", { name: /Fit board/ })).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await menu.boundingBox();
+      return (
+        !!box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1440 && box.y + box.height <= 900
+      );
+    })
+    .toBe(true);
+});
+test("X-14 X-05 X-06: sticky editor keeps its menu and editing keys", async ({ page }) => {
+  await blank(page);
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    for (const x of [620, 300])
+      b.execute("core.node.create", { type: "core.sticky", exact: true, pose: { x, y: 200 } });
+    return b.selection()[0]!;
+  });
+  const before = await page.evaluate(() => window.__blancoTest!.snapshot().nodes);
+  const box = await projectNode(page, id);
+  await page.mouse.dblclick(box.centerX, box.centerY);
+  const field = page.getByRole("textbox", { name: "Edit text" });
+  await field.click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Canvas actions" })).toHaveCount(0);
+  await field.press("Control+ArrowRight");
+  await field.press("Meta+BracketRight");
+  await expect(field).toBeFocused();
+  expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  expect(await page.evaluate(() => window.__blancoTest!.snapshot().nodes)).toEqual(before);
+});
+test("X-05 X-06: reveal the offscreen neighbour, grow its text box and preserve its font", async ({
+  page,
+}) => {
+  await blank(page);
+  const ids = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.rect",
+      exact: true,
+      pose: { x: 300, y: 250, w: 120, h: 80, r: 0 },
+    });
+    const left = b.selection()[0]!;
+    b.execute("core.node.create", {
+      type: "core.text",
+      exact: true,
+      texts: { body: "Font probe" },
+      pose: { x: 2600, y: 250, w: 120, h: 80, r: 0 },
+    });
+    const right = b.selection()[0]!;
+    b.execute("core.select.set", { ids: [left] });
+    return [left, right] as const;
+  });
+  const stage = page.locator("[data-blanco-stage]");
+  const right = ids[1];
+  expect((await projectNode(page, right)).centerX).toBeGreaterThan(1440);
+  await stage.press("Meta+ArrowRight");
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([right]);
+  await expect.poll(async () => (await projectNode(page, right)).centerX).toBeLessThan(1440);
+  const paintedFont = () =>
+    page.evaluate(() => {
+      const { Konva } = window as Window & {
+        Konva?: { stages: { find(selector: string): { text(): string; fontSize(): number }[] }[] };
+      };
+      return Konva?.stages
+        .flatMap((stage) => stage.find("Text"))
+        .find((label) => label.text() === "Font probe")
+        ?.fontSize();
+    });
+  await expect.poll(paintedFont).toBeGreaterThan(0);
+  const font = await paintedFont();
+  await page.keyboard.press("Meta+Shift+Period");
+  await expect
+    .poll(() =>
+      page.evaluate((id) => window.__blancoTest!.snapshot().nodes.find((n) => n.id === id), right),
+    )
+    .toMatchObject({ pose: { w: 132 }, texts: { body: "Font probe" } });
+  await expect.poll(paintedFont).toBe(font);
+});

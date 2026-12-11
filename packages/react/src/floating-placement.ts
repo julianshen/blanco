@@ -324,7 +324,7 @@ export function useSelectionPlacement(
 export function useMenuPlacement(
   anchor: HTMLElement | null,
   element: HTMLElement | null,
-  placement: "header" | "dock" | "rail",
+  placement: "header" | "dock" | "rail" | "pointer",
   selection: readonly Area[] = noAreas,
 ): { style: CSSProperties; sheet: boolean } | undefined {
   const [layout, setLayout] = useState<{ style: CSSProperties; sheet: boolean }>();
@@ -354,16 +354,22 @@ export function useMenuPlacement(
 
         const width = Math.min(element.offsetWidth, v.width - inset * 2);
         const height = element.scrollHeight + element.offsetHeight - element.clientHeight;
-        const result = anchoredPlace(
-          v,
-          around,
-          width,
-          height,
-          walls,
-          orders[placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"],
-          true,
-          { x, y: around.y, width: right - x, height: around.height },
-        );
+        const pointPlacement =
+          placement === "pointer"
+            ? freePlace(v, { x: a.x, y: a.y, width, height }, walls)
+            : undefined;
+        const result = pointPlacement
+          ? { ...pointPlacement, height }
+          : anchoredPlace(
+              v,
+              around,
+              width,
+              height,
+              walls,
+              orders[placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"],
+              true,
+              { x, y: around.y, width: right - x, height: around.height },
+            );
         const parentBox = element.offsetParent?.getBoundingClientRect() ?? v;
         const style: CSSProperties = {
           position: "absolute",
