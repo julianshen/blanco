@@ -110,13 +110,16 @@ test("X-01: resize snaps only the dragged edge and Shift nudge stops at a crosse
 });
 test("X-01: a middle object snaps to two equal gaps", async ({ page }, info) => {
   await blank(page);
-  await rect(page, 220, 420);
+  const left = await projectNode(page, await rect(page, 220, 420));
   await rect(page, 540, 420);
   const mid = await rect(page, 360, 565);
   const b = await projectNode(page, mid);
   await page.mouse.move(b.centerX, b.centerY);
   await page.mouse.down();
   await page.mouse.move(b.centerX + 17, b.centerY - 145, { steps: 5 });
+  for (const offset of [100, 260]) {
+    await expect.poll(() => lineAlpha(page, left.x + offset, left.centerY)).toBeGreaterThan(0);
+  }
   await page.screenshot({ path: info.outputPath("equal-gaps.png") });
   await page.mouse.up();
   await expect.poll(() => pose(page, mid)).toMatchObject({ x: 380, y: 420 });
@@ -202,8 +205,10 @@ test("X-11: Tab and Enter add beyond an occupied spot", async ({ page }) => {
     i < 5 &&
     !(await right.evaluateAll((els) => els.includes(document.activeElement as HTMLElement)));
     i++
-  )
+  ) {
     await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  }
   await expect(right).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
@@ -269,8 +274,13 @@ for (const occupied of [false, true]) {
       await input.press("Enter");
       await input.press("A");
       await expect(input).toHaveValue("First\nA");
+      const notes = () =>
+        page.evaluate(() =>
+          window.__blancoTest!.snapshot().nodes.filter((n) => n.type === "core.sticky"),
+        );
       await input.dispatchEvent("compositionstart");
       await input.press("ControlOrMeta+Enter");
+      expect(await notes()).toHaveLength(1);
       await expect(input).toBeFocused();
       await input.evaluate((el) =>
         el.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" })),
@@ -279,10 +289,6 @@ for (const occupied of [false, true]) {
       await expect(input).toBeFocused();
       await expect(input).toHaveValue("");
       await page.screenshot({ path: info.outputPath("next-sticky.png") });
-      const notes = () =>
-        page.evaluate(() =>
-          window.__blancoTest!.snapshot().nodes.filter((n) => n.type === "core.sticky"),
-        );
       const [source, added] = await notes();
       if (!source || !added) throw Error("Missing adjacent sticky");
       expect(source.texts["body"]).toBe("First\nA");
