@@ -100,6 +100,14 @@ test("X-04: a single highlighter loop blends with the sticky once and exports to
   await stage.press("Shift+d");
   const group = page.getByRole("group", { name: "Highlighter colour" });
   await group.getByRole("button", { name: "Blue" }).click();
+  const toolBox = await page
+    .getByRole("button", { name: "Highlighter", exact: true })
+    .boundingBox();
+  const groupBox = await group.boundingBox();
+  if (!toolBox || !groupBox) throw Error("Missing marker tools");
+  expect(Math.abs(toolBox.y + toolBox.height / 2 - groupBox.y - groupBox.height / 2)).toBeLessThan(
+    1,
+  );
   const id = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.id);
   const b = await projectNode(page, id);
   const x = b.centerX,
@@ -139,17 +147,38 @@ test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in o
 }, info) => {
   await blank(page);
   const stage = page.locator("[data-blanco-stage]");
+  await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 400, y: 320, w: 100, h: 70 },
+      exact: true,
+    });
+    b.execute("core.node.create", {
+      type: "core.freehand",
+      pose: { x: 350, y: 335 },
+      props: { points: [0, 0, 200, 0], width: 4, stroke: "pen.green" },
+      exact: true,
+    });
+    b.execute("core.lock.set", { ids: [...b.selection()], locked: true });
+  });
+  const protectedIds = await page.evaluate(() =>
+    window.__blancoTest!.snapshot().nodes.map((n) => n.id),
+  );
   await stage.press("d");
   await line(page, 350, 300, 550, 300);
   await stage.press("Shift+d");
   await line(page, 350, 380, 550, 380);
   const ids = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.id));
-  await expect.poll(ids).toHaveLength(2);
+  await expect.poll(ids).toHaveLength(4);
   const original = await ids();
   await stage.press("e");
   await page.mouse.move(425, 260);
   await page.mouse.down();
   await page.mouse.move(425, 420, { steps: 10 });
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.fadedInk?.length))
+    .toBe(2);
   await page.screenshot({ path: info.outputPath("eraser-preview.png") });
   expect(await ids()).toEqual(original);
   await page.keyboard.press("Escape");
@@ -157,13 +186,15 @@ test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in o
   expect(await ids()).toEqual(original);
   await stage.press("e");
   await line(page, 425, 260, 425, 420);
-  await expect.poll(ids).toHaveLength(0);
+  await expect.poll(ids).toEqual(protectedIds);
   await stage.press("Control+z");
   await expect.poll(ids).toEqual(expect.arrayContaining(original));
   await stage.press("v");
   await page.mouse.click(460, 300);
   await page.keyboard.press("Delete");
-  await expect.poll(ids).toEqual([original[1]]);
+  await expect
+    .poll(async () => (await ids()).sort())
+    .toEqual(original.filter((id) => id !== original[2]).sort());
 });
 test.describe("phone eraser", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -181,4 +212,80 @@ test.describe("phone eraser", () => {
     await page.touchscreen.tap(180, 280);
     await expect.poll(count).toBe(0);
   });
+});
+test("X-15: placement colours remember chip and inspector choices, while quick-add copies its source", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const stage = page.locator("[data-blanco-stage]");
+  const arm = () => stage.press("n");
+  const radio = (name: string) =>
+    page
+      .getByRole("radiogroup", { name: "Placement colour" })
+      .getByRole("radio", { name, exact: true });
+  await arm();
+  await expect(radio("Yellow")).toBeChecked();
+  await radio("Pink").click();
+  await page.screenshot({ path: info.outputPath("sticky-colours.png") });
+  await page.mouse.click(420, 340);
+  const nodes = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes);
+  await expect.poll(async () => (await nodes())[0]?.props["color"]).toBe("pink");
+  await arm();
+  await expect(radio("Pink")).toBeChecked();
+  await stage.press("Escape");
+  await page.mouse.click(420, 340);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await inspector.getByRole("button", { name: "Green", exact: true }).click();
+  await arm();
+  await expect(radio("Green")).toBeChecked();
+  await radio("Pink").click();
+  await stage.press("Escape");
+  await page.mouse.click(420, 340);
+  await page.getByRole("button", { name: /Add sticky.*to the right/i }).click();
+  await expect
+    .poll(async () => (await nodes()).map((n) => n.props["color"]))
+    .toEqual(["green", "green"]);
+});
+test.describe("phone placement", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  test("X-15: phone places a pink sticky with touch-sized colour chips", async ({ page }, info) => {
+    await blank(page);
+    await page.getByRole("button", { name: "Sticky", exact: true }).tap();
+    const chip = page.getByRole("radio", { name: "Pink", exact: true });
+    await chip.tap();
+    await expect(chip).toBeChecked();
+    const bounds = await chip.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(size["target.min"]);
+    expect(bounds?.height).toBeGreaterThanOrEqual(size["target.min"]);
+    const hint = await page.getByRole("region", { name: "Placement options" }).boundingBox();
+    const fit = await page.getByRole("button", { name: "Fit", exact: true }).boundingBox();
+    if (!hint || !fit) throw Error("Missing placement or Fit controls");
+    expect(hint.x + hint.width).toBeLessThanOrEqual(fit.x);
+    await page.screenshot({ path: info.outputPath("phone-placement.png") });
+    await page.touchscreen.tap(200, 260);
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]?.props["color"]))
+      .toBe("pink");
+  });
+});
+test("X-15: shape drag and quick keyboard placement use the selected fill", async ({ page }) => {
+  await blank(page);
+  const stage = page.locator("[data-blanco-stage]");
+  const pink = page.getByRole("radio", { name: "Pink", exact: true });
+  await stage.press("r");
+  await pink.click();
+  await pink.press("ArrowRight");
+  const selected = page.getByRole("radio", { checked: true });
+  const name = await selected.getAttribute("aria-label");
+  expect(name).toBeTruthy();
+  await line(page, 510, 350, 650, 440);
+  await stage.press("r");
+  await expect(page.getByRole("radio", { name: name!, exact: true })).toBeChecked();
+  await stage.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.props["fill"])),
+    )
+    .toEqual(Array(2).fill("sticky." + name!.toLowerCase()));
 });

@@ -37,6 +37,7 @@ import {
 import type { Session } from "@blanco/session";
 import { BoardRoot } from "./board-chrome";
 import { chromeTools } from "./chrome-actions";
+import { createPlacementColours, type PlacementColours } from "./placement-colours";
 import { createPenPreferences, type PenPreferences } from "./pen-options";
 import {
   createKeepPlacingStore,
@@ -72,6 +73,7 @@ interface BoardContextValue {
   readonly role: Role;
   readonly clearTextFocus: () => void;
   readonly phone: PhoneInteraction;
+  readonly placementColours: PlacementColours;
   readonly penPreferences: PenPreferences;
   readonly keepPlacing: KeepPlacingStore;
   readonly placeNode: (
@@ -176,6 +178,7 @@ interface Instance {
   stopGrid?: Cleanup;
   attribution: ChangeAttributionStore;
   phone: PhoneInteraction;
+  placementColours: PlacementColours;
   penPreferences: PenPreferences;
   keepPlacing: KeepPlacingStore;
   subscribeProblem: (listener: (problem: Problem) => void) => () => void;
@@ -215,6 +218,9 @@ function createInstance(
     undefined,
     "blanco.pen:" + (gridPreferences?.personalKey ?? session.boardId),
   );
+  const placementColours = createPlacementColours(
+    "blanco.placement-colours:" + (gridPreferences?.personalKey ?? session.boardId),
+  );
   const keepPlacing = createKeepPlacingStore();
   const problemListeners = new Set<(problem: Problem) => void>();
   const reportProblem = (problem: Problem): void => {
@@ -225,6 +231,7 @@ function createInstance(
     writable,
     penPreferences.read,
     keepPlacing.read,
+    placementColours.props,
   );
   const connector = createConnectorGesture(() => editor, selectTool);
   let newAutoText: Id | null = null;
@@ -259,6 +266,7 @@ function createInstance(
       {
         type,
         pose: localPose,
+        props: placementColours.props(type),
         placement: source === "keyboard" ? "free" : "point",
         ...(source !== "keyboard" ? { exact: true } : {}),
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
@@ -304,6 +312,7 @@ function createInstance(
       editor.execute(EDIT_TEXT_ID, id, "host");
     },
     {
+      placementProps: placementColours.props,
       placeNode: (type, pose, dragged) => {
         placeNode(type, pose, dragged, "toolbar");
       },
@@ -363,6 +372,7 @@ function createInstance(
     attribution: createChangeAttributionStore(editor),
     phone,
     penPreferences,
+    placementColours,
     keepPlacing,
     subscribeProblem: (listener) => {
       problemListeners.add(listener);
@@ -510,6 +520,7 @@ export function BoardProvider(
             attribution: active.attribution,
             phone: active.phone,
             penPreferences: active.penPreferences,
+            placementColours: active.placementColours,
             keepPlacing: active.keepPlacing,
             subscribeProblem: active.subscribeProblem,
             placeNode: active.placeNode,

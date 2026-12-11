@@ -1,3 +1,4 @@
+import { PlacementChips } from "./color-picker";
 import { PaletteCommands, PaletteContext } from "./command-palette";
 import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
@@ -1194,6 +1195,7 @@ function PhoneTools({
           </div>
           {(state.mode === "sticky" || (state.mode === "place" && state.placeType)) && (
             <div className="blanco-phone-tool-hint" role="region" aria-label="Placement options">
+              <PlacementChips type={state.placeType ?? "core.sticky"} />
               <span role="status">
                 {PLACE_HINTS[state.placeType ?? "core.sticky"] ?? "Tap to place"}
               </span>

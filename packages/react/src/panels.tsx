@@ -711,6 +711,7 @@ function ColorField({
 }) {
   const [error, setError] = useState<string | null>(null);
   const deleted = deletedLabel !== undefined;
+  const { placementColours } = useBoardContext();
   const pattern = propKey === "fill" && closedShape(node);
   if (!writable && !deleted)
     return (
@@ -760,6 +761,8 @@ function ColorField({
             setError(problemMessage(result.problem));
             return;
           }
+          if (field === "color" || field === "fill")
+            placementColours.set(field === "color" ? "sticky" : "shape", choice);
           setError(null);
           void result.value.receipt?.settled.then((settled) => {
             if (!settled.ok) setError(problemMessage(settled.problem));
@@ -888,7 +891,7 @@ function SelectionInspector({
   canWrite: boolean;
   close: (() => void) | undefined;
 }): ReactNode {
-  const { onProblem } = useBoardContext();
+  const { onProblem, placementColours } = useBoardContext();
   const mobile = usePhoneLayout();
   const ids = new Set(selection);
   const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
@@ -1008,6 +1011,8 @@ function SelectionInspector({
                   })),
                   { description: "Change selection properties" },
                 );
+                if (result.ok && (prop === "color" || prop === "fill"))
+                  placementColours.set(prop === "color" ? "sticky" : "shape", value);
                 if (!result.ok) onProblem?.(result.problem);
                 else
                   void result.value.settled.then((done) => {

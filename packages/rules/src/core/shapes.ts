@@ -427,7 +427,8 @@ const coreFreehand: ShapeDefinition = {
         ? `M ${String(pts[0])} ${String(pts[1])} L ${String(pts[0])} ${String(pts[1])}`
         : [...inkCurves(pts)]
             .map((curve, index) => {
-              const start = curve[0]!;
+              const start = curve[0];
+              if (!start) return "";
               const op = curve.length === 2 ? "L" : curve.length === 3 ? "Q" : "C";
               return (
                 (index === 0 ? "M " + String(start.x) + " " + String(start.y) : "") +

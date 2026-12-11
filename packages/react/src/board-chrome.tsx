@@ -62,6 +62,7 @@ import {
 } from "@blanco/geometry";
 import { nodeTransform } from "./phone-geometry";
 import { useAvailabilitySnapshot } from "./availability";
+import { PlacementChips } from "./color-picker";
 import { useBoardContext } from "./board-provider";
 import { MarkerOptions, PenPanel } from "./pen-panel";
 import { GridViewMenu } from "./board-grid";
@@ -1847,6 +1848,7 @@ function DesktopToolbar({
       role="region"
       aria-label={armed === "core.sticky" ? "Sticky placement" : "Placement options"}
     >
+      <PlacementChips type={armed} />
       <span role="status">Click or drag to place</span>
       {armed === "core.sticky" && (
         <button

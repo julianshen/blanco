@@ -68,7 +68,7 @@ export function PenPresets({
           aria-label={"Pen: preset " + String(i + 1)}
           aria-pressed={preferences.active() === i}
           title={
-            PEN_WIDTHS.find((w) => w.value === style.width)?.name +
+            (PEN_WIDTHS.find((w) => w.value === style.width)?.name ?? String(style.width)) +
             " · " +
             colorChoice(style.stroke).name
           }

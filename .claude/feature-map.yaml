@@ -233,3 +233,8 @@ features:
     name: Eraser
     route: /
     expect: A drag fades and removes crossed ink in one undo step.
+
+  - id: placement-colour
+    name: Colour before placing
+    route: /
+    expect: Sticky and shape fills are chosen before placement and remembered separately.

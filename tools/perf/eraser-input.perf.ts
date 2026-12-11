@@ -32,7 +32,9 @@ test("X-04: measure 100 processed eraser moves over a 10,000-object board", asyn
               clientY: y,
             }),
           );
-          requestAnimationFrame(() => resolve(performance.now() - start));
+          requestAnimationFrame(() => {
+            resolve(performance.now() - start);
+          });
         }),
       { x: x - 20 + i, y },
     );

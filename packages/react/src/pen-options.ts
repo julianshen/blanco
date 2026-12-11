@@ -19,7 +19,7 @@ export const DEFAULT_PEN_STYLE: PenStyle = {
 
 export interface PenPreferences {
   readonly read: () => PenStyle;
-  marker(): PenStyle;
+  readonly marker: () => PenStyle;
   setMarker(stroke: string): void;
   presets(): readonly PenStyle[];
   active(): number;
@@ -103,7 +103,7 @@ export function createPenPreferences(
       }
     for (const listener of listeners) listener();
   };
-  const read = () => slots[active]!;
+  const read = () => slots[active] ?? initial;
   const edit = (patch: Partial<PenStyle>) => {
     slots = slots.map((s, i) => (i === active ? { ...s, ...patch } : s));
     notify();

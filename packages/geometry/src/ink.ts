@@ -55,9 +55,18 @@ export function* flattenInk(
     right = [b];
   let row = curve;
   while (row.length > 1) {
-    row = row.slice(1).map((p, i) => ({ x: (p.x + row[i]!.x) / 2, y: (p.y + row[i]!.y) / 2 }));
-    left.push(row[0]!);
-    right.unshift(row.at(-1)!);
+    const next: Point[] = [];
+    let prev: Point | undefined;
+    for (const p of row) {
+      if (prev) next.push({ x: (p.x + prev.x) / 2, y: (p.y + prev.y) / 2 });
+      prev = p;
+    }
+    const first = next[0],
+      last = next.at(-1);
+    if (!first || !last) return;
+    left.push(first);
+    right.unshift(last);
+    row = next;
   }
   yield* flattenInk(left, tolerance);
   yield* flattenInk(right, tolerance);
