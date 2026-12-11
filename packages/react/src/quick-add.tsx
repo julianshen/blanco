@@ -112,7 +112,7 @@ export function QuickAddHandles({
             ? b.top - verticalInset
             : dir === "below"
               ? b.bottom + verticalInset + (mobile ? metrics.rotateGap : 0)
-              : (b.top + b.bottom) / 2;
+              : b.top + (b.bottom - b.top) * 0.75;
         // Compare the entire button hit rectangle with each circular transform target.
         if (
           handles.some(
