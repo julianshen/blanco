@@ -71,3 +71,26 @@ All gates ran on `e922e57515a80ba23c7bdbfc2f6e67d954900b47`. The browser suites 
 The eraser benchmark measured 100 pointer moves on the 10,000-object fixture, from dispatch to the next animation frame. The median was **6.6 ms**, p95 was **9.6 ms** and the maximum was **71.7 ms**. The benchmark checked that the preview faded a crossed stroke before release. Command: `node_modules/.bin/playwright test -c tools/perf/playwright.config.ts eraser-input`. [Benchmark log](/tmp/blanco-task150-evidence/perf.log) · [All samples](/tmp/blanco-task150-evidence/erase-timings.json)
 
 All 18 before and after PNGs decoded successfully. The 764 × 744 exported board contains 5,317 opaque pixels at RGB (169, 164, 228), the blue marker composited over the pink sticky. [Exported PNG](/tmp/blanco-task150-evidence/after/highlighter-export.png)
+
+## Review fixes
+
+On release the eraser filters its hits against the current scene and checks every ancestor for a lock. In the regression test, another edit removes one hit and locks the frame containing another. Before the fix the delete command included all three IDs. Afterward it includes only the remaining editable stroke. Command failures and rejected receipts reach the board's problem reporter.
+
+The path tests now cover a diagonal near miss inside the stroke's bounding box and a locked parent. The browser sweep crosses the projected centre of the sticky and the painted line of the locked stroke. Other new assertions check the thick preset's stored width, the blended centre pixel in the downloaded PNG, restoration and corrupt data for both preference stores, and a native round trip that retains both the highlighter flag and an unknown brush property.
+
+The inspector updates placement preferences only for eligible node types. The phone toolbar identifies Highlighter by tool ID.
+
+### Items for the owner
+
+- On phone, the three preset buttons occupy the pen row. The width control moved into the **Pen colour** sheet.
+- The server's `core.freehand` validation accepts extra properties. It validates the recognized fields without enforcing an allowed-key list, so older clients can preserve an unfamiliar property through a native round trip (hard rule 11).
+
+### Review verification
+
+Linux Chromium ran the browser suites with their configured workers and zero retries. Each log starts with the tested SHA. The two commits after `caed2e8` corrected unit-test fixtures: the node-map type and the native fixture's order key. Both retain the same production and browser-test code.
+
+| Command                              | SHA       | Result                                                                                                                                        |
+| ------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITEST_MAX_WORKERS=3 npm run check` | `1ad6bff` | Format, lint and type checks passed. All 1,679 tests in 180 files passed. [Check log](/tmp/blanco-task150-evidence/review/check-verified.log) |
+| `npm run e2e -w apps/demo`           | `caed2e8` | 530 passed in 21.0 minutes. [Default log](/tmp/blanco-task150-evidence/review/default.log)                                                    |
+| `npm run e2e:shared -w apps/demo`    | `1ad6bff` | 35 passed in 6.7 minutes. [Shared log](/tmp/blanco-task150-evidence/review/shared.log)                                                        |
