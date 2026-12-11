@@ -14,3 +14,12 @@ it("X-01: equal gaps need two neighbours on the row and expose both distance mar
   expect(result.x?.lines.map((l) => l.gap)).toEqual([30, 30]);
   expect(alignmentGuides(box(98), [box(50), box(150, 20, 100)], 1).x).toBeUndefined();
 });
+it("X-01: nudges stop at the first crossed guide in either direction, even far from the destination", () => {
+  const options = (x: number) => ({ x: ["min"] as const, travel: { x, y: 0 } });
+  expect(
+    alignmentGuides(box(116), [box(114, 0), box(102, 0), box(100, 0)], 2, options(16)).x?.delta,
+  ).toBe(-14);
+  expect(
+    alignmentGuides(box(84), [box(86, 0), box(98, 0), box(100, 0)], 2, options(-16)).x?.delta,
+  ).toBe(14);
+});

@@ -37,8 +37,8 @@ export function alignmentGuides(
     let distance = Infinity,
       rank = Infinity;
     const consider = (delta: number, priority: number, lines: () => GuideLine[]) => {
-      const d = Math.abs(delta),
-        travel = options.travel?.[axis];
+      const travel = options.travel?.[axis];
+      const d = travel === undefined ? Math.abs(delta) : Math.abs(travel + delta);
       if (
         travel !== undefined &&
         (travel === 0 ||
@@ -47,7 +47,7 @@ export function alignmentGuides(
       )
         return;
       if (
-        d > canvasMetrics.guideThreshold / zoom ||
+        (travel === undefined && d > canvasMetrics.guideThreshold / zoom) ||
         d > distance ||
         (d === distance && priority >= rank)
       )

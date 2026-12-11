@@ -100,7 +100,7 @@ it("X-01: a bounded sibling query overrides the crossed axis and leaves the othe
       "keyboard",
     ).ok,
   ).toBe(true);
-  expect(submitted.at(-1)?.ops[0]).toMatchObject({ pose: { x: 28, y: 16 } });
+  expect(submitted.at(-1)?.ops[0]).toMatchObject({ pose: { x: 18, y: 16 } });
   release();
   editor.dispose();
 });
