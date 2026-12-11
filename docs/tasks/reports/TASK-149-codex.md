@@ -88,3 +88,11 @@ On 2026-12-11 the Linux host ran the following commands with the configured brow
 - `packages/react/src/shortcut-sheet.tsx`
 - `packages/react/src/spatial-navigation.test.ts`
 - `packages/react/src/spatial-navigation.ts`
+
+## Review round 1
+
+The palette input uses the phone touch target or desktop control height. Plugin insert entries have a single owner per layout. Frame names appear in the destination picker only. The object context menu puts image actions after Duplicate and right-aligns shortcut hints. Copy as PNG preserves export errors, reports clipboard refusal, and decodes to a 192 × 192 image for a 160 × 160 sticky with the standard export margin.
+
+The board-chrome availability helper also blocks sticky, shape and section creation when the board is non-writable. Ctrl/Cmd+K respects an open modal. Tab and plain arrows use document centres again, while spatial navigation uses geometry centres. Both orders are cached by editor and scene. The regression cases exercise the Menu key, corner placement, synonym search, text-field isolation, offscreen reveal and painted text size.
+
+Cmd+[ and Cmd+Left can navigate Back on macOS. The browser test sends the Meta chords in Chromium, observes the cancelled keydown at the document, and checks that the current history entry remains active. Native macOS browser dispatch was not exercised.

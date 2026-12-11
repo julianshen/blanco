@@ -552,3 +552,21 @@ test("X-05 X-06: reveal the offscreen neighbour, grow its text box and preserve 
     .toMatchObject({ pose: { w: 132 }, texts: { body: "Font probe" } });
   await expect.poll(paintedFont).toBe(font);
 });
+
+test("X-05 X-06: Chromium cancels browser Back chords on the canvas", async ({ page }) => {
+  await blank(page);
+  const stage = page.locator("[data-blanco-stage]");
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", { type: "core.rect" });
+    history.pushState(history.state, "", "#canvas-keys");
+    document.addEventListener("keydown", (event) => {
+      if (event.metaKey)
+        document.body.dataset["cancelledKey"] = event.code + ":" + String(event.defaultPrevented);
+    });
+  });
+  for (const code of ["ArrowLeft", "BracketLeft"]) {
+    await stage.press("Meta+" + code);
+    await expect(page.locator("body")).toHaveAttribute("data-cancelled-key", code + ":true");
+    await expect(page).toHaveURL(/#canvas-keys$/);
+  }
+});
