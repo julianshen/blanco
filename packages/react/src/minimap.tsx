@@ -69,10 +69,10 @@ const visuallyHidden: CSSProperties = {
   overflow: "hidden",
 };
 function describe(view: Bounds): string {
-  return `Visible area from ${Math.round(view.minX)}, ${Math.round(view.minY)} to ${Math.round(view.maxX)}, ${Math.round(view.maxY)}`;
+  return `Visible area from ${String(Math.round(view.minX))}, ${String(Math.round(view.minY))} to ${String(Math.round(view.maxX))}, ${String(Math.round(view.maxY))}`;
 }
 function subscribePixelRatio(listener: () => void): () => void {
-  const current = () => window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  const current = () => window.matchMedia(`(resolution: ${String(window.devicePixelRatio)}dppx)`);
   let media = current();
   function changed(): void {
     media.removeEventListener("change", changed);
@@ -81,7 +81,9 @@ function subscribePixelRatio(listener: () => void): () => void {
     listener();
   }
   media.addEventListener("change", changed);
-  return () => media.removeEventListener("change", changed);
+  return () => {
+    media.removeEventListener("change", changed);
+  };
 }
 function Overview({
   editor,
@@ -161,12 +163,19 @@ function Overview({
   const desc = useId();
   const [announcement, setAnnouncement] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
   function pan(delta: { dx: number; dy: number }, source: "keyboard" | "toolbar"): void {
     if (!editor.execute("core.view.pan", delta, source).ok) return;
     clearTimeout(timer.current);
     const message = describe(visibleWorld(editor.view().camera, viewport));
-    timer.current = setTimeout(() => setAnnouncement(message), 250);
+    timer.current = setTimeout(() => {
+      setAnnouncement(message);
+    }, 250);
   }
 
   const view = visibleWorld(camera, viewport),
