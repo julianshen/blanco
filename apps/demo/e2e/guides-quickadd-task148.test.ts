@@ -362,11 +362,12 @@ test("X-13: centre dots leave small objects clear and double-click opens the sel
   await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+a");
-  await page.evaluate(() =>
+  await page.evaluate(() => {
     window.__blancoTest!.execute("core.view.set", {
       camera: { zoom: 0.2, offsetX: 250, offsetY: 200 },
-    }),
-  );
+      selection: window.__blancoTest!.selection(),
+    });
+  });
   await expect(dot).toHaveCount(0);
 });
 

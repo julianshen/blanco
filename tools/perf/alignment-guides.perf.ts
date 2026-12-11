@@ -94,7 +94,11 @@ for (const mode of ["100%", "Fit"] as const)
           const board = (window as GuideWindow).__blancoTest;
           if (!board) throw Error("Missing board");
           const frame = () =>
-            new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            new Promise<void>((resolve) =>
+              requestAnimationFrame(() => {
+                resolve();
+              }),
+            );
           await frame();
           const times: number[] = [];
           for (let i = 1; i <= 100; i++) {
@@ -113,7 +117,7 @@ for (const mode of ["100%", "Fit"] as const)
             const preview = board.preview();
             if (!preview || preview === previous || preview.nodes[0]?.id !== start.id)
               throw Error(
-                "Unprocessed move " + i + " expected " + start.id + " saw " + preview?.nodes[0]?.id,
+                `Unprocessed move ${String(i)} expected ${start.id} saw ${preview?.nodes[0]?.id ?? "no node"}`,
               );
             times.push(performance.now() - begin);
           }

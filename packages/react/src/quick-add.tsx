@@ -111,7 +111,7 @@ export function QuickAddHandles({
           dir === "above"
             ? b.top - verticalInset
             : dir === "below"
-              ? b.bottom + verticalInset
+              ? b.bottom + verticalInset + (mobile ? metrics.rotateGap : 0)
               : (b.top + b.bottom) / 2;
         // Compare the entire button hit rectangle with each circular transform target.
         if (
@@ -127,6 +127,7 @@ export function QuickAddHandles({
         return (
           <button
             key={dir}
+            data-blanco-quick-add=""
             type="button"
             aria-label={`Add ${name} ${dir === "left" || dir === "right" ? "to the " : ""}${dir}`}
             style={{
