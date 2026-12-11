@@ -306,11 +306,11 @@ test("Pen: tap leaves a dot, 200-move drag thins points, Thick + colour appear i
   expect(dot?.type).toBe("core.freehand");
   expect(dot?.props["points"]).toEqual([0, 0]);
 
-  // 2. Choose Thick and Accent blue, then draw a 200-move drag
+  // 2. Choose Thick and Blue, then draw a 200-move drag
   const penOptions = page.getByRole("region", { name: "Pen options" });
   await penOptions.getByRole("button", { name: "Pen settings" }).click();
   await penOptions.getByRole("button", { name: "Thick" }).click();
-  await penOptions.getByRole("button", { name: "Accent blue" }).click();
+  await penOptions.getByRole("button", { name: "Blue" }).click();
 
   await page.mouse.move(480, 350);
   await page.mouse.down();
@@ -325,11 +325,11 @@ test("Pen: tap leaves a dot, 200-move drag thins points, Thick + colour appear i
     .toBe(2);
   const stroke = await page.evaluate(() => window.__blancoTest?.snapshot().nodes[1]);
   expect(stroke?.props["width"]).toBe(4);
-  expect(stroke?.props["stroke"]).toBe("accent.blue");
+  expect(stroke?.props["stroke"]).toBe("pen.blue");
   const pts = stroke?.props["points"] as number[];
   expect(pts.length / 2).toBeLessThan(200);
 
   const svg = await exportSvgText(page);
-  expect(svg).toContain('stroke="#b6d8ed"');
+  expect(svg).toContain('stroke="#235cc0"');
   expect(svg).toContain('stroke-width="4"');
 });

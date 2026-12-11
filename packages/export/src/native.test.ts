@@ -208,3 +208,25 @@ it("arch p6: reads ZIP entries using a streamed data descriptor", () => {
   }
   expect(value(readNativeFile(bytes)).scene).toEqual(empty);
 });
+
+it("X-04, hard rule 11: native round-trip retains the marker and unknown freehand properties", () => {
+  const marker = {
+    id: "marker",
+    type: "core.freehand",
+    v: 1,
+    parentId: null,
+    order: "h",
+    pose: { x: 0, y: 0, w: 40, h: 20, r: 0 },
+    assetIds: [],
+    texts: {},
+    props: {
+      points: [0, 0, 40, 20],
+      width: 16,
+      stroke: "marker.blue",
+      highlighter: true,
+      futureBrush: { pressure: [0.4, 0.8] },
+    },
+  };
+  const archive = value(writeNativeFile({ ...empty, nodes: [marker] }, new Map()));
+  expect(value(readNativeFile(archive)).scene.nodes).toEqual([marker]);
+});

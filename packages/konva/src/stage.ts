@@ -289,6 +289,7 @@ export function createStage(
     readonly viewport: { readonly width: number; readonly height: number };
     readonly editing: ReadonlySet<Id>;
     readonly captured: ReadonlySet<Id>;
+    readonly fadedInk: ReadonlySet<Id>;
     readonly previewInScene: ReadonlySet<Id>;
     readonly endpointId: Id | undefined;
     readonly focusBodyId: Id | undefined;
@@ -505,6 +506,7 @@ export function createStage(
       viewport,
       editing,
       captured,
+      fadedInk: new Set(preview?.fadedInk),
       previewInScene,
       endpointId: endpointPreview?.edge.id,
       focusBodyId,
@@ -534,6 +536,7 @@ export function createStage(
       lastShapes.assetGen === nextShapes.assetGen &&
       lastShapes.regGen === nextShapes.regGen &&
       lastShapes.fontGen === nextShapes.fontGen &&
+      sameSet(lastShapes.fadedInk, nextShapes.fadedInk) &&
       sameSet(lastShapes.editing, nextShapes.editing) &&
       sameSet(lastShapes.captured, nextShapes.captured) &&
       sameSet(lastShapes.previewInScene, nextShapes.previewInScene);
@@ -563,6 +566,7 @@ export function createStage(
       if (node) {
         const [a, b, , , x, y] = item.world;
         const group = new Konva.Group({
+          opacity: nextShapes.fadedInk.has(item.id) ? size["eraser.previewOpacity"] : 1,
           x,
           y,
           rotation: (Math.atan2(b, a) * 180) / Math.PI,

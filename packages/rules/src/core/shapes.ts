@@ -1,4 +1,4 @@
-import { distancePointToSegment } from "@blanco/geometry";
+import { controlPoints, inkCurves, distancePointToSegment } from "@blanco/geometry";
 import { canvasMetrics, sectionDisplayTitle, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
@@ -151,58 +151,6 @@ function freehandWidth(node: SceneNode): number {
   return typeof w === "number" && Number.isFinite(w) && w > 0 ? w : 0;
 }
 
-function controlPoints(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  tension: number,
-): readonly [number, number, number, number] {
-  const d01 = Math.hypot(x1 - x0, y1 - y0);
-  const d12 = Math.hypot(x2 - x1, y2 - y1);
-  const sum = d01 + d12;
-  if (sum === 0) return [x1, y1, x1, y1];
-  const fa = (tension * d01) / sum;
-  const fb = (tension * d12) / sum;
-  return [x1 - fa * (x2 - x0), y1 - fa * (y2 - y0), x1 + fb * (x2 - x0), y1 + fb * (y2 - y0)];
-}
-
-/**
- * Konva's open cardinal spline (`tension: 0.35`) as equivalent SVG cubic/quadratic Béziers,
- * so the canvas stroke and the exported vector follow the same curve. [guideline v2 §3.2]
- */
-function cardinalSplinePath(points: readonly number[], tension = canvasMetrics.penTension): string {
-  if (points.length < 4) return "";
-  if (points.length === 4)
-    return `M ${String(points[0])} ${String(points[1])} L ${String(points[2])} ${String(points[3])}`;
-  const expanded: number[] = [];
-  for (let n = 2; n < points.length - 2; n += 2) {
-    const cp = controlPoints(
-      points[n - 2] ?? 0,
-      points[n - 1] ?? 0,
-      points[n] ?? 0,
-      points[n + 1] ?? 0,
-      points[n + 2] ?? 0,
-      points[n + 3] ?? 0,
-      tension,
-    );
-    if (Number.isNaN(cp[0])) continue;
-    expanded.push(cp[0], cp[1], points[n] ?? 0, points[n + 1] ?? 0, cp[2], cp[3]);
-  }
-  if (expanded.length < 6) return "";
-  let d = `M ${String(points[0])} ${String(points[1])} Q ${expanded.slice(0, 4).join(" ")}`;
-  let n = 4;
-  while (n < expanded.length - 2) {
-    d += ` C ${expanded.slice(n, n + 6).join(" ")}`;
-    n += 6;
-  }
-  const tail = expanded.slice(-2);
-  d += ` Q ${tail.join(" ")} ${String(points[points.length - 2])} ${String(points[points.length - 1])}`;
-  return d;
-}
-
 function freehandBounds(node: SceneNode): Pose {
   const raw = node.props["points"];
   if (!Array.isArray(raw) || raw.length < 2 || raw.length % 2 !== 0) {
@@ -212,6 +160,7 @@ function freehandBounds(node: SceneNode): Pose {
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
+  let previous: Point | undefined, before: Point | undefined;
   for (let i = 0; i < raw.length; i += 2) {
     const x: unknown = raw[i];
     const y: unknown = raw[i + 1];
@@ -227,6 +176,23 @@ function freehandBounds(node: SceneNode): Pose {
     if (y < minY) minY = y;
     if (x > maxX) maxX = x;
     if (y > maxY) maxY = y;
+    if (previous && before) {
+      const [ax, ay, bx, by] = controlPoints(
+        before.x,
+        before.y,
+        previous.x,
+        previous.y,
+        x,
+        y,
+        canvasMetrics.penTension,
+      );
+      minX = Math.min(minX, ax, bx);
+      minY = Math.min(minY, ay, by);
+      maxX = Math.max(maxX, ax, bx);
+      maxY = Math.max(maxY, ay, by);
+    }
+    before = previous;
+    previous = { x, y };
   }
   const half = freehandWidth(node) / 2;
   return {
@@ -394,7 +360,9 @@ const coreFreehand: ShapeDefinition = {
   defaults: CORE_SHAPE_DEFAULTS["core.freehand"],
   validate(node) {
     /** [draft] Optional stroke colour token prop on core.freehand. */
-    const issues = checkAllowedKeys(node.props, ["points", "width", "stroke"]);
+    const issues: FieldIssue[] = [];
+    if ("highlighter" in node.props && typeof node.props["highlighter"] !== "boolean")
+      issues.push({ path: ["highlighter"], message: "highlighter must be boolean" });
     if (freehandPoints(node) === null) {
       issues.push({
         path: ["points"],
@@ -409,7 +377,19 @@ const coreFreehand: ShapeDefinition = {
       "stroke" in node.props &&
       node.props["stroke"] !== null &&
       !isCustomColor(node.props["stroke"]) &&
-      !(typeof node.props["stroke"] === "string" && supportedFillTokens.has(node.props["stroke"]))
+      !(
+        typeof node.props["stroke"] === "string" &&
+        (supportedFillTokens.has(node.props["stroke"]) ||
+          [
+            "pen.red",
+            "pen.blue",
+            "pen.green",
+            "marker.yellow",
+            "marker.green",
+            "marker.pink",
+            "marker.blue",
+          ].includes(node.props["stroke"]))
+      )
     ) {
       issues.push({
         path: ["stroke"],
@@ -445,7 +425,23 @@ const coreFreehand: ShapeDefinition = {
     const d =
       pts.length === 2
         ? `M ${String(pts[0])} ${String(pts[1])} L ${String(pts[0])} ${String(pts[1])}`
-        : cardinalSplinePath(pts);
+        : [...inkCurves(pts)]
+            .map((curve, index) => {
+              const start = curve[0];
+              if (!start) return "";
+              const op = curve.length === 2 ? "L" : curve.length === 3 ? "Q" : "C";
+              return (
+                (index === 0 ? "M " + String(start.x) + " " + String(start.y) : "") +
+                " " +
+                op +
+                " " +
+                curve
+                  .slice(1)
+                  .map((p) => String(p.x) + " " + String(p.y))
+                  .join(" ")
+              );
+            })
+            .join("");
     if (d === "") return "";
     return `<path d="${d}" fill="none" stroke-width="${String(freehandWidth(node))}" stroke-linecap="round" stroke-linejoin="round" />`;
   },

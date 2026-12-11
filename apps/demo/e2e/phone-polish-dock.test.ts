@@ -195,7 +195,7 @@ test("R-29 §5: More groups four Create tiles and keeps history beside View cont
   const ordered = [
     text,
     shape,
-    ...["Connector", "Pen", "Hand", "Section"].map((name) =>
+    ...["Connector", "Pen", "Eraser", "Highlighter", "Hand", "Section"].map((name) =>
       create.getByRole("button", { name, exact: true }),
     ),
   ];

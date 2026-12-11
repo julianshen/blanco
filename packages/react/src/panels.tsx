@@ -1,3 +1,4 @@
+import { placementKind } from "./placement-colours";
 import { nextSticky, EDIT_TEXT_ID } from "./canvas-editing";
 import { noColour } from "./colour-picker-styles";
 import { Input } from "./ui/fields";
@@ -711,6 +712,7 @@ function ColorField({
 }) {
   const [error, setError] = useState<string | null>(null);
   const deleted = deletedLabel !== undefined;
+  const { placementColours } = useBoardContext();
   const pattern = propKey === "fill" && closedShape(node);
   if (!writable && !deleted)
     return (
@@ -760,6 +762,9 @@ function ColorField({
             setError(problemMessage(result.problem));
             return;
           }
+          const kind = placementKind(node.type);
+          if ((kind === "sticky" && field === "color") || (kind === "shape" && field === "fill"))
+            placementColours.set(kind, choice);
           setError(null);
           void result.value.receipt?.settled.then((settled) => {
             if (!settled.ok) setError(problemMessage(settled.problem));
@@ -888,7 +893,7 @@ function SelectionInspector({
   canWrite: boolean;
   close: (() => void) | undefined;
 }): ReactNode {
-  const { onProblem } = useBoardContext();
+  const { onProblem, placementColours } = useBoardContext();
   const mobile = usePhoneLayout();
   const ids = new Set(selection);
   const items = [...scene.nodes, ...scene.edges].filter((item) => ids.has(item.id));
@@ -1008,6 +1013,11 @@ function SelectionInspector({
                   })),
                   { description: "Change selection properties" },
                 );
+                if (result.ok && (prop === "color" || prop === "fill")) {
+                  const kind = prop === "color" ? "sticky" : "shape";
+                  if (nodes.some((node) => placementKind(node.type) === kind))
+                    placementColours.set(kind, value);
+                }
                 if (!result.ok) onProblem?.(result.problem);
                 else
                   void result.value.settled.then((done) => {

@@ -286,7 +286,7 @@ export const chromeCss = `
 .blanco-save[data-state="warning"]::before { background: ${color["status.warning"]}; }
 .blanco-save[data-state="error"]::before { background: ${color["status.danger"]}; }
 .blanco-tool { position: relative; }
-.blanco-tool:has([aria-label="Pen options"]) { display: flex; align-items: center; }
+.blanco-tool:has([aria-label="Pen options"], [aria-label="Highlighter colour"]) { display: flex; align-items: center; }
 .blanco-pen-panel {
   position: absolute;
   inset-block-end: calc(100% + var(--blanco-shell-gap));
@@ -312,6 +312,7 @@ export const chromeCss = `
   color: ${color["text.onPrimary"]};
 }
 .blanco-place-hint {
+  width:max-content;
   position: absolute;
   inset-block-end: calc(100% + var(--blanco-shell-gap));
   inset-inline-start: 50%;

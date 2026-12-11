@@ -317,6 +317,32 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "core.freehand"
+              },
+              "v": {
+                "const": 1
+              }
+            },
+            "required": ["type", "v"]
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "highlighter": {
+                    "type": "boolean",
+                    "description": "Translucent highlighter stroke. Absent or false for ordinary ink."
+                  }
+                }
+              }
+            }
+          }
         }
       ],
       "additionalProperties": false,

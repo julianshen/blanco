@@ -1,5 +1,15 @@
+import { useBoardContext } from "./board-provider";
+import { placementKind } from "./placement-colours";
+import { PEN_COLOURS } from "./pen-options";
 import { Check, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useSyncExternalStore,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { JsonValue, SceneNode } from "@blanco/model";
 import { color } from "@blanco/theme";
 import { Icon } from "./ui/button";
@@ -70,10 +80,7 @@ const strokeExtras = [
   { name: "Outline grey", value: "border.strong", sample: color["border.strong"] },
   ...shapeExtras,
 ];
-const penExtras = [
-  { name: "Ink", value: "text.primary", sample: color["text.primary"] },
-  ...shapeExtras,
-];
+const penExtras = PEN_COLOURS.map((entry) => ({ ...entry, sample: color[entry.value] }));
 
 export function colorChoice(value: string | null): { name: string; sample: string } {
   const known =
@@ -163,15 +170,9 @@ export function ColorPicker({
       restoreTrigger.current = false;
     }
   }, [editing]);
-  const palette = kind === "sticky" ? stickyPalette : shapePalette;
+  const palette = kind === "pen" ? penExtras : kind === "sticky" ? stickyPalette : shapePalette;
   const extras =
-    kind === "sticky"
-      ? []
-      : kind === "stroke"
-        ? strokeExtras
-        : kind === "pen"
-          ? penExtras
-          : shapeExtras;
+    kind === "sticky" ? [] : kind === "stroke" ? strokeExtras : kind === "pen" ? [] : shapeExtras;
   const existingSamples = new Set(
     [...palette, ...extras].map((entry) => entry.sample.toLowerCase()),
   );
@@ -225,16 +226,7 @@ export function ColorPicker({
         disabled={disabled}
         onClick={menu ? undefined : choose}
       >
-        <span
-          aria-hidden="true"
-          className="blanco-color-circle"
-          style={{
-            background: value === null ? noColour : sample,
-            color: readableInk(sample === "transparent" ? color["surface.panel"] : sample),
-          }}
-        >
-          {active && <Icon icon={Check} />}
-        </span>
+        <ColourSwatch value={value} sample={sample} active={active} />
       </button>,
       choose,
     );
@@ -371,6 +363,78 @@ export function ColorPicker({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function ColourSwatch({
+  value,
+  sample,
+  active,
+}: {
+  value: string | null;
+  sample: string;
+  active: boolean;
+}): ReactNode {
+  return (
+    <span
+      aria-hidden="true"
+      className="blanco-color-circle"
+      style={{
+        background: value === null ? noColour : sample,
+        color: readableInk(sample === "transparent" ? color["surface.panel"] : sample),
+      }}
+    >
+      {active && <Icon icon={Check} />}
+    </span>
+  );
+}
+export function PlacementChips({ type }: { type: string | null }): ReactNode {
+  const { placementColours } = useBoardContext();
+  const kind = placementKind(type);
+  const selected = useSyncExternalStore(
+    placementColours.subscribe,
+    () => (kind ? placementColours.read(kind) : null),
+    () => null,
+  );
+  if (!kind) return null;
+  const choices: { value: string | null; name: string; sample: string }[] =
+    kind === "sticky"
+      ? [...stickyPalette]
+      : [{ value: null, name: "None", sample: "transparent" }, ...shapePalette, ...shapeExtras];
+  if (typeof selected === "string" && !choices.some((c) => c.value === selected))
+    choices.push({ value: selected, ...colorChoice(selected) });
+  return (
+    <div className="blanco-color-picker blanco-placement-colours">
+      <style>{pickerCss}</style>
+      <div
+        className="blanco-color-grid"
+        role="radiogroup"
+        aria-label="Placement colour"
+        onKeyDown={(e) => {
+          if (!["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight"].includes(e.key)) return;
+          navigateGrid(e, 1);
+          const next = document.activeElement;
+          if (next instanceof HTMLButtonElement && e.currentTarget.contains(next)) next.click();
+        }}
+      >
+        {choices.map(({ value, name, sample }) => (
+          <button
+            key={value ?? "none"}
+            type="button"
+            role="radio"
+            aria-label={name}
+            title={name}
+            aria-checked={value === selected}
+            tabIndex={value === selected ? 0 : -1}
+            onClick={() => {
+              placementColours.set(kind, value);
+            }}
+          >
+            <ColourSwatch value={value} sample={sample} active={value === selected} />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

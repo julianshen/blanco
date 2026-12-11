@@ -17,6 +17,7 @@ export type Theme = Readonly<Record<string, string>>;
 
 /** A host may share its personal board settings across panes of the same board. */
 export interface GridPreferenceStore {
+  readonly personalKey?: string;
   read(): GridPreferences;
   subscribe(listener: () => void): Cleanup;
   set(grid: GridPreferences): void;

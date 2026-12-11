@@ -1,3 +1,4 @@
+import { eraserTool, ERASER } from "./eraser-tool";
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
 import { applyTransform, invertTransform, thinPolyline } from "@blanco/geometry";
@@ -28,6 +29,8 @@ export const BOARD_SHORTCUT_IDS = {
   redo: "core.history.redo",
   connector: CONNECTOR,
   pen: PEN,
+  eraser: ERASER,
+  highlighter: "blanco.chrome.highlighter",
 } as const;
 
 export const tools = {
@@ -37,6 +40,8 @@ export const tools = {
   sticky: { name: "Sticky note", icon: "▤", shortcut: "N" },
   text: { name: "Text", icon: "T", shortcut: "T" },
   connector: { name: "Connector", icon: "↗", shortcut: "C" },
+  eraser: { name: "Eraser", icon: "", shortcut: "E" },
+  highlighter: { name: "Highlighter", icon: "", shortcut: "Shift+D" },
   pen: { name: "Pen", icon: "✎", shortcut: "D" },
   section: { name: "Section", icon: "", shortcut: "F" },
   escape: { name: "Exit current mode", icon: "↪", shortcut: "Esc" },
@@ -88,6 +93,8 @@ export function actionCommand(
     case "pan":
     case "text":
     case "connector":
+    case "eraser":
+    case "highlighter":
     case "pen":
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
     case "escape": {
@@ -120,6 +127,7 @@ export function actionCommand(
 export function penTool(
   execute: Parameters<typeof chromeTools>[0],
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
+  id = PEN,
 ): ToolDefinition {
   let stroke: {
     readonly node: SceneNode;
@@ -144,7 +152,7 @@ export function penTool(
     });
   };
   return {
-    id: PEN,
+    id,
     onPointerDown(context, pointer) {
       const definition = context.shape("core.freehand");
       if (!definition || (pointer.buttons & 1) === 0) return;
@@ -159,6 +167,7 @@ export function penTool(
             points: flatPoints,
             width: style.width,
             stroke: style.stroke,
+            ...(style.highlighter ? { highlighter: true } : {}),
           },
           id: context.newId(),
           type: definition.type,
@@ -193,6 +202,7 @@ export function penTool(
             points: thinned.flatMap((point) => [point.x - x, point.y - y]),
             width: finished.style.width,
             stroke: finished.style.stroke,
+            ...(finished.style.highlighter ? { highlighter: true } : {}),
           },
         },
         "toolbar",
@@ -211,6 +221,8 @@ export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
   connector: ToolDefinition,
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
+  getMarkerStyle?: () => PenStyle,
+  writable: () => boolean = () => true,
 ): Plugin {
   let grabbed: Point | null = null;
   const dragPan = (context: ToolContext, pointer: ToolPointer): void => {
@@ -246,25 +258,27 @@ export function chromeTools(
       optional: [],
     },
     activate(registry) {
-      const first = registry.registerTool(pan);
-      if (!first.ok) return first;
-      const second = registry.registerTool(connector);
-      if (!second.ok) {
-        first.value();
-        return second;
-      }
-      const third = registry.registerTool(penTool(execute, getPenStyle));
-      if (!third.ok) {
-        second.value();
-        first.value();
-        return third;
+      const cleanups: (() => void)[] = [];
+      for (const tool of [
+        eraserTool(execute, writable),
+        pan,
+        connector,
+        penTool(execute, getPenStyle),
+        ...(getMarkerStyle
+          ? [penTool(execute, getMarkerStyle, BOARD_SHORTCUT_IDS.highlighter)]
+          : []),
+      ]) {
+        const result = registry.registerTool(tool);
+        if (!result.ok) {
+          for (const clean of cleanups.reverse()) clean();
+          return result;
+        }
+        cleanups.push(result.value);
       }
       return {
         ok: true,
         value: () => {
-          third.value();
-          second.value();
-          first.value();
+          for (const clean of cleanups) clean();
         },
       };
     },

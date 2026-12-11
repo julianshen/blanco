@@ -16,6 +16,7 @@ export const EDIT_TEXT_ID = "blanco.react.editText";
 /** Host bridge that creates a `core.text` block or places any placeable type. [draft, G-17] */
 export interface TextToolHooks {
   readonly createText?: (pose: Pick<Pose, "x" | "y" | "w" | "h">, autoWidth: boolean) => Id | null;
+  readonly placementProps?: Parameters<typeof createPlaceTool>[4];
   readonly placeNode?: (type: PlaceableType, pose: PlacePose, dragged: boolean) => void;
 }
 
@@ -129,7 +130,9 @@ export function createCanvasEditing(
           }
         };
         const unregisters = PLACEABLE_TYPES.map((type) =>
-          registry.registerTool(createPlaceTool(type, writable, openText, place)),
+          registry.registerTool(
+            createPlaceTool(type, writable, openText, place, hooks?.placementProps),
+          ),
         );
         const failed = unregisters.find((r) => !r.ok);
         if (failed) {

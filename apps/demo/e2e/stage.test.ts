@@ -229,7 +229,17 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
   await openBlank(page);
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   const toolbar = page.getByRole("toolbar", { name: "Board tools" });
-  const names = ["Select", "Sticky note", "Text", "Shapes", "Pen", "Connector", "More"];
+  const names = [
+    "Select",
+    "Sticky note",
+    "Text",
+    "Shapes",
+    "Pen",
+    "Highlighter",
+    "Eraser",
+    "Connector",
+    "More",
+  ];
   const tree = await toolbar.ariaSnapshot();
   for (const name of names) expect(tree).toContain(`button "${name}"`);
   const history = await page.getByRole("toolbar", { name: "History" }).ariaSnapshot();

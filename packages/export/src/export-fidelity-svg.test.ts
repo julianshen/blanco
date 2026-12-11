@@ -275,3 +275,16 @@ it.each(["board", "canvas", "diagram", "object"])(
     expect(result.value.svg).toContain(">" + word.charAt(0) + "</text>");
   },
 );
+
+it("X-04: a highlighter is one translucent group around the exported path", () => {
+  const stroke = makeNode("marker", "core.freehand", {
+    props: { width: 8, points: [0, 0, 40, 0, 10, 20], stroke: "marker.blue", highlighter: true },
+  });
+  const result = exportSvg({
+    scene: makeScene([stroke]),
+    shape: shapeLookup,
+    scope: { kind: "board" },
+    fallback: "placeholder",
+  });
+  expect(result.ok && result.value.svg).toContain('<g opacity="0.4"><polyline');
+});

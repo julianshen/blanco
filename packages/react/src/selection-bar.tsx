@@ -180,7 +180,7 @@ function menuItem(
 }
 
 export function SelectionBar(): ReactNode {
-  const { editor, role, onProblem, connector } = useBoardContext();
+  const { editor, role, onProblem, connector, placementColours } = useBoardContext();
   const notify = useNotify();
   const inspector = useInspectorState();
   const phone = usePhoneLayout();
@@ -380,6 +380,8 @@ export function SelectionBar(): ReactNode {
       onProblem?.(result.problem);
       return;
     }
+    if (field === "color" || field === "fill")
+      placementColours.set(field === "color" ? "sticky" : "shape", value);
     void result.value.settled.then((settled) => {
       if (!settled.ok) onProblem?.(settled.problem);
     });

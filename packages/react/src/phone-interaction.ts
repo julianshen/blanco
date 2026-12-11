@@ -11,6 +11,7 @@ import {
 import {
   UNTITLED_SECTION,
   type Endpoint,
+  type JsonValue,
   type Id,
   type Point,
   type Problem,
@@ -105,6 +106,7 @@ export function createPhoneInteraction(
   canWrite: () => boolean,
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
   isKeepPlacing: () => boolean = () => false,
+  placementProps: (type: string) => Record<string, JsonValue> = () => ({}),
 ): PhoneInteraction {
   let state: PhoneState = {
     mode: "select",
@@ -303,6 +305,7 @@ export function createPhoneInteraction(
         pose: { x: point.x - defaults.w / 2, y: point.y - defaults.h / 2 },
         exact: true,
         placement: "point",
+        props: placementProps(type),
         ...(type === "core.section" ? { texts: { title: UNTITLED_SECTION } } : {}),
       },
       "touch",

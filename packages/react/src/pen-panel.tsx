@@ -6,9 +6,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { size } from "@blanco/theme";
+import { color, size } from "@blanco/theme";
 import { ColorPicker, colorChoice } from "./color-picker";
-import { PEN_WIDTHS, type PenPreferences } from "./pen-options";
+import { markerColours, PEN_WIDTHS, type PenPreferences } from "./pen-options";
 import { Button } from "./ui/button";
 
 export function PenWidthControl({
@@ -51,6 +51,84 @@ export function PenWidthControl({
   );
 }
 
+export function PenPresets({
+  preferences,
+  phone = false,
+}: {
+  readonly preferences: PenPreferences;
+  readonly phone?: boolean;
+}): ReactNode {
+  useSyncExternalStore(preferences.subscribe, preferences.read);
+  return (
+    <div role="group" aria-label="Pen presets" style={{ display: "flex" }}>
+      {preferences.presets().map((style, i) => (
+        <Button
+          key={i}
+          variant="ghost"
+          aria-label={"Pen: preset " + String(i + 1)}
+          aria-pressed={preferences.active() === i}
+          title={
+            (PEN_WIDTHS.find((w) => w.value === style.width)?.name ?? String(style.width)) +
+            " · " +
+            colorChoice(style.stroke).name
+          }
+          style={{
+            minWidth: phone ? size["target.min"] : size["target.desktop"],
+            minHeight: phone ? size["target.min"] : size["target.desktop"],
+          }}
+          onClick={() => {
+            preferences.select(i);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: size.space["4"],
+              height: style.width,
+              background: colorChoice(style.stroke).sample,
+              borderRadius: style.width,
+            }}
+          />
+        </Button>
+      ))}
+    </div>
+  );
+}
+export function MarkerOptions({
+  preferences,
+}: {
+  readonly preferences: PenPreferences;
+}): ReactNode {
+  const style = useSyncExternalStore(preferences.subscribe, preferences.marker);
+  return (
+    <div role="group" aria-label="Highlighter colour" style={{ display: "flex" }}>
+      {markerColours.map((token) => (
+        <Button
+          key={token}
+          variant="ghost"
+          aria-label={token.slice(7, 8).toUpperCase() + token.slice(8)}
+          aria-pressed={token === style.stroke}
+          style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
+          onClick={() => {
+            preferences.setMarker(token);
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              display: "block",
+              width: size.space["4"],
+              height: size.space["4"],
+              background: color[token],
+              borderRadius: size.radius.sm,
+            }}
+          />
+        </Button>
+      ))}
+    </div>
+  );
+}
 export function PenPanel({ preferences }: { readonly preferences: PenPreferences }): ReactNode {
   const style = useSyncExternalStore(
     useCallback((listener) => preferences.subscribe(listener), [preferences]),
@@ -77,6 +155,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
   const colour = colorChoice(style.stroke);
   return (
     <div
+      style={{ display: "flex", alignItems: "center" }}
       ref={root}
       role="region"
       aria-label="Pen options"
@@ -88,6 +167,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
         }
       }}
     >
+      <PenPresets preferences={preferences} />
       <Button
         ref={trigger}
         variant="ghost"

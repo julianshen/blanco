@@ -1,3 +1,4 @@
+import { PlacementChips } from "./color-picker";
 import { PaletteCommands, PaletteContext } from "./command-palette";
 import { flushSync } from "react-dom";
 import { nudgeStep } from "@blanco/geometry";
@@ -21,6 +22,8 @@ import {
   Maximize,
   MessageCircle,
   MousePointer2,
+  Eraser,
+  Highlighter,
   PenLine,
   Puzzle,
   Redo2,
@@ -56,7 +59,7 @@ import {
 import { useAvailabilitySnapshot } from "./availability";
 import { useBoardContext } from "./board-provider";
 import { ColorPicker, colorChoice } from "./color-picker";
-import { PenWidthControl } from "./pen-panel";
+import { MarkerOptions, PenPresets, PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
@@ -459,6 +462,24 @@ function PhoneMenuSheet({
                       active={mode === "pen"}
                       onClick={() => {
                         changeMode("pen");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Eraser}
+                      label="Eraser"
+                      reason={writeReason}
+                      onClick={() => {
+                        phone.activatePlugin(BOARD_SHORTCUT_IDS.eraser, "Eraser");
+                        focusBoard();
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Highlighter}
+                      label="Highlighter"
+                      reason={writeReason}
+                      onClick={() => {
+                        phone.activatePlugin(BOARD_SHORTCUT_IDS.highlighter, "Highlighter");
+                        focusBoard();
                       }}
                     />
                     <PhoneToolButton
@@ -975,9 +996,12 @@ function PhoneTools({
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
+          {state.mode === "plugin" && editor.view().tool === BOARD_SHORTCUT_IDS.highlighter && (
+            <MarkerOptions preferences={penPreferences} />
+          )}
           {state.mode === "pen" && (
             <>
-              <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
+              <PenPresets preferences={penPreferences} phone />
               <Button
                 variant="ghost"
                 aria-label="Pen colour"
@@ -1001,6 +1025,7 @@ function PhoneTools({
               </Button>
               {penColorOpen && (
                 <div className="blanco-pen-panel" role="region" aria-label="Pen colour options">
+                  <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"
                     current={penStyle.stroke}
@@ -1170,6 +1195,7 @@ function PhoneTools({
           </div>
           {(state.mode === "sticky" || (state.mode === "place" && state.placeType)) && (
             <div className="blanco-phone-tool-hint" role="region" aria-label="Placement options">
+              <PlacementChips type={state.placeType ?? "core.sticky"} />
               <span role="status">
                 {PLACE_HINTS[state.placeType ?? "core.sticky"] ?? "Tap to place"}
               </span>

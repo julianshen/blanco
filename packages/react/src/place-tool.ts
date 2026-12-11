@@ -1,6 +1,6 @@
 import type { ToolDefinition, ToolPointer } from "@blanco/editor";
 import { snapGridPose } from "@blanco/geometry";
-import type { Id } from "@blanco/model";
+import type { Id, JsonValue } from "@blanco/model";
 
 export const TEXT_TOOL_ID = "blanco.react.text";
 const DRAG_THRESHOLD_PX = 4;
@@ -68,6 +68,7 @@ export function createPlaceTool(
   writable: () => boolean,
   openText: (id: Id) => void,
   place: (type: PlaceableType, pose: PlacePose, dragged: boolean) => void,
+  placementProps?: (type: string) => Record<string, JsonValue>,
 ): ToolDefinition {
   let drag: { start: ToolPointer["world"]; moved: boolean; target: Id | undefined } | null = null;
 
@@ -101,6 +102,7 @@ export function createPlaceTool(
           nodes: [
             {
               ...defaults,
+              props: { ...defaults.props, ...placementProps?.(type) },
               id: "__place_ghost__",
               ...(type === "core.text" ? { texts: { body: "Text" } } : {}),
               type: shape.type,

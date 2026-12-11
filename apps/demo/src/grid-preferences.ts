@@ -49,11 +49,14 @@ export function createSharedGrid(
   } catch {
     // Browsers may deny access to storage.
   }
-  return createBoardGrid(initial, (grid) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(grid));
-    } catch {
-      // The active board still uses the preference for this view.
-    }
-  });
+  return {
+    personalKey: key,
+    ...createBoardGrid(initial, (grid) => {
+      try {
+        localStorage.setItem(key, JSON.stringify(grid));
+      } catch {
+        // The active board still uses the preference for this view.
+      }
+    }),
+  };
 }

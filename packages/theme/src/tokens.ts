@@ -1,6 +1,13 @@
 // Generated from docs/design/tokens.json by tools/design/generate-theme.mjs. Do not edit.
 
 export const color = {
+  "marker.yellow": "#ffcf00",
+  "marker.green": "#55c944",
+  "marker.pink": "#f63b90",
+  "marker.blue": "#298ff0",
+  "pen.red": "#c32d3b",
+  "pen.blue": "#235cc0",
+  "pen.green": "#13764c",
   "text.primary": "#292735",
   "text.secondary": "#676478",
   "text.onPrimary": "#ffffff",
@@ -60,6 +67,10 @@ export const color = {
 } as const;
 
 export const size = {
+  "eraser.radius": 8,
+  "eraser.previewOpacity": 0.25,
+  "marker.widthFactor": 4,
+  "marker.opacity": 0.4,
   space: {
     "1": 4,
     "2": 8,

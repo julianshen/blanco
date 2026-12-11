@@ -218,3 +218,23 @@ features:
     aliases: ["bring forward", "grow selection"]
     route: /
     expect: X-06. Modified brackets change stacking and modified punctuation resizes the selection.
+
+  - id: pen-presets
+    name: Pen presets
+    route: /
+    expect: Three personal width and colour choices on desktop and phone (X-04).
+
+  - id: highlighter
+    name: Highlighter
+    route: /
+    expect: Draw a wide translucent stroke or tap a dot with Shift+D (X-04).
+
+  - id: eraser
+    name: Eraser
+    route: /
+    expect: A drag fades and removes crossed ink in one undo step.
+
+  - id: placement-colour
+    name: Colour before placing
+    route: /
+    expect: Sticky and shape fills are chosen before placement and remembered separately.

@@ -28,6 +28,8 @@ import {
   ListTree,
   MessageCircle,
   Minus,
+  Highlighter,
+  Eraser,
   Pen,
   Plus,
   Search,
@@ -60,8 +62,9 @@ import {
 } from "@blanco/geometry";
 import { nodeTransform } from "./phone-geometry";
 import { useAvailabilitySnapshot } from "./availability";
+import { PlacementChips } from "./color-picker";
 import { useBoardContext } from "./board-provider";
-import { PenPanel } from "./pen-panel";
+import { MarkerOptions, PenPanel } from "./pen-panel";
 import { GridViewMenu } from "./board-grid";
 import { useHostPanelVisible } from "./board-dom";
 import { fitWorkspace, revealWorkspace, usePanelReveal, workspace } from "./workspace-camera";
@@ -159,10 +162,12 @@ function availability(
 ) {
   if (
     !chrome.writable &&
-    ["text", "connector", "pen", "sticky", "shape", "section"].includes(action)
+    ["text", "connector", "pen", "highlighter", "eraser", "sticky", "shape", "section"].includes(
+      action,
+    )
   )
     return { available: false, reason: "Session is read-only" } as const;
-  if (action === "pen") {
+  if (action === "pen" || action === "highlighter") {
     const draw = chrome.editor.availability("core.node.create", { type: "core.freehand" });
     if (!draw.available) return draw;
   }
@@ -208,7 +213,7 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
-  const { keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
+  const { penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -468,6 +473,10 @@ export function BoardRoot({
       run: () => {
         if (action === "fit" || action === "fitSelection")
           fitWorkspace(editor, root.current, action === "fit" ? "board" : "selection");
+        else if (phoneLayout && action === "eraser")
+          phone.activatePlugin(BOARD_SHORTCUT_IDS.eraser, tools.eraser.name);
+        else if (phoneLayout && action === "highlighter")
+          phone.activatePlugin(BOARD_SHORTCUT_IDS.highlighter, tools.highlighter.name);
         else if (
           phoneLayout &&
           ["select", "pan", "sticky", "pen", "connector", "escape"].includes(action)
@@ -518,6 +527,16 @@ export function BoardRoot({
       run: () => {
         if (phoneLayout) phone.armPlace(type);
         else run("shape", "menu", type);
+      },
+    })),
+    ...penPreferences.presets().map((_, i) => ({
+      label: "Pen: preset " + String(i + 1),
+      available:
+        writable && availability({ editor, writable, selectTool }, "pen", "core.rect").available,
+      run: () => {
+        penPreferences.select(i);
+        if (phoneLayout) phone.mode("pen");
+        else run("pen", "menu");
       },
     })),
     ...selectionCommands(editor, writable, reportFailure),
@@ -1659,6 +1678,8 @@ const toolIcons = {
   sticky: StickyNote,
   text: Type,
   pen: Pen,
+  eraser: Eraser,
+  highlighter: Highlighter,
   connector: ArrowUpRight,
   undo: Undo2,
   redo: Redo2,
@@ -1671,7 +1692,16 @@ const shapeIcons = {
 } satisfies Record<ShapeType, Glyph>;
 
 type ToolButtonAction = keyof typeof toolIcons;
-const creationActions = ["select", "sticky", "text", "shape", "pen", "connector"] as const;
+const creationActions = [
+  "select",
+  "sticky",
+  "text",
+  "shape",
+  "pen",
+  "highlighter",
+  "eraser",
+  "connector",
+] as const;
 const historyActions = ["undo", "redo"] as const;
 
 /** [draft] Desktop dock and navigation. The phone retains its own bar and sheets. */
@@ -1792,6 +1822,8 @@ function DesktopToolbar({
       sticky: check("sticky"),
       text: check("text"),
       pen: check("pen"),
+      eraser: check("eraser"),
+      highlighter: check("highlighter"),
       connector: check("connector"),
       undo: check("undo"),
       redo: check("redo"),
@@ -1816,6 +1848,7 @@ function DesktopToolbar({
       role="region"
       aria-label={armed === "core.sticky" ? "Sticky placement" : "Placement options"}
     >
+      <PlacementChips type={armed} />
       <span role="status">Click or drag to place</span>
       {armed === "core.sticky" && (
         <button
@@ -1841,7 +1874,11 @@ function DesktopToolbar({
         ? selected === selectTool
         : action === "sticky"
           ? selected === placeToolId("core.sticky")
-          : action === "text" || action === "connector" || action === "pen"
+          : action === "text" ||
+              action === "connector" ||
+              action === "pen" ||
+              action === "eraser" ||
+              action === "highlighter"
             ? selected === BOARD_SHORTCUT_IDS[action]
             : undefined;
     return (
@@ -1861,6 +1898,9 @@ function DesktopToolbar({
         {((action === "sticky" && armed === "core.sticky") ||
           (action === "text" && armed === "core.text")) &&
           placementHint}
+        {action === "highlighter" && selected === BOARD_SHORTCUT_IDS.highlighter && (
+          <MarkerOptions preferences={penPreferences} />
+        )}
         {action === "pen" && selected === BOARD_SHORTCUT_IDS.pen && (
           <PenPanel preferences={penPreferences} />
         )}

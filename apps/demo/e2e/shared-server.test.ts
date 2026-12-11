@@ -1833,3 +1833,36 @@ test("X-14: a viewer's object menu offers only Copy and Export selection", async
     "true",
   );
 });
+test("X-04: a shared highlighter and its erasure reach the other board", async ({
+  page,
+  browser,
+  service,
+}) => {
+  const room = await fixture(service);
+  const peer = await browser.newPage();
+  try {
+    await join(page, service, room, "yuki");
+    const wire = await join(peer, service, room, "ian");
+    const canvas = page.getByRole("button", { name: "Show canvas", exact: true });
+    if (await canvas.isVisible()) await canvas.click();
+    const stage = page.getByRole("region", { name: "Whiteboard" });
+    await stage.press("Shift+d");
+    await page.mouse.move(370, 370);
+    await page.mouse.down();
+    await page.mouse.move(520, 370, { steps: 10 });
+    await page.mouse.up();
+    const ops = () => wire.received.flatMap((f) => (f.t === "commit" ? f.ops : []));
+    const marker = () =>
+      ops().find((o) => o.op === "node.add" && o.node.props["highlighter"] === true);
+    await expect.poll(marker).toBeDefined();
+    const added = marker();
+    if (added?.op !== "node.add") throw Error("Missing highlighter");
+    await stage.press("e");
+    await page.mouse.click(440, 370);
+    await expect
+      .poll(ops)
+      .toContainEqual(expect.objectContaining({ op: "node.remove", id: added.node.id }));
+  } finally {
+    await peer.close();
+  }
+});

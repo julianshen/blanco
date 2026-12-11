@@ -334,6 +334,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
               },
             ];
       case "core.freehand": {
+        const opacity = node.props["highlighter"] === true ? size["marker.opacity"] : 1;
         const rawPoints = node.props["points"];
         const points = Array.isArray(rawPoints) ? (rawPoints as readonly number[]) : [];
         const stroke = styleColor(node.props["stroke"], "text.primary");
@@ -346,6 +347,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
               attrs: {
                 x: typeof points[0] === "number" ? points[0] : 0,
                 y: typeof points[1] === "number" ? points[1] : 0,
+                opacity,
                 radiusX: strokeWidth / 2,
                 radiusY: strokeWidth / 2,
                 fill: stroke,
@@ -358,6 +360,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
           {
             kind: "Line",
             attrs: {
+              opacity,
               points,
               stroke,
               strokeWidth,
