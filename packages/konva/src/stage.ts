@@ -1,4 +1,3 @@
-import { wheelNavigation } from "./wheel-navigation";
 import Konva from "konva";
 import {
   endpointPosition,
@@ -29,6 +28,8 @@ import { createFrameLoop } from "./frame-loop";
 import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
 import { connectorEndpointDrag } from "./connector-endpoint-drag";
+
+import { wheelNavigation } from "./wheel-navigation";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
 /** Handle metrics for the transform overlay; same values the host's transform tool uses. */

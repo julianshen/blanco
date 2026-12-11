@@ -891,6 +891,10 @@ export function BoardRoot({
           }
           if (boardKey?.id === "minimap" && !isOverlayBlockingSearch(target)) {
             event.preventDefault();
+            if (target.closest(".blanco-minimap"))
+              root.current
+                ?.querySelector<HTMLElement>("[data-blanco-stage]")
+                ?.focus({ preventScroll: true });
             toggleMinimap();
             return;
           }

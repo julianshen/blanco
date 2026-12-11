@@ -71,6 +71,18 @@ const visuallyHidden: CSSProperties = {
 function describe(view: Bounds): string {
   return `Visible area from ${Math.round(view.minX)}, ${Math.round(view.minY)} to ${Math.round(view.maxX)}, ${Math.round(view.maxY)}`;
 }
+function subscribePixelRatio(listener: () => void): () => void {
+  const current = () => window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  let media = current();
+  function changed(): void {
+    media.removeEventListener("change", changed);
+    media = current();
+    media.addEventListener("change", changed);
+    listener();
+  }
+  media.addEventListener("change", changed);
+  return () => media.removeEventListener("change", changed);
+}
 function Overview({
   editor,
   returnFocus,
@@ -80,6 +92,7 @@ function Overview({
   returnFocus: () => void;
   viewport: { width: number; height: number };
 }): ReactNode {
+  const ratio = useSyncExternalStore(subscribePixelRatio, () => window.devicePixelRatio);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [content, setContent] = useState<Bounds | null>(null);
   useEffect(() => {
@@ -94,6 +107,7 @@ function Overview({
       const bounds = unionBounds(
         [...scene.nodes, ...scene.edges].flatMap(({ id }) => index.get(id)?.worldBounds ?? []),
       );
+      ctx.setTransform(target.width / width, 0, 0, target.height / height, 0, 0);
       ctx.clearRect(0, 0, width, height);
       setContent(bounds);
       if (!bounds) return;
@@ -129,7 +143,7 @@ function Overview({
       cancelAnimationFrame(frame);
       index.dispose();
     };
-  }, [editor]);
+  }, [editor, ratio]);
   const camera = useSyncExternalStore(
     useCallback((f) => editor.subscribeView(f), [editor]),
     () => editor.view().camera,
@@ -244,8 +258,8 @@ function Overview({
     >
       <canvas
         ref={canvas}
-        width={width}
-        height={height}
+        width={Math.round(width * ratio)}
+        height={Math.round(height * ratio)}
         style={content ? box(content) : { display: "none" }}
         aria-hidden="true"
       />
