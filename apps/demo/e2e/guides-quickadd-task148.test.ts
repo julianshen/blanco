@@ -365,7 +365,7 @@ test("X-13: centre dots leave small objects clear and double-click opens the sel
   await page.evaluate(() => {
     window.__blancoTest!.execute("core.view.set", {
       camera: { zoom: 0.2, offsetX: 250, offsetY: 200 },
-      selection: window.__blancoTest!.selection(),
+      selection: [...window.__blancoTest!.selection()],
     });
   });
   await expect(dot).toHaveCount(0);
