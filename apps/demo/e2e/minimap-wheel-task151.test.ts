@@ -288,3 +288,17 @@ test("X-03: Fit board keeps the lower corner of content above the open minimap",
     })
     .toBeLessThanOrEqual(panel.y);
 });
+
+test("X-03: resizing the window updates the minimap at the same camera", async ({ page }) => {
+  await openExample(page, "ER tables");
+  await stage(page).press("Shift+m");
+  const mini = map(page);
+  const cameraBefore = await camera(page);
+  const view = mini.locator("[data-minimap-view]");
+  const height = (await view.boundingBox())!.height;
+  const description = await mini.locator("[id]").innerText();
+  await page.setViewportSize({ width: 1440, height: 650 });
+  await expect.poll(async () => (await view.boundingBox())?.height).toBeLessThan(height);
+  await expect(mini).not.toHaveAccessibleDescription(description);
+  expect(await camera(page)).toEqual(cameraBefore);
+});

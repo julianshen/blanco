@@ -225,6 +225,8 @@ export interface Editor {
   setViewport(size: { readonly width: number; readonly height: number }): void;
   /** The canvas size last reported via `setViewport`, or null before the first report. [draft] */
   viewport(): { readonly width: number; readonly height: number } | null;
+  /** Notifies after the reported viewport dimensions change. */
+  subscribeViewport(listener: () => void): Cleanup;
   /** The active tool's preview, or null. [draft] */
   preview(): Preview | null;
   subscribePreview(listener: (preview: Preview | null) => void): Cleanup;

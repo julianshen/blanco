@@ -52,7 +52,7 @@ export function MinimapControls({ returnFocus }: { returnFocus: () => void }): R
   const visible = useVisible(editor),
     phone = usePhoneLayout();
   const viewport = useSyncExternalStore(
-    useCallback((f) => editor.subscribeAvailability(f), [editor]),
+    useCallback((f) => editor.subscribeViewport(f), [editor]),
     () => editor.viewport(),
   );
   return visible && !phone && viewport ? (
