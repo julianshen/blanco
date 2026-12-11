@@ -452,12 +452,14 @@ Rules for new copy (proposed):
 - Name the object and the person. "Yuki deleted TR-46", not "This item was removed".
 - Never show a raw error code alone. Show it after the sentence, for support.
 
+## Canvas selection controls
+
+[draft] Desktop tidy controls appear when at least two selected siblings form a single row or column. Their bounds must share a perpendicular band of positive width. Along the row or column, adjacent bounds may touch but cannot overlap.
+
+Quick-add places one button on each side of the selection, three quarters along the edge to leave the centre port clear. At small sizes a button moves farther outward until its entire target clears the resize and rotation hit rings. The desktop toolbar leaves room for these buttons above and below the selection. All four directions remain keyboard reachable.
+
 ## Not covered
 
 - Dark theme.
 - Illustrations, logo and marketing surfaces.
 - Per-plugin visual detail beyond what the mockups on p14 to p21 show.
-
-Desktop tidy controls appear when at least two selected siblings form a single row or column. Their bounds must share a perpendicular band of positive width. Along the row or column, adjacent bounds may touch but cannot overlap.
-
-Quick-add places one button on each side of the selection, three quarters along the edge to leave the centre port clear. At small sizes a button moves farther outward until its entire target clears the resize and rotation hit rings. The desktop toolbar leaves room for these buttons above and below the selection. All four directions remain keyboard reachable.
