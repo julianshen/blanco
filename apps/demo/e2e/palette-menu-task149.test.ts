@@ -291,3 +291,21 @@ test("X-14: bring to front changes the painted overlap and locked objects offer 
   await expect(menu.getByRole("menuitem", { name: "Unlock", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /Delete/ })).toHaveCount(0);
 });
+
+test("X-02: the Fab example has one placement command and unique option keys", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /Fab layout/i })
+    .first()
+    .click();
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.focus();
+  await stage.press("Control+k");
+  await page.getByRole("combobox", { name: "Command palette" }).fill("fab");
+  await expect(page.getByRole("option", { name: "Fab placement" })).toHaveCount(1);
+  expect(errors.filter((e) => /same key|unique.*key/i.test(e))).toEqual([]);
+});

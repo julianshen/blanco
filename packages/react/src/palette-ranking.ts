@@ -1,5 +1,6 @@
 export interface PaletteEntry {
   readonly label: string;
+  readonly id?: string;
   readonly aliases?: readonly string[];
   readonly available: boolean;
   readonly shortcut?: string | undefined;
@@ -15,10 +16,14 @@ function rank(word: string, query: string): number {
 }
 export function paletteResults(entries: readonly PaletteEntry[], text: string): PaletteEntry[] {
   const query = text.trim().toLowerCase();
-  const matches = entries
-    .filter((entry) => entry.available)
-    .map((entry) => ({
-      entry,
+  const unique = new Map<string, PaletteEntry>();
+  for (const entry of entries) {
+    const id = entry.id ?? entry.label;
+    if (entry.available && !unique.has(id)) unique.set(id, entry);
+  }
+  const matches = [...unique.entries()]
+    .map(([id, entry]) => ({
+      entry: { ...entry, id },
       score: Math.min(
         rank(entry.label, query),
         ...(entry.aliases ?? []).map((alias) => rank(alias, query) + 0.5),
@@ -28,6 +33,6 @@ export function paletteResults(entries: readonly PaletteEntry[], text: string): 
     .sort((a, b) => a.score - b.score);
   return [
     ...matches.map((item) => item.entry),
-    { label: "Search board for '" + text + "'", available: true },
+    { id: "search-board-query", label: "Search board for '" + text + "'", available: true },
   ];
 }

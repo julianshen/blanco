@@ -143,7 +143,7 @@ export function CommandPalette({
           {rows.map((row, i) => (
             <div
               role="option"
-              key={row.label}
+              key={row.id}
               id={id + "-" + String(i)}
               aria-selected={i === active}
               onMouseDown={(e) => {

@@ -1691,20 +1691,21 @@ export function Toolbar({
   const mobile = usePhoneLayout();
   const entries: PaletteEntry[] = [
     ...(insertImage ? [{ label: "Insert image", available: writable, run: insertImage }] : []),
-    ...(insertEntries ?? []).map((e) => ({
-      label: e.label,
-      available: writable && !e.disabled,
-      run: e.onSelect,
-    })),
+    ...(insertEntries ?? [])
+      .filter((e) => !mobile || !props.phonePluginTools?.some((t) => t.label === e.label))
+      .map((e) => ({
+        label: e.label,
+        available: writable && !e.disabled,
+        run: e.onSelect,
+      })),
     ...(comment
       ? [{ label: "Comment", available: true, run: comment.onClick, shortcut: commentKey }]
       : []),
-    ...(props.phonePluginTools ?? []).map(({ tool, label }) => ({
+    ...(mobile ? (props.phonePluginTools ?? []) : []).map(({ tool, label }) => ({
       label,
       available: writable && editor.availability("core.tool.set", { tool }).available,
       run: () => {
-        if (mobile) phone.activatePlugin(tool, label);
-        else editor.execute("core.tool.set", { tool }, "menu");
+        phone.activatePlugin(tool, label);
       },
     })),
   ];
