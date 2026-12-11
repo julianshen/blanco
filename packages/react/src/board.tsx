@@ -537,6 +537,10 @@ function Canvas({
     },
     [clearTextFocus],
   );
+  const previewActive = useSyncExternalStore(
+    useCallback((listener) => editor.subscribePreview(listener), [editor]),
+    useCallback(() => editor.preview() !== null, [editor]),
+  );
   const quickSource =
     writable && !focus && view.selection.length === 1
       ? scene.nodes.find((n) => n.id === view.selection[0])
@@ -661,7 +665,7 @@ function Canvas({
           }
         }}
       />
-      {!phoneLayout && writable && !focus && view.selection.length > 1 && (
+      {!previewActive && !phoneLayout && writable && !focus && view.selection.length > 1 && (
         <TidyHandles
           key={JSON.stringify(view.selection)}
           nodes={scene.nodes}
@@ -669,7 +673,7 @@ function Canvas({
           camera={view.camera}
         />
       )}
-      {quickSource && (
+      {!previewActive && quickSource && (
         <QuickAddHandles
           key={quickSource.id}
           nodes={scene.nodes}

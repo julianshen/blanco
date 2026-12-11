@@ -363,3 +363,31 @@ test("X-13: centre dots leave small objects clear and double-click opens the sel
   );
   await expect(dot).toHaveCount(0);
 });
+
+for (const multi of [false, true])
+  test(
+    "X-01: " +
+      (multi ? "tidy" : "quick-add") +
+      " handles disappear during the live move and return on release",
+    async ({ page }, info) => {
+      await blank(page);
+      await rect(page, 260, 380);
+      const id = await rect(page, 500, 380);
+      if (multi) await page.keyboard.press("ControlOrMeta+a");
+      const handles = page.getByRole("button", {
+        name: multi ? "Reorder object 1" : "Add rectangle to the right",
+      });
+      await expect(handles).toBeVisible();
+      const b = await projectNode(page, id);
+      await page.mouse.move(b.x + b.width / 4, b.centerY);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 4 + 35, b.centerY + 50, { steps: 5 });
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes.length))
+        .toBe(multi ? 2 : 1);
+      await expect(handles).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath("moving-selection.png") });
+      await page.mouse.up();
+      await expect(handles).toBeVisible();
+    },
+  );
