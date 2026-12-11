@@ -238,3 +238,8 @@ features:
     name: Colour before placing
     route: /
     expect: Sticky and shape fills are chosen before placement and remembered separately.
+
+  - id: minimap
+    name: Minimap
+    route: /
+    expect: Shift+M opens a personal board overview with pointer and keyboard panning.

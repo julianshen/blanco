@@ -442,7 +442,8 @@ export const createEditor: CreateEditor = (
       if (
         viewState.grid?.mode !== grid.mode ||
         viewState.grid.snap !== grid.snap ||
-        viewState.grid.guides !== grid.guides
+        viewState.grid.guides !== grid.guides ||
+        viewState.grid.minimap !== grid.minimap
       )
         setView({ grid: { ...grid } });
     },

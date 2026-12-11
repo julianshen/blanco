@@ -7,6 +7,9 @@ function readGrid(value: unknown): GridPreferences {
   const { mode, snap } = value;
   return (mode === "dots" || mode === "lines" || mode === "none") && typeof snap === "boolean"
     ? {
+        ...("minimap" in value && typeof value.minimap === "boolean"
+          ? { minimap: value.minimap }
+          : {}),
         mode,
         snap,
         ...("guides" in value && typeof value.guides === "boolean" ? { guides: value.guides } : {}),
@@ -29,7 +32,13 @@ export function createBoardGrid(
       };
     },
     set(next) {
-      if (next.mode === grid.mode && next.snap === grid.snap && next.guides === grid.guides) return;
+      if (
+        next.mode === grid.mode &&
+        next.snap === grid.snap &&
+        next.guides === grid.guides &&
+        next.minimap === grid.minimap
+      )
+        return;
       grid = { ...next };
       save?.(grid);
       for (const listener of listeners) listener();

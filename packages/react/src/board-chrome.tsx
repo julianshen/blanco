@@ -1,3 +1,4 @@
+import { MinimapControls, MinimapSwitch } from "./minimap";
 import { CanvasMenu, canvasTarget, menuAnchor } from "./canvas-menu";
 import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
 import { selectionCommands } from "./palette-commands";
@@ -463,7 +464,12 @@ export function BoardRoot({
     shortcut: BOARD_KEYMAP.find((entry) => entry.id === key)?.key,
     run: runAction,
   });
+  const toggleMinimap = (): void => {
+    const grid = editor.view().grid ?? defaultGrid;
+    setGrid({ ...grid, minimap: !editor.view().grid?.minimap });
+  };
   const paletteEntries = (): PaletteEntry[] => [
+    ...(!phoneLayout ? [boardAction("Minimap", "minimap", true, toggleMinimap)] : []),
     ...Array.from(sources.values()).flat(),
     ...actionNames.map((action) => ({
       label: action === "fit" ? "Fit board" : tools[action].name,
@@ -881,6 +887,11 @@ export function BoardRoot({
               const result = editor.execute(command, { ids, direction }, "keyboard");
               if (!result.ok) reportFailure(result.problem);
             }
+            return;
+          }
+          if (boardKey?.id === "minimap" && !isOverlayBlockingSearch(target)) {
+            event.preventDefault();
+            toggleMinimap();
             return;
           }
           if (boardKey?.id === "palette") {
@@ -2077,6 +2088,7 @@ function DesktopToolbar({
             </div>
           </div>
           <div ref={zoomControls} className="blanco-zoom-tools" role="toolbar" aria-label="Zoom">
+            <MinimapControls returnFocus={focusStage} />
             <IconButton
               name="Zoom out"
               icon={Minus}
@@ -2124,6 +2136,7 @@ function DesktopToolbar({
               >
                 <Button variant="ghost">Fit selection</Button>
               </MenuItem>
+              <MinimapSwitch />
               <GridViewMenu />
             </Menu>
           </div>

@@ -1,0 +1,256 @@
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import type { Editor } from "@blanco/editor";
+import { defaultGrid, unionBounds, type Bounds } from "@blanco/geometry";
+import { createSceneIndex, stickyFill, closedFill } from "@blanco/konva";
+import { color, size, shadow } from "@blanco/theme";
+import { useBoardContext } from "./board-provider";
+import { usePhoneLayout } from "./phone-layout";
+import { Button } from "./ui/button";
+import { mapTransform, mapToWorld, mapPanStep, visibleWorld } from "./minimap-geometry";
+function useVisible(editor: Editor) {
+  return useSyncExternalStore(
+    useCallback((f) => editor.subscribeView(f), [editor]),
+    () => editor.view().grid?.minimap === true,
+  );
+}
+export function MinimapSwitch(): ReactNode {
+  const { editor, setGrid } = useBoardContext();
+  const visible = useVisible(editor);
+  const phone = usePhoneLayout();
+  return phone ? null : (
+    <Menu.CheckboxItem
+      checked={visible}
+      onCheckedChange={(minimap) => {
+        setGrid({ ...(editor.view().grid ?? defaultGrid), minimap });
+      }}
+      asChild
+    >
+      <Button variant="ghost">
+        Minimap<Menu.ItemIndicator aria-hidden="true"> ✓</Menu.ItemIndicator>
+      </Button>
+    </Menu.CheckboxItem>
+  );
+}
+export function MinimapControls({ returnFocus }: { returnFocus: () => void }): ReactNode {
+  const { editor } = useBoardContext();
+  const visible = useVisible(editor),
+    phone = usePhoneLayout();
+  const viewport = useSyncExternalStore(
+    useCallback((f) => editor.subscribeAvailability(f), [editor]),
+    () => editor.viewport(),
+  );
+  return visible && !phone && viewport ? (
+    <Overview editor={editor} returnFocus={returnFocus} viewport={viewport} />
+  ) : null;
+}
+const width = size["minimap.width"],
+  height = size["minimap.height"];
+function Overview({
+  editor,
+  returnFocus,
+  viewport,
+}: {
+  editor: Editor;
+  returnFocus: () => void;
+  viewport: { width: number; height: number };
+}): ReactNode {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [content, setContent] = useState<Bounds | null>(null);
+  useEffect(() => {
+    const index = createSceneIndex((type) => editor.shape(type));
+    function paint() {
+      const target = canvas.current,
+        ctx = target?.getContext("2d");
+      if (!target || !ctx) return;
+      const scene = editor.session.snapshot().scene;
+      if (scene === index.scene()) return;
+      index.update(scene);
+      const bounds = unionBounds(
+        [...scene.nodes, ...scene.edges].flatMap(({ id }) => index.get(id)?.worldBounds ?? []),
+      );
+      ctx.clearRect(0, 0, width, height);
+      setContent(bounds);
+      if (!bounds) return;
+      const sx = width / Math.max(1, bounds.maxX - bounds.minX),
+        sy = height / Math.max(1, bounds.maxY - bounds.minY);
+      for (const node of scene.nodes) {
+        if (node.parentId !== null) continue;
+        const b = index.get(node.id)?.worldBounds;
+        if (!b) continue;
+        const fill = closedFill(node.props);
+        ctx.fillStyle =
+          node.type === "core.sticky"
+            ? stickyFill(node.props["color"])
+            : node.props["fill"]
+              ? fill.effective
+              : color["border.strong"];
+        ctx.fillRect(
+          (b.minX - bounds.minX) * sx,
+          (b.minY - bounds.minY) * sy,
+          Math.max(1, (b.maxX - b.minX) * sx),
+          Math.max(1, (b.maxY - b.minY) * sy),
+        );
+      }
+    }
+    paint();
+    let frame = 0;
+    const off = editor.session.subscribe(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(paint);
+    });
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+      index.dispose();
+    };
+  }, [editor]);
+  const camera = useSyncExternalStore(
+    useCallback((f) => editor.subscribeView(f), [editor]),
+    () => editor.view().camera,
+  );
+  const drag = useRef<{
+    x: number;
+    y: number;
+    scale: number;
+    ox: number;
+    oy: number;
+    id: number;
+    click: { dx: number; dy: number } | null;
+    moved: boolean;
+  } | null>(null);
+  const desc = useId();
+
+  const view = visibleWorld(camera, viewport),
+    map = mapTransform(content, view);
+  const box = (b: Bounds): CSSProperties => ({
+    position: "absolute",
+    left: b.minX * map.scale + map.x,
+    top: b.minY * map.scale + map.y,
+    width: (b.maxX - b.minX) * map.scale,
+    height: (b.maxY - b.minY) * map.scale,
+    pointerEvents: "none",
+  });
+  return (
+    <div
+      role="application"
+      aria-label="Minimap"
+      aria-describedby={desc}
+      tabIndex={0}
+      style={{
+        position: "absolute",
+        bottom: "calc(100% + " + String(size.space["2"]) + "px)",
+        right: 0,
+        width,
+        height,
+        background: color["surface.panel"],
+        borderRadius: size.radius.md,
+        boxShadow: shadow.float,
+        overflow: "hidden",
+        touchAction: "none",
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          returnFocus();
+          return;
+        }
+        const delta = mapPanStep(e.key, e.shiftKey);
+        if (delta) {
+          e.preventDefault();
+          e.stopPropagation();
+          editor.execute("core.view.pan", delta, "keyboard");
+        }
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.focus();
+        const r = e.currentTarget.getBoundingClientRect();
+        const p = mapToWorld(map, e.clientX - r.left, e.clientY - r.top);
+        const click = {
+          dx: viewport.width / 2 - camera.offsetX - p.x * camera.zoom,
+          dy: viewport.height / 2 - camera.offsetY - p.y * camera.zoom,
+        };
+        const outside = p.x < view.minX || p.x > view.maxX || p.y < view.minY || p.y > view.maxY;
+        if (outside) editor.execute("core.view.pan", click, "toolbar");
+        const current = editor.view().camera;
+        drag.current = {
+          x: e.clientX,
+          y: e.clientY,
+          scale: current.zoom / map.scale,
+          ox: current.offsetX,
+          oy: current.offsetY,
+          id: e.pointerId,
+          click: outside ? null : click,
+          moved: false,
+        };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (d?.id !== e.pointerId) return;
+        if (e.clientX === d.x && e.clientY === d.y && !d.moved) return;
+        d.moved = true;
+        const c = editor.view().camera;
+        editor.execute(
+          "core.view.pan",
+          {
+            dx: d.ox - (e.clientX - d.x) * d.scale - c.offsetX,
+            dy: d.oy - (e.clientY - d.y) * d.scale - c.offsetY,
+          },
+          "toolbar",
+        );
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        if (d?.id === e.pointerId && !d.moved && d.click)
+          editor.execute("core.view.pan", d.click, "toolbar");
+        drag.current = null;
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null;
+      }}
+    >
+      <canvas
+        ref={canvas}
+        width={width}
+        height={height}
+        style={content ? box(content) : { display: "none" }}
+        aria-hidden="true"
+      />
+      <span
+        data-minimap-view=""
+        aria-hidden="true"
+        style={{
+          ...box(view),
+          boxSizing: "border-box",
+          border: String(size["selection.outline"]) + "px solid " + color["action.primary"],
+        }}
+      />
+      <span
+        id={desc}
+        style={{
+          position: "absolute",
+          clipPath: "inset(50%)",
+          width: 1,
+          height: 1,
+          overflow: "hidden",
+        }}
+        aria-live="polite"
+      >
+        Visible area from {Math.round(view.minX)}, {Math.round(view.minY)} to{" "}
+        {Math.round(view.maxX)}, {Math.round(view.maxY)}
+      </span>
+    </div>
+  );
+}
