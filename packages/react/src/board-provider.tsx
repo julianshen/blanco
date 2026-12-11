@@ -320,6 +320,7 @@ function createInstance(
         connector.tool,
         penPreferences.read,
         penPreferences.marker,
+        writable,
       ),
       ...plugins,
     ],

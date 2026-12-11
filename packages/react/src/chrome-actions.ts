@@ -1,3 +1,4 @@
+import { eraserTool, ERASER } from "./eraser-tool";
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
 import { applyTransform, invertTransform, thinPolyline } from "@blanco/geometry";
@@ -28,6 +29,7 @@ export const BOARD_SHORTCUT_IDS = {
   redo: "core.history.redo",
   connector: CONNECTOR,
   pen: PEN,
+  eraser: ERASER,
   highlighter: "blanco.chrome.highlighter",
 } as const;
 
@@ -38,6 +40,7 @@ export const tools = {
   sticky: { name: "Sticky note", icon: "▤", shortcut: "N" },
   text: { name: "Text", icon: "T", shortcut: "T" },
   connector: { name: "Connector", icon: "↗", shortcut: "C" },
+  eraser: { name: "Eraser", icon: "", shortcut: "E" },
   highlighter: { name: "Highlighter", icon: "", shortcut: "Shift+D" },
   pen: { name: "Pen", icon: "✎", shortcut: "D" },
   section: { name: "Section", icon: "", shortcut: "F" },
@@ -90,6 +93,7 @@ export function actionCommand(
     case "pan":
     case "text":
     case "connector":
+    case "eraser":
     case "highlighter":
     case "pen":
       return { id: "core.tool.set", input: { tool: BOARD_SHORTCUT_IDS[action] } };
@@ -218,6 +222,7 @@ export function chromeTools(
   connector: ToolDefinition,
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
   getMarkerStyle?: () => PenStyle,
+  writable: () => boolean = () => true,
 ): Plugin {
   let grabbed: Point | null = null;
   const dragPan = (context: ToolContext, pointer: ToolPointer): void => {
@@ -255,6 +260,7 @@ export function chromeTools(
     activate(registry) {
       const cleanups: (() => void)[] = [];
       for (const tool of [
+        eraserTool(execute, writable),
         pan,
         connector,
         penTool(execute, getPenStyle),

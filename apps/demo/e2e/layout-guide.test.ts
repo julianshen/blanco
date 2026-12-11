@@ -102,7 +102,17 @@ test("R-28 G-04 G-10 Q-02 Q-04: desktop dock has ordered tools, hints and distin
   await expect(buttons).toHaveCount(7);
   expect(
     await buttons.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))),
-  ).toEqual(["Select", "Sticky note", "Text", "Shapes", "Pen", "Highlighter", "Connector", "More"]);
+  ).toEqual([
+    "Select",
+    "Sticky note",
+    "Text",
+    "Shapes",
+    "Pen",
+    "Highlighter",
+    "Eraser",
+    "Connector",
+    "More",
+  ]);
   const [select, sticky] = await buttons.all();
   if (!select || !sticky) throw new Error("Select and Sticky are required");
   await sticky.hover();
@@ -304,6 +314,7 @@ test("R-28 G-01 G-04 Q-02: tablet People roster and one panel at a time", async 
       "Shapes",
       "Pen",
       "Highlighter",
+      "Eraser",
       "Connector",
       "Comment",
       "More",

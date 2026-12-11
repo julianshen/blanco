@@ -134,3 +134,51 @@ test("X-04: a single highlighter loop blends with the sticky once and exports to
   await page.getByRole("button", { name: "Download", exact: true }).click();
   await (await downloading).saveAs(info.outputPath("highlighter-export.png"));
 });
+test("X-04: erasing fades crossed ink, can cancel, and deletes both strokes in one undo", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.press("d");
+  await line(page, 350, 300, 550, 300);
+  await stage.press("Shift+d");
+  await line(page, 350, 380, 550, 380);
+  const ids = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.id));
+  await expect.poll(ids).toHaveLength(2);
+  const original = await ids();
+  await stage.press("e");
+  await page.mouse.move(425, 260);
+  await page.mouse.down();
+  await page.mouse.move(425, 420, { steps: 10 });
+  await page.screenshot({ path: info.outputPath("eraser-preview.png") });
+  expect(await ids()).toEqual(original);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect(await ids()).toEqual(original);
+  await stage.press("e");
+  await line(page, 425, 260, 425, 420);
+  await expect.poll(ids).toHaveLength(0);
+  await stage.press("Control+z");
+  await expect.poll(ids).toEqual(expect.arrayContaining(original));
+  await stage.press("v");
+  await page.mouse.click(460, 300);
+  await page.keyboard.press("Delete");
+  await expect.poll(ids).toEqual([original[1]]);
+});
+test.describe("phone eraser", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  test("X-04: tap erases ink from More", async ({ page }, info) => {
+    await blank(page);
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.getByRole("button", { name: "Pen", exact: true }).tap();
+    await page.touchscreen.tap(180, 280);
+    const count = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.length);
+    await expect.poll(count).toBe(1);
+    await page.getByRole("button", { name: "Done", exact: true }).tap();
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page.screenshot({ path: info.outputPath("phone-eraser.png") });
+    await page.getByRole("button", { name: "Eraser", exact: true }).tap();
+    await page.touchscreen.tap(180, 280);
+    await expect.poll(count).toBe(0);
+  });
+});

@@ -134,6 +134,8 @@ export interface ToolPointer {
  * only. [arch p7 "Intermediate drag frames stay out of history"; shape is draft]
  */
 export interface Preview {
+  /** Existing ink faded until the eraser gesture ends. */
+  readonly fadedInk?: readonly Id[];
   readonly guides?: readonly GuideLine[];
   readonly nodes: readonly SceneNode[];
   readonly edges: readonly SceneEdge[];

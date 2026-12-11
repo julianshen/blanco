@@ -228,3 +228,8 @@ features:
     name: Highlighter
     route: /
     expect: Draw a wide translucent stroke or tap a dot with Shift+D (X-04).
+
+  - id: eraser
+    name: Eraser
+    route: /
+    expect: A drag fades and removes crossed ink in one undo step.

@@ -29,6 +29,7 @@ import {
   MessageCircle,
   Minus,
   Highlighter,
+  Eraser,
   Pen,
   Plus,
   Search,
@@ -160,7 +161,9 @@ function availability(
 ) {
   if (
     !chrome.writable &&
-    ["text", "connector", "pen", "highlighter", "sticky", "shape", "section"].includes(action)
+    ["text", "connector", "pen", "highlighter", "eraser", "sticky", "shape", "section"].includes(
+      action,
+    )
   )
     return { available: false, reason: "Session is read-only" } as const;
   if (action === "pen" || action === "highlighter") {
@@ -469,6 +472,8 @@ export function BoardRoot({
       run: () => {
         if (action === "fit" || action === "fitSelection")
           fitWorkspace(editor, root.current, action === "fit" ? "board" : "selection");
+        else if (phoneLayout && action === "eraser")
+          phone.activatePlugin(BOARD_SHORTCUT_IDS.eraser, tools.eraser.name);
         else if (phoneLayout && action === "highlighter")
           phone.activatePlugin(BOARD_SHORTCUT_IDS.highlighter, tools.highlighter.name);
         else if (
@@ -1672,6 +1677,7 @@ const toolIcons = {
   sticky: StickyNote,
   text: Type,
   pen: Pen,
+  eraser: Eraser,
   highlighter: Highlighter,
   connector: ArrowUpRight,
   undo: Undo2,
@@ -1692,6 +1698,7 @@ const creationActions = [
   "shape",
   "pen",
   "highlighter",
+  "eraser",
   "connector",
 ] as const;
 const historyActions = ["undo", "redo"] as const;
@@ -1814,6 +1821,7 @@ function DesktopToolbar({
       sticky: check("sticky"),
       text: check("text"),
       pen: check("pen"),
+      eraser: check("eraser"),
       highlighter: check("highlighter"),
       connector: check("connector"),
       undo: check("undo"),
@@ -1867,6 +1875,7 @@ function DesktopToolbar({
           : action === "text" ||
               action === "connector" ||
               action === "pen" ||
+              action === "eraser" ||
               action === "highlighter"
             ? selected === BOARD_SHORTCUT_IDS[action]
             : undefined;

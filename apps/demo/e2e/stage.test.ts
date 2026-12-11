@@ -236,6 +236,7 @@ test("D-05, C-04: keyboard toolbar creates, undoes, and redoes a sticky", async 
     "Shapes",
     "Pen",
     "Highlighter",
+    "Eraser",
     "Connector",
     "More",
   ];

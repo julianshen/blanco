@@ -9,3 +9,5 @@ export * from "./freehand";
 export { connectorPath } from "./connector-path";
 
 export { fitLabelLines, textWidth, wrapText } from "./label-layout";
+
+export { controlPoints, inkCurves, flattenInk } from "./ink";

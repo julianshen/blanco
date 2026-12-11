@@ -67,6 +67,8 @@ export const color = {
 } as const;
 
 export const size = {
+  "eraser.radius": 8,
+  "eraser.previewOpacity": 0.25,
   "marker.widthFactor": 4,
   "marker.opacity": 0.4,
   space: {

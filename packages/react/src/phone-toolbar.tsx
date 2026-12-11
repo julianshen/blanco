@@ -21,6 +21,7 @@ import {
   Maximize,
   MessageCircle,
   MousePointer2,
+  Eraser,
   Highlighter,
   PenLine,
   Puzzle,
@@ -460,6 +461,15 @@ function PhoneMenuSheet({
                       active={mode === "pen"}
                       onClick={() => {
                         changeMode("pen");
+                      }}
+                    />
+                    <PhoneToolButton
+                      icon={Eraser}
+                      label="Eraser"
+                      reason={writeReason}
+                      onClick={() => {
+                        phone.activatePlugin(BOARD_SHORTCUT_IDS.eraser, "Eraser");
+                        focusBoard();
                       }}
                     />
                     <PhoneToolButton
