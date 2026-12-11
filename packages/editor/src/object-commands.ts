@@ -30,7 +30,7 @@ import { copiedNodeIds, copiedEdges } from "./copy-selection";
 import { endpointPosition, resolveConnectorEndpoints } from "./connector-routing";
 import { tidyLine, tidyPoses } from "./tidy";
 import { movedPoses } from "./alignment";
-import { adoptionTarget } from "./select-transform";
+import { adoptionTarget, MIN_RESIZE_SIZE } from "./select-transform";
 import { freeInsertPose, sectionInsertPose } from "./insert-placement";
 import { fitCamera } from "./camera-fit";
 import type { Camera, CommandContext, CommandDefinition, CommandOutcome } from "./contracts";
@@ -73,6 +73,7 @@ const DESCRIPTIONS = {
   "core.node.quickAdd": "Add adjacent object",
   "core.node.create": "Create object",
   "core.node.move": "Move objects",
+  "core.node.stepSize": "Resize objects",
   "core.node.setPose": "Set object pose",
   "core.node.reparent": "Reparent object",
   "core.node.delete": "Delete objects",
@@ -689,6 +690,51 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         if (context.view.grid?.snap && n.pose.x === target.x && n.pose.y === target.y) return [];
         return [placed(n, target)];
       });
+      break;
+    }
+    case "core.node.stepSize": {
+      const direction = input["direction"];
+      if (direction !== "grow" && direction !== "shrink")
+        throw new CommandError("Choose a size direction");
+      const factor = direction === "grow" ? 1.1 : 0.9;
+      for (const node of selected(scene, input)) {
+        if (locked(scene, node)) {
+          plan.skipped.push(node.id);
+          continue;
+        }
+        const start = node.pose;
+        const step = (value: number) => Math.max(Math.min(value, MIN_RESIZE_SIZE), value * factor);
+        const w = step(start.w),
+          h = step(start.h);
+        if (w === start.w && h === start.h) continue;
+        plan.ops.push(
+          placed(node, {
+            ...start,
+            w,
+            h,
+            x: start.x + (start.w - w) / 2,
+            y: start.y + (start.h - h) / 2,
+          }),
+        );
+        const points = node.props["points"];
+        if (
+          node.type === "core.freehand" &&
+          Array.isArray(points) &&
+          points.every((v) => typeof v === "number")
+        ) {
+          plan.ops.push({
+            op: "field.set",
+            target: "node",
+            id: node.id,
+            path: ["points"],
+            value: points.map((v, i) => v * (i % 2 === 0 ? w / start.w : h / start.h)),
+          });
+        }
+      }
+      if (!plan.ops.length)
+        throw new CommandError("No selected object can be resized", "RULE_VIOLATION");
+      if (plan.ops.length > LIMITS.opsPerTransaction)
+        throw new CommandError("Choose fewer objects to resize", "TOO_LARGE");
       break;
     }
     case "core.node.setPose": {

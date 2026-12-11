@@ -1136,3 +1136,22 @@ it("R16: duplicate offsets the copied objects together by 16 world units on each
   s.execute("node.duplicate", { ids: ["a"] });
   expect(s.scene().nodes[1]?.pose).toEqual({ ...original.pose, x: 86, y: 99 });
 });
+
+it("X-06: size stepping preserves centres and rotation, clamps minimums, scales ink and skips locked nodes in one transaction", () => {
+  const pose = { x: 50, y: 70, w: 80, h: 40, r: 0.5 };
+  const s = setup(
+    makeScene([
+      node("a", { pose }),
+      node("ink", { type: "core.freehand", pose, props: { points: [0, 0, 80, 40], width: 2 } }),
+      node("small", { pose: { ...pose, w: 16, h: 16 } }),
+      node("protected", { locked: true, pose }),
+    ]),
+  );
+  s.execute("node.stepSize", { ids: ["a", "ink", "small", "protected"], direction: "shrink" });
+  expect(s.submitted).toHaveLength(1);
+  const stored = (id: string) => s.scene().nodes.find((n) => n.id === id);
+  expect(stored("a")?.pose).toEqual({ ...pose, x: 54, y: 72, w: 72, h: 36 });
+  expect(stored("small")?.pose.w).toBe(16);
+  expect(stored("protected")?.pose).toEqual(pose);
+  expect(stored("ink")?.props["points"]).toEqual([0, 0, 72, 36]);
+});
