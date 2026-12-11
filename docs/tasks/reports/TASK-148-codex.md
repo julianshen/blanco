@@ -21,7 +21,7 @@ The shared form-control test caught a native number input in the inspector. Spac
 
 Three existing browser tests changed their gesture inputs. The swimlane reopen case holds Alt for its exact 30-unit move. The section adoption case also holds Alt to check the exact conversion to section-local coordinates. The multi-selection move case starts in the object body because the centre now has a reorder dot. All three keep their original outcome assertions. Shift-click on a centre dot removes that member from the selection. The connector inspector, zoom, and keyboard tab-coverage tests pass with their original inputs and assertions.
 
-The grid popover in `board-chrome.tsx` passes through the personal guide preference. No new global menu is involved.
+The keyboard handler in `board-chrome.tsx` marks arrow-key moves as nudges so they stop at crossed guides. The personal Alignment guides switch lives in `board-grid.tsx`.
 
 ## Exact-base and mutation evidence
 

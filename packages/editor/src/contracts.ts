@@ -202,8 +202,9 @@ export type CreateEditor = (
 export interface Editor {
   readonly session: Session;
   view(): ViewState;
-  /** Updates this editor's personal grid settings without submitting a transaction. */
+  /** Supplies visible guide candidates for a bounded query. Cleanup detaches this registration. */
   registerGuideIndex(query: GuideCandidates): Cleanup;
+  /** Updates this editor's personal grid settings without submitting a transaction. */
   setGrid(grid: GridPreferences): void;
   subscribeView(listener: (view: ViewState) => void): Cleanup;
   /** The shape registered for a type in this editor. Renderers use it for bounds and hit tests. [draft] */

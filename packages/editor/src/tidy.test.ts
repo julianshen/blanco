@@ -29,3 +29,9 @@ it("X-13 detects a common band, redistributes columns and preserves perpendicula
   expect(tidyLine([node("a", 0, 0), node("b", 100, 100)])).toBeNull();
   expect(tidyLine([node("a", 0, 0), { ...node("b", 100, 0), parentId: "frame" }])).toBeNull();
 });
+
+it("X-13: two touching siblings form a row only when their perpendicular intervals overlap", () => {
+  const a = node("a", 0, 0);
+  expect(tidyLine([a, node("b", 20, 19)])?.gap).toBe(0);
+  expect(tidyLine([a, node("b", 20, 20)])).toBeNull();
+});

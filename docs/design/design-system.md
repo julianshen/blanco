@@ -458,4 +458,6 @@ Rules for new copy (proposed):
 - Illustrations, logo and marketing surfaces.
 - Per-plugin visual detail beyond what the mockups on p14 to p21 show.
 
+Desktop tidy controls appear when at least two selected siblings form a single row or column. Their bounds must share a perpendicular band of positive width. Along the row or column, adjacent bounds may touch but cannot overlap.
+
 Quick-add uses the gap below the desktop selection toolbar. If a button would cover any visible resize or rotation target, omit that direction at the current zoom. This preserves the toolbar's placement and the full resize hit radius on small objects.
