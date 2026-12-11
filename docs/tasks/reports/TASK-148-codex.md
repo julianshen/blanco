@@ -13,13 +13,13 @@ Base `d447682`. The four implementation commits are `17b2f32` (guides), `e9592fc
 
 The focused browser cases in `apps/demo/e2e/guides-quickadd-task148.test.ts` drive mouse, Tab, keyboard, and touchscreen input. The line-pixel assertions use `expect.poll`. The pure tests cover threshold, tie breaking, equal spacing, sibling placement, tidy detection and redistribution.
 
-The seed-39 fixture contains 8,000 nodes and 2,000 edges. The performance case runs four 100-move drags in on/off/off/on order and samples synchronous pointer handling in the page. Median with guides was 1.60 ms and median without guides was 1.60 ms. The measured overhead was 0.00 ms against a budget of 2 ms per move. The corresponding p95 values were 3.50 ms and 2.80 ms.
+The original synchronous benchmark measured dispatch and queueing. The processed-frame measurements below supersede it.
 
 ## Integration
 
 The shared form-control test caught a native number input in the inspector. Spacing now uses the shared Input. In `packages/react/src/canvas.test.tsx`, the existing idle-commit test closes the editor with Escape so its original close, focus and single-write assertions still run. X-12 now assigns Ctrl/Cmd+Enter a new action and tests it separately. The selection handles share lock checks across siblings to avoid rebuilding the node lookup for each selected object.
 
-Three existing browser tests changed their gesture inputs. The swimlane reopen case holds Alt for its exact 30-unit move. The section adoption case also holds Alt to check the exact conversion to section-local coordinates. The multi-selection move case starts in the object body because the centre now has a reorder dot. All three keep their original outcome assertions. Shift-click on a centre dot removes that member from the selection. The connector inspector, zoom, and keyboard tab-coverage tests pass with their original inputs and assertions.
+Three existing browser tests changed their gesture inputs. The swimlane reopen case holds Alt for its exact 30-unit move. The section adoption case also holds Alt to check the exact conversion to section-local coordinates. The multi-selection move case again grabs the object centre. It drags across the row to move the entire selection. All three keep their original outcome assertions. Shift-click on a centre dot removes that member from the selection. The connector inspector, zoom, and keyboard tab-coverage tests pass with their original inputs and assertions.
 
 The keyboard handler in `board-chrome.tsx` marks arrow-key moves as nudges so they stop at crossed guides. The personal Alignment guides switch lives in `board-grid.tsx`.
 
@@ -79,3 +79,26 @@ Tested implementation `ea1b5fcb7f8d30a8e471abdcd683cc46a1dbc5f1`. The local chec
 | `npm run e2e:offline -w apps/demo`   | 4 passed in 12.5 s                                                      |
 
 Raw logs, paired screenshots, isolated mutation diffs and performance samples are in `/tmp/blanco-task148-evidence/`. The final gate logs are `check-gated.log`, `t148-suite-default.log`, `t148-suite-shared.log` and `t148-suite-offline.log`.
+
+## Review rework
+
+The seed-39 board contains 8,000 nodes and 2,000 edges. On Friday, each timing started before a pointer move and ended after its animation frame produced a fresh preview for the dragged rectangle. The harness sampled four 100-move drags per viewport in on/off/off/on order, with 200 samples per setting. Values are milliseconds per processed move.
+
+| Zoom        | Guides on p50 | Guides off p50 | Median increase (budget ≤ 2 ms) | Guides on p95 | Guides off p95 |
+| ----------- | ------------: | -------------: | ------------------------------: | ------------: | -------------: |
+| 100%        |          26.7 |           26.3 |                       0.4, pass |          44.7 |           34.9 |
+| Fit (9.16%) |          33.8 |           31.8 |                  2.0, at budget |          57.1 |           44.9 |
+
+Fit had no median headroom, and the p95 increased by 12.2 ms. The benchmark includes frame scheduling and rendering. Raw samples are in [100%](/tmp/blanco-task148-evidence/review/perf-100%.json) and [Fit](/tmp/blanco-task148-evidence/review/perf-Fit.json).
+
+- **Tidy and quick-add.** A perpendicular centre drag moves the entire selection. A double-click opens the object's editor. The reorder dot has a 12 px target and disappears below a 24 px projected object dimension. Both sets of handles disappear during a canvas move preview and return on release. Quick-add reserves the resize and rotation hit regions. On phone the bottom action clears the rotation handle. On desktop a conflicting direction drops out while the toolbar keeps its place.
+- **Movement.** A Shift or grid nudge stops at the first guide it crosses, in either direction. On axes without guide alignment, each selected shape snaps its own translated origin to the grid. Freehand strokes preserve their unsnapped placement.
+- **Tests and contracts.** The rectangle-label Ctrl+Enter test complements sticky Escape. Browser assertions check the sticky count during composition, unchanged selection on every Tab to quick-add, and pixels in both equal-gap markers. Guide strokes and preview outlines use independent theme sizes. The design system documents row and column eligibility, and the editor interface documents guide registration separately from personal grid settings.
+
+The refreshed captures show the [centre targets](/tmp/blanco-task148-evidence/review/tidy-centre-targets.png), [single-selection drag](/tmp/blanco-task148-evidence/review/moving-single.png), [multi-selection drag](/tmp/blanco-task148-evidence/review/moving-multi.png), [alignment guide during a drag](/tmp/blanco-task148-evidence/review/guide-drag.png), [small-object resize corners](/tmp/blanco-task148-evidence/review/clear-resize-corners.png), and [four phone targets](/tmp/blanco-task148-evidence/review/phone-quick-add.png).
+
+Friday's check log starts with the tested SHA, `cddca523526e046dbbb9759e92ddc2ff07f8dc2b`. Formatting, lint and typechecking passed, followed by 1,655 tests across 175 files with `VITEST_MAX_WORKERS=3 npm run check`. The first checkout lacked the lockfile's nested AJV dependency under `contracts-draft`. Restoring that dependency in the disposable checkout resolved the lint failure. [Check log](/tmp/blanco-task148-evidence/review/check.log)
+
+The first connector regression run showed that clicking a rerouted edge could activate its endpoint's side quick-add button. Moving the side buttons away from centre-port routes restored edge selection. The original N15 case and 15 guide and handle cases passed together. [Focused browser log](/tmp/blanco-task148-evidence/review/connector-and-handles.log)
+
+All three full browser suites passed on Friday at the same SHA, using their configured worker counts and zero retries. The default suite passed 504 tests in 20.3 minutes, shared passed 33 in 6.2 minutes, and offline passed 4 in 11.5 seconds. [Default log](/tmp/blanco-task148-evidence/review/default.log) · [Shared log](/tmp/blanco-task148-evidence/review/shared.log) · [Offline log](/tmp/blanco-task148-evidence/review/offline.log)
