@@ -144,9 +144,12 @@ test("N6: dropping an object on a section adopts it and the outline agrees", asy
   const dropWorld = { x: section.pose.x + 240, y: section.pose.y + 200 };
   const drop = toScreen(cam, dropWorld);
   await page.mouse.move(from.x, from.y);
+  // Measure the exact drop point when converting to section-local coordinates.
+  await page.keyboard.down("Alt");
   await page.mouse.down();
   await page.mouse.move(drop.x, drop.y, { steps: 6 });
   await page.mouse.up();
+  await page.keyboard.up("Alt");
   const after = (await state(page)).scene.nodes.find(({ id }) => id === outsider.id)!;
   expect(after.parentId).toBe(section.id);
   // The world position is preserved: the pose is now section-local.
