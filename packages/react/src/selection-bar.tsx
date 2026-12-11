@@ -1,4 +1,3 @@
-import { quickAddName } from "@blanco/editor";
 import { unionBounds, type Bounds } from "@blanco/geometry";
 import { createSceneIndex } from "@blanco/konva";
 import type { Editor } from "@blanco/editor";
@@ -286,11 +285,6 @@ export function SelectionBar(): ReactNode {
       );
       anchor.height += anchor.y - titleTop;
       anchor.y = titleTop;
-      if (records.length === 1 && record?.kind === "node" && quickAddName(record.node.type)) {
-        const clearance = size["selection.handleHit"] + size["selection.handle"];
-        anchor.y -= clearance;
-        anchor.height += clearance * 2;
-      }
     }
     const obstacles: Area[] = [];
     if (index && bounds) {

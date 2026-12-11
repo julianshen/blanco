@@ -12,6 +12,7 @@ import type { Pose, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useBoardContext } from "./board-provider";
 import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
+import { revealPoint } from "./floating-placement";
 import { nodeTransform } from "./phone-geometry";
 
 export function QuickAddHandles({
@@ -54,6 +55,7 @@ export function QuickAddHandles({
   const b = bounds(source.pose);
   const target = mobile ? size["target.min"] : size["selection.handleHit"];
   const inset = target / 2 + size["selection.handle"];
+  const verticalInset = mobile ? inset : size.space["2"] / 2;
   const ghost = hover ? bounds(adjacentPlacement(nodes, source, hover).pose) : null;
   return (
     <>
@@ -88,9 +90,9 @@ export function QuickAddHandles({
               : b.left + (b.right - b.left) * 0.75;
         const y =
           dir === "above"
-            ? b.top - inset
+            ? b.top - verticalInset
             : dir === "below"
-              ? b.bottom + inset
+              ? b.bottom + verticalInset
               : (b.top + b.bottom) / 2;
         return (
           <button
@@ -116,7 +118,31 @@ export function QuickAddHandles({
             onMouseLeave={() => {
               setHover(null);
             }}
-            onFocus={() => {
+            onFocus={(event) => {
+              const element = event.currentTarget;
+              if (element.matches(":focus-visible")) {
+                const rect = element.getBoundingClientRect();
+                const hit = element.ownerDocument.elementFromPoint(
+                  rect.x + rect.width / 2,
+                  rect.y + rect.height / 2,
+                );
+                const stage =
+                  element.parentElement?.querySelector<HTMLElement>("[data-blanco-stage]");
+                if (stage && !element.contains(hit)) {
+                  const safe = revealPoint(stage, x, y, target / 2);
+                  editor.execute(
+                    "core.view.set",
+                    {
+                      camera: {
+                        ...camera,
+                        offsetX: camera.offsetX + safe.x - x,
+                        offsetY: camera.offsetY + safe.y - y,
+                      },
+                    },
+                    "keyboard",
+                  );
+                }
+              }
               setHover(dir);
             }}
             onBlur={() => {

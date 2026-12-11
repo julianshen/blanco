@@ -396,7 +396,15 @@ const cases: readonly {
         await move.getByRole("spinbutton", { name: "Y offset", exact: true }).fill("30");
         await activate(surface, move.getByRole("button", { name: "Apply", exact: true }));
         await activate(surface, selection.getByRole("button", { name: "Done", exact: true }));
-      } else await canvasDrag(surface, "review", 0, 30, 20);
+      } else {
+        // This fixture checks an exact 30-unit lane displacement across reopen.
+        await page.keyboard.down("Alt");
+        try {
+          await canvasDrag(surface, "review", 0, 30, 20);
+        } finally {
+          await page.keyboard.up("Alt");
+        }
+      }
       const canvasMenu = phone ? await more(surface) : page;
       await activate(
         surface,

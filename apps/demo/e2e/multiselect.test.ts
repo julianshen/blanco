@@ -132,7 +132,8 @@ test("N2: a multi-selection moves as one gesture in one transaction", async ({ p
   await page.mouse.up();
   expect((await state(page)).selection.sort()).toEqual([a.id, b.id].sort());
   const before = await state(page);
-  const from = toScreen(cam, centre(a.pose));
+  // The centre dot reorders. Drag the object body to move the whole selection.
+  const from = toScreen(cam, { x: a.pose.x + a.pose.w / 4, y: a.pose.y + a.pose.h / 4 });
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 60, from.y + 40, { steps: 5 });

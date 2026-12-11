@@ -137,6 +137,16 @@ export function TidyHandles({
             }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
+              if (dot && e.shiftKey) {
+                const member = line.members[c.index];
+                if (member)
+                  editor.execute(
+                    "core.select.set",
+                    { ids: ids.filter((id) => id !== member.node.id) },
+                    "host",
+                  );
+                return;
+              }
               e.preventDefault();
               e.currentTarget.focus({ preventScroll: true });
               e.currentTarget.setPointerCapture(e.pointerId);
