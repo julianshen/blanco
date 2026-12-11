@@ -67,6 +67,7 @@ for (const mode of ["100%", "Fit"] as const)
     if (mode === "Fit") expect(p.zoom).toBeLessThan(1);
     let target: string | undefined;
     const samples = { on: [] as number[], off: [] as number[] };
+    const guidedMoveCounts: number[] = [];
     for (const state of ["on", "off", "off", "on"] as const) {
       await page.getByRole("button", { name: "Fit", exact: true }).click();
       await page.getByRole("menuitem", { name: "View", exact: true }).press("ArrowRight");
@@ -89,7 +90,7 @@ for (const mode of ["100%", "Fit"] as const)
       if (!id) throw Error("No selected object at drag origin");
       target ??= id;
       expect(id).toBe(target);
-      const times = await stage.evaluate(
+      const sample = await stage.evaluate(
         async (element, start) => {
           const board = (window as GuideWindow).__blancoTest;
           if (!board) throw Error("Missing board");
@@ -101,6 +102,7 @@ for (const mode of ["100%", "Fit"] as const)
             );
           await frame();
           const times: number[] = [];
+          let guidedMoves = 0;
           for (let i = 1; i <= 100; i++) {
             const event = new PointerEvent("pointermove", {
               pointerId: 1,
@@ -120,15 +122,19 @@ for (const mode of ["100%", "Fit"] as const)
                 `Unprocessed move ${String(i)} expected ${start.id} saw ${preview?.nodes[0]?.id ?? "no node"}`,
               );
             times.push(performance.now() - begin);
+            if (preview.guides?.length) guidedMoves++;
           }
-          return times;
+          return { times, guidedMoves };
         },
         { x, y, id },
       );
       expect(
         await page.evaluate(() => (window as GuideWindow).__blancoTest?.preview()?.nodes[0]?.id),
       ).toBe(id);
-      samples[state].push(...times);
+      if (state === "on") expect(sample.guidedMoves).toBeGreaterThan(0);
+      else expect(sample.guidedMoves).toBe(0);
+      guidedMoveCounts.push(sample.guidedMoves);
+      samples[state].push(...sample.times);
       await page.mouse.move(x + 100, y);
       await page.mouse.up();
       await page.keyboard.press("ControlOrMeta+z");
@@ -136,6 +142,12 @@ for (const mode of ["100%", "Fit"] as const)
     const on = statistics(samples.on),
       off = statistics(samples.off),
       overhead = on.p50 - off.p50;
-    writeResult("alignment-guides-" + mode + ".json", { zoom: p.zoom, on, off, overhead });
+    writeResult("alignment-guides-" + mode + ".json", {
+      zoom: p.zoom,
+      on,
+      off,
+      overhead,
+      guidedMoveCounts,
+    });
     expect(overhead).toBeLessThanOrEqual(2);
   });

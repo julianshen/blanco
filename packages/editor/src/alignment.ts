@@ -18,7 +18,7 @@ export function nearbyGuides(
 ): GuideAxes {
   if (!context.guideCandidates || context.view.grid?.guides === false) return {};
   const { zoom, offsetX, offsetY } = context.view.camera;
-  const r = canvasMetrics.guideSearch / zoom;
+  const r = canvasMetrics.guideSearch / Math.max(1, zoom);
   const view = context.viewport;
   const query = {
     minX: Math.max(bounds.minX - r, -offsetX / zoom),

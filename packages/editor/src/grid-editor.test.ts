@@ -126,3 +126,33 @@ it("G-07: moving a mixed selection snaps each shape even when a freehand is firs
   }
   editor.dispose();
 });
+
+it("X-01: zooming out caps the sibling search in canvas units while zooming in keeps its screen radius", () => {
+  const n = makeNode("moving", { pose: { x: 500, y: 500, w: 20, h: 20, r: 0 } });
+  const { session } = createFakeSession({ scene: makeScene([n]) });
+  const editor = createEditor(session, { plugins: [], newId: () => "unused" });
+  const widths: number[] = [];
+  editor.registerGuideIndex((area) => {
+    widths.push(area.maxX - area.minX);
+    return [];
+  });
+  for (const [zoom, width] of [
+    [0.1, 404],
+    [1, 404],
+    [2, 212],
+  ] as const) {
+    widths.length = 0;
+    editor.execute(
+      "core.view.set",
+      { camera: { zoom, offsetX: 0, offsetY: 0 }, selection: [n.id] },
+      "host",
+    );
+    editor.execute(
+      "core.node.move",
+      { ids: [n.id], delta: { x: 1, y: 0 }, nudge: true },
+      "keyboard",
+    );
+    expect(new Set(widths)).toEqual(new Set([width]));
+  }
+  editor.dispose();
+});
