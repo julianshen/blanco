@@ -79,6 +79,11 @@ describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
       </BoardProvider>,
     );
     await screen.findByText("Export scope is empty");
+    fireEvent.click(screen.getByRole("switch", { name: "Include grid" }));
+    await screen.findByText("Export scope is empty");
+    expect(onProblem).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    expect(onProblem).toHaveBeenCalledTimes(1);
     expect(onProblem).toHaveBeenCalledWith({
       code: "VALIDATION",
       requestId: "export",
