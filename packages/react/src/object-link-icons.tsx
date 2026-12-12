@@ -1,9 +1,8 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { Link as LinkIcon } from "lucide-react";
 import { color, size } from "@blanco/theme";
-import type { Camera, Editor } from "@blanco/editor";
-import { createSceneIndex } from "@blanco/konva";
-import { applyTransform } from "@blanco/geometry";
+import { worldTransformOfNode, type Camera, type Editor } from "@blanco/editor";
+import { applyTransform, composeTransforms, poseToTransform } from "@blanco/geometry";
 import type { Scene } from "@blanco/model";
 import { nodeLink, linkDestination, openObjectLink } from "./object-links";
 import { useNotify } from "./notify";
@@ -46,23 +45,17 @@ export function ObjectLinkIcons({
       return link ? [{ node, link }] : [];
     });
     if (!linked.length) return [];
-    const index = createSceneIndex((type) => editor.shape(type));
-    index.update(scene);
-    try {
-      return linked.flatMap(({ node, link }) => {
-        const r = index.get(node.id);
-        if (r?.kind !== "node") return [];
-        const target = link.kind === "node" ? index.get(link.id) : null;
-        const label = linkDestination(
-          editor,
-          link,
-          target?.kind === "node" ? target.node : undefined,
-        );
-        return [{ node, label, point: applyTransform(r.world, { x: node.pose.w, y: 0 }) }];
-      });
-    } finally {
-      index.dispose();
-    }
+    const byId = new Map(scene.nodes.map((node) => [node.id, node]));
+    return linked.map(({ node, link }) => {
+      const parentWorld = worldTransformOfNode(scene, node, byId);
+      const world = composeTransforms(parentWorld, poseToTransform(node.pose));
+      const target = link.kind === "node" ? byId.get(link.id) : undefined;
+      return {
+        node,
+        label: linkDestination(editor, link, target),
+        point: applyTransform(world, { x: node.pose.w, y: 0 }),
+      };
+    });
   }, [scene, editor]);
   const hit = phone ? size["target.min"] : size["target.chip"];
   const glyph = size["icon.size"];
