@@ -78,7 +78,10 @@ export function createIndexedDbBackend(
       async write(key, value) {
         try {
           await runTx(await getDb(), ["settings"], "readwrite", async (tx) => {
-            await idbRequest(tx.objectStore("settings").put({ key, value }));
+            const written = idbRequest(tx.objectStore("settings").put({ key, value }));
+            // Hand the queued write to IndexedDB before navigation can discard its success event.
+            tx.commit();
+            await written;
           });
           return { ok: true, value: undefined };
         } catch (error) {
