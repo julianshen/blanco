@@ -60,6 +60,7 @@ function isFiniteNumber(value: JsonValue | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** [draft] core.view.fit accepts an optional unobstructed area in viewport CSS pixels. */
 function fitArea(
   value: JsonValue | undefined,
 ): NonNullable<CommandContext["viewport"]> | undefined {
@@ -438,7 +439,11 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!validCamera(camera)) return validationError("Fit exceeds the camera domain");
         host.pushPreviousCamera(context.view.camera);
         context.setView({ camera });
-        if (area) host.notifyViewport();
+        if (
+          area &&
+          (area.width !== context.viewport?.width || area.height !== context.viewport.height)
+        )
+          host.notifyViewport();
         return { ok: true, value: { affected: [] } };
       },
     },

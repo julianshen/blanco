@@ -92,6 +92,39 @@ describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
     });
   });
 
+  it("X-14: Copy reports a failed selection export exactly once", async () => {
+    const source = makeLargeSession(80, 80);
+    const onProblem = vi.fn();
+    vi.stubGlobal("ClipboardItem", vi.fn());
+    vi.stubGlobal(
+      "navigator",
+      Object.create(navigator, { clipboard: { value: { write: vi.fn() } } }),
+    );
+    try {
+      render(
+        <BoardProvider session={source} plugins={[]} onProblem={onProblem}>
+          <ExportDialog
+            initialSelection
+            preferences={{ current: { scale: "1×", transparent: false } }}
+            source={source}
+            container={{ current: document.body }}
+            close={vi.fn()}
+            restoreFocus={vi.fn()}
+          />
+        </BoardProvider>,
+      );
+      await screen.findByText("Export scope is empty");
+      expect(onProblem).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: /^Copy$/ }));
+      expect(onProblem).toHaveBeenCalledTimes(1);
+      expect(onProblem).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "VALIDATION", message: "Export scope is empty" }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows output size, warns above iOS limit, and disables Download above Chromium/side limit", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);

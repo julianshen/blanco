@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canvasMetrics } from "@blanco/model";
 import { clampCamera } from "./camera-fit";
 import { createEditor } from "./create-editor";
@@ -28,6 +28,25 @@ describe("P1: camera zoom range", () => {
     for (let i = 0; i < 80; i += 1)
       editor.execute("core.view.zoom", { factor: 1 / 1.25, at: { x: 400, y: 300 } }, "host");
     expect(editor.view().camera.zoom).toBe(canvasMetrics.zoomMin);
+  });
+
+  it("X-03: fitting the full viewport leaves viewport listeners quiet", () => {
+    const editor = setup(200, 100);
+    const listener = vi.fn();
+    const stop = editor.subscribeViewport(listener);
+    try {
+      expect(
+        editor.execute(
+          "core.view.fit",
+          { target: "board", area: { width: 800, height: 600 } },
+          "host",
+        ).ok,
+      ).toBe(true);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      stop();
+      editor.dispose();
+    }
   });
 
   it("P1: Fit caps a tiny board at 400% and a huge board at 1%", () => {
