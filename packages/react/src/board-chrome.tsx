@@ -2231,7 +2231,7 @@ function DesktopToolbar({
             hidden={!writable}
           >
             {writable && historyActions.map(toolButton)}
-            <div className="blanco-feedback" aria-live="polite">
+            <div className="blanco-feedback" data-problem-code={problem?.code} aria-live="polite">
               {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
             </div>
           </div>

@@ -440,3 +440,32 @@ it("P1: Zoom in is disabled at 400% and Zoom out is disabled at 1%", () => {
   expect(zoomOut.getAttribute("aria-disabled")).toBe("true");
   expect(zoomIn.getAttribute("aria-disabled")).toBeNull();
 });
+
+it.each(["UNAVAILABLE", "PERMISSION_DENIED"] as const)(
+  "X-14: a picture failure reaches onProblem with %s",
+  async (code) => {
+    const { session } = createFakeSession();
+    const onProblem = vi.fn();
+    const problem = { code, requestId: "picture", retryable: false, message: "Picture failed." };
+    let editor!: ReturnType<typeof useEditor>;
+    function Stage() {
+      editor = useEditor();
+      return <div data-blanco-stage="" tabIndex={0} />;
+    }
+    render(
+      <BoardProvider session={session} plugins={plugins} onProblem={onProblem}>
+        <Board.Header
+          selectionPicture={{ export: () => undefined, copy: () => Promise.resolve(problem) }}
+        />
+        <Board.Toolbar />
+        <Stage />
+      </BoardProvider>,
+    );
+    act(() => {
+      editor.execute("core.select.set", { ids: ["n1"] }, "host");
+    });
+    fireEvent.keyDown(document.querySelector("[data-blanco-stage]")!, { key: "ContextMenu" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy as PNG" }));
+    await waitFor(() => expect(onProblem).toHaveBeenCalledWith(problem));
+  },
+);
