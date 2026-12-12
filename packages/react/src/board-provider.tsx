@@ -579,6 +579,7 @@ export function useBoardContext(): BoardContextValue {
   return ctx;
 }
 
+/** The host callback for reporting a board operation problem. [draft] */
 export function useOnProblem(): ((problem: Problem) => void) | undefined {
   return useBoardContext().onProblem;
 }

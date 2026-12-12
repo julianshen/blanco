@@ -1,3 +1,4 @@
+import type { Editor } from "@blanco/editor";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,6 +81,13 @@ function problems(ref: string, data: unknown): string[] {
     ? []
     : (validate.errors ?? []).map((e) => `${e.instancePath} ${e.message ?? ""}`);
 }
+
+it("X-03: hosts report one viewport size", () => {
+  const args: Parameters<Editor["setViewport"]> = [{ width: 800, height: 600 }];
+  const arity: 1 = args.length;
+  expect(arity).toBe(1);
+  expect(validator("model.schema.json#/$defs/viewportSize")(args[0])).toBe(true);
+});
 
 const scene = readJson("examples/scene.json");
 const frames = fs

@@ -60,6 +60,16 @@ function isFiniteNumber(value: JsonValue | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function fitArea(
+  value: JsonValue | undefined,
+): NonNullable<CommandContext["viewport"]> | undefined {
+  if (!isRecord(value)) return undefined;
+  const { width, height } = value;
+  if (!isFiniteNumber(width) || width <= 0 || !isFiniteNumber(height) || height <= 0)
+    return undefined;
+  return { width, height };
+}
+
 function validationError(message: string): Result<CommandOutcome> {
   return {
     ok: false,
@@ -100,6 +110,7 @@ export function validateCoreInput(
         return invalid();
       break;
     case "core.view.fit":
+      if (input["area"] !== undefined && !fitArea(input["area"])) return invalid();
       if (input["target"] !== "board" && input["target"] !== "selection") return invalid();
       if (
         viewport !== null &&
@@ -256,6 +267,7 @@ export function presentationView(
 
 /** Hooks for tracking camera history and switching tools inside core commands. [draft] */
 export interface CoreCommandHost {
+  notifyViewport(): void;
   hasPreviousCamera(): boolean;
   pushPreviousCamera(camera: Camera): void;
   popPreviousCamera(): Camera | null;
@@ -413,7 +425,8 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input) || (input["target"] !== "board" && input["target"] !== "selection")) {
           return validationError("core.view.fit requires target 'board' or 'selection'");
         }
-        const viewport = context.viewport;
+        const area = fitArea(input["area"]);
+        const viewport = area ?? context.viewport;
         if (viewport === null || viewport.width <= 0 || viewport.height <= 0) {
           return validationError("Viewport size is unavailable");
         }
@@ -425,6 +438,7 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!validCamera(camera)) return validationError("Fit exceeds the camera domain");
         host.pushPreviousCamera(context.view.camera);
         context.setView({ camera });
+        if (area) host.notifyViewport();
         return { ok: true, value: { affected: [] } };
       },
     },
