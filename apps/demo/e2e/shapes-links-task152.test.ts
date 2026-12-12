@@ -307,6 +307,9 @@ test("X-09: clicking a small linked rectangle selects it without opening its URL
     return id;
   }, href);
   const box = await projectNode(page, id);
+  const icon = page.locator(`[data-blanco-link-icon="${id}"]`);
+  await expect(icon).toBeVisible();
+  expect((await icon.boundingBox())!.x).toBeGreaterThanOrEqual(box.x + box.width - 0.5);
   const pages = context.pages();
   await page.mouse.click(box.centerX, box.centerY);
   await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);

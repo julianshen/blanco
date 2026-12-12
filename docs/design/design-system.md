@@ -488,4 +488,6 @@ Ctrl/Cmd with an arrow chooses a sibling within 45 degrees of that direction. Ra
 
 ### Object links [draft]
 
+At every zoom, a 16 px link glyph sits outside the top-right corner of the object’s screen bounds. Its target is 24 px on desktop and 44 px on phone. Open link is also available in the selection actions.
+
 A copied or duplicated node link follows a target copied with it. An external target stays linked on the same board. A paste onto another board drops an external target. SVG preserves URL links only. PNG omits link controls and destinations.

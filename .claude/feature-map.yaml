@@ -267,4 +267,4 @@ features:
   - id: object-links
     name: Links on objects
     route: /
-    expect: Link a core object to a safe URL or another object on this board, then open its destination.
+    expect: Link a core object to a safe URL or another object on this board, then open its destination from an external corner icon at any zoom or from selection actions.

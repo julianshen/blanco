@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { projectNode } from "./camera-projection.config";
+
 test.describe("phone pen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("X-04: Pen style opens width and colour controls beside the preset row", async ({
@@ -19,3 +21,55 @@ test.describe("phone pen", () => {
     await expect(row.getByRole("button", { name: "Red", exact: true })).toBeVisible();
   });
 });
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "phone links" : "desktop links", () => {
+    test.use({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      hasTouch: phone,
+    });
+    test("X-09: both linked objects retain separate outside targets at 25% zoom", async ({
+      page,
+      context,
+    }, info) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "Blank board" }).click();
+      await expect(page.getByRole("region", { name: "Whiteboard" })).toBeVisible();
+      const ids = await page.evaluate(() => {
+        const b = window.__blancoTest!;
+        const ids: string[] = [];
+        for (const [type, x, w] of [
+          ["core.sticky", 400, 160],
+          ["core.rect", 1000, 32],
+        ] as const) {
+          b.execute("core.node.create", {
+            type,
+            exact: true,
+            pose: { x, y: 1000, w, h: w, r: 0 },
+            props: { link: { kind: "url", href: "https://example.org" } },
+          });
+          ids.push(b.selection()[0]!);
+        }
+        b.execute("core.select.set", { ids: [] });
+        b.execute("core.view.zoom", { factor: 0.25 / b.camera().zoom, at: { x: 0, y: 0 } });
+        return ids;
+      });
+      await page.screenshot({ path: info.outputPath("outside-link.png") });
+      const pages = context.pages();
+      for (const id of ids) {
+        const box = await projectNode(page, id);
+        const icon = page.locator(`[data-blanco-link-icon="${id}"]`);
+        await expect(icon).toBeVisible();
+        const hit = (await icon.boundingBox())!;
+        expect(hit.width).toBe(phone ? 44 : 24);
+        expect(hit.x).toBeGreaterThanOrEqual(box.x + box.width - 0.5);
+        expect(hit.y + hit.height).toBeLessThanOrEqual(box.y + 0.5);
+        await page.mouse.click(box.centerX, box.centerY);
+        await expect
+          .poll(() => page.evaluate(() => window.__blancoTest!.selection()))
+          .toEqual([id]);
+        expect(context.pages()).toEqual(pages);
+      }
+    });
+  });
+}
