@@ -342,7 +342,12 @@
             "properties": {
               "props": {
                 "type": "object",
+                "additionalProperties": false,
+                "required": ["points", "width"],
                 "properties": {
+                  "points": { "type": "array", "minItems": 2, "items": { "type": "number" } },
+                  "width": { "type": "number", "exclusiveMinimum": 0 },
+                  "stroke": { "type": ["string", "null"] },
                   "highlighter": {
                     "type": "boolean",
                     "description": "Translucent highlighter stroke. Absent or false for ordinary ink."

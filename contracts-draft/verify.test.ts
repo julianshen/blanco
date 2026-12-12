@@ -1163,3 +1163,21 @@ it("X-09 object link definitions match the model and constrain core node.add and
   expect(field({ kind: "url", href: "MAILTO:team@example.org" })).toEqual([]);
   expect(field({ kind: "url", href: "data:text/html,body" })).not.toEqual([]);
 });
+
+it("X-04: stored freehand v1 strokes load with known keys only", () => {
+  const props = { points: [0, 0, 12, 16], width: 4, stroke: "marker.green", highlighter: true };
+  const node = {
+    id: "ink",
+    type: "core.freehand",
+    v: 1,
+    parentId: null,
+    order: "a",
+    pose: { x: 0, y: 0, w: 12, h: 16, r: 0 },
+    props,
+    texts: {},
+    assetIds: [],
+  };
+  const validate = validator("model.schema.json#/$defs/node");
+  expect(validate(node)).toBe(true);
+  expect(validate({ ...node, props: { ...props, unknownBrush: true } })).toBe(false);
+});
