@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Scene, SceneEdge, SceneNode } from "@blanco/model";
-import { createRuleSet, runTransaction } from "../index";
+import { createRuleSet, migrateScene, runTransaction } from "../index";
 import { coreRules, coreShapes } from "./index";
 
 function def(type: string) {
@@ -501,6 +501,18 @@ it("X-04: freehand v1 accepts stored marker properties and rejects unknown keys"
   expect(
     shape.validate(makeNode("core.freehand", "marker", { props: { ...props, highlighter: 3 } })),
   ).not.toEqual([]);
+});
+
+it("X-04: loading a stored v1 board preserves ordinary ink and the marker's known properties", () => {
+  const rules = createRuleSet({ shapes: coreShapes, rules: [coreRules] });
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const ink = makeNode("core.freehand", "ink", { props: { points: [0, 0, 4, 12], width: 2 } });
+  const marker = makeNode("core.freehand", "marker", {
+    order: "m",
+    props: { points: [0, 0], width: 8, stroke: "marker.yellow", highlighter: true },
+  });
+  const scene = makeScene([ink, marker]);
+  expect(migrateScene(scene, rules.value)).toEqual({ ok: true, value: { scene, migrated: [] } });
 });
 
 describe.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"])("%s", (type) => {

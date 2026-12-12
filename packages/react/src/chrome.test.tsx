@@ -441,7 +441,7 @@ it("P1: Zoom in is disabled at 400% and Zoom out is disabled at 1%", () => {
   expect(zoomIn.getAttribute("aria-disabled")).toBeNull();
 });
 
-it.each(["UNAVAILABLE", "PERMISSION_DENIED"] as const)(
+it.each(["TOO_LARGE", "UNAVAILABLE", "PERMISSION_DENIED"] as const)(
   "X-14: a picture failure reaches onProblem with %s",
   async (code) => {
     const { session } = createFakeSession();
