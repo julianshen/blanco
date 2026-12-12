@@ -295,12 +295,12 @@ test("X-09: clicking a small linked rectangle selects it without opening its URL
   const href = new URL("/small-reference", page.url()).href;
   const id = await page.evaluate((href) => {
     const b = window.__blancoTest!;
-    const link = { kind: "url", href };
+    const props = { link: { kind: "url", href } };
     b.execute("core.node.create", {
       type: "core.rect",
       exact: true,
       pose: { x: 420, y: 250, w: 32, h: 32, r: 0 },
-      props: { link },
+      props,
     });
     const id = b.selection()[0]!;
     b.execute("core.select.set", { ids: [] });
