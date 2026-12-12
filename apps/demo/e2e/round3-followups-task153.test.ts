@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { projectNode } from "./camera-projection.config";
+import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -57,6 +57,7 @@ for (const phone of [false, true]) {
         b.execute("core.view.zoom", { factor: 0.25 / b.camera().zoom, at: { x: 0, y: 0 } });
         return ids;
       });
+      await waitForCameraSettled(page);
       await page.screenshot({ path: info.outputPath("outside-link.png") });
       const pages = context.pages();
       for (const id of ids) {
