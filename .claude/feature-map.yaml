@@ -222,7 +222,7 @@ features:
   - id: pen-presets
     name: Pen presets
     route: /
-    expect: Three personal width and colour choices on desktop and phone (X-04).
+    expect: Three personal presets. On phone, Pen style opens the width and colour controls (X-04).
 
   - id: highlighter
     name: Highlighter
