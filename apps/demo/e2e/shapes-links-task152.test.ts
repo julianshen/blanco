@@ -71,6 +71,7 @@ test.describe("phone shapes", () => {
     for (const [name] of shapes) {
       const b = await page.getByRole("button", { name, exact: true }).boundingBox();
       expect(b?.height).toBeGreaterThanOrEqual(44);
+      expect(b?.width).toBeGreaterThanOrEqual(44);
     }
     await page.screenshot({ path: info.outputPath("phone-shapes.png") });
     await page.getByRole("button", { name: "Star", exact: true }).tap();
