@@ -56,10 +56,11 @@ test("X-08: click and drag all four shapes, edit labels, hit the triangle and at
   const star = nodes.find((n) => n.type === "core.star")!;
   const target = await projectNode(page, star.id);
   await stage(page).press("c");
-  await drag(page, target.centerX, 130, target.centerX, target.y + 1);
+  const east = { x: target.x + target.width, y: target.y + target.height * 0.382 };
+  await drag(page, east.x + 80, east.y, east.x - 1, east.y);
   await expect
     .poll(async () => (await scene(page)).edges.at(-1)?.b)
-    .toMatchObject({ kind: "bound", target: star.id, portId: "n" });
+    .toMatchObject({ kind: "bound", target: star.id, portId: "e" });
 });
 test.describe("phone shapes", () => {
   test.use(phoneViewport);
