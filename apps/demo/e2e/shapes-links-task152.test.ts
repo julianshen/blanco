@@ -260,6 +260,33 @@ test("X-09: keyboard object picker reveals a section, remaps both duplicates and
   );
   expect(await location()).toEqual(before);
 });
+test("X-09: Enter edits a keyboard-focused linked sticky without opening a new page", async ({
+  page,
+  context,
+}) => {
+  await blank(page);
+  const id = await placeSticky(page);
+  await editLink(page);
+  const url = page.getByRole("textbox", { name: "URL", exact: true });
+  const href = new URL("/edit-reference", page.url()).href;
+  await url.fill(href);
+  await url.press("Enter");
+  await expect.poll(() => getLink(page, id)).toEqual({ kind: "url", href });
+  await page.mouse.click(750, 560);
+  await stage(page).press("ArrowRight");
+  await expect(page.locator("[data-blanco-keyboard-object]")).toBeFocused();
+  await expect(page.locator("[data-blanco-keyboard-object]")).toHaveAttribute(
+    "data-blanco-keyboard-object",
+    id,
+  );
+  const pages = context.pages();
+  await page.keyboard.press("Enter");
+  const editor = page.getByRole("textbox", { name: "Edit text" });
+  await expect(editor).toBeFocused();
+  await editor.fill("Still editing");
+  await editor.press("Escape");
+  expect(context.pages()).toEqual(pages);
+});
 test("X-09: clicking a small linked rectangle selects it without opening its URL", async ({
   page,
   context,
