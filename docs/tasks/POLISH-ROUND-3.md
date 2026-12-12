@@ -1,6 +1,6 @@
-# Polish round 3 (planned): Miro and FigJam gaps
+# Polish round 3 (done): Miro and FigJam gaps
 
-Status: **planned**. Round 2 closed on hands-on review 6 (7.5/10, `reports/REVIEW-6-hands-on.md`).
+Status: **done** (2026-12-12). R3-0 to R3-E merged as PRs #18 to #24; the "Later" row stays open for a later round. Round 2 closed on hands-on review 6 (7.5/10, `reports/REVIEW-6-hands-on.md`).
 Round 3 starts with that review's findings (R3-0) and then takes the competitor gaps.
 
 The sources are the Miro walk-through and the FigJam hands-on pass of 2026-12-10, recorded in the
