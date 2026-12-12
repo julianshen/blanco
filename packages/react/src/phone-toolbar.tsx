@@ -1,3 +1,5 @@
+import { shapes } from "./shape-choices";
+import { shapeIcons } from "./shape-icons";
 import { PlacementChips } from "./color-picker";
 import { PaletteCommands, PaletteContext } from "./command-palette";
 import { flushSync } from "react-dom";
@@ -11,9 +13,7 @@ import {
   ArrowUp,
   BoxSelect,
   ChevronLeft,
-  Circle,
   CornerUpLeft,
-  Diamond,
   Ellipsis,
   Frame,
   Hand,
@@ -30,7 +30,6 @@ import {
   Search,
   Shapes,
   Spline,
-  Square,
   StickyNote,
   Type as TypeIcon,
   Undo2,
@@ -216,6 +215,10 @@ const PLACE_HINTS: Readonly<Record<string, string>> = {
   "core.rect": "Tap to place a rectangle",
   "core.ellipse": "Tap to place an ellipse",
   "core.diamond": "Tap to place a diamond",
+  "core.triangle": "Tap to place a triangle",
+  "core.star": "Tap to place a star",
+  "core.callout": "Tap to place a callout",
+  "core.blockArrow": "Tap to place a block arrow",
   "core.section": "Tap to place a section",
 };
 const titles: Readonly<Record<PhoneMenu, string>> = {
@@ -426,16 +429,10 @@ function PhoneMenuSheet({
                           <span className="blanco-phone-tool-label">Shape</span>
                         </summary>
                         <div className="blanco-phone-tool-grid">
-                          {(
-                            [
-                              ["Rectangle", "core.rect", Square],
-                              ["Ellipse", "core.ellipse", Circle],
-                              ["Diamond", "core.diamond", Diamond],
-                            ] as const
-                          ).map(([label, type, icon]) => (
+                          {shapes.map(([type, label]) => (
                             <PhoneToolButton
                               key={label}
-                              icon={icon}
+                              icon={shapeIcons[type]}
                               label={label}
                               onClick={() => {
                                 phone.armPlace(type);

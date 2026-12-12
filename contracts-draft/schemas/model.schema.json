@@ -302,7 +302,15 @@
           "if": {
             "properties": {
               "type": {
-                "enum": ["core.rect", "core.ellipse", "core.diamond"]
+                "enum": [
+                  "core.rect",
+                  "core.ellipse",
+                  "core.diamond",
+                  "core.triangle",
+                  "core.star",
+                  "core.callout",
+                  "core.blockArrow"
+                ]
               },
               "v": {
                 "const": 1

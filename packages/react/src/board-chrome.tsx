@@ -1,3 +1,5 @@
+import { shapeIcons } from "./shape-icons";
+import { isShapeType, shapes, type ShapeType } from "./shape-choices";
 import { MinimapControls, MinimapSwitch } from "./minimap";
 import { CanvasMenu, canvasTarget, menuAnchor } from "./canvas-menu";
 import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
@@ -22,7 +24,6 @@ import {
   type Ref,
 } from "react";
 import {
-  Diamond,
   Ellipsis,
   Frame,
   Image,
@@ -38,7 +39,6 @@ import {
   Maximize,
   MousePointer2,
   Redo2,
-  Circle,
   Square,
   ArrowUpRight,
   StickyNote,
@@ -88,11 +88,9 @@ import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
   historyFeedback,
-  shapes,
   tools,
   zoomInFactor,
   type Action,
-  type ShapeType,
 } from "./chrome-actions";
 import { DraftsReview } from "./drafts";
 import { Notifications, type Notify } from "./notify";
@@ -1700,12 +1698,6 @@ const toolIcons = {
   redo: Redo2,
 } satisfies Partial<Record<Action, Glyph>>;
 
-const shapeIcons = {
-  "core.rect": Square,
-  "core.ellipse": Circle,
-  "core.diamond": Diamond,
-} satisfies Record<ShapeType, Glyph>;
-
 type ToolButtonAction = keyof typeof toolIcons;
 const creationActions = [
   "select",
@@ -1941,11 +1933,7 @@ function DesktopToolbar({
             shortcut={shapeShortcut?.text}
             shortcutStyle="parentheses"
             aria-keyshortcuts={shapeShortcut?.aria}
-            aria-pressed={
-              selected === placeToolId("core.rect") ||
-              selected === placeToolId("core.ellipse") ||
-              selected === placeToolId("core.diamond")
-            }
+            aria-pressed={isShapeType(armed)}
           />
         }
       >
@@ -1966,8 +1954,7 @@ function DesktopToolbar({
           </MenuItem>
         ))}
       </Menu>
-      {(armed === "core.rect" || armed === "core.ellipse" || armed === "core.diamond") &&
-        placementHint}
+      {isShapeType(armed) && placementHint}
     </div>
   );
   return (

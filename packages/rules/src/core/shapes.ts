@@ -1,4 +1,13 @@
-import { controlPoints, inkCurves, distancePointToSegment } from "@blanco/geometry";
+import {
+  shapeOutline,
+  shapeOutlineContains,
+  shapeLabelBox,
+  shapeOutlinePorts,
+  type OutlineShapeType,
+  controlPoints,
+  inkCurves,
+  distancePointToSegment,
+} from "@blanco/geometry";
 import { canvasMetrics, sectionDisplayTitle, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
@@ -354,6 +363,36 @@ const coreDiamond: ShapeDefinition = {
   fieldAccess: () => "writable",
 };
 
+function outlineDefinition(type: OutlineShapeType, name: string): ShapeDefinition {
+  return {
+    type,
+    v: 1,
+    defaults: CORE_SHAPE_DEFAULTS[type],
+    validate: validateRectLikeProps,
+    migrateOne: (node) => incompatibleVersion(node, type),
+    geometry: {
+      bounds: localBoxBounds,
+      hitTest: (node, point, tolerance) =>
+        shapeOutlineContains(shapeOutline(type, node.pose.w, node.pose.h), point, tolerance),
+      ports: (node) =>
+        shapeOutlinePorts(type, node.pose.w, node.pose.h).map((port) => ({
+          ...port,
+          accepts: "both",
+        })),
+    },
+    accessibleName: (node) => formatAccessibleName(name, node.texts["label"]),
+    exportSvg(node) {
+      const { w, h } = node.pose;
+      const points = shapeOutline(type, w, h)
+        .map((p) => String(p.x) + "," + String(p.y))
+        .join(" ");
+      const box = shapeLabelBox(type, w, h);
+      return `<g><polygon points="${points}" /><text x="${String(box.x + box.w / 2)}" y="${String(box.y + box.h / 2)}">${escapeXml(node.texts["label"] ?? "")}</text></g>`;
+    },
+    fieldAccess: () => "writable",
+  };
+}
+
 const coreFreehand: ShapeDefinition = {
   type: "core.freehand",
   v: 1,
@@ -513,6 +552,10 @@ export const coreShapes: readonly ShapeDefinition[] = [
   coreRect,
   coreEllipse,
   coreDiamond,
+  outlineDefinition("core.triangle", "Triangle"),
+  outlineDefinition("core.star", "Star"),
+  outlineDefinition("core.callout", "Callout"),
+  outlineDefinition("core.blockArrow", "Block arrow"),
   coreFreehand,
   coreImage,
   coreSection,

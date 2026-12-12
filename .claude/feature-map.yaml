@@ -253,3 +253,8 @@ features:
     name: Show dimensions
     route: /
     expect: Desktop pointer resizing and drag placement display rounded board-unit dimensions.
+
+  - id: extended-shapes
+    name: Triangle, star, callout and block arrow
+    route: /
+    expect: Place and label all four closed shapes from the desktop and phone Shapes menus.

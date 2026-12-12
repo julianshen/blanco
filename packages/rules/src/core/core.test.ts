@@ -500,3 +500,25 @@ it("X-04: freehand highlighter is boolean and future props survive", () => {
     shape.validate(makeNode("core.freehand", "marker", { props: { ...props, highlighter: 3 } })),
   ).not.toEqual([]);
 });
+
+describe.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"])("%s", (type) => {
+  it("uses closed shape defaults, server validation, migration and accessible labels", () => {
+    const shape = def(type);
+    expect(shape.defaults()).toEqual(def("core.rect").defaults());
+    const n = makeNode(type);
+    expect(shape.validate(n)).toEqual([]);
+    expect(
+      shape.validate({ ...n, props: { ...n.props, fillPattern: "hatch", fillOpacity: 50 } }),
+    ).toEqual([]);
+    for (const props of [{ pattern: "solid" }, { fillOpacity: 35 }, { fill: "#ABCDEF" }]) {
+      expect(shape.validate({ ...n, props: { ...n.props, ...props } }).length).toBeGreaterThan(0);
+    }
+    expect(shape.migrateOne({ ...n, v: 0 }, 0).ok).toBe(false);
+    expect(shape.accessibleName({ ...n, texts: { label: "First\nSecond" } })).toContain(": First");
+    expect(shape.geometry.bounds(n)).toEqual({ ...n.pose, x: 0, y: 0, r: 0 });
+    expect(shape.geometry.hitTest(n, { x: 0, y: 0 }, 0)).toBe(false);
+    expect(shape.geometry.hitTest(n, { x: n.pose.w / 2, y: n.pose.h / 2 }, 0)).toBe(true);
+    expect(shape.geometry.ports(n).every((p) => p.accepts === "both")).toBe(true);
+    expect(exportText(type, "<hi>")).toContain("&lt;hi&gt;");
+  });
+});

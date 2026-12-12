@@ -291,3 +291,97 @@ test("TASK-128: clicking a sticky overlapped by a section created after it selec
     .poll(() => page.evaluate(() => window.__blancoTest!.selection()))
     .toEqual([stickyPose.id]);
 });
+
+test("TASK-152: SVG and PNG preserve each new shape's interior and empty corner", async ({
+  page,
+}) => {
+  const types = ["core.triangle", "core.star", "core.callout", "core.blockArrow"];
+  const nodes = types.map((type, i) => ({
+    id: String(i),
+    type,
+    v: 1,
+    parentId: null,
+    order: String(i + 1),
+    pose: { x: i * 180, y: 0, w: 160, h: 160, r: 0 },
+    props: { fill: "#123456", stroke: null },
+    texts: { label: "" },
+    assetIds: [],
+  }));
+  const scene = {
+    format: "blanco" as const,
+    version: 1 as const,
+    id: "shapes",
+    title: "Shape exports",
+    nodes,
+    edges: [],
+    assets: [],
+  };
+  const native = writeNativeFile(scene, new Map());
+  if (!native.ok) throw new Error(native.problem.message);
+  await page.goto("/");
+  await page.getByLabel("Import file").setInputFiles({
+    name: "shapes.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from(native.value),
+  });
+  await expect(page.getByRole("heading", { name: scene.title })).toBeVisible();
+
+  async function download(format: "SVG" | "PNG"): Promise<Buffer> {
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await page.getByRole("button", { name: format, exact: true }).click();
+    const transparent = page.getByRole("switch", { name: "Transparent background" });
+    if ((await transparent.getAttribute("aria-checked")) !== "true") await transparent.click();
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download", exact: true }).click();
+    return readDownload(await pending);
+  }
+  const svg = (await download("SVG")).toString("utf8");
+  const png = (await download("PNG")).toString("base64");
+  const samples = await page.evaluate(
+    async ({ svg, png, nodes }) => {
+      const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+      const root = doc.documentElement;
+      const [left = 0, top = 0, w = 0, h = 0] = (root.getAttribute("viewBox") ?? "")
+        .split(" ")
+        .map(Number);
+      root.setAttribute("width", String(w));
+      root.setAttribute("height", String(h));
+      const svgUrl =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(new XMLSerializer().serializeToString(root));
+      return Promise.all(
+        [svgUrl, "data:image/png;base64," + png].map(async (src) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext("2d")!;
+          ctx.drawImage(image, 0, 0);
+          const sample = (x: number, y: number) => [
+            ...ctx.getImageData(
+              Math.floor(((x - left) * canvas.width) / w),
+              Math.floor(((y - top) * canvas.height) / h),
+              1,
+              1,
+            ).data,
+          ];
+          return nodes.map(({ pose, type }) => [
+            sample(pose.x + 80, 80),
+            sample(pose.x + 154, type === "core.triangle" ? 6 : 154),
+          ]);
+        }),
+      );
+    },
+    { svg, png, nodes },
+  );
+  for (const pixels of samples) {
+    expect(pixels).toEqual(
+      types.map(() => [
+        [18, 52, 86, 255],
+        [0, 0, 0, 0],
+      ]),
+    );
+  }
+});

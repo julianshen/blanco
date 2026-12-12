@@ -12,7 +12,17 @@ const BOARD_COLUMNS = 100;
 const BOARD_ROWS = 100;
 const OPEN_TEXT_LENGTH = 10_000;
 
-const KINDS = ["core.sticky", "core.rect", "core.ellipse", "core.diamond", "core.text"];
+const KINDS = [
+  "core.sticky",
+  "core.rect",
+  "core.ellipse",
+  "core.diamond",
+  "core.triangle",
+  "core.star",
+  "core.callout",
+  "core.blockArrow",
+  "core.text",
+];
 const STICKY_COLORS = ["yellow", "purple", "green"];
 const WORDS = [
   "canvas",

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import type { SceneNode } from "@blanco/model";
+import { shapeLabelBox, shapeOutline } from "@blanco/geometry";
 import { color } from "@blanco/theme";
 import { closedFill } from "./fill-style";
 import { nodePaint } from "./painters";
@@ -83,4 +84,41 @@ it("guideline v2 §3.1: resting sticky border appears only below 1.15:1 against 
     "full",
   )[0]?.attrs;
   expect(saturated?.["strokeEnabled"]).toBe(false);
+});
+
+it.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"] as const)(
+  "%s paints the same closed outline for hatch and stroke, and fits its label into the interior",
+  (type) => {
+    const { w, h } = node.pose;
+    const [fill, stroke, patch, text] = nodePaint({ ...node, type }, "full");
+    const points = shapeOutline(type, w, h).flatMap(({ x, y }) => [x, y]);
+    expect(fill).toMatchObject({ kind: "Line", attrs: { points, closed: true, opacity: 0.5 } });
+    expect(fill?.hatch).toBeDefined();
+    expect(stroke).toMatchObject({
+      kind: "Line",
+      attrs: { points, closed: true, fillEnabled: false },
+    });
+    const box = shapeLabelBox(type, w, h);
+    expect(text).toMatchObject({
+      kind: "Text",
+      attrs: { x: box.x, y: box.y, width: box.w, height: box.h, align: "center" },
+    });
+    expect(patch?.kind).toBe("Rect");
+    expect(Number(patch?.attrs["x"]) + Number(patch?.attrs["width"]) / 2).toBeCloseTo(
+      box.x + box.w / 2,
+    );
+    expect(Number(patch?.attrs["y"]) + Number(patch?.attrs["height"]) / 2).toBeCloseTo(
+      box.y + box.h / 2,
+    );
+  },
+);
+
+it("renders a one-line label inside a default-size star", () => {
+  const star = {
+    ...node,
+    type: "core.star",
+    pose: { ...node.pose, w: 160, h: 120 },
+    texts: { label: "Star" },
+  };
+  expect(nodePaint(star, "full").find(({ kind }) => kind === "Text")?.attrs["text"]).toBe("Star");
 });

@@ -1115,3 +1115,23 @@ it("R-25 T-06: history reads validate both head shapes and reject extra or inval
   ])
     expect(problems(shape, bad)).not.toEqual([]);
 });
+
+it.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"])(
+  "%s uses the v1 closed shape style schema",
+  (type) => {
+    const [shape] = list(at(scene, "nodes"));
+    if (!isRecord(shape)) throw new Error("Missing scene node");
+    const submit = (fillOpacity: number) =>
+      problems("model.schema.json#/$defs/op", {
+        op: "node.add",
+        node: {
+          ...shape,
+          type,
+          v: 1,
+          props: { fill: "#a1b2c3", stroke: null, fillPattern: "hatch", fillOpacity },
+        },
+      });
+    expect(submit(25)).toEqual([]);
+    expect(submit(24)).not.toEqual([]);
+  },
+);

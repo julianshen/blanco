@@ -1,3 +1,4 @@
+import { isShapeType } from "./shape-choices";
 import { useBoardContext } from "./board-provider";
 import { placementKind } from "./placement-colours";
 import { PEN_COLOURS } from "./pen-options";
@@ -23,7 +24,7 @@ export type FillProperty = "stroke" | "color" | "fill" | "fillPattern" | "fillOp
 export type PickerValue = JsonValue | undefined;
 
 export function closedShape(node: SceneNode): boolean {
-  return node.v === 1 && ["core.rect", "core.ellipse", "core.diamond"].includes(node.type);
+  return node.v === 1 && isShapeType(node.type);
 }
 
 export function styleValue(node: SceneNode, field: FillProperty): JsonValue {

@@ -1,10 +1,11 @@
+import { shapes } from "./shape-choices";
+
 const coreTypes: Readonly<Record<string, string>> = {
   "core.sticky": "Sticky note",
   "core.section": "Frame",
   "core.text": "Text",
   "core.connector": "Connector",
-  "core.rect": "Rectangle",
-  "core.ellipse": "Ellipse",
+  ...Object.fromEntries(shapes),
   "core.freehand": "Freehand",
   "core.group": "Group",
   "core.image": "Image",
