@@ -52,3 +52,14 @@ Agents are assigned when each phase starts, according to quota at that time.
   formatting waits for a later round and its own design.
 - **R3-A and R3-B both touch `react`.** R3-A owns canvas handles and gestures; R3-B owns menus and
   shortcuts. Their briefs name the files each may edit.
+
+## Owner decisions after the round (2026-12-12)
+
+All five were the coordinator's recommendations, accepted. [TASK-153](TASK-153-round3-followups.md) carries out the first four.
+
+- **Phone pen width (#22):** keep width in the sheet behind the pen row, and rename its button "Pen style".
+- **Freehand validation (#22):** `core.freehand` gets an allowed-key list again, like every other core shape. A new property comes with a version bump.
+- **Link icon (#24):** a smaller icon just outside the object's top-right corner, always shown, never covering the object or taking its clicks.
+- **Scroll wheel setting (#23):** one personal setting for all boards, not per board.
+- **Phone Open link (#24):** stays in "More selection actions".
+- **Next:** this follow-up task, then hands-on review 7 by the owner on real devices, then round 4 planning.

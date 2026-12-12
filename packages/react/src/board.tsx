@@ -696,6 +696,7 @@ function Canvas({
       )}
       {!previewActive && (
         <ObjectLinkIcons
+          selectedId={view.selection.length === 1 ? view.selection[0] : undefined}
           editor={editor}
           scene={scene}
           camera={view.camera}

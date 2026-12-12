@@ -203,6 +203,7 @@ test("R-28, G-13: Move to frame moves the object without dragging", async ({ pag
   );
   await select(page, [sticky]);
   await bar(page).getByRole("button", { name: "Selection actions" }).click();
+  await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
   await page.getByRole("menuitem", { name: "Review" }).click();
   await expect
     .poll(async () => (await nodes(page)).find((node) => node.id === sticky)?.parentId)

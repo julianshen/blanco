@@ -376,6 +376,10 @@ test("X-14: denying clipboard write reports the Copy as PNG problem", async ({ p
   });
   await page.locator("[data-blanco-stage]").press("Shift+F10");
   await page.getByRole("menuitem", { name: "Copy as PNG" }).click();
+  await expect(page.locator(".blanco-feedback")).toHaveAttribute(
+    "data-problem-code",
+    "PERMISSION_DENIED",
+  );
   await expect(
     page
       .locator(".blanco-notification")

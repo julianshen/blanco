@@ -3,11 +3,11 @@ import { paletteResults } from "./palette-ranking";
 
 it("X-02: exact and prefix precede subsequences, aliases match, unavailable commands stay hidden and board search stays last", () => {
   const rows = [
-    { label: "Align centre", available: true },
-    { label: "Line", available: true },
-    { label: "Line style", available: true },
-    { label: "Sticky", aliases: ["note"], available: true },
-    { label: "Line width", available: false },
+    { id: "align:center", label: "Align centre", available: true },
+    { id: "line", label: "Line", available: true },
+    { id: "line-style", label: "Line style", available: true },
+    { id: "sticky", label: "Sticky", aliases: ["note"], available: true },
+    { id: "line-width", label: "Line width", available: false },
   ];
   expect(paletteResults(rows, "LiNe").map((row) => row.label)).toEqual([
     "Line",

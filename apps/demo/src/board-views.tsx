@@ -172,6 +172,7 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
 }
 
 interface ViewControl {
+  readonly id: string;
   readonly label: string;
   readonly onSelect: () => void;
 }
@@ -233,6 +234,7 @@ export function BoardViews({
     [plugins],
   );
   const control = (side: Side): ViewControl => ({
+    id: "split-view." + side,
     label: layout === "split" ? `Close ${side} view` : "Split view",
     onSelect: () => {
       if (layout !== "split") {

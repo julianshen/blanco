@@ -477,9 +477,12 @@ export function BoardRoot({
     available: boolean,
     runAction: () => void,
   ): PaletteEntry => ({
+    id: key,
     label,
     available,
-    shortcut: BOARD_KEYMAP.find((entry) => entry.id === key)?.key,
+    shortcut: BOARD_KEYMAP.find(
+      (entry) => entry.id === (key === "zoom-in" || key === "zoom-out" ? "zoom" : key),
+    )?.key,
     run: runAction,
   });
   const toggleMinimap = (): void => {
@@ -509,6 +512,7 @@ export function BoardRoot({
       );
     if (parseObjectLink(node.props["link"]))
       rows.push({
+        id: "open-link",
         label: "Open link",
         available: true,
         run: () => {
@@ -523,6 +527,7 @@ export function BoardRoot({
     ...(!phoneLayout ? [boardAction("Minimap", "minimap", true, toggleMinimap)] : []),
     ...Array.from(sources.values()).flat(),
     ...actionNames.map((action) => ({
+      id: action,
       label: action === "fit" ? "Fit board" : tools[action].name,
       available: availability({ editor, writable, selectTool }, action, "core.rect").available,
       aliases: action === "sticky" ? ["note", "post it"] : [],
@@ -557,6 +562,7 @@ export function BoardRoot({
       },
     })),
     ...(["dots", "lines", "none"] as const).map((mode) => ({
+      id: "grid." + mode,
       label: mode === "dots" ? "Dots" : mode === "lines" ? "Lines" : "No grid",
       available: true,
       run: () => {
@@ -564,6 +570,7 @@ export function BoardRoot({
       },
     })),
     ...(["snap", "guides"] as const).map((key) => ({
+      id: "grid." + key,
       label: key === "snap" ? "Snap to grid" : "Alignment guides",
       available: true,
       run: () => {
@@ -572,6 +579,7 @@ export function BoardRoot({
       },
     })),
     {
+      id: "keep-placing",
       label: "Keep placing",
       available: writable,
       run: () => {
@@ -579,6 +587,7 @@ export function BoardRoot({
       },
     },
     ...shapes.map(([type, label]) => ({
+      id: type,
       label,
       available: availability({ editor, writable, selectTool }, "shape", type).available,
       run: () => {
@@ -587,6 +596,7 @@ export function BoardRoot({
       },
     })),
     ...linePresets.map((preset) => ({
+      id: lineToolId(preset),
       label: lineChoices[preset].label,
       available:
         writable && editor.availability("core.tool.set", { tool: lineToolId(preset) }).available,
@@ -595,6 +605,7 @@ export function BoardRoot({
       },
     })),
     ...penPreferences.presets().map((_, i) => ({
+      id: "pen.preset." + String(i + 1),
       label: "Pen: preset " + String(i + 1),
       available:
         writable && availability({ editor, writable, selectTool }, "pen", "core.rect").available,
@@ -636,23 +647,29 @@ export function BoardRoot({
       );
     }),
     ...(["Zoom in", "Zoom out", "Zoom to 100%"] as const).map((label) =>
-      boardAction(label, label === "Zoom to 100%" ? "zoom-100" : "zoom", true, () => {
-        editor.execute(
-          "core.view.zoom",
-          {
-            factor:
-              label === "Zoom in"
-                ? zoomInFactor
-                : label === "Zoom out"
-                  ? 1 / zoomInFactor
-                  : 1 / editor.view().camera.zoom,
-          },
-          "menu",
-        );
-      }),
+      boardAction(
+        label,
+        label === "Zoom to 100%" ? "zoom-100" : label === "Zoom in" ? "zoom-in" : "zoom-out",
+        true,
+        () => {
+          editor.execute(
+            "core.view.zoom",
+            {
+              factor:
+                label === "Zoom in"
+                  ? zoomInFactor
+                  : label === "Zoom out"
+                    ? 1 / zoomInFactor
+                    : 1 / editor.view().camera.zoom,
+            },
+            "menu",
+          );
+        },
+      ),
     ),
 
     ...menuCommands.current.map((entry) => ({
+      id: entry.id,
       label: entry.label,
       available: !entry.disabled,
       run: () => {
@@ -661,12 +678,14 @@ export function BoardRoot({
       },
     })),
     {
+      id: "shortcuts",
       label: "Keyboard shortcuts",
       available: true,
       run: openShortcuts,
       shortcut: BOARD_KEYMAP.find((k) => k.id === "shortcuts")?.key,
     },
     {
+      id: "object-list",
       label: "Object list",
       available: true,
       run: () => {
@@ -674,6 +693,7 @@ export function BoardRoot({
       },
     },
     {
+      id: "search",
       label: "Search board",
       available: true,
       run: () => {
@@ -700,6 +720,7 @@ export function BoardRoot({
             "Bring forward",
             "Send backward",
             "Send to back",
+            "Move to frame…",
             "Lock",
             "Unlock",
             "Delete",
@@ -710,6 +731,7 @@ export function BoardRoot({
     if (context.object && picture) {
       if (writable && picture.copy)
         commands.push({
+          id: "copy-png",
           label: "Copy as PNG",
           available: true,
           run: () => {
@@ -729,7 +751,12 @@ export function BoardRoot({
               });
           },
         });
-      commands.push({ label: "Export selection…", available: true, run: picture.export });
+      commands.push({
+        id: "export-selection",
+        label: "Export selection…",
+        available: true,
+        run: picture.export,
+      });
     }
     const entries = names.flatMap((name) => commands.filter((row) => row.label === name));
     if (!context.object)
@@ -1399,6 +1426,7 @@ function saveLabel(
 }
 
 interface HeaderMenuEntry {
+  readonly id: string;
   readonly label: string;
   readonly onSelect: () => void;
   readonly disabled?: boolean;
@@ -1635,9 +1663,9 @@ export function Header({
               />
             }
           >
-            {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
+            {moreEntries.map(({ id, label, onSelect, disabled, onDismiss }) => (
               <MenuItem
-                key={label}
+                key={id}
                 disabled={disabled ?? false}
                 onSelect={() => {
                   if (onDismiss) beforePanel(label, onDismiss);
@@ -1818,22 +1846,35 @@ export function Toolbar({
   const { phone } = useBoardContext();
   const mobile = usePhoneLayout();
   const entries: PaletteEntry[] = [
-    ...(insertImage ? [{ label: "Insert image", available: writable, run: insertImage }] : []),
+    ...(insertImage
+      ? [{ id: "insert-image", label: "Insert image", available: writable, run: insertImage }]
+      : []),
     ...(insertEntries ?? [])
-      .filter((e) => !mobile || !props.phonePluginTools?.some((t) => t.label === e.label))
+      .filter((e) => !mobile || !props.phonePluginTools?.some((t) => t.tool === e.id))
       .map((e) => ({
+        id: e.id,
         label: e.label,
         available: writable && !e.disabled,
         run: e.onSelect,
       })),
     ...(comment
-      ? [{ label: "Comment", available: true, run: comment.onClick, shortcut: commentKey }]
+      ? [
+          {
+            id: "comment",
+            label: "Comment",
+            available: true,
+            run: comment.onClick,
+            shortcut: commentKey,
+          },
+        ]
       : []),
-    ...(mobile ? (props.phonePluginTools ?? []) : []).map(({ tool, label }) => ({
+    ...(props.phonePluginTools ?? []).map(({ tool, label }) => ({
+      id: tool,
       label,
       available: writable && editor.availability("core.tool.set", { tool }).available,
       run: () => {
-        phone.activatePlugin(tool, label);
+        if (mobile) phone.activatePlugin(tool, label);
+        else editor.execute("core.tool.set", { tool }, "menu");
       },
     })),
   ];
@@ -2161,9 +2202,9 @@ function DesktopToolbar({
                       </Button>
                     </MenuItem>
                   )}
-                  {insertEntries.map(({ label, onSelect, disabled }) => (
+                  {insertEntries.map(({ id, label, onSelect, disabled }) => (
                     <MenuItem
-                      key={label}
+                      key={id}
                       disabled={disabled ?? false}
                       onSelect={() => {
                         returnToStage.current = true;
@@ -2192,7 +2233,7 @@ function DesktopToolbar({
             hidden={!writable}
           >
             {writable && historyActions.map(toolButton)}
-            <div className="blanco-feedback" aria-live="polite">
+            <div className="blanco-feedback" data-problem-code={problem?.code} aria-live="polite">
               {feedback || (problem?.code === "QUOTA" ? "" : problem?.message)}
             </div>
           </div>

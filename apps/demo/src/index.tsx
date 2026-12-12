@@ -508,7 +508,11 @@ function Demo({
 }: {
   readonly observe: ((editor: Editor, disposeStage: () => void) => () => void) | undefined;
   readonly importFile: (file: File) => Promise<Result<void>>;
-  readonly viewControl: { readonly label: string; readonly onSelect: () => void };
+  readonly viewControl: {
+    readonly id: string;
+    readonly label: string;
+    readonly onSelect: () => void;
+  };
   readonly initialTitle: string;
   readonly rename: (title: string) => Promise<Result<void>>;
   readonly source: Session;
@@ -579,6 +583,7 @@ function Demo({
         })}
         moreEntries={[
           {
+            id: "export-picture",
             label: "Export PNG or SVG",
             onDismiss: () => {
               setFileAction(undefined);
@@ -587,8 +592,9 @@ function Demo({
               openFileAction("picture");
             },
           },
-          { label: "Save editable file", onSelect: saveNative },
+          { id: "export-native", label: "Save editable file", onSelect: saveNative },
           {
+            id: "import-native",
             label: "Import .blanco",
             onDismiss: () => {
               setFileAction(undefined);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Scene, SceneEdge, SceneNode } from "@blanco/model";
-import { createRuleSet, runTransaction } from "../index";
+import { createRuleSet, migrateScene, runTransaction } from "../index";
 import { coreRules, coreShapes } from "./index";
 
 function def(type: string) {
@@ -486,19 +486,33 @@ it("TASK-137 fix2 (5): core.freehand geometry.bounds reads points in a single pa
   // 4,000 numbers: copying + scanning reads >= 8,000; single pass reads 4,000 (<= 5,000).
   expect(reads).toBeLessThanOrEqual(5000);
 });
-it("X-04: freehand highlighter is boolean and future props survive", () => {
+it("X-04: freehand v1 accepts stored marker properties and rejects unknown keys", () => {
   const shape = def("core.freehand");
   const props = {
     points: [0, 0],
     width: 8,
     stroke: "marker.green",
     highlighter: true,
-    futureProp: "keep",
   };
   expect(shape.validate(makeNode("core.freehand", "marker", { props }))).toEqual([]);
   expect(
+    shape.validate(makeNode("core.freehand", "marker", { props: { ...props, futureProp: true } })),
+  ).toContainEqual({ path: ["futureProp"], message: "Unknown property futureProp" });
+  expect(
     shape.validate(makeNode("core.freehand", "marker", { props: { ...props, highlighter: 3 } })),
   ).not.toEqual([]);
+});
+
+it("X-04: loading a stored v1 board preserves ordinary ink and the marker's known properties", () => {
+  const rules = createRuleSet({ shapes: coreShapes, rules: [coreRules] });
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const ink = makeNode("core.freehand", "ink", { props: { points: [0, 0, 4, 12], width: 2 } });
+  const marker = makeNode("core.freehand", "marker", {
+    order: "m",
+    props: { points: [0, 0], width: 8, stroke: "marker.yellow", highlighter: true },
+  });
+  const scene = makeScene([ink, marker]);
+  expect(migrateScene(scene, rules.value)).toEqual({ ok: true, value: { scene, migrated: [] } });
 });
 
 describe.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"])("%s", (type) => {

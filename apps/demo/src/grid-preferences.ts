@@ -23,11 +23,31 @@ function readGrid(value: unknown): GridPreferences {
     : defaultGrid;
 }
 
+const wheelKey = "blanco.wheel";
+function saveWheel(mode: NonNullable<GridPreferences["wheel"]>): void {
+  try {
+    localStorage.setItem(wheelKey, mode);
+  } catch {
+    // The editor keeps its active choice when personal storage is unavailable.
+  }
+}
+function initialGrid(value: unknown): GridPreferences {
+  const grid = readGrid(value);
+  try {
+    const mode = localStorage.getItem(wheelKey);
+    if (mode === "trackpad" || mode === "mouse") return { ...grid, wheel: mode };
+  } catch {
+    return grid;
+  }
+  if (grid.wheel) saveWheel(grid.wheel);
+  return grid;
+}
+
 export function createBoardGrid(
   initial: unknown,
   save?: (grid: GridPreferences) => void,
 ): GridPreferenceStore {
-  let grid = readGrid(initial);
+  let grid = initialGrid(initial);
   const listeners = new Set<() => void>();
   return {
     read: () => grid,
@@ -47,8 +67,11 @@ export function createBoardGrid(
         next.minimap === grid.minimap
       )
         return;
+      if (next.wheel && next.wheel !== grid.wheel) saveWheel(next.wheel);
       grid = { ...next };
-      save?.(grid);
+      const boardSettings = { ...grid };
+      delete boardSettings.wheel;
+      save?.(boardSettings);
       for (const listener of listeners) listener();
     },
   };

@@ -1,6 +1,6 @@
 export interface PaletteEntry {
   readonly label: string;
-  readonly id?: string;
+  readonly id: string;
   readonly aliases?: readonly string[];
   readonly available: boolean;
   readonly shortcut?: string | undefined;
@@ -18,7 +18,7 @@ export function paletteResults(entries: readonly PaletteEntry[], text: string): 
   const query = text.trim().toLowerCase();
   const unique = new Map<string, PaletteEntry>();
   for (const entry of entries) {
-    const id = entry.id ?? entry.label;
+    const id = entry.id;
     if (entry.available && !unique.has(id)) unique.set(id, entry);
   }
   const matches = [...unique.entries()]

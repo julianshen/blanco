@@ -385,10 +385,11 @@ function SharedHeader({
           setShowPictures("selection");
         })}
         moreEntries={[
-          { label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
+          { id: "versions", label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
           ...(canExportBoardPicture(session)
             ? [
                 {
+                  id: "export-picture",
                   label: "Export PNG or SVG",
                   onSelect: () => {
                     setShowPictures("picture");
@@ -398,9 +399,17 @@ function SharedHeader({
               ]
             : []),
           ...(activity
-            ? [{ label: "Activity", onSelect: activity.open, onDismiss: activity.dismiss }]
+            ? [
+                {
+                  id: "activity",
+                  label: "Activity",
+                  onSelect: activity.open,
+                  onDismiss: activity.dismiss,
+                },
+              ]
             : []),
           {
+            id: "board-links",
             label: "Board links",
             onSelect: () => {
               setShowLinks(true);
@@ -412,6 +421,7 @@ function SharedHeader({
           ...(canSaveSessionEditableFile(session)
             ? [
                 {
+                  id: "export-native",
                   label: "Save editable file",
                   onSelect: () => {
                     setExportError("");

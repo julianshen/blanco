@@ -1005,6 +1005,7 @@ function PhoneTools({
       <PaletteCommands
         entries={[
           {
+            id: "move-to-frame",
             label: "Move to frame…",
             available:
               writable &&
@@ -1045,7 +1046,7 @@ function PhoneTools({
               <PenPresets preferences={penPreferences} phone />
               <Button
                 variant="ghost"
-                aria-label="Pen colour"
+                aria-label="Pen style"
                 aria-expanded={penColorOpen}
                 onClick={() => {
                   setPenColorOpen((open) => !open);
@@ -1062,10 +1063,10 @@ function PhoneTools({
                     border: `${String(size.space["1"] / 4)}px solid currentColor`,
                   }}
                 />
-                Colour
+                Pen style
               </Button>
               {penColorOpen && (
-                <div className="blanco-pen-panel" role="region" aria-label="Pen colour options">
+                <div className="blanco-pen-panel" role="region" aria-label="Pen style options">
                   <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"

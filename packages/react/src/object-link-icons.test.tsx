@@ -48,18 +48,18 @@ it("positions a nested link through both rotations without measuring unrelated s
   const { rerender } = render(icons(1));
   const button = screen.getByRole("button", { name: "Open link" });
   expect(button.title).toBe("Frame");
-  expect(parseFloat(button.style.left)).toBeCloseTo(270 - size["target.chip"]);
-  expect(parseFloat(button.style.top)).toBeCloseTo(220);
+  expect(parseFloat(button.style.left)).toBeCloseTo(270);
+  expect(parseFloat(button.style.top)).toBeCloseTo(220 - size["objectLink.hit"]);
   rerender(icons(1, false, makeScene([source, { ...frame, pose: { ...frame.pose, x: 150 } }])));
-  expect(parseFloat(button.style.left)).toBeCloseTo(320 - size["target.chip"]);
+  expect(parseFloat(button.style.left)).toBeCloseTo(320);
   expect(lookup).not.toHaveBeenCalled();
 
-  // An 80px object fits the desktop target but crowds the larger phone target.
+  // Zoom changes the anchor while each platform keeps its own hit area.
   rerender(icons(0.8));
   expect(screen.queryByRole("button")).toBeTruthy();
   rerender(icons(0.8, true));
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("button")).toBe(button);
   rerender(icons(0.5));
-  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByRole("button")).toBe(button);
   editor.dispose();
 });

@@ -3,7 +3,15 @@ import { ROLES, sectionDisplayTitle } from "@blanco/model";
 import type { Problem, Scene } from "@blanco/model";
 import { ARCHITECTURE_EDGE_TYPE } from "@blanco/plugin-architecture/rules";
 import { layoutSequence } from "@blanco/plugin-sequence";
-import { Button, Dialog, DialogTitle, Switch, useEditor, useSelection } from "@blanco/react";
+import {
+  Button,
+  Dialog,
+  DialogTitle,
+  Switch,
+  useEditor,
+  useOnProblem,
+  useSelection,
+} from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, shadow, size, type as typography } from "@blanco/theme";
 import { AlertTriangle } from "lucide-react";
@@ -197,6 +205,7 @@ export function ExportDialog({
 }): ReactNode {
   const editor = useEditor();
   const selected = useSelection();
+  const onProblem = useOnProblem();
   const [snapshot, setSnapshot] = useState(() => source.snapshot().scene);
   useEffect(
     () =>
@@ -282,12 +291,16 @@ export function ExportDialog({
         };
         const result = build("placeholder");
         if (!result.ok) {
-          if (!native) setNotice(result.problem.message);
+          if (!native) {
+            setNotice(result.problem.message);
+            onProblem?.(result.problem);
+          }
           return;
         }
         const omitted = result.value.missing.length ? build("omit") : result;
         if (!omitted.ok) {
           setNotice(omitted.problem.message);
+          onProblem?.(omitted.problem);
           return;
         }
         url = URL.createObjectURL(new Blob([result.value.svg], { type: "image/svg+xml" }));
@@ -310,6 +323,7 @@ export function ExportDialog({
     selected,
     frame,
     effectiveScope,
+    onProblem,
     grid,
     native,
     transparent,
@@ -342,6 +356,7 @@ export function ExportDialog({
         const saved = await saveSessionEditableFile(source, title);
         if (!saved.ok) {
           setNotice(saved.problem.message);
+          onProblem?.(saved.problem);
           return;
         }
       } else {
@@ -355,6 +370,7 @@ export function ExportDialog({
         else {
           const png = await exportPng({ ...image, scale: parseFloat(scale) });
           if (!png.ok) {
+            onProblem?.(png.problem);
             setNotice(
               png.problem.message +
                 (png.problem.code === "TOO_LARGE"

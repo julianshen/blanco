@@ -1,5 +1,5 @@
 export * from "./contracts";
-export { BoardProvider, canWriteWithRole } from "./board-provider";
+export { BoardProvider, canWriteWithRole, useOnProblem } from "./board-provider";
 export { useFocusTargets } from "./focus-targets";
 export { useCommand, useEditor, useSelection, useShape } from "./hooks";
 export { Board } from "./board";

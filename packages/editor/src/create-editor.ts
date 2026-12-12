@@ -463,11 +463,11 @@ export const createEditor: CreateEditor = (
       };
     },
     pluginStatus: () => [...registry.statuses],
-    setViewport(size) {
+    setViewport(size, mode) {
       const changed = viewport?.width !== size.width || viewport.height !== size.height;
       if (changed) {
         viewport = size;
-        for (const listener of viewportListeners) listener();
+        if (mode !== "temporary") for (const listener of viewportListeners) listener();
         invalidateViewDeps(["viewport"]);
         const cursor = viewState.presentation;
         if (cursor) setView(presentationView(commandContext(), cursor));

@@ -412,8 +412,7 @@ const coreFreehand: ShapeDefinition = {
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.freehand"],
   validate(node) {
-    /** [draft] Optional stroke colour token prop on core.freehand. */
-    const issues: FieldIssue[] = [];
+    const issues = checkAllowedKeys(node.props, ["points", "width", "stroke", "highlighter"]);
     if ("highlighter" in node.props && typeof node.props["highlighter"] !== "boolean")
       issues.push({ path: ["highlighter"], message: "highlighter must be boolean" });
     if (freehandPoints(node) === null) {

@@ -199,7 +199,7 @@ features:
     name: Command palette
     aliases: ["find command", "Ctrl+K"]
     route: /
-    expect: X-02. Run an available command or pass the query to board search.
+    expect: X-02. Run an available command or host tool by stable ID, or pass the query to board search.
 
   - id: canvas.context-menu
     name: Canvas context menu
@@ -222,7 +222,7 @@ features:
   - id: pen-presets
     name: Pen presets
     route: /
-    expect: Three personal width and colour choices on desktop and phone (X-04).
+    expect: Three personal presets. On phone, Pen style opens the width and colour controls (X-04).
 
   - id: highlighter
     name: Highlighter
@@ -242,12 +242,12 @@ features:
   - id: minimap
     name: Minimap
     route: /
-    expect: Shift+M opens a personal board overview with pointer and keyboard panning.
+    expect: Shift+M opens a personal board overview with pointer and keyboard panning. Floating controls avoid its visible rectangle.
 
   - id: scroll-wheel
     name: Scroll wheel
     route: /
-    expect: Personal mouse or trackpad wheel behaviour with pointer-anchored zoom.
+    expect: One personal mouse or trackpad choice across boards with pointer-anchored zoom.
 
   - id: object-dimensions
     name: Show dimensions
@@ -267,4 +267,4 @@ features:
   - id: object-links
     name: Links on objects
     route: /
-    expect: Link a core object to a safe URL or another object on this board, then open its destination.
+    expect: Link a core object to a safe URL or another object on this board, then open its destination from an external corner icon at any zoom or from selection actions.

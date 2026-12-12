@@ -103,11 +103,11 @@ export function MarkerOptions({
   const style = useSyncExternalStore(preferences.subscribe, preferences.marker);
   return (
     <div role="group" aria-label="Highlighter colour" style={{ display: "flex" }}>
-      {markerColours.map((token) => (
+      {markerColours.map(({ value: token, name }) => (
         <Button
           key={token}
           variant="ghost"
-          aria-label={token.slice(7, 8).toUpperCase() + token.slice(8)}
+          aria-label={name}
           aria-pressed={token === style.stroke}
           style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
           onClick={() => {

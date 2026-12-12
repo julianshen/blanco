@@ -96,10 +96,16 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
   const pointerSelection = useRef(false);
   const cache = useRef<{
     editor: Editor;
-    scene: ReturnType<Editor["session"]["snapshot"]>["scene"];
     spatial?: ReturnType<typeof readingOrder>;
     plain?: ReturnType<typeof readingOrder>;
   }>(undefined);
+  useLayoutEffect(
+    () =>
+      editor.session.subscribe(() => {
+        cache.current = undefined;
+      }),
+    [editor],
+  );
   return {
     ring: focus ? <FocusRing focus={focus} /> : null,
     clear() {
@@ -171,9 +177,7 @@ export function useCanvasKeyboard(editor: Editor, selectTool: string): CanvasKey
       )
         return false;
       if (tab && event.shiftKey && !object) return false;
-      const scene = editor.session.snapshot().scene;
-      if (cache.current?.editor !== editor || cache.current.scene !== scene)
-        cache.current = { editor, scene };
+      if (cache.current?.editor !== editor) cache.current = { editor };
       const mode = spatial ? "spatial" : "plain";
       const choices = (cache.current[mode] ??= readingOrder(editor, spatial));
       if (!choices.length) return false;

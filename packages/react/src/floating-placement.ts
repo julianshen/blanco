@@ -21,6 +21,7 @@ const groups = [
   ".blanco-search-panel",
   ".blanco-search-result",
   ".blanco-selection-bar",
+  ".blanco-selected-link",
   "[data-blanco-occupied]",
   ".blanco-phone-bar,.blanco-phone-selection,.blanco-phone-fit,.blanco-phone-sheet",
   ".blanco-access-notice",
@@ -287,10 +288,7 @@ export function useSelectionPlacement(
         // the bar above a low selection instead of flipping beside it at dock height.
         const dockTop = Math.min(
           v.bottom,
-          ...boardElements(
-            board,
-            ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap",
-          )
+          ...boardElements(board, ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools")
             .filter((control) => control.getClientRects().length)
             .map((control) => control.getBoundingClientRect().top),
         );

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } fr
 import { Link as LinkIcon } from "lucide-react";
 import { color, size } from "@blanco/theme";
 import { worldTransformOfNode, type Camera, type Editor } from "@blanco/editor";
-import { applyTransform, composeTransforms, poseToTransform } from "@blanco/geometry";
+import { applyTransform, poseCorners } from "@blanco/geometry";
 import type { Scene } from "@blanco/model";
 import { nodeLink, linkDestination, openObjectLink } from "./object-links";
 import { useNotify } from "./notify";
@@ -13,12 +13,14 @@ export function ObjectLinkIcons({
   scene,
   camera,
   stage,
+  selectedId,
   phone,
 }: {
   editor: Editor;
   scene: Scene;
   camera: Camera;
   stage: RefObject<HTMLDivElement | null>;
+  selectedId?: string | undefined;
   phone: boolean;
 }): ReactNode {
   const notify = useNotify();
@@ -48,36 +50,36 @@ export function ObjectLinkIcons({
     const byId = new Map(scene.nodes.map((node) => [node.id, node]));
     return linked.map(({ node, link }) => {
       const parentWorld = worldTransformOfNode(scene, node, byId);
-      const world = composeTransforms(parentWorld, poseToTransform(node.pose));
+      const corners = poseCorners(node.pose).map((point) => applyTransform(parentWorld, point));
       const target = link.kind === "node" ? byId.get(link.id) : undefined;
       return {
         node,
         label: linkDestination(editor, link, target),
-        point: applyTransform(world, { x: node.pose.w, y: 0 }),
+        point: { x: Math.max(...corners.map((p) => p.x)), y: Math.min(...corners.map((p) => p.y)) },
       };
     });
   }, [scene, editor]);
-  const hit = phone ? size["target.min"] : size["target.chip"];
-  const glyph = size["icon.size"];
+  const hit = phone ? size["target.min"] : size["objectLink.hit"];
+  const glyph = size["objectLink.glyph"];
   return (
     <>
       {links.map(({ node, label, point }) => {
-        if (Math.min(node.pose.w, node.pose.h) * camera.zoom < 2 * hit) return null;
         const x = point.x * camera.zoom + camera.offsetX,
           y = point.y * camera.zoom + camera.offsetY;
-        if (x < 0 || y + hit < 0 || x - hit > viewport.w || y > viewport.h) return null;
+        if (x + hit < 0 || y < 0 || x > viewport.w || y - hit > viewport.h) return null;
         return (
           <Tooltip key={node.id} label={label}>
             <button
               type="button"
               tabIndex={-1}
               data-blanco-link-icon={node.id}
+              className={node.id === selectedId ? "blanco-selected-link" : undefined}
               aria-label="Open link"
               title={label}
               style={{
                 position: "absolute",
-                left: x - hit,
-                top: y,
+                left: x,
+                top: y - hit,
                 width: hit,
                 height: hit,
                 padding: 0,

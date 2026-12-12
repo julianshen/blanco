@@ -20,7 +20,7 @@ export const pickerCss = `
   [data-blanco-board] .blanco-color-picker { --cell: ${String(size.space["6"])}px; --circle: ${String(size.space["5"])}px; }
   [data-blanco-board] .blanco-ui-menu:has(.blanco-color-picker) { width: ${String(size["colourPicker.width"])}px; }
 }
-.blanco-placement-colours .blanco-color-grid { display:flex; overflow-x:auto; justify-content:start; max-width: min(70vw,calc(var(--cell) * 9)); }
+.blanco-placement-colours .blanco-color-grid { display:flex; overflow-x:auto; justify-content:start; max-width: min(${size["colourPicker.placementMaxWidth"]},calc(var(--cell) * ${String(size["colourPicker.placementColumns"])})); }
 .blanco-phone-tool-hint:has(.blanco-placement-colours) {inset-inline-end:calc(2 * var(--phone-space) + var(--phone-fit-width) + env(safe-area-inset-right,0px));}
 .blanco-phone .blanco-placement-colours .blanco-color-grid {max-width:100%;}
 .blanco-placement-colours [aria-checked="true"] .blanco-color-circle {outline: ${ring} solid ${color["action.primary"]}; outline-offset: ${hairline};}
