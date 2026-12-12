@@ -39,7 +39,9 @@ it("X-05: navigation reuses reading order across optimistic snapshot wrappers un
   expect(first).toBeGreaterThan(0);
   fireEvent.keyDown(document.activeElement!, { key: "Tab" });
   expect(lookup.mock.calls.length).toBe(first);
-  act(() => fake.emitScene(makeScene([makeNode("c")])));
+  act(() => {
+    fake.emitScene(makeScene([makeNode("c")]));
+  });
   fireEvent.keyDown(stage, { key: "Tab" });
   expect(document.activeElement?.getAttribute("data-blanco-keyboard-object")).toBe("c");
   ui.unmount();
@@ -62,7 +64,9 @@ it("X-11: after pointer selection Tab leaves the stage for its quick-add buttons
             keys.clear();
             editor.execute("core.select.set", { ids: ["n1"] }, "host");
           }}
-          onKeyDown={(e) => handled(keys.handle(e, e.target as Element, true))}
+          onKeyDown={(e) => {
+            handled(keys.handle(e, e.target as Element, true));
+          }}
         >
           {keys.ring}
         </div>

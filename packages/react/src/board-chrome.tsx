@@ -480,7 +480,9 @@ export function BoardRoot({
     id: key,
     label,
     available,
-    shortcut: BOARD_KEYMAP.find((entry) => entry.id === key)?.key,
+    shortcut: BOARD_KEYMAP.find(
+      (entry) => entry.id === (key === "zoom-in" || key === "zoom-out" ? "zoom" : key),
+    )?.key,
     run: runAction,
   });
   const toggleMinimap = (): void => {

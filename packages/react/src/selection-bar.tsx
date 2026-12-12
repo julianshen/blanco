@@ -737,7 +737,9 @@ export function SelectionBar(): ReactNode {
         <Menu
           label={actionMenu === "frames" ? "Move to frame" : "Selection actions"}
           open={actionMenu !== null}
-          onOpenChange={(open) => setActionMenu(open ? "actions" : null)}
+          onOpenChange={(open) => {
+            setActionMenu(open ? "actions" : null);
+          }}
           placement="header"
           selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}

@@ -466,6 +466,8 @@ it.each(["UNAVAILABLE", "PERMISSION_DENIED"] as const)(
     });
     fireEvent.keyDown(document.querySelector("[data-blanco-stage]")!, { key: "ContextMenu" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy as PNG" }));
-    await waitFor(() => expect(onProblem).toHaveBeenCalledWith(problem));
+    await waitFor(() => {
+      expect(onProblem).toHaveBeenCalledWith(problem);
+    });
   },
 );

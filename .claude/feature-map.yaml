@@ -242,7 +242,7 @@ features:
   - id: minimap
     name: Minimap
     route: /
-    expect: Shift+M opens a personal board overview with pointer and keyboard panning.
+    expect: Shift+M opens a personal board overview with pointer and keyboard panning. Floating controls avoid its visible rectangle.
 
   - id: scroll-wheel
     name: Scroll wheel

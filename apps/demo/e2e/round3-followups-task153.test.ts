@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import { projectNode } from "./camera-projection.config";
 
+test.use({ viewport: { width: 1440, height: 900 } });
+
 test.describe("phone pen", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("X-04: Pen style opens width and colour controls beside the preset row", async ({
@@ -42,11 +44,12 @@ for (const phone of [false, true]) {
           ["core.sticky", 400, 160],
           ["core.rect", 1000, 32],
         ] as const) {
+          const props = { link: { kind: "url", href: "https://example.org" } };
           b.execute("core.node.create", {
             type,
             exact: true,
             pose: { x, y: 1000, w, h: w, r: 0 },
-            props: { link: { kind: "url", href: "https://example.org" } },
+            props,
           });
           ids.push(b.selection()[0]!);
         }
@@ -208,7 +211,7 @@ for (const [type, key] of [
     await page.mouse.down();
     await page.mouse.move(640, 420, { steps: 8 });
     await expect(page.locator("[data-blanco-dimensions]")).toHaveText(
-      Math.round(240 / zoom) + " × " + Math.round(120 / zoom),
+      String(Math.round(240 / zoom)) + " × " + String(Math.round(120 / zoom)),
     );
     await page.mouse.up();
     await expect(page.locator("[data-blanco-dimensions]")).toHaveCount(0);

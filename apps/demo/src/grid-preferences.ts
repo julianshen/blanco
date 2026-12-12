@@ -69,7 +69,8 @@ export function createBoardGrid(
         return;
       if (next.wheel && next.wheel !== grid.wheel) saveWheel(next.wheel);
       grid = { ...next };
-      const { wheel: _wheel, ...boardSettings } = grid;
+      const boardSettings = { ...grid };
+      delete boardSettings.wheel;
       save?.(boardSettings);
       for (const listener of listeners) listener();
     },
