@@ -468,6 +468,7 @@ function makeSession(
         },
         ops: opsToRun,
         attributeCreations: !historyPlan,
+        ...(historyPlan ? { restoredIds: historyPlan.exemptTombstoneIds } : {}),
         env: {
           requestId: txnId,
           ...(historyPlan

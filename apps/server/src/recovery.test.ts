@@ -623,6 +623,62 @@ it("S3: a partially eligible undo reports the skipped field and applies the rest
   }
 });
 
+it.each([false, true])(
+  "restores a deleted source with its dangling object link (partial=%s)",
+  async (partial) => {
+    const server = await startTestServer();
+    try {
+      const { token, boardId } = await board(server);
+      const { socket } = await open(server, boardId, token);
+      const link = { kind: "node", id: "target" };
+      const otherLink = partial ? link : { kind: "node", id: "source" };
+      const linked = (id: string, destination: typeof link) => {
+        const n = node(id);
+        return { ...n, props: { ...n.props, link: destination } };
+      };
+      await submit(
+        server,
+        socket,
+        txn(boardId, "add", [
+          { op: "node.add", node: node("target") },
+          { op: "node.add", node: linked("source", link) },
+          { op: "node.add", node: linked("other", otherLink) },
+        ]),
+      );
+      await submit(
+        server,
+        socket,
+        txn(boardId, "remove-target", [{ op: "node.remove", id: "target" }]),
+      );
+      // Undo first restores the other link. Only the aggregate can resolve its forward
+      // reference to source. A reference to the missing target must fall back and skip it.
+      await submit(
+        server,
+        socket,
+        txn(boardId, "remove-source", [
+          { op: "node.remove", id: "source" },
+          { op: "field.unset", target: "node", id: "other", path: ["link"] },
+        ]),
+      );
+      const undo = await submit(
+        server,
+        socket,
+        historyRequest(boardId, "undo-remove", "undo", "remove-source", 3),
+      );
+      expect(undo.at(-1)).toMatchObject({ t: "ack", outcome: partial ? "partial" : "applied" });
+      const { nodes } = await sceneFromCommits(server, boardId);
+      expect(nodes.find((n) => n.id === "source")?.props["link"]).toEqual(link);
+      expect(nodes.find((n) => n.id === "other")?.props["link"]).toEqual(
+        partial ? undefined : otherLink,
+      );
+      expect(await server.storage.loadTombstones(boardId, 1)).toEqual(["target"]);
+      await closeSocket(socket);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
 it("S3: undoing a deletion restores the node and clears its tombstone", async () => {
   const server = await startTestServer();
   try {

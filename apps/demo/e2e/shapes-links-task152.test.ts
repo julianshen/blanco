@@ -281,3 +281,40 @@ test.describe("phone links", () => {
     await expect(await pending).toHaveURL(href);
   });
 });
+
+test("X-09: Undo restores a deleted sticky with its link to a removed section", async ({
+  page,
+}) => {
+  await blank(page);
+  const source = await placeSticky(page);
+  const target = await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    board.execute("core.node.create", {
+      type: "core.section",
+      exact: true,
+      pose: { x: 800, y: 260, w: 300, h: 180, r: 0 },
+      texts: { title: "Destination" },
+    });
+    return board.selection()[0]!;
+  });
+  await page.mouse.click(450, 320);
+  await editLink(page);
+  await page.getByRole("button", { name: "Link to object…" }).click();
+  await page.getByRole("button", { name: "Destination", exact: true }).click();
+  const link = { kind: "node", id: target };
+  await expect.poll(() => getLink(page, source)).toEqual(link);
+  await page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Open link" })
+    .click();
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([target]);
+  await stage(page).press("Delete");
+  await expect.poll(async () => (await scene(page)).nodes.map((n) => n.id)).toEqual([source]);
+  await page.mouse.click(450, 320);
+  await stage(page).press("Delete");
+  await expect.poll(async () => (await scene(page)).nodes.length).toBe(0);
+  await stage(page).press("Control+z");
+  await expect
+    .poll(async () => (await scene(page)).nodes.map((n) => ({ id: n.id, link: n.props["link"] })))
+    .toEqual([{ id: source, link }]);
+});

@@ -56,6 +56,22 @@ async function submit(ops: readonly Op[], options?: SubmitOptions) {
   return receipt.txnId;
 }
 
+it("restores a deleted source with its dangling object link through Undo and Redo", async () => {
+  const source = node("source");
+  const link = { kind: "node", id: "target" };
+  await submit([
+    { op: "node.add", node: { ...source, props: { ...source.props, link } } },
+    { op: "node.add", node: node("target") },
+  ]);
+  await submit([{ op: "node.remove", id: "target" }]);
+  const original = session.snapshot().scene.nodes;
+  const deletion = await submit([{ op: "node.remove", id: source.id }]);
+  await submit([{ op: "history.undo", txnId: deletion }]);
+  expect(session.snapshot().scene.nodes).toEqual(original);
+  await submit([{ op: "history.redo", txnId: deletion }]);
+  expect(session.snapshot().scene.nodes).toEqual([]);
+});
+
 it("TASK-126 hard rule 5: local Undo of a node delete restores its original record and ID", async () => {
   await submit([{ op: "node.add", node: node("note") }]);
   const original = session.snapshot().scene.nodes;

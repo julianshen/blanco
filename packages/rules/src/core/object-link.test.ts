@@ -4,7 +4,12 @@ import { createRuleSet, runTransaction } from "../index";
 import { definitions, node, plugin, scene } from "../test-plugin";
 import { coreRules, coreShapes } from "./index";
 
-function run(nodes: readonly SceneNode[], ops: readonly Op[], role: Role = "editor") {
+function run(
+  nodes: readonly SceneNode[],
+  ops: readonly Op[],
+  role: Role = "editor",
+  restoredIds = new Set<string>(),
+) {
   const rules = createRuleSet({
     shapes: [...coreShapes, ...definitions()],
     rules: [coreRules, plugin()],
@@ -19,6 +24,7 @@ function run(nodes: readonly SceneNode[], ops: readonly Op[], role: Role = "edit
       readPrivate: () => undefined,
     },
     ops,
+    restoredIds,
     env: { requestId: "link" },
   });
 }
@@ -90,4 +96,19 @@ it("rejects links on plugin types but retains unrelated opaque properties", () =
   const result = run([card, target], [{ ...set({ kind: "node", id: card.id }), id: target.id }]);
   if (!result.ok) throw new Error(result.problem.message);
   expect(result.value.applied.scene.nodes[0]).toEqual(card);
+});
+
+it("allows only a restored node record to retain a missing link target", () => {
+  const restore = (link: JsonValue, type = sticky.type, rest: readonly Op[] = []) =>
+    run(
+      [],
+      [{ op: "node.add", node: { ...sticky, type, props: { ...sticky.props, link } } }, ...rest],
+      "editor",
+      new Set([sticky.id]),
+    );
+  expect(restore(ref).ok).toBe(true);
+  expect(restore({ kind: "node", id: sticky.id }).ok).toBe(false);
+  expect(restore({ kind: "url", href: "javascript:alert(1)" }).ok).toBe(false);
+  expect(restore(ref, node("card").type).ok).toBe(false);
+  expect(restore(ref, sticky.type, [set(ref)]).ok).toBe(false);
 });

@@ -22,6 +22,8 @@ export interface PipelineInput {
   readonly env: ApplyEnv;
   /** Attribute new nodes to the trusted context actor. Leave history restores as recorded. */
   readonly attributeCreations?: boolean;
+  /** IDs authorized by the history planner to restore their recorded node or edge. */
+  readonly restoredIds?: ReadonlySet<Id>;
 }
 export interface PipelineOutput {
   readonly applied: Applied;
@@ -103,9 +105,11 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
         if (Object.hasOwn(op.node.props, "link")) {
           if (!isLinkableType(op.node.type))
             reject("VALIDATION", "Object type does not support links", requestId, op.node.id);
-          if (!parseObjectLink(op.node.props["link"]))
+          const link = parseObjectLink(op.node.props["link"]);
+          if (!link || (link.kind === "node" && link.id === op.node.id))
             reject("VALIDATION", "Invalid object link", requestId, op.node.id);
-          linkWrites.add(op.node.id);
+          // Restored records preserve references to targets deleted since the link was made.
+          if (!input.restoredIds?.has(op.node.id)) linkWrites.add(op.node.id);
         }
         const shape = rules.shape(op.node.type);
         if (shape) checkInitialProps(shape, op.node, planned, requestId);

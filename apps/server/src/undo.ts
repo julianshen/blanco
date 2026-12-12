@@ -185,6 +185,7 @@ export function planInverse(input: HistoryRequest): Result<HistoryPlan> {
       readPrivate: () => undefined,
     },
     ops: eligible,
+    restoredIds: restoredNow,
     env: {
       requestId: input.requestId,
       maxOps: Math.max(eligible.length, LIMITS.opsPerTransaction),
@@ -221,6 +222,7 @@ export function planInverse(input: HistoryRequest): Result<HistoryPlan> {
         readPrivate: () => undefined,
       },
       ops: [op],
+      ...(restoredIdForOp ? { restoredIds: new Set([restoredIdForOp]) } : {}),
       env: { requestId: input.requestId, isTombstoned: (id) => attemptTombstones.has(id) },
     });
     if (!result.ok) {
