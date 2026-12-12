@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEditor } from "@blanco/editor";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
-import { revealAxis, revealWorkspace } from "./workspace-camera";
+import { fitWorkspace, revealAxis, revealWorkspace } from "./workspace-camera";
 
 describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
   it.each([120, 1200])("reveals a %i-unit tall object at the existing zoom", (height) => {
@@ -61,6 +61,13 @@ describe("P7: revealWorkspace pans just enough to clear dock and bars", () => {
     expect(cam.offsetX).toBe(0);
     if (height > 820) expect(760 + cam.offsetY).toBe(0);
     else expect(760 + height + cam.offsetY).toBeLessThanOrEqual(820);
+    const reports: unknown[] = [];
+    const off = editor.subscribeViewport(() => {
+      reports.push(editor.viewport());
+    });
+    expect(fitWorkspace(editor, board, "board").ok).toBe(true);
+    expect(reports).toEqual([{ width: 1200, height: 900 }]);
+    off();
     board.remove();
     editor.dispose();
   });

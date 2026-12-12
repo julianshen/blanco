@@ -223,11 +223,11 @@ export interface Editor {
   painter(type: string): ShapePainter | undefined;
   /** One entry per plugin passed to `createEditor`, in that order. [draft] */
   pluginStatus(): readonly PluginStatus[];
-  /** The host reports the canvas size in CSS pixels. [draft] */
-  setViewport(size: { readonly width: number; readonly height: number }): void;
+  /** The host reports the canvas size in CSS pixels. Fit may temporarily use its unobstructed bounds before publishing the actual size. [draft] */
+  setViewport(size: { readonly width: number; readonly height: number }, mode?: "temporary"): void;
   /** The canvas size last reported via `setViewport`, or null before the first report. [draft] */
   viewport(): { readonly width: number; readonly height: number } | null;
-  /** Notifies after the reported viewport dimensions change. */
+  /** Notifies after the reported viewport dimensions change. [draft] */
   subscribeViewport(listener: () => void): Cleanup;
   /** The active tool's preview, or null. [draft] */
   preview(): Preview | null;

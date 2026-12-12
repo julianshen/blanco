@@ -335,7 +335,7 @@ export function fitWorkspace(
     ?.querySelector("[data-blanco-selection-bar]");
   const top =
     area.top + (hasTitle ? sectionTitleRise : 0) + (bar?.getBoundingClientRect().height ?? 0);
-  editor.setViewport({ width: area.right, height: Math.max(1, area.bottom - top) });
+  editor.setViewport({ width: area.right, height: Math.max(1, area.bottom - top) }, "temporary");
   try {
     const result = editor.execute("core.view.fit", { target }, source);
     if (result.ok && top) {
