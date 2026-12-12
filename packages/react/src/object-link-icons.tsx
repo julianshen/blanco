@@ -13,12 +13,14 @@ export function ObjectLinkIcons({
   scene,
   camera,
   stage,
+  selectedId,
   phone,
 }: {
   editor: Editor;
   scene: Scene;
   camera: Camera;
   stage: RefObject<HTMLDivElement | null>;
+  selectedId?: string | undefined;
   phone: boolean;
 }): ReactNode {
   const notify = useNotify();
@@ -71,6 +73,7 @@ export function ObjectLinkIcons({
               type="button"
               tabIndex={-1}
               data-blanco-link-icon={node.id}
+              className={node.id === selectedId ? "blanco-selected-link" : undefined}
               aria-label="Open link"
               title={label}
               style={{
