@@ -1,4 +1,4 @@
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore, IDBTransaction } from "fake-indexeddb";
 import { expect, it, vi } from "vitest";
 import type { Draft } from "@blanco/session";
 import { createIndexedDbPendingStore } from "./index";
@@ -185,3 +185,48 @@ it("TASK44-C01: an aborted field write leaves the outbox and journal intact", as
   });
   expect(await inspect(factory, "drafts", ["room", "a", "card", "title"])).toBeUndefined();
 });
+
+it.each([
+  ["queue", "add", "outbox"],
+  ["markSent", "put", "outbox"],
+  ["complete", "delete", "outbox"],
+  ["isolate", "delete", "outbox"],
+  ["discard", "delete", "txnDrafts"],
+] as const)(
+  "hard rule 8: %s commits with its final request pending and settles on complete",
+  async (path, method, finalStore) => {
+    const store = createIndexedDbPendingStore({ factory: new IDBFactory() });
+    if (path !== "queue") expect(await store.queue(scope, entry)).toMatchObject({ ok: true });
+    if (path === "discard") expect(await store.isolate(scope, draft)).toMatchObject({ ok: true });
+    const requests = vi.spyOn(IDBObjectStore.prototype, method);
+    let completed = false;
+    let last: { store: string; state: IDBRequestReadyState } | undefined;
+    const commit = vi.spyOn(IDBTransaction.prototype, "commit").mockImplementationOnce(function (
+      this: IDBTransaction,
+    ) {
+      const result = requests.mock.results.at(-1);
+      const objectStore = requests.mock.contexts.at(-1);
+      if (result?.type === "return" && objectStore instanceof IDBObjectStore)
+        last = { store: objectStore.name, state: result.value.readyState };
+      this.addEventListener("complete", () => {
+        completed = true;
+      });
+      commit.mockRestore();
+      this.commit();
+    });
+    try {
+      const result =
+        path === "queue"
+          ? await store.queue(scope, entry)
+          : path === "markSent" || path === "complete"
+            ? await store[path](scope, txn)
+            : await store[path](scope, draft);
+      expect(result).toMatchObject({ ok: true });
+      expect(last).toEqual({ store: finalStore, state: "pending" });
+      expect(completed).toBe(true);
+    } finally {
+      requests.mockRestore();
+      commit.mockRestore();
+    }
+  },
+);

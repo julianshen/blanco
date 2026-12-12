@@ -258,6 +258,9 @@ export const createEditor: CreateEditor = (
   };
 
   const corePlugin = createCorePlugin({
+    notifyViewport: () => {
+      for (const listener of viewportListeners) listener();
+    },
     hasPreviousCamera: () => {
       activeAvailabilityDeps?.add("previousCamera");
       return previousCamera !== null;
@@ -463,11 +466,11 @@ export const createEditor: CreateEditor = (
       };
     },
     pluginStatus: () => [...registry.statuses],
-    setViewport(size, mode) {
+    setViewport(size) {
       const changed = viewport?.width !== size.width || viewport.height !== size.height;
       if (changed) {
         viewport = size;
-        if (mode !== "temporary") for (const listener of viewportListeners) listener();
+        for (const listener of viewportListeners) listener();
         invalidateViewDeps(["viewport"]);
         const cursor = viewState.presentation;
         if (cursor) setView(presentationView(commandContext(), cursor));

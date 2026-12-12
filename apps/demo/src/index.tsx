@@ -18,6 +18,7 @@ import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
 import { Board, useEditor, type GridPreferenceStore } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, font, size } from "@blanco/theme";
+import { paintedCamera } from "@blanco/konva";
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -50,6 +51,7 @@ import "./style.css";
 import "./phone.css";
 
 export interface DemoTestHook {
+  paintedCameraOffset(): number | undefined;
   snapshot(): Scene;
   camera(): Camera;
   cameraSettled(): boolean;
@@ -298,6 +300,8 @@ async function mount(): Promise<void> {
         const hook: DemoTestHook = {
           snapshot: () => editor.session.snapshot().scene,
           camera: () => editor.view().camera,
+          paintedCameraOffset: () =>
+            paintedCamera(document.querySelector<HTMLElement>("[data-blanco-stage]"))?.offsetX,
           cameraSettled: () =>
             document.querySelector<HTMLElement>("[data-blanco-stage]")?.dataset["cameraSettled"] ===
             "true",

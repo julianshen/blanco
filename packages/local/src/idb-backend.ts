@@ -12,6 +12,7 @@ import type { LeaseOutcome, LoadedBoard, LocalBackend } from "./backend";
 import { problem } from "./json";
 import {
   boardPrefixRange,
+  commitQueued,
   createDatabaseHandle,
   idbRequest,
   mapErrorCode,
@@ -80,7 +81,7 @@ export function createIndexedDbBackend(
           await runTx(await getDb(), ["settings"], "readwrite", async (tx) => {
             const written = idbRequest(tx.objectStore("settings").put({ key, value }));
             // Hand the queued write to IndexedDB before navigation can discard its success event.
-            tx.commit();
+            commitQueued(tx);
             await written;
           });
           return { ok: true, value: undefined };
@@ -323,6 +324,7 @@ export function createIndexedDbBackend(
               assetsStore.put(meta ? { ...asset, meta } : asset);
             }
           }
+          commitQueued(tx);
           return undefined;
         });
         return { ok: true, value: undefined };
@@ -363,6 +365,7 @@ export function createIndexedDbBackend(
               renewedAt: now,
             };
             store.put(next);
+            commitQueued(tx);
             return {
               kind: "acquired",
               claim: { boardId, tabId, token: next.token },
@@ -396,6 +399,7 @@ export function createIndexedDbBackend(
               return { kind: "held", lease: existing ?? { ...claim, renewedAt: now } };
             }
             store.put({ ...existing, renewedAt: now });
+            commitQueued(tx);
             return { kind: "acquired", claim };
           },
         );
@@ -420,6 +424,7 @@ export function createIndexedDbBackend(
             LeaseRecord | undefined;
           if (existing?.tabId === claim.tabId && existing.token === claim.token) {
             store.put({ ...existing, tabId: "" });
+            commitQueued(tx);
           }
           return undefined;
         });

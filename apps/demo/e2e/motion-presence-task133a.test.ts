@@ -97,12 +97,7 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
   await expect
     .poll(async () => {
       await page.clock.runFor(16);
-      const x = await page.evaluate(() => {
-        const { Konva } = window as Window & {
-          Konva?: { stages: { getLayers(): { x(): number }[] }[] };
-        };
-        return Konva?.stages[0]?.getLayers()[0]?.x();
-      });
+      const x = await page.evaluate(() => window.__blancoTest?.paintedCameraOffset());
       return x !== undefined && x > Math.min(startX, targetX) && x < Math.max(startX, targetX);
     })
     .toBe(true);

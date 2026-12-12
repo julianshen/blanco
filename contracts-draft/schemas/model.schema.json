@@ -1254,6 +1254,20 @@
           "additionalProperties": false
         }
       ]
+    },
+    "viewportSize": {
+      "description": "[draft] Editor.setViewport size in CSS pixels. Fit may take a separate unobstructed area with these dimensions.",
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

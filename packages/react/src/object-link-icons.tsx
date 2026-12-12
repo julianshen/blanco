@@ -64,7 +64,11 @@ export function ObjectLinkIcons({
   return (
     <>
       {links.map(({ node, label, point }) => {
-        const x = point.x * camera.zoom + camera.offsetX,
+        const clearance =
+          !phone && node.id === selectedId
+            ? size["selection.handleHit"] / 2 + size["objectLink.handleGap"]
+            : 0;
+        const x = point.x * camera.zoom + camera.offsetX + clearance,
           y = point.y * camera.zoom + camera.offsetY;
         if (x + hit < 0 || y < 0 || x > viewport.w || y - hit > viewport.h) return null;
         return (
