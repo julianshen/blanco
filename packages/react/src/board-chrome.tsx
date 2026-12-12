@@ -1944,7 +1944,9 @@ function DesktopToolbar({
     if (!returnToStage.current) return;
     returnToStage.current = false;
     event.preventDefault();
-    focusStage();
+    // Radix defers this callback. A newly opened editor may already own focus.
+    const doc = zoomControls.current?.ownerDocument;
+    if (doc && doc.activeElement === doc.body) focusStage();
   };
   const selected = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),

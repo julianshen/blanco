@@ -15,6 +15,13 @@ async function screenPoint(page: Page, worldX: number, worldY: number) {
   };
 }
 
+async function expectRectangleSelected(page: Page): Promise<void> {
+  const id = await page.evaluate(
+    () => window.__blancoTest!.snapshot().nodes.find((node) => node.type === "core.rect")!.id,
+  );
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+}
+
 test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag always pans", async ({
   page,
 }) => {
@@ -47,6 +54,7 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   await page.getByRole("button", { name: "Rectangle", exact: true }).click();
   await expect(canvas(page)).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
@@ -65,6 +73,8 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
     )
     .toBe(rectBefore + 1);
 
+  await expectRectangleSelected(page);
+  await expect(canvas(page)).toBeFocused();
   await page.keyboard.press("Delete");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
@@ -77,6 +87,7 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   await page.getByRole("button", { name: "Rectangle", exact: true }).press("Enter");
   await expect(canvas(page)).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Edit text" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
@@ -87,6 +98,7 @@ test("K1: toolbar clicks and menu inserts return focus to canvas; Space+drag alw
   await page.getByRole("button", { name: /^Text/ }).click();
   await expect(canvas(page)).toBeFocused();
   await page.getByRole("button", { name: "Select", exact: true }).click();
+  await expectRectangleSelected(page);
   await expect(canvas(page)).toBeFocused();
   await page.keyboard.press("Delete");
   await expect

@@ -35,6 +35,8 @@ export const uiCss = `
 [data-blanco-board] .blanco-ui-button[data-variant="primary"] {
   background: ${color["action.primary"]};
   color: ${color["text.onPrimary"]};
+  /* Cross-fading both colours loses text contrast when the button becomes enabled. */
+  transition-property: box-shadow;
 }
 [data-blanco-board] .blanco-ui-button[data-variant="primary"]:hover {
   background: ${color["action.primaryHover"]};
