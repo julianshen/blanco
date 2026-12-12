@@ -19,7 +19,12 @@ import {
 } from "@blanco/model";
 import { size } from "@blanco/theme";
 import { fitCreatedText } from "./canvas-editing";
-import { connectNodes, connectorAim, connectorNodeName } from "./connector-gesture";
+import {
+  connectNodes,
+  connectorAim,
+  connectorNodeName,
+  type LinePreset,
+} from "./connector-gesture";
 import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
 import type { PlaceableType } from "./place-tool";
 import {
@@ -49,6 +54,7 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly pluginLabel: string;
+  readonly linePreset: LinePreset | undefined;
   readonly placeType: PlaceableType | null;
   readonly menu: PhoneMenu | null;
   readonly source: ConnectorPick | null;
@@ -62,6 +68,7 @@ interface Gesture {
   readonly start: Point;
   readonly target: Id | undefined;
   readonly nodes: readonly SceneNode[];
+  readonly lineStart: ConnectorPick | null;
   readonly pan: boolean;
   readonly clear: () => void;
   moved: boolean;
@@ -85,6 +92,7 @@ export interface PhoneInteraction {
   details(id: Id): void;
   close(): void;
   mode(next: PhoneMode): void;
+  armLine(preset: LinePreset): void;
   armPlace(type: PlaceableType): void;
   activatePlugin(tool: string, label: string): void;
   choosePort(end: Endpoint): void;
@@ -116,6 +124,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     pluginLabel: "",
+    linePreset: undefined,
     placeType: null,
     menu: null,
     source: null,
@@ -156,13 +165,14 @@ export function createPhoneInteraction(
     clearTimeout(active.longPress);
     active.clear();
   };
-  const mode = (next: PhoneMode): void => {
+  const mode = (next: PhoneMode, linePreset?: LinePreset): void => {
     cancel();
     if (state.mode === "plugin" && next !== "plugin") {
       getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
     }
     update({
       mode: next,
+      linePreset,
       sheet: "closed",
       focusText: false,
       editingSticky: false,
@@ -182,6 +192,7 @@ export function createPhoneInteraction(
     update({
       mode: type === "core.sticky" ? "sticky" : "place",
       placeType: type,
+      linePreset: undefined,
       sheet: "closed",
       focusText: false,
       editingSticky: false,
@@ -241,10 +252,11 @@ export function createPhoneInteraction(
     const nodes = editor.session.snapshot().scene.nodes;
     const start = nodes.find(({ id }) => id === state.source?.node);
     const target = nodes.find(({ id }) => id === end.node);
-    const result = connectNodes(editor, state.source, end, "touch");
+    const result = connectNodes(editor, state.source, end, "touch", state.linePreset);
     if (!result.ok) report(result.problem);
     else {
-      mode("select");
+      if (state.linePreset) mode("connect", state.linePreset);
+      else mode("select");
       const id = editor.view().selection[0];
       void result.value.receipt?.settled.then((settled) => {
         if (!settled.ok) report(settled.problem);
@@ -279,14 +291,16 @@ export function createPhoneInteraction(
     else update({ menu: "ports", ports, message: "" });
   };
   const previewDestination = (context: ToolContext, pointer: ToolPointer): void => {
-    if (!state.source) return;
+    const source = state.source ?? gesture?.lineStart;
+    if (!source) return;
     const editor = getEditor();
-    const targets = pointer.targets.filter((id) => id !== state.source?.node);
+    const targets = pointer.targets.filter((id) => id !== source.node);
     context.setPreview(
       connectorAim(
         editor,
-        state.source,
+        source,
         connectorPick(editor, targets, pointer.world, "in", phonePortTolerance),
+        state.linePreset,
       ),
     );
   };
@@ -481,9 +495,20 @@ export function createPhoneInteraction(
             start: worldToScreen(camera, pointer.world),
             target,
             nodes,
+            lineStart:
+              state.linePreset && !state.source
+                ? connectorPick(
+                    getEditor(),
+                    pointer.targets,
+                    pointer.world,
+                    "out",
+                    phonePortTolerance,
+                  )
+                : null,
             pan:
               state.mode === "pan" ||
-              ((state.mode === "select" || state.mode === "connect") && target === undefined),
+              ((state.mode === "select" || (state.mode === "connect" && !state.linePreset)) &&
+                target === undefined),
             clear: () => {
               context.setPreview(null);
             },
@@ -566,6 +591,11 @@ export function createPhoneInteraction(
               });
               tap(direct, pointer.world);
             } else tap(active.target, pointer.world);
+          } else if (state.linePreset) {
+            if (active.lineStart) chooseEndpoint(active.lineStart);
+            chooseEndpoint(
+              connectorPick(getEditor(), pointer.targets, pointer.world, "in", phonePortTolerance),
+            );
           } else if (active.nodes.length && canWrite()) {
             const result = getEditor().execute(
               "core.node.move",
@@ -605,6 +635,9 @@ export function createPhoneInteraction(
     },
     close,
     mode,
+    armLine(preset) {
+      mode("connect", preset);
+    },
     armPlace,
     activatePlugin(tool, label) {
       const result = getEditor().execute("core.tool.set", { tool }, "touch");
@@ -653,7 +686,7 @@ export function createPhoneInteraction(
           focusText: false,
           editingSticky: sheet !== "closed" && state.editingSticky,
         });
-      } else if (state.mode === "connect" && state.source) {
+      } else if (state.mode === "connect" && state.source && !state.linePreset) {
         update({ source: null, message: "" });
       } else if (state.mode !== "select") mode("select");
       else return false;

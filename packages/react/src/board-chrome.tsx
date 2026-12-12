@@ -1,3 +1,5 @@
+import { lineChoices } from "./line-choices";
+import { linePresets, lineToolId, type LinePreset } from "./connector-gesture";
 import { shapeIcons } from "./shape-icons";
 import { isShapeType, shapes, type ShapeType } from "./shape-choices";
 import { MinimapControls, MinimapSwitch } from "./minimap";
@@ -137,6 +139,7 @@ interface Chrome {
   readonly presence: ViewPresence | undefined;
   readonly beforePanel: (key: string, dismiss?: () => void) => void;
   readonly registerComment: (activate: () => void) => () => void;
+  readonly armLine: (preset: LinePreset, source: CommandSource) => void;
   readonly run: (action: Action, source: CommandSource, shape?: ShapeType) => void;
 }
 
@@ -451,6 +454,14 @@ export function BoardRoot({
     setProblem(failure);
     onProblem?.(failure);
   };
+  const armLine = (preset: LinePreset, source: CommandSource): void => {
+    if (!writable) return;
+    if (phoneLayout) phone.armLine(preset);
+    else {
+      const result = editor.execute("core.tool.set", { tool: lineToolId(preset) }, source);
+      if (!result.ok) reportFailure(result.problem);
+    }
+  };
   const boardAction = (
     label: string,
     key: string,
@@ -531,6 +542,14 @@ export function BoardRoot({
       run: () => {
         if (phoneLayout) phone.armPlace(type);
         else run("shape", "menu", type);
+      },
+    })),
+    ...linePresets.map((preset) => ({
+      label: lineChoices[preset].label,
+      available:
+        writable && editor.availability("core.tool.set", { tool: lineToolId(preset) }).available,
+      run: () => {
+        armLine(preset, "menu");
       },
     })),
     ...penPreferences.presets().map((_, i) => ({
@@ -687,6 +706,7 @@ export function BoardRoot({
   return (
     <ChromeContext.Provider
       value={{
+        armLine,
         openShortcuts,
         openPalette,
         menuCommands,
@@ -1148,6 +1168,16 @@ export function BoardRoot({
                 phone.mode("select");
               }
             }
+            return;
+          }
+          if (
+            phoneLayout &&
+            writable &&
+            phone.read().linePreset &&
+            (action === "connector" || action === "pen")
+          ) {
+            event.preventDefault();
+            phone.mode(action === "connector" ? "connect" : "pen");
             return;
           }
           if (phoneLayout && (action === "select" || action === "pan")) {
@@ -1787,8 +1817,17 @@ function DesktopToolbar({
   comment,
   insertEntries = [],
 }: ToolbarProps): ReactNode {
-  const { editor, writable, selectTool, shortcuts, run, problem, feedback, registerComment } =
-    useChrome();
+  const {
+    editor,
+    writable,
+    selectTool,
+    shortcuts,
+    run,
+    armLine,
+    problem,
+    feedback,
+    registerComment,
+  } = useChrome();
   const { penPreferences, keepPlacing } = useBoardContext();
   const keepPlacingActive = useSyncExternalStore(
     useCallback((listener) => keepPlacing.subscribe(listener), [keepPlacing]),
@@ -1838,6 +1877,10 @@ function DesktopToolbar({
       section: check("section"),
       fit: check("fit"),
       fitSelection: check("fitSelection"),
+      lines: linePresets.map((preset) => ({
+        preset,
+        available: editor.availability("core.tool.set", { tool: lineToolId(preset) }),
+      })),
       shapes: shapes.map(([type, name]) => ({
         type,
         name,
@@ -1933,7 +1976,9 @@ function DesktopToolbar({
             shortcut={shapeShortcut?.text}
             shortcutStyle="parentheses"
             aria-keyshortcuts={shapeShortcut?.aria}
-            aria-pressed={isShapeType(armed)}
+            aria-pressed={
+              isShapeType(armed) || linePresets.some((preset) => lineToolId(preset) === selected)
+            }
           />
         }
       >
@@ -1950,6 +1995,26 @@ function DesktopToolbar({
             <Button variant="ghost" title={available.available ? undefined : available.reason}>
               <Icon icon={shapeIcons[type]} />
               {name}
+            </Button>
+          </MenuItem>
+        ))}
+        {snapshot.lines.map(({ preset, available }) => (
+          <MenuItem
+            key={preset}
+            button
+            disabled={!available.available}
+            onSelect={() => {
+              returnToStage.current = true;
+              armLine(preset, "toolbar");
+            }}
+          >
+            <Button
+              variant="ghost"
+              aria-pressed={selected === lineToolId(preset)}
+              title={available.available ? undefined : available.reason}
+            >
+              <Icon icon={lineChoices[preset].icon} />
+              {lineChoices[preset].label}
             </Button>
           </MenuItem>
         ))}

@@ -77,3 +77,44 @@ test.describe("phone shapes", () => {
     await expect.poll(async () => (await scene(page)).nodes.at(-1)?.type).toBe("core.star");
   });
 });
+
+test("X-08: line presets draw bound and free connectors and stay armed", async ({ page }, info) => {
+  await blank(page);
+  for (const x of [320, 790]) {
+    await choose(page, "Rectangle");
+    await page.mouse.click(x, 250);
+    await page.keyboard.press("Escape");
+  }
+  const [left, right] = (await scene(page)).nodes;
+  await page.getByRole("button", { name: "Shapes", exact: true }).click();
+  await page.screenshot({ path: info.outputPath("shapes-menu.png") });
+  await page.keyboard.press("Escape");
+  for (const [i, [name, route, endArrow]] of (
+    [
+      ["Line", "straight", "none"],
+      ["Arrow", "straight", "arrow"],
+      ["Elbow arrow", "elbow", "arrow"],
+    ] as const
+  ).entries()) {
+    await choose(page, name);
+    await drag(page, 320, 250, 790, 250);
+    await expect
+      .poll(async () => (await scene(page)).edges.at(-1))
+      .toMatchObject({
+        a: { kind: "bound", target: left!.id },
+        b: { kind: "bound", target: right!.id },
+        props: { route, startArrow: "none", endArrow },
+      });
+    await drag(page, 330, 395 + i * 100, 700, 425 + i * 100);
+    await expect
+      .poll(async () => (await scene(page)).edges.at(-1))
+      .toMatchObject({
+        a: { kind: "point" },
+        b: { kind: "point" },
+        props: { route, startArrow: "none", endArrow },
+      });
+    await stage(page).press("Escape");
+  }
+  await expect.poll(async () => (await scene(page)).edges.length).toBe(6);
+  await page.screenshot({ path: info.outputPath("lines.png") });
+});

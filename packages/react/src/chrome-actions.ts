@@ -213,7 +213,7 @@ export function penTool(
 /** [draft] Camera pan, a port-aware connector, and freehand drawing. */
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
-  connector: ToolDefinition,
+  connectors: readonly ToolDefinition[],
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
   getMarkerStyle?: () => PenStyle,
   writable: () => boolean = () => true,
@@ -256,7 +256,7 @@ export function chromeTools(
       for (const tool of [
         eraserTool(execute, writable),
         pan,
-        connector,
+        ...connectors,
         penTool(execute, getPenStyle),
         ...(getMarkerStyle
           ? [penTool(execute, getMarkerStyle, BOARD_SHORTCUT_IDS.highlighter)]

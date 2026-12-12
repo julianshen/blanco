@@ -1,4 +1,6 @@
 import { shapes } from "./shape-choices";
+import { lineChoices } from "./line-choices";
+import { linePresets } from "./connector-gesture";
 import { shapeIcons } from "./shape-icons";
 import { PlacementChips } from "./color-picker";
 import { PaletteCommands, PaletteContext } from "./command-palette";
@@ -436,6 +438,18 @@ function PhoneMenuSheet({
                               label={label}
                               onClick={() => {
                                 phone.armPlace(type);
+                                focusBoard();
+                              }}
+                            />
+                          ))}
+                          {linePresets.map((preset) => (
+                            <PhoneToolButton
+                              key={preset}
+                              icon={lineChoices[preset].icon}
+                              label={lineChoices[preset].label}
+                              active={phone.read().linePreset === preset}
+                              onClick={() => {
+                                phone.armLine(preset);
                                 focusBoard();
                               }}
                             />

@@ -331,7 +331,7 @@ function createInstance(
               if (!settled.ok) reportProblem(settled.problem);
             });
         },
-        connector.tool,
+        [connector.tool, ...connector.presetTools],
         penPreferences.read,
         penPreferences.marker,
         writable,
