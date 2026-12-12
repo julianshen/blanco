@@ -117,3 +117,38 @@ test("X-02: a desktop host exposes a phone plugin tool without an insert entry",
   await page.getByRole("option", { name: "Host placement", exact: true }).click();
   await expect(page.getByRole("combobox")).toHaveCount(0);
 });
+
+test("X-14: Move to frame opens just the destinations from the palette and selection menu", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.locator("[data-blanco-stage]")).toBeVisible();
+  await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.section",
+      texts: { title: "Destination" },
+      pose: { x: 600, y: 250, w: 300, h: 250 },
+    });
+    b.execute("core.node.create", { type: "core.rect", pose: { x: 250, y: 250, w: 100, h: 100 } });
+  });
+  await page.locator("[data-blanco-stage]").press("Control+k");
+  await page.getByRole("combobox").fill("Move to frame");
+  await page.getByRole("option", { name: "Move to frame…", exact: true }).click();
+  await page.screenshot({ path: info.outputPath("frame-picker.png") });
+  const picker = page.getByRole("menu", { name: "Move to frame" });
+  await expect(picker.getByRole("menuitem", { name: "Destination" })).toBeVisible();
+  await expect(picker.getByRole("menuitem", { name: "Duplicate" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Selection actions" }).click();
+  await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
+  await picker.getByRole("menuitem", { name: "Destination" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__blancoTest!.snapshot().nodes.find((n) => n.type === "core.rect")?.parentId,
+      ),
+    )
+    .toBeTruthy();
+});

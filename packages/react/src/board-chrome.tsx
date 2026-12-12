@@ -718,6 +718,7 @@ export function BoardRoot({
             "Bring forward",
             "Send backward",
             "Send to back",
+            "Move to frame…",
             "Lock",
             "Unlock",
             "Delete",

@@ -191,7 +191,7 @@ export function SelectionBar(): ReactNode {
   const view = useView(editor);
   const scene = useScene(editor);
   const preview = usePreview(editor);
-  const framePickerTrigger = useRef<HTMLButtonElement>(null);
+  const [actionMenu, setActionMenu] = useState<"actions" | "frames" | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const dialogRoot = useRef<HTMLElement | null>(null);
   const returnToStage = useRef(false);
@@ -502,7 +502,7 @@ export function SelectionBar(): ReactNode {
                 (section) => frameMove(editor, target.id, section.id).availability.available,
               ),
             run: () => {
-              framePickerTrigger.current?.click();
+              setActionMenu("frames");
             },
           },
           {
@@ -735,36 +735,45 @@ export function SelectionBar(): ReactNode {
       </Dialog>
       {nodes.length > 0 && (
         <Menu
-          label="Selection actions"
+          label={actionMenu === "frames" ? "Move to frame" : "Selection actions"}
+          open={actionMenu !== null}
+          onOpenChange={(open) => setActionMenu(open ? "actions" : null)}
           placement="header"
           selectionBounds={geometry.selected}
           onCloseAutoFocus={closeMenuToStage}
           trigger={
-            <Button
-              ref={framePickerTrigger}
-              variant="ghost"
-              aria-label="Selection actions"
-              title="Selection actions"
-            >
+            <Button variant="ghost" aria-label="Selection actions" title="Selection actions">
               <Icon icon={Ellipsis} />
             </Button>
           }
         >
-          {menuItem(
-            "duplicate",
-            "Duplicate",
-            !duplicate.available,
-            () => {
-              returnToStage.current = true;
-              const result = editor.execute("core.node.duplicate", { ids }, "menu");
-              announce(
-                result.ok ? `Duplicated ${objects(result.value.affected.length)}` : "",
-                result,
-              );
-            },
-            duplicate.available ? undefined : duplicate.reason,
+          {actionMenu !== "frames" &&
+            menuItem(
+              "duplicate",
+              "Duplicate",
+              !duplicate.available,
+              () => {
+                returnToStage.current = true;
+                const result = editor.execute("core.node.duplicate", { ids }, "menu");
+                announce(
+                  result.ok ? `Duplicated ${objects(result.value.affected.length)}` : "",
+                  result,
+                );
+              },
+              duplicate.available ? undefined : duplicate.reason,
+            )}
+          {target && sections.length > 0 && actionMenu === "actions" && (
+            <MenuItem
+              onSelect={(e) => {
+                e.preventDefault();
+                setActionMenu("frames");
+              }}
+            >
+              <button type="button" className="blanco-selection-swatch">
+                Move to frame…
+              </button>
+            </MenuItem>
           )}
-          {target && sections.length > 0 && <p className="blanco-selection-mixed">Move to frame</p>}
           {target &&
             sections.map((section) => {
               const { input, availability: available } = frameMove(editor, target.id, section.id);
@@ -791,65 +800,69 @@ export function SelectionBar(): ReactNode {
                 available.available ? undefined : available.reason,
               );
             })}
-          {menuItem(
-            "connect",
-            "Connect to…",
-            !writable || !connect.available || !connectAvailable,
-            openConnect,
-            !writable
-              ? "Session is read-only"
-              : !connect.available
-                ? connect.reason
-                : connectAvailable
-                  ? undefined
-                  : "Choose one object with a port",
-          )}
-          {(["forward", "backward"] as const).map((direction) => {
-            const label = direction === "forward" ? "Bring forward" : "Send backward";
-            const available = editor.availability("core.arrange.order", { ids, direction });
-            return menuItem(
-              direction,
-              label,
-              !writable || !available.available,
-              () => {
-                returnToStage.current = true;
-                editor.execute("core.arrange.order", { ids, direction }, "menu");
-              },
-              available.available ? undefined : available.reason,
-            );
-          })}
-          {target &&
-            menuItem(
-              "pose",
-              "Position and size…",
-              !writable || !editableNode(scene.nodes, target.id),
-              openPose,
-            )}
-          {menuItem(
-            "lock",
-            allLocked ? "Unlock" : "Lock",
-            !lock.available,
-            () => {
-              returnToStage.current = true;
-              announce(
-                `${allLocked ? "Unlocked" : "Locked"} ${objects(ids.length)}`,
-                editor.execute("core.lock.set", { ids, locked: !allLocked }, "menu"),
-              );
-            },
-            lock.available ? undefined : lock.reason,
-          )}
-          {menuItem(
-            "delete",
-            "Delete",
-            !remove.available,
-            () => {
-              returnToStage.current = true;
-              const outcome = editor.execute("core.node.delete", { ids }, "menu");
-              announce(`Deleted ${objects(ids.length)}`, outcome);
-              // Deletion removes this menu and its trigger in the same render.
-              if (outcome.ok) requestAnimationFrame(focusStage);
-            },
-            remove.available ? undefined : remove.reason,
+          {actionMenu !== "frames" && (
+            <>
+              {menuItem(
+                "connect",
+                "Connect to…",
+                !writable || !connect.available || !connectAvailable,
+                openConnect,
+                !writable
+                  ? "Session is read-only"
+                  : !connect.available
+                    ? connect.reason
+                    : connectAvailable
+                      ? undefined
+                      : "Choose one object with a port",
+              )}
+              {(["forward", "backward"] as const).map((direction) => {
+                const label = direction === "forward" ? "Bring forward" : "Send backward";
+                const available = editor.availability("core.arrange.order", { ids, direction });
+                return menuItem(
+                  direction,
+                  label,
+                  !writable || !available.available,
+                  () => {
+                    returnToStage.current = true;
+                    editor.execute("core.arrange.order", { ids, direction }, "menu");
+                  },
+                  available.available ? undefined : available.reason,
+                );
+              })}
+              {target &&
+                menuItem(
+                  "pose",
+                  "Position and size…",
+                  !writable || !editableNode(scene.nodes, target.id),
+                  openPose,
+                )}
+              {menuItem(
+                "lock",
+                allLocked ? "Unlock" : "Lock",
+                !lock.available,
+                () => {
+                  returnToStage.current = true;
+                  announce(
+                    `${allLocked ? "Unlocked" : "Locked"} ${objects(ids.length)}`,
+                    editor.execute("core.lock.set", { ids, locked: !allLocked }, "menu"),
+                  );
+                },
+                lock.available ? undefined : lock.reason,
+              )}
+              {menuItem(
+                "delete",
+                "Delete",
+                !remove.available,
+                () => {
+                  returnToStage.current = true;
+                  const outcome = editor.execute("core.node.delete", { ids }, "menu");
+                  announce(`Deleted ${objects(ids.length)}`, outcome);
+                  // Deletion removes this menu and its trigger in the same render.
+                  if (outcome.ok) requestAnimationFrame(focusStage);
+                },
+                remove.available ? undefined : remove.reason,
+              )}
+            </>
           )}
         </Menu>
       )}
