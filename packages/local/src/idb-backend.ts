@@ -12,6 +12,7 @@ import type { LeaseOutcome, LoadedBoard, LocalBackend } from "./backend";
 import { problem } from "./json";
 import {
   boardPrefixRange,
+  commitQueued,
   createDatabaseHandle,
   idbRequest,
   mapErrorCode,
@@ -39,11 +40,6 @@ export interface IndexedDbBackendOptions {
 export interface LocalSettings {
   read(key: string): Promise<Result<JsonValue | undefined>>;
   write(key: string, value: JsonValue): Promise<Result<void>>;
-}
-
-// Safari versions predating explicit transaction commit still auto-commit.
-function commitQueued(tx: { commit?: () => void }): void {
-  tx.commit?.();
 }
 
 function stripBoardId<T extends { readonly boardId: Id }>(record: T): Omit<T, "boardId"> {

@@ -1248,3 +1248,26 @@ it.each(["applyTransaction", "takeLease", "renewLease", "releaseLease"] as const
     }
   },
 );
+
+it("hard rule 8: Undo and Redo persist journal markUndone and clearUndone in their board transaction", async () => {
+  const backend = createIndexedDbBackend({ factory: new IDBFactory() });
+  const session = await openIdb(backend);
+  try {
+    await initBoard(session);
+    const edit = unwrap(session.submit(setN(7)));
+    unwrap(await edit.settled);
+    const undo = unwrap(session.submit([{ op: "history.undo", txnId: edit.txnId }]));
+    unwrap(await undo.settled);
+    const load = () => backend.load(session.boardId).then(unwrap);
+    const undone = await load();
+    expect(undone?.journal.find((row) => row.txnId === edit.txnId)?.undoneBy).toBe(undo.txnId);
+    expect(undone?.scene.nodes.find((n) => n.id === "a")?.props).not.toHaveProperty("n");
+    const redo = unwrap(session.submit([{ op: "history.redo", txnId: edit.txnId }]));
+    unwrap(await redo.settled);
+    const redone = await load();
+    expect(redone?.journal.find((row) => row.txnId === edit.txnId)).not.toHaveProperty("undoneBy");
+    expect(redone?.scene.nodes.find((n) => n.id === "a")?.props).toHaveProperty("n", 7);
+  } finally {
+    await session.close();
+  }
+});
