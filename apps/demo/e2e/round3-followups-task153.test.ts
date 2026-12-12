@@ -194,3 +194,23 @@ test("X-03: a low selection on the left keeps its bar below beside an open minim
   const bb = (await bar.boundingBox())!;
   expect(bb.x + bb.width).toBeLessThan(mb.x);
 });
+
+for (const [type, key] of [
+  ["section", "f"],
+  ["text box", "t"],
+] as const) {
+  test("X-10: drag-creating a " + type + " displays its live dimensions", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).click();
+    await page.locator("[data-blanco-stage]").press(key);
+    const zoom = await page.evaluate(() => window.__blancoTest!.camera().zoom);
+    await page.mouse.move(400, 300);
+    await page.mouse.down();
+    await page.mouse.move(640, 420, { steps: 8 });
+    await expect(page.locator("[data-blanco-dimensions]")).toHaveText(
+      Math.round(240 / zoom) + " × " + Math.round(120 / zoom),
+    );
+    await page.mouse.up();
+    await expect(page.locator("[data-blanco-dimensions]")).toHaveCount(0);
+  });
+}

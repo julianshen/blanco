@@ -45,3 +45,37 @@ it("X-05: navigation reuses reading order across optimistic snapshot wrappers un
   ui.unmount();
   editor.dispose();
 });
+
+it("X-11: after pointer selection Tab leaves the stage for its quick-add buttons", () => {
+  const fake = createFakeSession();
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const handled = vi.fn();
+  function Stage() {
+    const keys = useCanvasKeyboard(editor, "core.select");
+    return (
+      <div>
+        <div
+          tabIndex={0}
+          data-testid="stage"
+          data-blanco-stage=""
+          onPointerDown={() => {
+            keys.clear();
+            editor.execute("core.select.set", { ids: ["n1"] }, "host");
+          }}
+          onKeyDown={(e) => handled(keys.handle(e, e.target as Element, true))}
+        >
+          {keys.ring}
+        </div>
+        <button data-blanco-quick-add="">Add above</button>
+      </div>
+    );
+  }
+  const ui = render(<Stage />);
+  const stage = screen.getByTestId("stage");
+  fireEvent.pointerDown(stage);
+  expect(fireEvent.keyDown(stage, { key: "Tab" })).toBe(true);
+  expect(handled).toHaveBeenCalledWith(false);
+  expect(editor.view().selection).toEqual(["n1"]);
+  ui.unmount();
+  editor.dispose();
+});
