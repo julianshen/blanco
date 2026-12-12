@@ -57,3 +57,22 @@ All final logs begin with `6a3a23dc56127b6574ed2cfe63de0e7ab3f45b0e`. Browser su
 | `npm run e2e:offline -w apps/demo`                     | 4 passed                                                                 | `e2e-offline.log`   |
 
 The four mutation logs identify their tested revision, `99252fc`. On that revision, the first default run passed 555 cases and exposed one toolbar overlap after Undo and Redo restored a selected sticky’s link. The pointer could see the link icon but could not hover it. The toolbar now reserves the selected link’s hit rectangle. The existing URL-link journey passed with its original pointer input on the final revision (`affected.log`). The first failure is preserved in `default-interception.log`.
+
+## Review fixes
+
+| Commit    | Change and regression coverage                                                                                                                                                                                                                                                                                               |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `88ce9ea` | The export dialog forwards the original SVG, PNG and editable-file problems to the board’s `onProblem` callback. A real empty-selection SVG export displayed its notice before the fix but never called the callback. The test now receives the original `VALIDATION` code, request ID, message and retry flag.              |
+| `7559218` | The Fab palette browser test checks the exact command ID `blanco.fab.placement`. In the host-only fixture the test activates Pan, chooses Host placement and verifies the active tool changed from `blanco.chrome.pan` to `blanco.fab.placement`.                                                                            |
+| `4a2f6b8` | The default Selection actions menu offers Move to frame… and displays destinations only after that command opens the picker. The regression found Destination beside Duplicate before the fix. Existing move journeys now click the picker command before selecting the same destination and retain their result assertions. |
+| `b49a86f` | The bar clears its open menu when the selected object IDs change. The regression deletes the selected object while its actions are open, selects another rectangle and checks that its trigger is collapsed. Before the fix the trigger reported `aria-expanded="true"`.                                                     |
+| `c39b352` | Header and Insert menu entries use their stable IDs as React keys. The pen options suite declares its jsdom environment before all imports. The Copy table includes the region name “Pen style options”.                                                                                                                     |
+
+The final Linux runs used the configured workers and zero retries. Each log starts with the tested SHA `c39b352717773479d0d6fbf5df02b1332c01c865`. Logs are in [the review evidence directory](/tmp/blanco-task153-evidence/review/).
+
+| Command                              | Result                                                      | Log               |
+| ------------------------------------ | ----------------------------------------------------------- | ----------------- |
+| `VITEST_MAX_WORKERS=3 npm run check` | Format, lint and typecheck passed. 1,755 unit tests passed. | `check.log`       |
+| `npm run e2e -w apps/demo`           | 557 passed                                                  | `e2e.log`         |
+| `npm run e2e:shared -w apps/demo`    | 36 passed                                                   | `e2e-shared.log`  |
+| `npm run e2e:offline -w apps/demo`   | 4 passed                                                    | `e2e-offline.log` |
