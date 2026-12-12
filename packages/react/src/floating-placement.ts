@@ -21,6 +21,7 @@ const groups = [
   ".blanco-search-panel",
   ".blanco-search-result",
   ".blanco-selection-bar",
+  "[data-blanco-link-icon]",
   "[data-blanco-occupied]",
   ".blanco-phone-bar,.blanco-phone-selection,.blanco-phone-fit,.blanco-phone-sheet",
   ".blanco-access-notice",
