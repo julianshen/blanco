@@ -1,4 +1,4 @@
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import { canonicalJson } from "@blanco/model";
 import type { Op, Result, Scene, SceneNode } from "@blanco/model";
@@ -1193,3 +1193,58 @@ describe("IndexedDB local backend", () => {
     expect(check?.title).toBe("Future");
   });
 });
+
+it.each(["applyTransaction", "takeLease", "renewLease", "releaseLease"] as const)(
+  "hard rule 8: %s enters commit after its final write and settles on complete",
+  async (path) => {
+    const backend = createIndexedDbBackend({ factory: new IDBFactory() });
+    const session = await openIdb(backend);
+    await initBoard(session);
+    const claim = { boardId: "lease-test", tabId: "B", token: 1 };
+    if (path === "renewLease" || path === "releaseLease") {
+      unwrap(await backend.takeLease(claim.boardId, claim.tabId, 1));
+    }
+    const queued = deferred<IDBTransaction>();
+    const original: TypedPropertyDescriptor<IDBObjectStore["put"]> | undefined =
+      Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "put");
+    if (!original?.value) throw new Error("Missing object store put");
+    const put = original.value;
+    const storeName = path === "applyTransaction" ? "nodes" : "leases";
+    let complete = false;
+    const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      const request = put.call(this, value, key);
+      if (this.name === storeName) {
+        this.transaction.addEventListener("complete", () => {
+          complete = true;
+        });
+        queued.resolve(this.transaction);
+      }
+      return request;
+    });
+    try {
+      const write =
+        path === "applyTransaction"
+          ? unwrap(session.submit(setN(7))).settled
+          : path === "takeLease"
+            ? backend.takeLease(claim.boardId, claim.tabId, 1)
+            : path === "renewLease"
+              ? backend.renewLease(claim, 2)
+              : backend.releaseLease(claim);
+      const tx = await queued.promise;
+      expect(complete).toBe(false);
+      expect(() => {
+        tx.abort();
+      }).toThrow(expect.objectContaining({ name: "InvalidStateError" }));
+      const result = await write;
+      if (path !== "releaseLease") expect(result).toMatchObject({ ok: true });
+      expect(complete).toBe(true);
+    } finally {
+      spy.mockRestore();
+      await session.close();
+    }
+  },
+);
