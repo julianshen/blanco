@@ -1005,6 +1005,7 @@ function PhoneTools({
       <PaletteCommands
         entries={[
           {
+            id: "move-to-frame",
             label: "Move to frame…",
             available:
               writable &&

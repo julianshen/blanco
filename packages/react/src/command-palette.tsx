@@ -146,6 +146,7 @@ export function CommandPalette({
             <div
               role="option"
               key={row.id}
+              data-command-id={row.id}
               id={id + "-" + String(i)}
               aria-selected={i === active}
               onMouseDown={(e) => {

@@ -493,6 +493,7 @@ export function SelectionBar(): ReactNode {
       <PaletteCommands
         entries={[
           {
+            id: "move-to-frame",
             label: "Move to frame…",
             available:
               !!target &&
@@ -505,6 +506,7 @@ export function SelectionBar(): ReactNode {
             },
           },
           {
+            id: "fill",
             label: "Fill",
             available: fillable,
             run: () => {
@@ -512,11 +514,13 @@ export function SelectionBar(): ReactNode {
             },
           },
           {
+            id: "position-size",
             label: "Position and size…",
             available: !!target && writable && !!editableNode(scene.nodes, target.id),
             run: openPose,
           },
           {
+            id: "connect-to",
             label: "Connect to…",
             available: writable && connect.available && !!connectAvailable,
             run: openConnect,
@@ -524,6 +528,7 @@ export function SelectionBar(): ReactNode {
           ...(inspector
             ? [
                 {
+                  id: "details",
                   label: "Details",
                   available: true,
                   run: () => {

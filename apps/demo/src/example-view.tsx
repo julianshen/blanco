@@ -123,6 +123,7 @@ export function ExampleContents({
   const insertEntries = placement
     ? [
         {
+          id: placement,
           label:
             example.kind === "fab"
               ? "Fab placement"

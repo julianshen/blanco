@@ -15,8 +15,15 @@ export function selectionCommands(
     ids.length > 0 &&
     ids.every((id) => editor.session.snapshot().scene.nodes.find((n) => n.id === id)?.locked);
   const rows: PaletteEntry[] = [];
-  const add = (label: string, command: string, input: () => JsonValue, key?: string): void => {
+  const add = (
+    label: string,
+    command: string,
+    input: () => JsonValue,
+    key?: string,
+    variant?: string,
+  ): void => {
     rows.push({
+      id: variant ? command + ":" + variant : (key ?? command),
       label,
       available: writable && ids.length > 0 && editor.availability(command, input()).available,
       shortcut: BOARD_KEYMAP.find((k) => k.id === key)?.key,
@@ -32,9 +39,15 @@ export function selectionCommands(
     });
   };
   for (const mode of ["left", "center", "right", "top", "middle", "bottom"])
-    add("Align " + mode, "core.arrange.align", () => ({ ids: selection(), mode }));
+    add("Align " + mode, "core.arrange.align", () => ({ ids: selection(), mode }), undefined, mode);
   for (const mode of ["horizontal", "vertical"])
-    add("Distribute " + mode + "ly", "core.arrange.distribute", () => ({ ids: selection(), mode }));
+    add(
+      "Distribute " + mode + "ly",
+      "core.arrange.distribute",
+      () => ({ ids: selection(), mode }),
+      undefined,
+      mode,
+    );
   for (const [direction, label] of selectionKeys)
     add(
       label,

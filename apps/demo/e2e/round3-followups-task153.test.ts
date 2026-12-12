@@ -92,3 +92,28 @@ test("X-07: a second board and its reload inherit the personal Mouse choice", as
   await settings();
   await expect(mouse).toBeChecked();
 });
+
+test("X-02: Fab placement has one palette option with the host tool identity", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /Fab layout/i })
+    .first()
+    .click();
+  await page.locator("[data-blanco-stage]").press("Control+k");
+  await page.getByRole("combobox").fill("fab");
+  const option = page.getByRole("option", { name: "Fab placement", exact: true });
+  await expect(option).toHaveCount(1);
+  await expect(option).toHaveAttribute("data-command-id", /fab/i);
+  await option.click();
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+});
+
+test("X-02: a desktop host exposes a phone plugin tool without an insert entry", async ({
+  page,
+}) => {
+  await page.goto("/e2e/fab.html?host-tools");
+  await page.locator("[data-blanco-board] [data-blanco-stage]").first().press("Control+k");
+  await page.getByRole("combobox").fill("Host placement");
+  await page.getByRole("option", { name: "Host placement", exact: true }).click();
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+});

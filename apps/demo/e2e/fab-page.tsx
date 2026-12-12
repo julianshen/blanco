@@ -244,6 +244,11 @@ async function mount(): Promise<void> {
           </span>
         </header>
         <BoardProvider session={canvasSession} plugins={plugins} selectTool={fabPlacementTool}>
+          {new URLSearchParams(location.search).has("host-tools") && (
+            <Board.Toolbar
+              phonePluginTools={[{ tool: fabPlacementTool, label: "Host placement" }]}
+            />
+          )}
           <ActivateDrag />
           <main
             style={{
