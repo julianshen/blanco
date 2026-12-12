@@ -226,3 +226,39 @@ for (const [type, key] of [
     await expect(page.locator("[data-blanco-dimensions]")).toHaveCount(0);
   });
 }
+
+test("X-14: deleting the selected object closes its actions for the next selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  const trigger = page.getByRole("button", { name: "Selection actions" });
+  await expect(page.locator("[data-blanco-stage]")).toBeVisible();
+  const other = await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    board.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 180, y: 200, w: 80, h: 80 },
+    });
+    const id = board.selection()[0]!;
+    board.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 420, y: 280, w: 80, h: 80 },
+    });
+    return id;
+  });
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "Selection actions" });
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => {
+    const board = window.__blancoTest!;
+    board.execute("core.node.delete", { ids: [...board.selection()] });
+  });
+  await expect(trigger).toHaveCount(0);
+  await page.evaluate((id) => {
+    window.__blancoTest!.execute("core.select.set", { ids: [id] });
+  }, other);
+  await expect(trigger).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});

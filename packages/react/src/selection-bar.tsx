@@ -216,6 +216,11 @@ export function SelectionBar(): ReactNode {
     .filter((node): node is SceneNode => node !== undefined);
   const edge =
     view.selection.length === 1 && scene.edges.some(({ id }) => id === view.selection[0]);
+  const ids = edge ? [...view.selection] : nodes.map((node) => node.id);
+  const selectionKey = JSON.stringify(ids);
+  useEffect(() => {
+    setActionMenu(null);
+  }, [selectionKey]);
   const hidden =
     phone ||
     (!nodes.length && !edge) ||
@@ -391,7 +396,6 @@ export function SelectionBar(): ReactNode {
     });
   };
 
-  const ids = edge ? [...view.selection] : nodes.map((node) => node.id);
   const allLocked = nodes.every((node) => node.locked);
   const duplicate = editor.availability("core.node.duplicate", { ids });
   const remove = editor.availability("core.node.delete", { ids });
