@@ -1,4 +1,5 @@
 import { isShapeType } from "./shape-choices";
+import { ObjectLinkIcons } from "./object-link-icons";
 import { DimensionsOverlay } from "./dimensions-overlay";
 import { SearchTrigger } from "./board-search";
 import {
@@ -691,6 +692,15 @@ function Canvas({
           source={quickSource}
           camera={view.camera}
           mobile={phoneLayout}
+        />
+      )}
+      {!previewActive && (
+        <ObjectLinkIcons
+          editor={editor}
+          scene={scene}
+          camera={view.camera}
+          stage={stage}
+          phone={phoneLayout}
         />
       )}
       {selectionBar && <SelectionBar />}

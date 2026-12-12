@@ -10,6 +10,7 @@ import {
   ENGINES,
   HTTP_BODY_NAMES,
   LIMITS,
+  LINKABLE_TYPES,
   OPERATIONS,
   OP_TYPES,
   PROBLEM_CODES,
@@ -1135,3 +1136,30 @@ it.each(["core.triangle", "core.star", "core.callout", "core.blockArrow"])(
     expect(submit(24)).not.toEqual([]);
   },
 );
+
+it("X-09 object link definitions match the model and constrain core node.add and field.set writes", () => {
+  const schema = schemas.get("model.schema.json");
+  expect(at(schema, "$defs", "linkableType", "enum")).toEqual([...LINKABLE_TYPES]);
+  const [sample] = list(at(scene, "nodes"));
+  if (!isRecord(sample)) throw new Error("Missing node");
+  const add = (type: string, link: unknown) =>
+    problems("model.schema.json#/$defs/op", {
+      op: "node.add",
+      node: { ...sample, type, v: 1, props: { link } },
+    });
+  const field = (value: unknown) =>
+    problems("model.schema.json#/$defs/op", {
+      op: "field.set",
+      target: "node",
+      id: "a",
+      path: ["link"],
+      value,
+    });
+  for (const type of LINKABLE_TYPES) {
+    expect(add(type, { kind: "node", id: "dest" })).toEqual([]);
+    expect(add(type, { kind: "url", href: "javascript:alert(1)" })).not.toEqual([]);
+  }
+  expect(add("plugin.card", { kind: "url", href: "https://example.org" })).not.toEqual([]);
+  expect(field({ kind: "url", href: "MAILTO:team@example.org" })).toEqual([]);
+  expect(field({ kind: "url", href: "data:text/html,body" })).not.toEqual([]);
+});

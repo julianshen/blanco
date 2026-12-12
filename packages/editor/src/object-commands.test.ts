@@ -1155,3 +1155,69 @@ it("X-06: size stepping preserves centres and rotation, clamps minimums, scales 
   expect(stored("protected")?.pose).toEqual(pose);
   expect(stored("ink")?.props["points"]).toEqual([0, 0, 72, 36]);
 });
+
+it("X-09: duplicate remaps an internal link and preserves a same-board external link", () => {
+  const source = node("source", {
+    props: { fill: "#123456", stroke: null, link: { kind: "node", id: "target" } },
+  });
+  const s = setup(makeScene([source, node("target")]));
+  for (const ids of [["source", "target"], ["source"]]) {
+    const result = s.execute("node.duplicate", { ids });
+    const copied = s.scene().nodes.find((n) => n.id === result.affected[0]);
+    expect(copied?.props).toEqual({
+      ...source.props,
+      link: { kind: "node", id: result.affected[1] ?? "target" },
+    });
+  }
+});
+
+it.each(["same", "other", "legacy"] as const)(
+  "X-09: template insert remaps internal targets and checks the %s board origin for external targets",
+  (origin) => {
+    const linked = (id: string, target: string) =>
+      node(id, {
+        props: { fill: null, stroke: "border.strong", link: { kind: "node", id: target } },
+      });
+    const s = setup(makeScene([node("outside")]));
+    const fragment = {
+      nodes: [linked("a", "b"), linked("b", "outside")],
+      edges: [],
+      ...(origin === "legacy"
+        ? {}
+        : { sourceBoardId: origin === "same" ? s.session.boardId : "foreign" }),
+    };
+    const result = s.execute("template.insert", {
+      fragment: JSON.parse(JSON.stringify(fragment)) as JsonValue,
+      position: { x: 10, y: 10 },
+    });
+    const [a, b] = result.affected.map((id) => s.scene().nodes.find((n) => n.id === id));
+    expect(a?.props["link"]).toEqual({ kind: "node", id: b?.id });
+    expect(b?.props["link"]).toEqual(
+      origin === "same" ? { kind: "node", id: "outside" } : undefined,
+    );
+    expect(b?.props["stroke"]).toBe("border.strong");
+  },
+);
+
+it.each([false, true])(
+  "X-09: a split duplicate resolves a later target across the 100-op boundary (locked=%s)",
+  (locked) => {
+    const nodes = Array.from({ length: 105 }, (_, i) => node("n" + String(i)));
+    const first = nodes[0]!;
+    nodes[0] = {
+      ...first,
+      locked,
+      props: { ...first.props, link: { kind: "node", id: "n104" } },
+      texts: { label: "Source" },
+    };
+    nodes[104] = node("n104", { texts: { label: "Target" } });
+    const s = setup(makeScene(nodes));
+    const result = s.execute("node.duplicate", { ids: nodes.map((n) => n.id) });
+    const copies = s.scene().nodes.filter((n) => result.affected.includes(n.id));
+    expect(copies.find((n) => n.texts["label"] === "Source")?.props["link"]).toEqual({
+      kind: "node",
+      id: copies.find((n) => n.texts["label"] === "Target")?.id,
+    });
+    expect(s.submitted.length).toBeGreaterThan(1);
+  },
+);

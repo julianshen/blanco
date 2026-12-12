@@ -99,6 +99,8 @@ and one undo entry.
 | `core.view.*`                       | varies                                                      | none                                                              | Camera, selection, follow. No receipt.                              |
 | plugin commands                     | see `contracts-draft/src/domains.ts`                        | `domain.run`, expanded by `authorizeAndExpand`                    | Only the expanded public ops are broadcast                          |
 
+Object fragments may include `sourceBoardId`. Duplicate, paste and template insertion remap links to copied nodes. An external node link survives when the source and destination board IDs match and the target still exists. Pasting from another board drops external node links. Legacy fragments without a source board ID also drop external node links. URL links travel with the object.
+
 For `core.node.create`, optional `placement` is `"point"` for pointer placement or `"free"` for
 keyboard placement. The pose uses the active group’s coordinates (world coordinates at the
 root). At the root, the object’s centre determines its destination section. A newly placed section

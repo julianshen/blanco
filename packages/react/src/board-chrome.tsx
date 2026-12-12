@@ -53,7 +53,15 @@ import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
-import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
+import { openObjectLink } from "./object-links";
+import {
+  isLinkableType,
+  parseObjectLink,
+  canvasMetrics,
+  type Problem,
+  type Result,
+  type Role,
+} from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
 import {
@@ -215,7 +223,8 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
-  const { penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
+  const { objectLinks, penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } =
+    useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -477,6 +486,39 @@ export function BoardRoot({
     const grid = editor.view().grid ?? defaultGrid;
     setGrid({ ...grid, minimap: !editor.view().grid?.minimap });
   };
+  const selectedLinkNode = () => {
+    const ids = editor.view().selection;
+    if (ids.length !== 1) return undefined;
+    return editor.session
+      .snapshot()
+      .scene.nodes.find((node) => node.id === ids[0] && isLinkableType(node.type));
+  };
+  const linkCommands = (): PaletteEntry[] => {
+    const node = selectedLinkNode();
+    if (!node) return [];
+    const rows: PaletteEntry[] = [];
+    if (
+      writable &&
+      editor.availability("core.field.unset", { target: "node", id: node.id, path: ["link"] })
+        .available
+    )
+      rows.push(
+        boardAction("Link…", "object-link", true, () => {
+          objectLinks.edit(node.id);
+        }),
+      );
+    if (parseObjectLink(node.props["link"]))
+      rows.push({
+        label: "Open link",
+        available: true,
+        run: () => {
+          openObjectLink(editor, node.id, root.current, (message) => {
+            notifyRef.current(message);
+          });
+        },
+      });
+    return rows;
+  };
   const paletteEntries = (): PaletteEntry[] => [
     ...(!phoneLayout ? [boardAction("Minimap", "minimap", true, toggleMinimap)] : []),
     ...Array.from(sources.values()).flat(),
@@ -562,6 +604,7 @@ export function BoardRoot({
         else run("pen", "menu");
       },
     })),
+    ...linkCommands(),
     ...selectionCommands(editor, writable, reportFailure),
     boardAction("Copy", "copy", editor.view().selection.length > 0, () => {
       void copySelectionToClipboard(editor, clipboardFallback);
@@ -651,6 +694,8 @@ export function BoardRoot({
             "Duplicate",
             "Copy as PNG",
             "Export selection…",
+            "Link…",
+            "Open link",
             "Bring to front",
             "Bring forward",
             "Send backward",
@@ -659,7 +704,7 @@ export function BoardRoot({
             "Unlock",
             "Delete",
           ]
-        : ["Copy", "Export selection…"]
+        : ["Copy", "Export selection…", "Open link"]
       : ["Paste", "Select all", "Fit board"];
     const commands = [...rows];
     if (context.object && picture) {
@@ -914,6 +959,14 @@ export function BoardRoot({
                 ?.querySelector<HTMLElement>("[data-blanco-stage]")
                 ?.focus({ preventScroll: true });
             toggleMinimap();
+            return;
+          }
+          if (boardKey?.id === "object-link" && !isOverlayBlockingSearch(target)) {
+            const command = linkCommands().find((entry) => entry.label === "Link…");
+            if (command) {
+              event.preventDefault();
+              command.run?.();
+            }
             return;
           }
           if (boardKey?.id === "palette") {

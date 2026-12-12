@@ -1,3 +1,5 @@
+import { isLinkableType } from "@blanco/model";
+import { nodeLink, openObjectLink } from "./object-links";
 import { shapes } from "./shape-choices";
 import { lineChoices } from "./line-choices";
 import { linePresets } from "./connector-gesture";
@@ -359,6 +361,7 @@ function PhoneMenuSheet({
     () => editor.view().camera.zoom,
   );
   const sections = useSections();
+  const { objectLinks } = useBoardContext();
   const mode = phone.read().mode;
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -642,6 +645,36 @@ function PhoneMenuSheet({
     case "selection":
       entries = selected && (
         <>
+          {nodeLink(selected) && (
+            <PhoneActionButton
+              reason={
+                writeReason ??
+                (frameTargets(editor.session.snapshot().scene.nodes, selected).length
+                  ? undefined
+                  : "No other frames")
+              }
+              onClick={() => {
+                phone.update({ menu: "frames" });
+              }}
+            >
+              Move to frame
+            </PhoneActionButton>
+          )}
+          {selected.v === 1 && isLinkableType(selected.type) && !writeReason && (
+            <PhoneActionButton
+              reason={
+                editableNode(editor.session.snapshot().scene.nodes, selected.id)
+                  ? undefined
+                  : "This object is locked"
+              }
+              onClick={() => {
+                phone.update({ menu: null });
+                objectLinks.edit(selected.id);
+              }}
+            >
+              Link…
+            </PhoneActionButton>
+          )}
           <PhoneActionButton
             onClick={() => {
               phone.details(selected.id);
@@ -1241,7 +1274,16 @@ function PhoneTools({
               >
                 {details ? "Details" : "Edit"}
               </PhoneActionButton>
-              {selected && (
+              {selected && nodeLink(selected) && (
+                <PhoneActionButton
+                  onClick={(e) => {
+                    openObjectLink(editor, selected.id, e.currentTarget, notify);
+                  }}
+                >
+                  Open link
+                </PhoneActionButton>
+              )}
+              {selected && !nodeLink(selected) && (
                 <PhoneActionButton
                   reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
                   onClick={() => {

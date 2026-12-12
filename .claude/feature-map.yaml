@@ -263,3 +263,8 @@ features:
     name: Line, Arrow and Elbow arrow
     route: /
     expect: Shapes menu and palette arm repeatable straight or elbow connectors with bound or free endpoints.
+
+  - id: object-links
+    name: Links on objects
+    route: /
+    expect: Link a core object to a safe URL or another object on this board, then open its destination.

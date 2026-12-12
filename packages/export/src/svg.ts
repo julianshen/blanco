@@ -15,6 +15,8 @@ import {
 } from "@blanco/geometry";
 import {
   sectionDisplayTitle,
+  isLinkableType,
+  parseObjectLink,
   compareOrder,
   comparePaintOrder,
   type Id,
@@ -502,6 +504,13 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
     );
 }
 
+function linkNode(node: SceneNode, content: string): string {
+  const link = isLinkableType(node.type) ? parseObjectLink(node.props["link"]) : undefined;
+  return link?.kind === "url"
+    ? '<a href="' + escapeXml(link.href) + '">' + content + "</a>"
+    : content;
+}
+
 /** Pure, deterministic SVG exporter independent of DOM/canvas. [arch p4, p6, D-02] */
 export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
   const scoped = resolveScope(request.scene, request.scope);
@@ -552,7 +561,10 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
       if (request.fallback === "omit") continue;
       const matrix = world.map(fmt).join(" ");
       nodeElements.push(
-        `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${renderPlaceholder(node, local)}</g>`,
+        linkNode(
+          node,
+          `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${renderPlaceholder(node, local)}</g>`,
+        ),
       );
       continue;
     }
@@ -597,7 +609,10 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
-      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${styled}${stickyCreatorFooter(node, local, request)}</g>`,
+      linkNode(
+        node,
+        `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${styled}${stickyCreatorFooter(node, local, request)}</g>`,
+      ),
     );
   }
 

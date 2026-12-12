@@ -118,3 +118,166 @@ test("X-08: line presets draw bound and free connectors and stay armed", async (
   await expect.poll(async () => (await scene(page)).edges.length).toBe(6);
   await page.screenshot({ path: info.outputPath("lines.png") });
 });
+
+async function placeSticky(page: Page) {
+  await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.mouse.click(450, 320);
+  await page.keyboard.press("Escape");
+  await page.mouse.click(450, 320);
+  return (await scene(page)).nodes.find((n) => n.type === "core.sticky")!.id;
+}
+const editLink = (page: Page) => stage(page).press("Control+Alt+k");
+const getLink = (page: Page, id: string) =>
+  scene(page).then((s) => s.nodes.find((n) => n.id === id)?.props["link"]);
+test("X-09: URL links validate, open safely, export in SVG, and undo in one step", async ({
+  page,
+  context,
+}, info) => {
+  await blank(page);
+  const id = await placeSticky(page);
+  const destination = new URL("/linked-reference?board=1&note=2", page.url()).href;
+  await editLink(page);
+  const url = page.getByRole("textbox", { name: "URL", exact: true });
+  await url.fill("javascript:alert(1)");
+  await url.press("Enter");
+  await expect(
+    page.getByText("Enter an http, https or mailto URL of up to 2,048 characters."),
+  ).toBeVisible();
+  expect(await getLink(page, id)).toBeUndefined();
+  await url.fill(destination);
+  await page.screenshot({ path: info.outputPath("link-url.png") });
+  await url.press("Enter");
+  const icon = page.locator("[data-blanco-link-icon]").first();
+  await expect(icon).toBeVisible();
+  await expect.poll(() => getLink(page, id)).toEqual({ kind: "url", href: destination });
+  await stage(page).press("Control+z");
+  await expect.poll(() => getLink(page, id)).toBeUndefined();
+  await stage(page).press("Control+Shift+z");
+  await expect(icon).toBeVisible();
+  await icon.hover();
+  await expect(page.getByRole("tooltip")).toContainText(new URL(destination).host);
+  await page.screenshot({ path: info.outputPath("link-hover.png") });
+  await context.route(destination, (r) =>
+    r.fulfill({ contentType: "text/html", body: "<title>Board reference</title>" }),
+  );
+  const next = context.waitForEvent("page");
+  await icon.click();
+  const tab = await next;
+  await expect(tab).toHaveURL(destination);
+  expect(await tab.evaluate(() => window.opener === null && document.referrer === "")).toBe(true);
+  await tab.close();
+  await page.mouse.click(450, 320);
+  await expect(
+    page
+      .getByRole("toolbar", { name: "Selection style" })
+      .getByRole("button", { name: "Open link" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("selection-link.png") });
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  await page.getByRole("button", { name: "SVG", exact: true }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).click();
+  const stream = await (await download).createReadStream();
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of stream) {
+    if (!(chunk instanceof Uint8Array)) throw new Error("Expected SVG bytes");
+    chunks.push(chunk);
+  }
+  const svg = Buffer.concat(chunks);
+  await page.route("**/linked-export.svg", (r) =>
+    r.fulfill({ contentType: "image/svg+xml", body: svg }),
+  );
+  await page.goto(new URL("/linked-export.svg", destination).href);
+  await expect(page.locator("svg a")).toHaveAttribute("href", destination);
+  await page.screenshot({ path: info.outputPath("linked-export.png") });
+});
+test("X-09: keyboard object picker reveals a section, remaps both duplicates and handles a deleted target", async ({
+  page,
+}, info) => {
+  await blank(page);
+  const id = await placeSticky(page);
+  // Arrange an off-screen destination before exercising the complete keyboard journey.
+  const frame = await page.evaluate(() => {
+    const b = window.__blancoTest!;
+    b.execute("core.node.create", {
+      type: "core.section",
+      exact: true,
+      pose: { x: 2600, y: 700, w: 460, h: 320, r: 0 },
+      texts: { title: "Reference frame" },
+    });
+    return b.selection()[0]!;
+  });
+  await page.mouse.click(450, 320);
+  await editLink(page);
+  const pick = page.getByRole("button", { name: "Link to object…" });
+  await page.keyboard.press("Tab");
+  for (let i = 0; i < 5 && !(await pick.evaluate((e) => e === document.activeElement)); i++)
+    await page.keyboard.press("Tab");
+  await expect(pick).toBeFocused();
+  await pick.press("Enter");
+  const filter = page.getByRole("textbox", { name: "Search objects" });
+  await filter.fill("Reference frame");
+  await page.screenshot({ path: info.outputPath("link-object.png") });
+  await filter.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => getLink(page, id)).toEqual({ kind: "node", id: frame });
+  const open = page
+    .getByRole("toolbar", { name: "Selection style" })
+    .getByRole("button", { name: "Open link" });
+  await open.focus();
+  await open.press("Enter");
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([frame]);
+  await expect.poll(async () => (await projectNode(page, frame)).centerX).toBeLessThan(1440);
+  await stage(page).press("Control+a");
+  await stage(page).press("Control+d");
+  await expect.poll(async () => (await scene(page)).nodes.length).toBe(4);
+  const copies = (await scene(page)).nodes.filter((n) => n.id !== id && n.id !== frame);
+  expect(copies.find((n) => n.type === "core.sticky")?.props["link"]).toEqual({
+    kind: "node",
+    id: copies.find((n) => n.type === "core.section")!.id,
+  });
+  await stage(page).press("Control+z");
+  await page.evaluate((frame) => {
+    window.__blancoTest!.execute("core.select.set", { ids: [frame] });
+  }, frame);
+  await stage(page).press("Delete");
+  await stage(page).press("Shift+1");
+  await page.evaluate((id) => {
+    window.__blancoTest!.execute("core.select.set", { ids: [id] });
+  }, id);
+  await open.click();
+  await expect(page.getByText("Linked object was removed", { exact: true }).first()).toBeVisible();
+});
+test.describe("phone links", () => {
+  test.use(phoneViewport);
+  test("X-09: Open link in the phone selection bar opens the saved destination", async ({
+    page,
+    context,
+  }, info) => {
+    await blank(page);
+    const href = new URL("/phone-reference", page.url()).href;
+    await page.getByRole("button", { name: "Sticky", exact: true }).tap();
+    await page.touchscreen.tap(190, 280);
+    await page.keyboard.press("Escape");
+    const node = (await scene(page)).nodes[0]!;
+    const box = await projectNode(page, node.id);
+    await page.touchscreen.tap(box.centerX, box.centerY);
+    await page
+      .getByRole("toolbar", { name: "Object actions" })
+      .getByRole("button", { name: "More selection actions", exact: true })
+      .tap();
+    await page.getByRole("button", { name: "Link…", exact: true }).tap();
+    const url = page.getByRole("textbox", { name: "URL", exact: true });
+    await url.fill(href);
+    await url.press("Enter");
+    const open = page
+      .getByRole("toolbar", { name: "Object actions" })
+      .getByRole("button", { name: "Open link", exact: true });
+    await expect(open).toBeVisible();
+    await page.screenshot({ path: info.outputPath("phone-link.png") });
+    await context.route(href, (r) => r.fulfill({ body: "Reference" }));
+    const pending = context.waitForEvent("page");
+    await open.tap();
+    await expect(await pending).toHaveURL(href);
+  });
+});

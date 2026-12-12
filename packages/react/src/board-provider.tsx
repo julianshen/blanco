@@ -47,6 +47,8 @@ import {
   type PlaceableType,
   type PlacePose,
 } from "./place-tool";
+import { createObjectLinks } from "./object-links";
+import { ObjectLinkDialog } from "./object-link-dialog";
 import { createConnectorGesture, type ConnectorGesture } from "./connector-gesture";
 import { createCanvasEditing, fitCreatedText, EDIT_TEXT_ID } from "./canvas-editing";
 import { createPanelStore, type PanelStore } from "./panels";
@@ -86,6 +88,7 @@ interface BoardContextValue {
     readonly affected: readonly Id[];
     readonly receipt?: { readonly settled: Promise<Result<unknown>> };
   }>;
+  readonly objectLinks: ReturnType<typeof createObjectLinks>;
   readonly connector: ConnectorGesture;
   readonly selectTool: string;
   readonly focusTargets: FocusTargets;
@@ -183,6 +186,7 @@ interface Instance {
   keepPlacing: KeepPlacingStore;
   subscribeProblem: (listener: (problem: Problem) => void) => () => void;
   placeNode: BoardContextValue["placeNode"];
+  objectLinks: ReturnType<typeof createObjectLinks>;
   connector: ConnectorGesture;
   shapeStore: ShapeStore;
   panelStore: PanelStore;
@@ -386,6 +390,7 @@ function createInstance(
       };
     },
     placeNode,
+    objectLinks: createObjectLinks(),
     connector,
     presence: session.presence ? createViewPresence(editor, session.presence) : undefined,
     shapeStore: createShapeStore(editor),
@@ -530,6 +535,7 @@ export function BoardProvider(
             subscribeProblem: active.subscribeProblem,
             placeNode: active.placeNode,
             connector: active.connector,
+            objectLinks: active.objectLinks,
             selectTool,
             shapeStore: active.shapeStore,
             panelStore: active.panelStore,
@@ -557,6 +563,7 @@ export function BoardProvider(
         onProblem={onProblem}
       >
         {children}
+        <ObjectLinkDialog />
       </BoardRoot>
     </BoardContext.Provider>
   );

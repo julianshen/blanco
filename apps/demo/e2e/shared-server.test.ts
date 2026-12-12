@@ -1866,3 +1866,58 @@ test("X-04: a shared highlighter and its erasure reach the other board", async (
     await peer.close();
   }
 });
+
+test("X-09: a peer receives an object link and the server rejects an unsafe URL", async ({
+  browser,
+  service,
+}) => {
+  const room = await membersFixture(service, "object-link");
+  const writer = await browser.newPage(),
+    peer = await browser.newPage();
+  try {
+    await join(writer, service, room, "ian");
+    const wire = await join(peer, service, room, "yuki");
+    await writer.getByRole("button", { name: "Sticky note", exact: true }).click();
+    await writer.mouse.click(390, 320);
+    await writer.keyboard.press("Escape");
+    await writer.mouse.click(390, 320);
+    await writer.locator("[data-blanco-stage]").press("Control+Alt+k");
+    const field = writer.getByRole("textbox", { name: "URL", exact: true });
+    const href = new URL("/reference", service.origin).href;
+    await field.fill(href);
+    await field.press("Enter");
+    const commit = () =>
+      wire.received.find(
+        (f) =>
+          f.t === "commit" && f.ops.some((op) => op.op === "field.set" && op.path[0] === "link"),
+      );
+    await expect.poll(commit).toBeTruthy();
+    await expect(peer.locator("[data-blanco-link-icon]").first()).toBeVisible();
+    const frame = commit();
+    const op = frame?.t === "commit" && frame.ops.find((op) => op.op === "field.set");
+    if (!op) throw new Error("Expected a committed link edit");
+    expect(op.value).toEqual({ kind: "url", href });
+    const { token } = await identity(service.server, "ian");
+    const frames = await rawSubmit(service.server, token, room, "unsafe-link", [
+      { ...op, value: { kind: "url", href: "javascript:alert(1)" } },
+    ]);
+    expect(frames).toContainEqual(
+      expect.objectContaining({
+        t: "error",
+        problem: expect.objectContaining({ code: "VALIDATION" }),
+      }),
+    );
+    // The nested props path passes frame validation and reaches the server rules.
+    const nested = await rawSubmit(service.server, token, room, "unsafe-link-href", [
+      { ...op, path: ["link", "href"], value: "javascript:alert(1)" },
+    ]);
+    expect(nested).toContainEqual(
+      expect.objectContaining({
+        t: "reject",
+        problem: expect.objectContaining({ code: "VALIDATION" }),
+      }),
+    );
+  } finally {
+    await Promise.all([writer.close(), peer.close()]);
+  }
+});

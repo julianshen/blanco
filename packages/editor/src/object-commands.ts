@@ -1,4 +1,10 @@
-import { compareOrder, LIMITS, validateScene } from "@blanco/model";
+import {
+  compareOrder,
+  isLinkableType,
+  LIMITS,
+  parseObjectLink,
+  validateScene,
+} from "@blanco/model";
 import type {
   Endpoint,
   JsonValue,
@@ -299,6 +305,7 @@ function copyPlan(
   offset: Point | null,
   destination: Scene,
   template: boolean,
+  sameBoard: boolean,
   placementTarget?: { readonly at?: Point; readonly visible?: Bounds },
 ): Plan {
   const chosen = copiedNodeIds(source, ids);
@@ -358,6 +365,22 @@ function copyPlan(
   const copySeals = new Set<string>();
   const blockFor = new Map<string, Op[]>();
   const blocks: Op[][] = [];
+  const destinationIds = new Set(destination.nodes.map(({ id }) => id));
+  const internalLinks = new Map<string, string>();
+  const copiedProps = (node: SceneNode, id: string): SceneNode["props"] => {
+    if (!isLinkableType(node.type)) return node.props;
+    const link = parseObjectLink(node.props["link"]);
+    if (link?.kind !== "node") return node.props;
+    const target = chosen.has(link.id) ? remap.get(link.id) : undefined;
+    if (target) {
+      internalLinks.set(id, target);
+      return { ...node.props, link: { kind: "node", id: target } };
+    }
+    if (sameBoard && destinationIds.has(link.id)) return node.props;
+    const props = { ...node.props };
+    delete props["link"];
+    return props;
+  };
   for (const n of ordered) {
     const lastIndex = lastDescendant.get(n.id);
     const last = lastIndex === undefined ? undefined : ordered[lastIndex];
@@ -383,6 +406,7 @@ function copyPlan(
     const { locked: sourceLock, ...data } = n;
     const next = {
       ...data,
+      props: copiedProps(n, id),
       ...(sourceLock === undefined || copySeals.has(id) ? {} : { locked: sourceLock }),
       id,
       parentId,
@@ -404,7 +428,58 @@ function copyPlan(
     for (const seal of sealAfter.get(n.id) ?? [])
       block.push({ op: "node.lock", id: seal, locked: true });
   }
-  const ops = blocks.flat();
+  let ops = blocks.flat();
+  if (internalLinks.size && ops.length > LIMITS.opsPerTransaction) {
+    // Mutual links and links to descendants can still point forward. Set them after insertion
+    // when the copy is writable; links on locked copies must travel with the target in one batch.
+    const protectedIds = new Set(
+      ordered.filter((n) => locked(source, n)).map((n) => remap.get(n.id)),
+    );
+    // A locked link cannot be assigned later. Emit its target block (and parents) first.
+    // The assigned order keys and the returned selection retain the original stacking order.
+    const readyIds = new Set(destinationIds);
+    const pending = blocks.map((block) => {
+      const added = block.flatMap((op) => (op.op === "node.add" ? [op.node] : []));
+      const ownIds = new Set(added.map((n) => n.id));
+      const dependencies = new Set<string>();
+      for (const n of added) {
+        if (n.parentId && !ownIds.has(n.parentId)) dependencies.add(n.parentId);
+        const target = protectedIds.has(n.id) ? internalLinks.get(n.id) : undefined;
+        if (target && !ownIds.has(target)) dependencies.add(target);
+      }
+      return { block, ownIds, dependencies };
+    });
+    ops = [];
+    while (pending.length) {
+      const ready = pending.findIndex(({ dependencies }) =>
+        [...dependencies].every((id) => readyIds.has(id)),
+      );
+      // Mutually linked locked copies travel together under the safe-cut check in chunks().
+      const [entry] = pending.splice(ready < 0 ? 0 : ready, 1);
+      if (!entry) break;
+      ops.push(...entry.block);
+      for (const id of entry.ownIds) readyIds.add(id);
+    }
+    const available = new Set(destinationIds);
+    const deferred: Op[] = [];
+    for (const [i, op] of ops.entries()) {
+      if (op.op !== "node.add") continue;
+      available.add(op.node.id);
+      const target = internalLinks.get(op.node.id);
+      if (!target || available.has(target) || protectedIds.has(op.node.id)) continue;
+      const props = { ...op.node.props };
+      delete props["link"];
+      ops[i] = { op: "node.add", node: { ...op.node, props } };
+      deferred.push({
+        op: "field.set",
+        target: "node",
+        id: op.node.id,
+        path: ["link"],
+        value: { kind: "node", id: target },
+      });
+    }
+    ops.push(...deferred);
+  }
   const moveEndpoint = (ep: Endpoint): Endpoint => {
     if (ep.kind === "bound" && chosen.has(ep.target))
       return {
@@ -788,10 +863,12 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         null,
         scene,
         false,
+        true,
       );
     }
     case "core.template.insert": {
-      const fragment = parseFragment(input["fragment"] ?? input["template"] ?? value, scene);
+      const payload = record(input["fragment"] ?? input["template"] ?? value);
+      const fragment = parseFragment(payload, scene);
       const at = input["at"] === undefined ? undefined : point(input["at"]);
       const anchor =
         input["placeNearOriginal"] === true || (at !== undefined && input["position"] === undefined)
@@ -815,6 +892,7 @@ function build(context: CommandContext, id: CommandId, value: JsonValue): Plan {
         position && { x: position.x - minX, y: position.y - minY },
         scene,
         true,
+        payload["sourceBoardId"] === context.session.boardId,
         at || visible ? { ...(at ? { at } : {}), ...(visible ? { visible } : {}) } : undefined,
       );
     }
@@ -1166,6 +1244,7 @@ function chunks(scene: Scene, { ops, copySeals }: Plan): Op[][] {
   const groups = new Set(scene.nodes.filter((n) => n.type === "core.group").map((n) => n.id));
   const endpoints = new Map(scene.edges.map((e) => [e.id, [e.a, e.b]]));
   const unsealed = new Set<string>();
+  const pendingLinkTargets = new Set<string>();
   for (const op of ops) {
     // A domain may free an endpoint or remove its edge. Freeing is the conservative bound:
     // a later deletion of the other endpoint can still require another disposition.
@@ -1196,6 +1275,12 @@ function chunks(scene: Scene, { ops, copySeals }: Plan): Op[][] {
     costs.push(cost);
     if (op.op === "node.add") {
       parents.set(op.node.id, op.node.parentId);
+      pendingLinkTargets.delete(op.node.id);
+      const link =
+        copySeals && isLinkableType(op.node.type)
+          ? parseObjectLink(op.node.props["link"])
+          : undefined;
+      if (link?.kind === "node" && !parents.has(link.id)) pendingLinkTargets.add(link.id);
       if (op.node.type === "core.group") groups.add(op.node.id);
       if (copySeals?.has(op.node.id)) unsealed.add(op.node.id);
     }
@@ -1215,7 +1300,11 @@ function chunks(scene: Scene, { ops, copySeals }: Plan): Op[][] {
     if (op.op === "edge.put") endpoints.set(op.id, [op.a, op.b]);
     if (op.op === "edge.remove") endpoints.delete(op.id);
     const nonempty = new Set(parents.values());
-    if (unsealed.size === 0 && [...groups].every((id) => nonempty.has(id)))
+    if (
+      pendingLinkTargets.size === 0 &&
+      unsealed.size === 0 &&
+      [...groups].every((id) => nonempty.has(id))
+    )
       lastSafe = current.length;
   }
   if (lastSafe !== current.length)
