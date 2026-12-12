@@ -1,4 +1,4 @@
-import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore, IDBTransaction } from "fake-indexeddb";
 import { expect, it, vi } from "vitest";
 import { createIndexedDbBackend } from "./idb-backend";
 
@@ -54,5 +54,22 @@ it("X-03: a queued preference enters commit before navigation can abort the acti
     });
   } finally {
     spy.mockRestore();
+  }
+});
+
+it("X-03: preferences persist through auto-commit when explicit commit is unavailable", async () => {
+  const factory = new IDBFactory();
+  const prototype = IDBTransaction.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, "commit")!;
+  Reflect.deleteProperty(prototype, "commit");
+  try {
+    const backend = createIndexedDbBackend({ factory });
+    await expect(backend.settings.write("grid:board", true)).resolves.toMatchObject({ ok: true });
+    await expect(createIndexedDbBackend({ factory }).settings.read("grid:board")).resolves.toEqual({
+      ok: true,
+      value: true,
+    });
+  } finally {
+    Object.defineProperty(prototype, "commit", descriptor);
   }
 });
