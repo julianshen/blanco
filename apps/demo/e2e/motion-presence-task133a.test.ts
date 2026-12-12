@@ -32,16 +32,24 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
   // Create a sticky, pan away, and verify normal-motion camera jump glides (~280ms) before settling
   await page.getByRole("button", { name: "Sticky note", exact: true }).click();
   await page.keyboard.press("Enter");
+  const textEditor = page.getByRole("textbox", { name: "Edit text" });
+  await expect(textEditor).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(textEditor).toHaveCount(0);
 
   const stage = page.getByRole("region", { name: "Whiteboard", exact: true });
   const box = await stage.boundingBox();
   if (!box) throw new Error("Missing stage box");
   const panAway = async (): Promise<void> => {
+    await stage.focus();
+    const startX = await page.evaluate(() => window.__blancoTest!.camera().offsetX);
     await page.keyboard.down("Space");
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 400, box.y + box.height / 2 + 300);
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.camera().offsetX))
+      .toBeGreaterThan(startX);
     await page.mouse.up();
     await page.keyboard.up("Space");
   };
@@ -75,14 +83,32 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
       .then(readCenterSticky);
 
   await panAway();
+  await waitForCameraSettled(page);
+  await expect.poll(readCenterSticky).toBe(false);
   await page.getByRole("button", { name: /Fit/ }).click();
   await page.getByRole("menuitem", { name: "Fit board" }).focus();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5000);
+  const startX = await page.evaluate(() => window.__blancoTest!.camera().offsetX);
   await page.keyboard.press("Enter");
-  await page.clock.runFor(50);
+  const targetX = await page.evaluate(() => window.__blancoTest!.camera().offsetX);
+  expect(targetX).not.toBe(startX);
+  // The editor publishes Fit's destination immediately. Step the paused clock until the
+  // rendered shapes layer has actually moved between its starting point and destination.
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(16);
+      const x = await page.evaluate(() => {
+        const { Konva } = window as Window & {
+          Konva?: { stages: { getLayers(): { x(): number }[] }[] };
+        };
+        return Konva?.stages[0]?.getLayers()[0]?.x();
+      });
+      return x !== undefined && x > Math.min(startX, targetX) && x < Math.max(startX, targetX);
+    })
+    .toBe(true);
   expect(await page.evaluate(() => window.__blancoTest?.cameraSettled())).toBe(false);
   expect(await readCenterSticky()).toBe(false);
-  await page.clock.runFor(300);
+  await page.clock.runFor(motion.camera);
   await waitForCameraSettled(page);
   expect(await readCenterSticky()).toBe(true);
   await page.clock.resume();
@@ -101,6 +127,8 @@ test("Q-06 §6: motion tokens apply to UI controls and camera jumps, and reduced
 
   // Pan away again, then trigger Fit board and verify 0ms jump on next frame under reduced motion
   await panAway();
+  await waitForCameraSettled(page);
+  await expect.poll(readCenterSticky).toBe(false);
   await page.getByRole("button", { name: /Fit/ }).click();
   await page.getByRole("menuitem", { name: "Fit board" }).focus();
   await page.keyboard.press("Enter");
