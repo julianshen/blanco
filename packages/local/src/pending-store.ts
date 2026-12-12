@@ -2,7 +2,14 @@ import { sha256Utf8, textKey } from "@blanco/model";
 import type { Id, Op, Result, Txn } from "@blanco/model";
 import type { Draft } from "@blanco/session";
 import type { IndexedDbBackendOptions } from "./idb-backend";
-import { boardPrefixRange, databaseAccess, idbRequest, mapErrorCode, runTx } from "./idb";
+import {
+  boardPrefixRange,
+  commitQueued,
+  databaseAccess,
+  idbRequest,
+  mapErrorCode,
+  runTx,
+} from "./idb";
 import { canonicalOps, problem } from "./json";
 import { REOPEN_ORDER, WRITE_GROUPS } from "./store";
 import type { DraftRecord, JournalRecord, OutboxRecord, TxnDraftRecord } from "./store";
@@ -216,7 +223,8 @@ export function createIndexedDbPendingStore(
           description: description ?? "",
         };
         await idbRequest(db.objectStore("journal").add(journalRow));
-        await idbRequest(db.objectStore("outbox").add(queueRow));
+        db.objectStore("outbox").add(queueRow);
+        commitQueued(db);
         return ok(undefined);
       });
     },
@@ -230,7 +238,8 @@ export function createIndexedDbPendingStore(
         if (!prior) return notFound(txn.id);
         if (prior.actorId !== scope.actorId) return idConflict(txn.id);
         const sent: OutboxRecord = { ...prior, state: "sent", attempts: prior.attempts + 1 };
-        await idbRequest(store.put(sent));
+        store.put(sent);
+        commitQueued(db);
         return ok(undefined);
       });
     },
@@ -243,7 +252,8 @@ export function createIndexedDbPendingStore(
         if (outbox.actorId !== scope.actorId || journal?.actorId !== scope.actorId)
           return idConflict(txn.id);
         await idbRequest(db.objectStore("journal").delete(key));
-        await idbRequest(db.objectStore("outbox").delete(key));
+        db.objectStore("outbox").delete(key);
+        commitQueued(db);
         return ok(undefined);
       });
     },
@@ -277,7 +287,8 @@ export function createIndexedDbPendingStore(
         await idbRequest(draftStore.put(record));
         for (const field of fieldDrafts(record)) await idbRequest(fields.put(field));
         await idbRequest(db.objectStore("journal").delete(key));
-        await idbRequest(db.objectStore("outbox").delete(key));
+        db.objectStore("outbox").delete(key);
+        commitQueued(db);
         return ok(undefined);
       });
     },
@@ -287,14 +298,16 @@ export function createIndexedDbPendingStore(
         const key = draftKey(scope, draft);
         const prior = (await idbRequest(drafts.get(key))) as TxnDraftRecord | undefined;
         if (!prior) return ok(undefined);
-        await idbRequest(drafts.delete(key));
         const fields = db.objectStore("drafts");
         const siblings = ownDrafts(
           (await idbRequest(drafts.getAll(boardPrefixRange(scope.boardId)))) as TxnDraftRecord[],
           scope,
         );
         const remaining = new Map(
-          siblings.flatMap(fieldDrafts).map((field) => [JSON.stringify(fieldKey(field)), field]),
+          siblings
+            .filter((row) => row.epoch !== prior.epoch || row.txnId !== prior.txnId)
+            .flatMap(fieldDrafts)
+            .map((field) => [JSON.stringify(fieldKey(field)), field]),
         );
         for (const field of fieldDrafts(prior)) {
           const address = fieldKey(field);
@@ -309,6 +322,8 @@ export function createIndexedDbPendingStore(
           if (replacement) await idbRequest(fields.put(replacement));
           else await idbRequest(fields.delete(address));
         }
+        drafts.delete(key);
+        commitQueued(db);
         return ok(undefined);
       });
     },

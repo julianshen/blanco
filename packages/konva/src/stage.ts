@@ -85,6 +85,15 @@ export interface StageOptions {
   /** Original text used for sticky layout when the host masks the active editor label. */
   readonly stickyBodyForLayout?: (nodeId: string) => string | undefined;
 }
+const readPaintedCamera = Symbol("painted camera");
+type StageContainer = HTMLElement & { [readPaintedCamera]?: (() => Camera) | undefined };
+
+/** Read the displayed camera of this mounted stage, including frames during Fit. [draft] */
+export function paintedCamera(container: StageContainer | null): Camera | undefined {
+  const read = container?.[readPaintedCamera];
+  return read?.();
+}
+
 export interface StageBinding {
   dispose(): void;
 }
@@ -1298,6 +1307,8 @@ export function createStage(
     });
   }
   container.dataset["cameraSettled"] = "true";
+  const mounted: StageContainer = container;
+  mounted[readPaintedCamera] = () => ({ ...displayCamera });
   frames.request();
   return {
     dispose() {
@@ -1336,6 +1347,7 @@ export function createStage(
       stage.destroy();
       grid.dispose();
       mount.remove();
+      mounted[readPaintedCamera] = undefined;
       delete container.dataset["cameraSettled"];
       container.style.touchAction = oldTouchAction;
     },

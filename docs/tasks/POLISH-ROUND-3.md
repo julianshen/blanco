@@ -62,4 +62,6 @@ All five were the coordinator's recommendations, accepted. [TASK-153](TASK-153-r
 - **Link icon (#24):** a smaller icon just outside the object's top-right corner, always shown, never covering the object or taking its clicks.
 - **Scroll wheel setting (#23):** one personal setting for all boards, not per board.
 - **Phone Open link (#24):** stays in "More selection actions".
-- **Next:** this follow-up task, then hands-on review 7 by the owner on real devices, then round 4 planning.
+- **Move to frame from the selection bar (#25):** two clicks, "Move to frame…" then the frame. Destinations are no longer listed inline in "Selection actions". Accepted on 2026-12-12.
+- **Done:** TASK-153 merged as #25, together with the CI lint heap (#26) and the settings-write fix found while hardening two flaky tests (TASK-154, #27).
+- **Next:** [TASK-155](TASK-155-followups-153-154.md) clears the follow-ups from #25 and #27. Then comes hands-on review 7 by the owner on real devices, then round 4 planning.

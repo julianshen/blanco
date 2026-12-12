@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { projectNode } from "./camera-projection.config";
+import { size } from "@blanco/theme";
+import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
 
 const shapes = [
@@ -391,3 +392,93 @@ test("X-09: Undo restores a deleted sticky with its link to a removed section", 
     .poll(async () => (await scene(page)).nodes.map((n) => ({ id: n.id, link: n.props["link"] })))
     .toEqual([{ id: source, link }]);
 });
+
+for (const phone of [false, true]) {
+  test.describe(phone ? "Phone link clearance" : "Desktop link clearance", () => {
+    test.use(phone ? phoneViewport : { viewport: { width: 1440, height: 900 } });
+    for (const type of ["core.rect", "core.sticky"]) {
+      for (const zoom of [1, 0.25]) {
+        const behaviour = phone
+          ? "link stays outside the movable object"
+          : "link clears the resize handle";
+        test(`X-09: ${behaviour} on ${type} at ${String(zoom)} zoom`, async ({ page }, info) => {
+          await blank(page);
+          const id = await page.evaluate(
+            ({ type, zoom }) => {
+              const board = window.__blancoTest!;
+              const props = { link: { kind: "url", href: "https://example.org/" } };
+              board.execute("core.node.create", {
+                type,
+                exact: true,
+                pose: { x: 0, y: 0, w: 160, h: 160, r: 0 },
+                props,
+              });
+              const id = board.selection()[0]!;
+              board.execute("core.view.set", {
+                camera: { zoom, offsetX: 90, offsetY: 280 },
+                selection: [id],
+              });
+              return id;
+            },
+            { type, zoom },
+          );
+          await waitForCameraSettled(page);
+          const box = await projectNode(page, id);
+          const corner = { x: box.x + box.width, y: box.y };
+          const radius = size["selection.handleHit"] / 2;
+          const icon = page.locator(`[data-blanco-link-icon="${id}"]`);
+          await expect(icon).toBeVisible();
+          const hit = (await icon.boundingBox())!;
+          await page.screenshot({ path: info.outputPath("link-resize.png") });
+          const start = { x: corner.x + 2, y: corner.y - 2 };
+          const end = { x: corner.x + 28, y: corner.y - 28 };
+          if (phone) {
+            expect(hit.x).toBeGreaterThanOrEqual(corner.x);
+            expect(hit.width).toBe(size["target.min"]);
+            // A painted corner handle fills this pixel just inside the object's outline.
+            const inside = { x: corner.x - 2, y: corner.y + 2 };
+            const overlay = stage(page).locator("canvas").nth(1);
+            await expect
+              .poll(() =>
+                overlay.evaluate((canvas, point) => {
+                  const layer = canvas as HTMLCanvasElement;
+                  const rect = layer.getBoundingClientRect();
+                  return layer
+                    .getContext("2d")!
+                    .getImageData(
+                      Math.floor(((point.x - rect.left) * layer.width) / rect.width),
+                      Math.floor(((point.y - rect.top) * layer.height) / rect.height),
+                      1,
+                      1,
+                    ).data[3];
+                }, inside),
+              )
+              .toBe(0);
+            const touch = await page.context().newCDPSession(page);
+            await touch.send("Input.dispatchTouchEvent", {
+              type: "touchStart",
+              touchPoints: [inside],
+            });
+            await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+            await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await touch.detach();
+            await expect
+              .poll(async () => (await scene(page)).nodes.find((n) => n.id === id)?.pose.x)
+              .toBeGreaterThan(0);
+            expect((await scene(page)).nodes.find((n) => n.id === id)?.pose).toMatchObject({
+              w: 160,
+              h: 160,
+              r: 0,
+            });
+            return;
+          }
+          expect(hit.x >= corner.x + radius || hit.y + hit.height <= corner.y - radius).toBe(true);
+          await drag(page, start.x, start.y, end.x, end.y);
+          await expect
+            .poll(async () => (await scene(page)).nodes.find((n) => n.id === id)?.pose.w)
+            .toBeGreaterThan(160);
+        });
+      }
+    }
+  });
+}

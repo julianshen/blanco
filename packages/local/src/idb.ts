@@ -27,6 +27,11 @@ class BlockedOpenError extends Error {
   }
 }
 
+// Safari versions predating explicit transaction commit still auto-commit.
+export function commitQueued(tx: { commit?: () => void }): void {
+  tx.commit?.();
+}
+
 export function idbRequest<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => {

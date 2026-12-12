@@ -93,6 +93,7 @@ export const size = {
   },
   "icon.size": 20,
   "icon.stroke": 1.75,
+  "objectLink.handleGap": 2,
   "objectLink.hit": 24,
   "objectLink.glyph": 16,
   "icon.sizeLarge": 24,

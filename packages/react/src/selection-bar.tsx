@@ -10,6 +10,7 @@ import type { Id, JsonValue, Op, SceneNode } from "@blanco/model";
 import { breakpoint, color, shadow, size, type as typography } from "@blanco/theme";
 import {
   useCallback,
+  useLayoutEffect,
   useEffect,
   useRef,
   useMemo,
@@ -218,7 +219,7 @@ export function SelectionBar(): ReactNode {
     view.selection.length === 1 && scene.edges.some(({ id }) => id === view.selection[0]);
   const ids = edge ? [...view.selection] : nodes.map((node) => node.id);
   const selectionKey = JSON.stringify(ids);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setActionMenu(null);
   }, [selectionKey]);
   const hidden =

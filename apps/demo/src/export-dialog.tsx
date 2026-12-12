@@ -234,6 +234,7 @@ export function ExportDialog({
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [previewProblem, setPreviewProblem] = useState<Problem>();
   const [prepared, setPrepared] = useState<{ image: SvgExport; omitted: SvgExport } | undefined>();
   const [previewUrl, setPreviewUrl] = useState("");
   const lock = useRef(false);
@@ -250,6 +251,7 @@ export function ExportDialog({
   useEffect(() => {
     let active = true;
     let url: string | undefined;
+    setPreviewProblem(undefined);
     setPrepared(undefined);
     setPreviewUrl("");
     setNotice("");
@@ -293,14 +295,14 @@ export function ExportDialog({
         if (!result.ok) {
           if (!native) {
             setNotice(result.problem.message);
-            onProblem?.(result.problem);
+            setPreviewProblem(result.problem);
           }
           return;
         }
         const omitted = result.value.missing.length ? build("omit") : result;
         if (!omitted.ok) {
           setNotice(omitted.problem.message);
-          onProblem?.(omitted.problem);
+          setPreviewProblem(omitted.problem);
           return;
         }
         url = URL.createObjectURL(new Blob([result.value.svg], { type: "image/svg+xml" }));
@@ -323,7 +325,6 @@ export function ExportDialog({
     selected,
     frame,
     effectiveScope,
-    onProblem,
     grid,
     native,
     transparent,
@@ -364,7 +365,10 @@ export function ExportDialog({
           setNotice("Export is turned off for this board.");
           return;
         }
-        if (!image) return;
+        if (!image) {
+          if (previewProblem) onProblem?.(previewProblem);
+          return;
+        }
         let blob: Blob;
         if (format === "SVG") blob = new Blob([image.svg], { type: mime });
         else {
@@ -655,13 +659,16 @@ export function ExportDialog({
             Close
           </Button>
           {canCopy && (
-            <Button disabled={busy || !prepared || pngRefused} onClick={() => void write("copy")}>
+            <Button
+              disabled={busy || (!prepared && !previewProblem) || pngRefused}
+              onClick={() => void write("copy")}
+            >
               Copy
             </Button>
           )}
           <Button
             variant="primary"
-            disabled={busy || (!native && !prepared) || pngRefused}
+            disabled={busy || (!native && !prepared && !previewProblem) || pngRefused}
             onClick={() => void write("download")}
           >
             Download
