@@ -63,6 +63,30 @@ function makeLargeSession(w: number, h: number): Session {
 }
 
 describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
+  it("X-14: a failed selection export sends its original problem to the board", async () => {
+    const source = makeLargeSession(80, 80);
+    const onProblem = vi.fn();
+    render(
+      <BoardProvider session={source} plugins={[]} onProblem={onProblem}>
+        <ExportDialog
+          initialSelection
+          preferences={{ current: { scale: "1×", transparent: false } }}
+          source={source}
+          container={{ current: document.body }}
+          close={vi.fn()}
+          restoreFocus={vi.fn()}
+        />
+      </BoardProvider>,
+    );
+    await screen.findByText("Export scope is empty");
+    expect(onProblem).toHaveBeenCalledWith({
+      code: "VALIDATION",
+      requestId: "export",
+      retryable: false,
+      message: "Export scope is empty",
+    });
+  });
+
   it("shows output size, warns above iOS limit, and disables Download above Chromium/side limit", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
