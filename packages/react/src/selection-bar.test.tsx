@@ -176,6 +176,7 @@ it("R-28, G-13: Move to frame uses the existing non-drag move path", async () =>
   const sticky = makeNode("sticky", { type: "core.sticky" });
   const { submit } = renderBar([section, sticky], ["sticky"]);
   fireEvent.click(screen.getByRole("button", { name: "Selection actions" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Move to frame…" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Review" }));
   expect(submit).toHaveBeenCalledTimes(1);
   expect(submit.mock.calls[0]?.[0]).toEqual([

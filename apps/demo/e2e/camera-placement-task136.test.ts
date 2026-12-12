@@ -114,6 +114,7 @@ test("P7: Move to frame growth keeps moved object visible and clear of the dock"
 
   await expect(page.getByRole("button", { name: "Selection actions" })).toBeVisible();
   await page.getByRole("button", { name: "Selection actions" }).click();
+  await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
   await page.getByRole("menuitem", { name: "Target frame" }).click();
   await waitForCameraSettled(page);
 

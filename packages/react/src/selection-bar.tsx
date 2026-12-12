@@ -776,7 +776,8 @@ export function SelectionBar(): ReactNode {
               </button>
             </MenuItem>
           )}
-          {target &&
+          {actionMenu === "frames" &&
+            target &&
             sections.map((section) => {
               const { input, availability: available } = frameMove(editor, target.id, section.id);
               return menuItem(

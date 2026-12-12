@@ -49,6 +49,7 @@ for (const surface of ["outline", "selection bar"]) {
     } else {
       await clickNode(page, "left");
       await bar(page).getByRole("button", { name: "Selection actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
     }
     await page.getByRole("menuitem", { name: "Planning", exact: true }).click();
     await expect.poll(async () => (await stored(page)).writes).toBe(before + 1);

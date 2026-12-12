@@ -151,6 +151,9 @@ test("X-14: Move to frame opens just the destinations from the palette and selec
   await expect(picker.getByRole("menuitem", { name: "Duplicate" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Selection actions" }).click();
+  const actions = page.getByRole("menu", { name: "Selection actions" });
+  await expect(actions.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
+  await expect(actions.getByRole("menuitem", { name: "Destination" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
   await picker.getByRole("menuitem", { name: "Destination" }).click();
   await expect

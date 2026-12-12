@@ -48,6 +48,7 @@ for (const phone of [false, true]) {
           .tap();
       } else {
         await page.getByRole("button", { name: "Selection actions" }).click();
+        await page.getByRole("menuitem", { name: "Move to frame…", exact: true }).click();
         await page.getByRole("menuitem", { name: "Destination" }).click();
       }
       await expect
