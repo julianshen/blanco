@@ -245,8 +245,18 @@ test("X-09: keyboard object picker reveals a section, remaps both duplicates and
   await page.evaluate((id) => {
     window.__blancoTest!.execute("core.select.set", { ids: [id] });
   }, id);
+  const location = () =>
+    page.evaluate(() => ({
+      selection: window.__blancoTest!.selection(),
+      camera: window.__blancoTest!.camera(),
+    }));
+  const before = await location();
   await open.click();
-  await expect(page.getByText("Linked object was removed", { exact: true }).first()).toBeVisible();
+  await page.mouse.move(10, 100);
+  await expect(page.locator("[data-blanco-notification]").getByRole("status")).toHaveText(
+    "Linked object was removed",
+  );
+  expect(await location()).toEqual(before);
 });
 test.describe("phone links", () => {
   test.use(phoneViewport);
