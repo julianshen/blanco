@@ -5,6 +5,8 @@ import { afterEach, expect, it } from "vitest";
 import { Board } from "./board";
 import { BoardProvider } from "./board-provider";
 import { createFakeSession } from "./test-fake-session";
+import { Button } from "./ui/button";
+import { uiCss } from "./ui/styles";
 import { Dialog, DialogTitle } from "./ui/dialog";
 
 afterEach(cleanup);
@@ -144,4 +146,48 @@ it("R-27 and hard rule 3: Search handles Escape in its own board", () => {
   expect(left.queryByRole("dialog", { name: "Search board" })).toBeNull();
   expect(document.activeElement).toBe(leftTrigger);
   expect(right.getByRole("combobox", { name: "Search board" })).toBe(rightInput);
+});
+
+it("Q-01: a primary button switches both contrast colours together when enabled", () => {
+  const example = (disabled: boolean) => (
+    <div data-blanco-board="">
+      <style>{uiCss}</style>
+      <Button variant="primary" disabled={disabled}>
+        Download
+      </Button>
+    </div>
+  );
+  const { rerender } = render(example(true));
+  const button = screen.getByRole("button", { name: "Download" });
+  const restingInk = getComputedStyle(button).color;
+  rerender(example(false));
+  const enabled = getComputedStyle(button);
+  expect(enabled.color).not.toBe(restingInk);
+  expect(enabled.transitionProperty).toBe("box-shadow");
+});
+
+it("K1: closing Shapes preserves focus claimed by the next editor", async () => {
+  render(
+    <BoardProvider session={createFakeSession().session} plugins={[]}>
+      <Board.Toolbar />
+      <div data-blanco-stage="" tabIndex={0} />
+      <textarea aria-label="Next editor" />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Shapes" }));
+  const menu = screen.getByRole("group", { name: "Shape choices" });
+  const closed = new Promise<void>((resolve) => {
+    menu.addEventListener(
+      "focusScope.autoFocusOnUnmount",
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
+  });
+  fireEvent.click(within(menu).getByRole("button", { name: "Rectangle" }));
+  const next = screen.getByRole("textbox", { name: "Next editor" });
+  next.focus();
+  await closed;
+  expect(document.activeElement).toBe(next);
 });
