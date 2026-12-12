@@ -36,10 +36,10 @@ export const PEN_COLOURS = [
   { name: "Green", value: "pen.green" },
 ] as const;
 export const markerColours = [
-  "marker.yellow",
-  "marker.green",
-  "marker.pink",
-  "marker.blue",
+  { value: "marker.yellow", name: "Yellow" },
+  { value: "marker.green", name: "Green" },
+  { value: "marker.pink", name: "Pink" },
+  { value: "marker.blue", name: "Blue" },
 ] as const;
 export function createPenPreferences(
   initial: PenStyle = { width: PEN_WIDTHS[0].value, stroke: "text.primary" },
@@ -59,7 +59,8 @@ export function createPenPreferences(
   if (key)
     try {
       const stored = localStorage.getItem(key + ".marker");
-      if (markerColours.some((c) => c === stored) && stored) marker = { ...marker, stroke: stored };
+      if (markerColours.some((c) => c.value === stored) && stored)
+        marker = { ...marker, stroke: stored };
     } catch {
       /* Storage is optional. */
     }
@@ -112,7 +113,7 @@ export function createPenPreferences(
     read,
     marker: () => marker,
     setMarker(stroke) {
-      if (stroke === marker.stroke || !markerColours.some((c) => c === stroke)) return;
+      if (stroke === marker.stroke || !markerColours.some((c) => c.value === stroke)) return;
       marker = { ...marker, stroke };
       if (key)
         try {

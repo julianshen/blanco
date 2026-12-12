@@ -1,3 +1,4 @@
+import { markerColours } from "./pen-options";
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { color } from "@blanco/theme";
@@ -41,4 +42,8 @@ it("X-04: presets reload by key and reject corrupt persisted slots", () => {
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+it("X-04: highlighter swatches use the four names in the Copy table", () => {
+  expect(markerColours.map((choice) => choice.name)).toEqual(["Yellow", "Green", "Pink", "Blue"]);
 });

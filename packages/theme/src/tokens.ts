@@ -171,6 +171,8 @@ export const size = {
   port: 8,
   "port.hit": 24,
   "port.hitTouch": 44,
+  "colourPicker.placementMaxWidth": "70vw",
+  "colourPicker.placementColumns": 9,
   "colourPicker.width": 240,
   "colourPicker.planeHeight": 160,
   "colourPicker.swatchTouch": 28,
