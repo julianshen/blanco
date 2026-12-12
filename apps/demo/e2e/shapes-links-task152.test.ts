@@ -311,9 +311,10 @@ test.describe("phone links", () => {
     const url = page.getByRole("textbox", { name: "URL", exact: true });
     await url.fill(href);
     await url.press("Enter");
-    const open = page
-      .getByRole("toolbar", { name: "Object actions" })
-      .getByRole("button", { name: "Open link", exact: true });
+    const actions = page.getByRole("toolbar", { name: "Object actions" });
+    await expect(actions.getByRole("button", { name: "Move to frame", exact: true })).toBeVisible();
+    await actions.getByRole("button", { name: "More selection actions" }).tap();
+    const open = page.getByRole("dialog").getByRole("button", { name: "Open link", exact: true });
     await expect(open).toBeVisible();
     await page.screenshot({ path: info.outputPath("phone-link.png") });
     await context.route(href, (r) => r.fulfill({ body: "Reference" }));

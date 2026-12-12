@@ -362,6 +362,7 @@ function PhoneMenuSheet({
   );
   const sections = useSections();
   const { objectLinks } = useBoardContext();
+  const notify = useNotify();
   const mode = phone.read().mode;
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -647,17 +648,13 @@ function PhoneMenuSheet({
         <>
           {nodeLink(selected) && (
             <PhoneActionButton
-              reason={
-                writeReason ??
-                (frameTargets(editor.session.snapshot().scene.nodes, selected).length
-                  ? undefined
-                  : "No other frames")
-              }
               onClick={() => {
-                phone.update({ menu: "frames" });
+                openObjectLink(editor, selected.id, container.current, notify);
+                phone.update({ menu: null });
+                focusBoard();
               }}
             >
-              Move to frame
+              Open link
             </PhoneActionButton>
           )}
           {selected.v === 1 && isLinkableType(selected.type) && !writeReason && (
@@ -1274,16 +1271,7 @@ function PhoneTools({
               >
                 {details ? "Details" : "Edit"}
               </PhoneActionButton>
-              {selected && nodeLink(selected) && (
-                <PhoneActionButton
-                  onClick={(e) => {
-                    openObjectLink(editor, selected.id, e.currentTarget, notify);
-                  }}
-                >
-                  Open link
-                </PhoneActionButton>
-              )}
-              {selected && !nodeLink(selected) && (
+              {selected && (
                 <PhoneActionButton
                   reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
                   onClick={() => {
