@@ -247,7 +247,7 @@ features:
   - id: scroll-wheel
     name: Scroll wheel
     route: /
-    expect: Personal mouse or trackpad wheel behaviour with pointer-anchored zoom.
+    expect: One personal mouse or trackpad choice across boards with pointer-anchored zoom.
 
   - id: object-dimensions
     name: Show dimensions

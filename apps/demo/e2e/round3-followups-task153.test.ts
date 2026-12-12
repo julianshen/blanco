@@ -73,3 +73,22 @@ for (const phone of [false, true]) {
     });
   });
 }
+
+test("X-07: a second board and its reload inherit the personal Mouse choice", async ({ page }) => {
+  const mouse = page.getByRole("menuitemradio", { name: "Mouse", exact: true });
+  const settings = async () => {
+    await page.getByRole("button", { name: "Fit", exact: true }).click();
+    await page.getByRole("menuitem", { name: "View", exact: true }).press("ArrowRight");
+  };
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await settings();
+  await mouse.click();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await settings();
+  await expect(mouse).toBeChecked();
+  await page.reload();
+  await settings();
+  await expect(mouse).toBeChecked();
+});
