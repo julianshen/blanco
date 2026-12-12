@@ -1,5 +1,11 @@
 import { STICKY_GEOMETRY, type SceneNode } from "@blanco/model";
 
+const closedShapeDefaults = (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
+  pose: { x: 0, y: 0, w: 160, h: 120, r: 0 },
+  props: { fill: null, stroke: "border.strong" },
+  texts: { label: "" },
+});
+
 /** Default pose, props, and texts for each built-in `core.*` shape. [draft] */
 export const CORE_SHAPE_DEFAULTS = {
   "core.text": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
@@ -12,21 +18,13 @@ export const CORE_SHAPE_DEFAULTS = {
     props: { color: "yellow" },
     texts: { body: "" },
   }),
-  "core.rect": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
-    pose: { x: 0, y: 0, w: 160, h: 120, r: 0 },
-    props: { fill: null, stroke: "border.strong" },
-    texts: { label: "" },
-  }),
-  "core.ellipse": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
-    pose: { x: 0, y: 0, w: 160, h: 120, r: 0 },
-    props: { fill: null, stroke: "border.strong" },
-    texts: { label: "" },
-  }),
-  "core.diamond": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
-    pose: { x: 0, y: 0, w: 160, h: 120, r: 0 },
-    props: { fill: null, stroke: "border.strong" },
-    texts: { label: "" },
-  }),
+  "core.rect": closedShapeDefaults,
+  "core.ellipse": closedShapeDefaults,
+  "core.diamond": closedShapeDefaults,
+  "core.triangle": closedShapeDefaults,
+  "core.star": closedShapeDefaults,
+  "core.callout": closedShapeDefaults,
+  "core.blockArrow": closedShapeDefaults,
   "core.freehand": (): Pick<SceneNode, "pose" | "props" | "texts"> => ({
     pose: { x: 0, y: 0, w: 100, h: 100, r: 0 },
     props: { points: [0, 0, 100, 100], width: 2 },

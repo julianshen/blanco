@@ -108,6 +108,7 @@ test("X-14: context menu selects its target, copies PNG, duplicates in one undo 
     "Duplicate",
     "Copy as PNG",
     "Export selection…",
+    "Link…",
     "Bring to front",
     "Bring forward",
     "Send backward",

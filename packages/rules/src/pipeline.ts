@@ -1,5 +1,5 @@
 import { checkInitialProps } from "./initial-props";
-import { applyOps, LIMITS } from "@blanco/model";
+import { applyOps, isLinkableType, parseObjectLink, LIMITS } from "@blanco/model";
 import type {
   Applied,
   ApplyEnv,
@@ -22,6 +22,8 @@ export interface PipelineInput {
   readonly env: ApplyEnv;
   /** Attribute new nodes to the trusted context actor. Leave history restores as recorded. */
   readonly attributeCreations?: boolean;
+  /** IDs authorized by the history planner to restore their recorded node or edge. */
+  readonly restoredIds?: ReadonlySet<Id>;
 }
 export interface PipelineOutput {
   readonly applied: Applied;
@@ -58,6 +60,7 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
       removed = new Set<Id>(),
       putEdges = new Set<Id>();
     const portChecks: { edge: SceneEdge; scene: Scene }[] = [];
+    const linkWrites = new Set<Id>();
     const owners = new Map<string, DomainRules>();
     const readPrivate = (key: string): JsonValue | undefined =>
       overlay.has(key) ? (overlay.get(key) ?? undefined) : context.readPrivate(key);
@@ -99,11 +102,25 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
       if (oldEdge) requireOwner("edge", oldEdge.type, oldEdge.id);
       if (op.op === "node.add") {
         knownNode(op.node.type, op.node.id);
+        if (Object.hasOwn(op.node.props, "link")) {
+          if (!isLinkableType(op.node.type))
+            reject("VALIDATION", "Object type does not support links", requestId, op.node.id);
+          const link = parseObjectLink(op.node.props["link"]);
+          if (!link || (link.kind === "node" && link.id === op.node.id))
+            reject("VALIDATION", "Invalid object link", requestId, op.node.id);
+          // Restored records preserve references to targets deleted since the link was made.
+          if (!input.restoredIds?.has(op.node.id)) linkWrites.add(op.node.id);
+        }
         const shape = rules.shape(op.node.type);
         if (shape) checkInitialProps(shape, op.node, planned, requestId);
       }
       if (op.op === "edge.put") requireOwner("edge", op.type, op.id);
       if ((op.op === "field.set" || op.op === "field.unset") && op.target === "node" && oldNode) {
+        if (op.path[0] === "link") {
+          if (!isLinkableType(oldNode.type))
+            reject("VALIDATION", "Object type does not support links", requestId, oldNode.id);
+          linkWrites.add(oldNode.id);
+        }
         const access = rules.shape(oldNode.type)?.fieldAccess(op.path);
         if (access !== "writable" && !(planned && access === "command-only"))
           reject("RULE_VIOLATION", "Field cannot be written by this operation", requestId, id);
@@ -139,6 +156,16 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
       const result = applyOps(scene, [op], env);
       if (!result.ok) throw new RuleFailure(result.problem);
       scene = result.value.scene;
+      // A later write cannot legitimize a malformed link in the replay stream.
+      if (
+        (op.op === "field.set" || op.op === "field.unset") &&
+        op.target === "node" &&
+        op.path[0] === "link"
+      ) {
+        const props = scene.nodes.find((node) => node.id === op.id)?.props;
+        if (props && Object.hasOwn(props, "link") && !parseObjectLink(props["link"]))
+          reject("VALIDATION", "Invalid object link", requestId, op.id);
+      }
       normalized.push(op);
       inverse = [...result.value.inverse, ...inverse];
       for (const id of result.value.affected) affected.add(id);
@@ -198,6 +225,22 @@ export function runTransaction(rules: RuleSet, input: PipelineInput): Result<Pip
             port.accepts !== (name === "a" ? "out" : "in"))
         )
           reject("VALIDATION", "Invalid port or endpoint direction", requestId, edge.id);
+      }
+    }
+    // Resolve after all additions so internal links can refer forward within a paste.
+    // Untouched links retain their IDs when their targets are removed.
+    if (linkWrites.size) {
+      const ids = new Set(scene.nodes.map((node) => node.id));
+      for (const node of scene.nodes) {
+        if (!linkWrites.has(node.id) || !Object.hasOwn(node.props, "link")) continue;
+        const link = parseObjectLink(node.props["link"]);
+        if (!link || (link.kind === "node" && (link.id === node.id || !ids.has(link.id))))
+          reject(
+            "VALIDATION",
+            "Object link must contain a valid URL or another node on this board",
+            requestId,
+            node.id,
+          );
       }
     }
     for (const node of scene.nodes) {

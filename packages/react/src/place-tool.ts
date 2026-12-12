@@ -1,3 +1,4 @@
+import { shapes, type ShapeType } from "./shape-choices";
 import type { ToolDefinition, ToolPointer } from "@blanco/editor";
 import { snapGridPose } from "@blanco/geometry";
 import type { Id, JsonValue } from "@blanco/model";
@@ -6,14 +7,11 @@ export const TEXT_TOOL_ID = "blanco.react.text";
 const DRAG_THRESHOLD_PX = 4;
 const MIN_PLACE_SIZE = 16;
 
-export type PlaceableType =
-  "core.sticky" | "core.text" | "core.rect" | "core.ellipse" | "core.diamond" | "core.section";
+export type PlaceableType = "core.sticky" | "core.text" | ShapeType | "core.section";
 
 export const PLACEABLE_TYPES: readonly PlaceableType[] = [
   "core.sticky",
-  "core.rect",
-  "core.ellipse",
-  "core.diamond",
+  ...shapes.map(([type]) => type),
   "core.section",
   "core.text",
 ];

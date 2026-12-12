@@ -114,6 +114,16 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
   })),
 
   {
+    id: "object-link",
+    label: "Link…",
+    key: "Ctrl/Cmd+Alt+K",
+    matches: (e) =>
+      e.ctrlKey !== e.metaKey &&
+      e.altKey &&
+      !e.shiftKey &&
+      (e.code === "KeyK" || e.key.toLowerCase() === "k"),
+  },
+  {
     id: "palette",
     label: "Command palette…",
     key: "Ctrl/Cmd+K",

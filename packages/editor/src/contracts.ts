@@ -154,6 +154,8 @@ export interface Preview {
         readonly a: Point;
         readonly b: Point;
         readonly receivingNode?: Id;
+        readonly route?: "straight" | "elbow";
+        readonly endArrow?: "none" | "arrow";
       };
   /** Selection rectangle in world coordinates. */
   readonly marquee?: {

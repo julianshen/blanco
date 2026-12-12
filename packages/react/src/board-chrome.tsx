@@ -1,3 +1,7 @@
+import { lineChoices } from "./line-choices";
+import { linePresets, lineToolId, type LinePreset } from "./connector-gesture";
+import { shapeIcons } from "./shape-icons";
+import { isShapeType, shapes, type ShapeType } from "./shape-choices";
 import { MinimapControls, MinimapSwitch } from "./minimap";
 import { CanvasMenu, canvasTarget, menuAnchor } from "./canvas-menu";
 import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
@@ -22,7 +26,6 @@ import {
   type Ref,
 } from "react";
 import {
-  Diamond,
   Ellipsis,
   Frame,
   Image,
@@ -38,7 +41,6 @@ import {
   Maximize,
   MousePointer2,
   Redo2,
-  Circle,
   Square,
   ArrowUpRight,
   StickyNote,
@@ -51,7 +53,15 @@ import { Menu, MenuItem } from "./ui/menu";
 import { TooltipProvider } from "./ui/tooltip";
 import { uiCss } from "./ui/styles";
 import type { CommandSource, Editor } from "@blanco/editor";
-import { canvasMetrics, type Problem, type Result, type Role } from "@blanco/model";
+import { openObjectLink } from "./object-links";
+import {
+  isLinkableType,
+  parseObjectLink,
+  canvasMetrics,
+  type Problem,
+  type Result,
+  type Role,
+} from "@blanco/model";
 import type { SessionStatus } from "@blanco/session";
 import { breakpoint } from "@blanco/theme";
 import {
@@ -88,11 +98,9 @@ import {
   actionCommand,
   BOARD_SHORTCUT_IDS,
   historyFeedback,
-  shapes,
   tools,
   zoomInFactor,
   type Action,
-  type ShapeType,
 } from "./chrome-actions";
 import { DraftsReview } from "./drafts";
 import { Notifications, type Notify } from "./notify";
@@ -139,6 +147,7 @@ interface Chrome {
   readonly presence: ViewPresence | undefined;
   readonly beforePanel: (key: string, dismiss?: () => void) => void;
   readonly registerComment: (activate: () => void) => () => void;
+  readonly armLine: (preset: LinePreset, source: CommandSource) => void;
   readonly run: (action: Action, source: CommandSource, shape?: ShapeType) => void;
 }
 
@@ -214,7 +223,8 @@ export function BoardRoot({
   onProblem,
   children,
 }: BoardRootProps): ReactNode {
-  const { penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } = useBoardContext();
+  const { objectLinks, penPreferences, keepPlacing, placeNode, subscribeProblem, setGrid } =
+    useBoardContext();
   const phoneLayout = usePhoneLayout();
   const tablet = useSyncExternalStore(subscribeTablet, tabletMatches, () => false);
   const root = useRef<HTMLDivElement>(null);
@@ -453,6 +463,14 @@ export function BoardRoot({
     setProblem(failure);
     onProblem?.(failure);
   };
+  const armLine = (preset: LinePreset, source: CommandSource): void => {
+    if (!writable) return;
+    if (phoneLayout) phone.armLine(preset);
+    else {
+      const result = editor.execute("core.tool.set", { tool: lineToolId(preset) }, source);
+      if (!result.ok) reportFailure(result.problem);
+    }
+  };
   const boardAction = (
     label: string,
     key: string,
@@ -467,6 +485,39 @@ export function BoardRoot({
   const toggleMinimap = (): void => {
     const grid = editor.view().grid ?? defaultGrid;
     setGrid({ ...grid, minimap: !editor.view().grid?.minimap });
+  };
+  const selectedLinkNode = () => {
+    const ids = editor.view().selection;
+    if (ids.length !== 1) return undefined;
+    return editor.session
+      .snapshot()
+      .scene.nodes.find((node) => node.id === ids[0] && isLinkableType(node.type));
+  };
+  const linkCommands = (): PaletteEntry[] => {
+    const node = selectedLinkNode();
+    if (!node) return [];
+    const rows: PaletteEntry[] = [];
+    if (
+      writable &&
+      editor.availability("core.field.unset", { target: "node", id: node.id, path: ["link"] })
+        .available
+    )
+      rows.push(
+        boardAction("Link…", "object-link", true, () => {
+          objectLinks.edit(node.id);
+        }),
+      );
+    if (parseObjectLink(node.props["link"]))
+      rows.push({
+        label: "Open link",
+        available: true,
+        run: () => {
+          openObjectLink(editor, node.id, root.current, (message) => {
+            notifyRef.current(message);
+          });
+        },
+      });
+    return rows;
   };
   const paletteEntries = (): PaletteEntry[] => [
     ...(!phoneLayout ? [boardAction("Minimap", "minimap", true, toggleMinimap)] : []),
@@ -535,6 +586,14 @@ export function BoardRoot({
         else run("shape", "menu", type);
       },
     })),
+    ...linePresets.map((preset) => ({
+      label: lineChoices[preset].label,
+      available:
+        writable && editor.availability("core.tool.set", { tool: lineToolId(preset) }).available,
+      run: () => {
+        armLine(preset, "menu");
+      },
+    })),
     ...penPreferences.presets().map((_, i) => ({
       label: "Pen: preset " + String(i + 1),
       available:
@@ -545,6 +604,7 @@ export function BoardRoot({
         else run("pen", "menu");
       },
     })),
+    ...linkCommands(),
     ...selectionCommands(editor, writable, reportFailure),
     boardAction("Copy", "copy", editor.view().selection.length > 0, () => {
       void copySelectionToClipboard(editor, clipboardFallback);
@@ -634,6 +694,8 @@ export function BoardRoot({
             "Duplicate",
             "Copy as PNG",
             "Export selection…",
+            "Link…",
+            "Open link",
             "Bring to front",
             "Bring forward",
             "Send backward",
@@ -642,7 +704,7 @@ export function BoardRoot({
             "Unlock",
             "Delete",
           ]
-        : ["Copy", "Export selection…"]
+        : ["Copy", "Export selection…", "Open link"]
       : ["Paste", "Select all", "Fit board"];
     const commands = [...rows];
     if (context.object && picture) {
@@ -689,6 +751,7 @@ export function BoardRoot({
   return (
     <ChromeContext.Provider
       value={{
+        armLine,
         openShortcuts,
         openPalette,
         menuCommands,
@@ -896,6 +959,14 @@ export function BoardRoot({
                 ?.querySelector<HTMLElement>("[data-blanco-stage]")
                 ?.focus({ preventScroll: true });
             toggleMinimap();
+            return;
+          }
+          if (boardKey?.id === "object-link" && !isOverlayBlockingSearch(target)) {
+            const command = linkCommands().find((entry) => entry.label === "Link…");
+            if (command) {
+              event.preventDefault();
+              command.run?.();
+            }
             return;
           }
           if (boardKey?.id === "palette") {
@@ -1150,6 +1221,16 @@ export function BoardRoot({
                 phone.mode("select");
               }
             }
+            return;
+          }
+          if (
+            phoneLayout &&
+            writable &&
+            phone.read().linePreset &&
+            (action === "connector" || action === "pen")
+          ) {
+            event.preventDefault();
+            phone.mode(action === "connector" ? "connect" : "pen");
             return;
           }
           if (phoneLayout && (action === "select" || action === "pan")) {
@@ -1700,12 +1781,6 @@ const toolIcons = {
   redo: Redo2,
 } satisfies Partial<Record<Action, Glyph>>;
 
-const shapeIcons = {
-  "core.rect": Square,
-  "core.ellipse": Circle,
-  "core.diamond": Diamond,
-} satisfies Record<ShapeType, Glyph>;
-
 type ToolButtonAction = keyof typeof toolIcons;
 const creationActions = [
   "select",
@@ -1795,8 +1870,17 @@ function DesktopToolbar({
   comment,
   insertEntries = [],
 }: ToolbarProps): ReactNode {
-  const { editor, writable, selectTool, shortcuts, run, problem, feedback, registerComment } =
-    useChrome();
+  const {
+    editor,
+    writable,
+    selectTool,
+    shortcuts,
+    run,
+    armLine,
+    problem,
+    feedback,
+    registerComment,
+  } = useChrome();
   const { penPreferences, keepPlacing } = useBoardContext();
   const keepPlacingActive = useSyncExternalStore(
     useCallback((listener) => keepPlacing.subscribe(listener), [keepPlacing]),
@@ -1846,6 +1930,10 @@ function DesktopToolbar({
       section: check("section"),
       fit: check("fit"),
       fitSelection: check("fitSelection"),
+      lines: linePresets.map((preset) => ({
+        preset,
+        available: editor.availability("core.tool.set", { tool: lineToolId(preset) }),
+      })),
       shapes: shapes.map(([type, name]) => ({
         type,
         name,
@@ -1942,9 +2030,7 @@ function DesktopToolbar({
             shortcutStyle="parentheses"
             aria-keyshortcuts={shapeShortcut?.aria}
             aria-pressed={
-              selected === placeToolId("core.rect") ||
-              selected === placeToolId("core.ellipse") ||
-              selected === placeToolId("core.diamond")
+              isShapeType(armed) || linePresets.some((preset) => lineToolId(preset) === selected)
             }
           />
         }
@@ -1965,9 +2051,28 @@ function DesktopToolbar({
             </Button>
           </MenuItem>
         ))}
+        {snapshot.lines.map(({ preset, available }) => (
+          <MenuItem
+            key={preset}
+            button
+            disabled={!available.available}
+            onSelect={() => {
+              returnToStage.current = true;
+              armLine(preset, "toolbar");
+            }}
+          >
+            <Button
+              variant="ghost"
+              aria-pressed={selected === lineToolId(preset)}
+              title={available.available ? undefined : available.reason}
+            >
+              <Icon icon={lineChoices[preset].icon} />
+              {lineChoices[preset].label}
+            </Button>
+          </MenuItem>
+        ))}
       </Menu>
-      {(armed === "core.rect" || armed === "core.ellipse" || armed === "core.diamond") &&
-        placementHint}
+      {isShapeType(armed) && placementHint}
     </div>
   );
   return (

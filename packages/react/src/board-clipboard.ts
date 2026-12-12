@@ -18,6 +18,7 @@ const FRAGMENT_FORMAT = "blanco-fragment";
 interface ClipboardFragment {
   readonly format: typeof FRAGMENT_FORMAT;
   readonly version: 1;
+  readonly sourceBoardId?: Id;
   readonly nodes: readonly SceneNode[];
   readonly edges: readonly SceneEdge[];
 }
@@ -89,6 +90,7 @@ export async function copySelectionToClipboard(
   const payload = JSON.stringify({
     format: FRAGMENT_FORMAT,
     version: 1,
+    sourceBoardId: editor.session.boardId,
     nodes,
     edges,
   } satisfies ClipboardFragment);
@@ -172,7 +174,13 @@ export async function pasteFromClipboard(
     const result = editor.execute(
       "core.template.insert",
       {
-        fragment: { nodes: fragment.nodes, edges: fragment.edges } as unknown as JsonValue,
+        fragment: {
+          nodes: fragment.nodes,
+          edges: fragment.edges,
+          ...(typeof fragment.sourceBoardId === "string"
+            ? { sourceBoardId: fragment.sourceBoardId }
+            : {}),
+        } as unknown as JsonValue,
         at: { x: at.x, y: at.y },
         ...(visible
           ? {

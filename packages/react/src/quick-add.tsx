@@ -8,7 +8,14 @@ import {
   type AdjacentDirection,
   type Camera,
 } from "@blanco/editor";
-import { applyTransform, poseCorners } from "@blanco/geometry";
+import {
+  applyTransform,
+  composeTransforms,
+  isOutlineShape,
+  poseCorners,
+  poseToTransform,
+  shapeOutline,
+} from "@blanco/geometry";
 import { closedFill, stickyFill } from "@blanco/konva";
 import type { Pose, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
@@ -77,20 +84,31 @@ export function QuickAddHandles({
       };
     });
   const verticalInset = mobile ? inset : size.space["2"] / 2;
-  const ghost = hover ? bounds(adjacentPlacement(nodes, source, hover).pose) : null;
+  const ghost = hover ? adjacentPlacement(nodes, source, hover).pose : null;
+  const ghostTransform = ghost && composeTransforms(parent, poseToTransform(ghost));
+  const clipPath =
+    ghost && isOutlineShape(source.type)
+      ? `polygon(${shapeOutline(source.type, ghost.w, ghost.h)
+          .map(({ x, y }) => `${String(x)}px ${String(y)}px`)
+          .join(",")})`
+      : name === "diamond"
+        ? "polygon(50% 0,100% 50%,50% 100%,0 50%)"
+        : undefined;
   return (
     <>
-      {ghost && (
+      {ghost && ghostTransform && (
         <div
           className="blanco-quick-add-ghost"
           aria-hidden="true"
           style={{
             position: "absolute",
             pointerEvents: "none",
-            left: ghost.left,
-            top: ghost.top,
-            width: ghost.right - ghost.left,
-            height: ghost.bottom - ghost.top,
+            left: camera.offsetX,
+            top: camera.offsetY,
+            width: ghost.w,
+            height: ghost.h,
+            transformOrigin: "0 0",
+            transform: `scale(${String(camera.zoom)}) matrix(${ghostTransform.join(",")})`,
             background:
               name === "sticky"
                 ? stickyFill(source.props["color"])
@@ -98,7 +116,7 @@ export function QuickAddHandles({
             opacity: size["selection.marqueeOpacity"],
             outline: `${String(size["selection.previewOutline"])}px solid ${color["focus.ring"]}`,
             borderRadius: name === "ellipse" ? "50%" : undefined,
-            clipPath: name === "diamond" ? "polygon(50% 0,100% 50%,50% 100%,0 50%)" : undefined,
+            clipPath,
           }}
         />
       )}

@@ -302,7 +302,15 @@
           "if": {
             "properties": {
               "type": {
-                "enum": ["core.rect", "core.ellipse", "core.diamond"]
+                "enum": [
+                  "core.rect",
+                  "core.ellipse",
+                  "core.diamond",
+                  "core.triangle",
+                  "core.star",
+                  "core.callout",
+                  "core.blockArrow"
+                ]
               },
               "v": {
                 "const": 1
@@ -338,6 +346,31 @@
                   "highlighter": {
                     "type": "boolean",
                     "description": "Translucent highlighter stroke. Absent or false for ordinary ink."
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/linkableType"
+              },
+              "v": {
+                "const": 1
+              }
+            },
+            "required": ["type", "v"]
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "link": {
+                    "$ref": "#/$defs/objectLink"
                   }
                 }
               }
@@ -652,7 +685,27 @@
               "const": "node.add"
             },
             "node": {
-              "$ref": "#/$defs/node"
+              "$ref": "#/$defs/node",
+              "type": "object",
+              "if": {
+                "properties": {
+                  "type": {
+                    "not": {
+                      "$ref": "#/$defs/linkableType"
+                    }
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "props": {
+                    "type": "object",
+                    "properties": {
+                      "link": false
+                    }
+                  }
+                }
+              }
             }
           },
           "required": ["op", "node"],
@@ -859,7 +912,24 @@
           },
           "required": ["op", "id", "path", "target", "value"],
           "additionalProperties": false,
-          "description": "[arch p9]"
+          "description": "[arch p9]",
+          "if": {
+            "properties": {
+              "target": {
+                "const": "node"
+              },
+              "path": {
+                "const": ["link"]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/objectLink"
+              }
+            }
+          }
         },
         {
           "type": "object",
@@ -1131,6 +1201,54 @@
           }
         }
       }
+    },
+    "linkableType": {
+      "enum": [
+        "core.sticky",
+        "core.text",
+        "core.rect",
+        "core.ellipse",
+        "core.diamond",
+        "core.triangle",
+        "core.star",
+        "core.callout",
+        "core.blockArrow",
+        "core.section",
+        "core.image"
+      ]
+    },
+    "objectLink": {
+      "description": "Object link. Node references resolve on the same board. The rules validate URL syntax and target membership. [X-09, draft]",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "url"
+            },
+            "href": {
+              "type": "string",
+              "maxLength": 2048,
+              "pattern": "^(?:[Hh][Tt][Tt][Pp][Ss]?|[Mm][Aa][Ii][Ll][Tt][Oo]):[^\\u0000-\\u001f\\u007f]*$"
+            }
+          },
+          "required": ["kind", "href"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "node"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": ["kind", "id"],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

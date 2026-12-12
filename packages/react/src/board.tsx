@@ -1,3 +1,5 @@
+import { isShapeType } from "./shape-choices";
+import { ObjectLinkIcons } from "./object-link-icons";
 import { DimensionsOverlay } from "./dimensions-overlay";
 import { SearchTrigger } from "./board-search";
 import {
@@ -11,7 +13,7 @@ import {
 } from "react";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import type { Editor } from "@blanco/editor";
-import { clientToWorld, worldTransformOf } from "@blanco/geometry";
+import { clientToWorld, worldTransformOf, isOutlineShape, shapeLabelBox } from "@blanco/geometry";
 import {
   closedFill,
   createSceneIndex,
@@ -140,6 +142,12 @@ function worldStyle(
       outlineOffset: size["selection.outline"],
     };
   }
+  const inscribed = isOutlineShape(node.type);
+  const box = inscribed
+    ? shapeLabelBox(node.type, node.pose.w, node.pose.h)
+    : { x: 0, y: 0, w: node.pose.w, h: node.pose.h };
+  const left = (x + a * box.x + c * box.y) * zoom + offsetX;
+  const top = (y + b * box.x + d * box.y) * zoom + offsetY;
   const stickyColor = node.props["color"];
   const footer =
     node.createdBy === undefined ? 0 : typography.metadata.size * typography.metadata.lineHeight;
@@ -148,9 +156,9 @@ function worldStyle(
     left: 0,
     top: 0,
     transformOrigin: "0 0",
-    transform: `matrix(${[a * zoom, b * zoom, c * zoom, d * zoom, x * zoom + offsetX, y * zoom + offsetY].join(",")})`,
-    width: node.pose.w,
-    height: node.pose.h,
+    transform: `matrix(${[a * zoom, b * zoom, c * zoom, d * zoom, left, top].join(",")})`,
+    width: box.w,
+    height: box.h,
     boxSizing: "border-box",
     resize: "none",
     fontFamily: font.ui,
@@ -160,12 +168,12 @@ function worldStyle(
     background: color["surface.panel"],
     border: `1px solid ${color["focus.ring"]}`,
     padding: size.space["3"],
-    ...(["core.rect", "core.ellipse", "core.diamond"].includes(node.type)
+    ...(isShapeType(node.type)
       ? {
           textAlign: "center" as const,
           color: closedFill(node.props).ink,
           background: "transparent",
-          padding: size["shape.labelInset"],
+          padding: inscribed ? 0 : size["shape.labelInset"],
           border: 0,
           outline: `1px solid ${color["focus.ring"]}`,
         }
@@ -684,6 +692,15 @@ function Canvas({
           source={quickSource}
           camera={view.camera}
           mobile={phoneLayout}
+        />
+      )}
+      {!previewActive && (
+        <ObjectLinkIcons
+          editor={editor}
+          scene={scene}
+          camera={view.camera}
+          stage={stage}
+          phone={phoneLayout}
         />
       )}
       {selectionBar && <SelectionBar />}

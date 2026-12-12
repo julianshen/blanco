@@ -288,3 +288,30 @@ it("X-04: a highlighter is one translucent group around the exported path", () =
   });
   expect(result.ok && result.value.svg).toContain('<g opacity="0.4"><polyline');
 });
+
+it("X-09: exports a URL around the whole node, escapes its href, and omits node links", () => {
+  const href = "https://example.com/?x=\"yes\"&y=<tag>&z='ok'";
+  const nodes = [
+    makeNode("web", "core.rect", {
+      props: { link: { kind: "url", href } },
+      texts: { label: "Web" },
+    }),
+    makeNode("target", "core.section", { props: { link: { kind: "node", id: "web" } } }),
+    makeNode("unsafe", "core.text", {
+      props: { link: { kind: "url", href: "javascript:void(0)" } },
+    }),
+    makeNode("plugin", "outside.widget", { props: { link: { kind: "url", href } } }),
+  ];
+  const result = exportSvg({
+    scene: makeScene(nodes),
+    shape: shapeLookup,
+    scope: { kind: "board" },
+    fallback: "placeholder",
+  });
+  if (!result.ok) throw Error(result.problem.message);
+  expect(result.value.svg).toContain(
+    '<a href="https://example.com/?x=&quot;yes&quot;&amp;y=&lt;tag&gt;&amp;z=&apos;ok&apos;"><g data-id="web"',
+  );
+  expect(result.value.svg).toMatch(/>Web<\/text><\/g><\/g><\/a>/u);
+  expect(result.value.svg.match(/<a href=/gu)).toHaveLength(1);
+});

@@ -13,6 +13,14 @@ export function quickAddName(type: string): string | undefined {
       return "ellipse";
     case "core.diamond":
       return "diamond";
+    case "core.triangle":
+      return "triangle";
+    case "core.star":
+      return "star";
+    case "core.callout":
+      return "callout";
+    case "core.blockArrow":
+      return "block arrow";
     default:
       return undefined;
   }

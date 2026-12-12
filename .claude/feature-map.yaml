@@ -253,3 +253,18 @@ features:
     name: Show dimensions
     route: /
     expect: Desktop pointer resizing and drag placement display rounded board-unit dimensions.
+
+  - id: extended-shapes
+    name: Triangle, star, callout and block arrow
+    route: /
+    expect: Place and label all four closed shapes from the desktop and phone Shapes menus.
+
+  - id: connector-presets
+    name: Line, Arrow and Elbow arrow
+    route: /
+    expect: Shapes menu and palette arm repeatable straight or elbow connectors with bound or free endpoints.
+
+  - id: object-links
+    name: Links on objects
+    route: /
+    expect: Link a core object to a safe URL or another object on this board, then open its destination.

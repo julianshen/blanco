@@ -1,5 +1,20 @@
-import { controlPoints, inkCurves, distancePointToSegment } from "@blanco/geometry";
-import { canvasMetrics, sectionDisplayTitle, STICKY_GEOMETRY, stickyLayout } from "@blanco/model";
+import {
+  shapeOutline,
+  shapeOutlineContains,
+  shapeLabelBox,
+  shapeOutlinePorts,
+  type OutlineShapeType,
+  controlPoints,
+  inkCurves,
+  distancePointToSegment,
+} from "@blanco/geometry";
+import {
+  parseObjectLink,
+  canvasMetrics,
+  sectionDisplayTitle,
+  STICKY_GEOMETRY,
+  stickyLayout,
+} from "@blanco/model";
 import type { JsonValue, Point, Pose, Result, SceneNode } from "@blanco/model";
 import type { FieldIssue, Port, ShapeDefinition } from "../contracts";
 import { CORE_SHAPE_DEFAULTS } from "./defaults";
@@ -86,10 +101,14 @@ function cardinalPorts(node: SceneNode): readonly Port[] {
 function checkAllowedKeys(
   props: Readonly<Record<string, JsonValue>>,
   allowed: readonly string[],
+  linkable = false,
 ): FieldIssue[] {
   const issues: FieldIssue[] = [];
   for (const key of Object.keys(props)) {
-    if (!allowed.includes(key)) {
+    if (key === "link" && linkable) {
+      if (!parseObjectLink(props[key]))
+        issues.push({ path: [key], message: "Invalid object link" });
+    } else if (!allowed.includes(key)) {
       issues.push({ path: [key], message: `Unknown property ${key}` });
     }
   }
@@ -105,7 +124,11 @@ function isCustomColor(value: JsonValue | undefined): boolean {
 }
 
 function validateRectLikeProps(node: SceneNode): FieldIssue[] {
-  const issues = checkAllowedKeys(node.props, ["fill", "stroke", "fillPattern", "fillOpacity"]);
+  const issues = checkAllowedKeys(
+    node.props,
+    ["fill", "stroke", "fillPattern", "fillOpacity"],
+    true,
+  );
   const fill = node.props["fill"];
   const pattern = node.props["fillPattern"];
   const opacity = node.props["fillOpacity"];
@@ -209,7 +232,7 @@ const coreText: ShapeDefinition = {
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.text"],
   validate(node) {
-    const issues = checkAllowedKeys(node.props, ["align"]);
+    const issues = checkAllowedKeys(node.props, ["align"], true);
     const align = node.props["align"];
     if (typeof align !== "string" || !TEXT_ALIGNS.has(align)) {
       issues.push({ path: ["align"], message: "align must be left, center, or right" });
@@ -246,7 +269,7 @@ const coreSticky: ShapeDefinition = {
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.sticky"],
   validate(node) {
-    const issues = checkAllowedKeys(node.props, ["color"]);
+    const issues = checkAllowedKeys(node.props, ["color"], true);
     const color = node.props["color"];
     if (!isCustomColor(color) && (typeof color !== "string" || !STICKY_COLORS.has(color))) {
       issues.push({
@@ -354,6 +377,36 @@ const coreDiamond: ShapeDefinition = {
   fieldAccess: () => "writable",
 };
 
+function outlineDefinition(type: OutlineShapeType, name: string): ShapeDefinition {
+  return {
+    type,
+    v: 1,
+    defaults: CORE_SHAPE_DEFAULTS[type],
+    validate: validateRectLikeProps,
+    migrateOne: (node) => incompatibleVersion(node, type),
+    geometry: {
+      bounds: localBoxBounds,
+      hitTest: (node, point, tolerance) =>
+        shapeOutlineContains(shapeOutline(type, node.pose.w, node.pose.h), point, tolerance),
+      ports: (node) =>
+        shapeOutlinePorts(type, node.pose.w, node.pose.h).map((port) => ({
+          ...port,
+          accepts: "both",
+        })),
+    },
+    accessibleName: (node) => formatAccessibleName(name, node.texts["label"]),
+    exportSvg(node) {
+      const { w, h } = node.pose;
+      const points = shapeOutline(type, w, h)
+        .map((p) => String(p.x) + "," + String(p.y))
+        .join(" ");
+      const box = shapeLabelBox(type, w, h);
+      return `<g><polygon points="${points}" /><text x="${String(box.x + box.w / 2)}" y="${String(box.y + box.h / 2)}">${escapeXml(node.texts["label"] ?? "")}</text></g>`;
+    },
+    fieldAccess: () => "writable",
+  };
+}
+
 const coreFreehand: ShapeDefinition = {
   type: "core.freehand",
   v: 1,
@@ -453,7 +506,7 @@ const coreImage: ShapeDefinition = {
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.image"],
   validate(node) {
-    const issues = checkAllowedKeys(node.props, ["assetId"]);
+    const issues = checkAllowedKeys(node.props, ["assetId"], true);
     const assetId = node.props["assetId"];
     if (assetId !== null && (typeof assetId !== "string" || assetId.length === 0)) {
       issues.push({ path: ["assetId"], message: "assetId must be a non-empty string or null" });
@@ -476,7 +529,7 @@ const coreSection: ShapeDefinition = {
   type: "core.section",
   v: 1,
   defaults: CORE_SHAPE_DEFAULTS["core.section"],
-  validate: (node) => checkAllowedKeys(node.props, []),
+  validate: (node) => checkAllowedKeys(node.props, [], true),
   migrateOne: (node) => incompatibleVersion(node, "core.section"),
   geometry: {
     bounds: localBoxBounds,
@@ -513,6 +566,10 @@ export const coreShapes: readonly ShapeDefinition[] = [
   coreRect,
   coreEllipse,
   coreDiamond,
+  outlineDefinition("core.triangle", "Triangle"),
+  outlineDefinition("core.star", "Star"),
+  outlineDefinition("core.callout", "Callout"),
+  outlineDefinition("core.blockArrow", "Block arrow"),
   coreFreehand,
   coreImage,
   coreSection,

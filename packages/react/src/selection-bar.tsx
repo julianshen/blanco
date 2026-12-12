@@ -1,3 +1,7 @@
+import { Link as LinkIcon, ExternalLink } from "lucide-react";
+import { isLinkableType } from "@blanco/model";
+import { linkDestination, nodeLink, openObjectLink } from "./object-links";
+import { Tooltip } from "./ui/tooltip";
 import { PaletteCommands } from "./command-palette";
 import { unionBounds, type Bounds } from "@blanco/geometry";
 import { createSceneIndex } from "@blanco/konva";
@@ -180,7 +184,7 @@ function menuItem(
 }
 
 export function SelectionBar(): ReactNode {
-  const { editor, role, onProblem, connector, placementColours } = useBoardContext();
+  const { editor, role, onProblem, connector, placementColours, objectLinks } = useBoardContext();
   const notify = useNotify();
   const inspector = useInspectorState();
   const phone = usePhoneLayout();
@@ -393,7 +397,15 @@ export function SelectionBar(): ReactNode {
   const remove = editor.availability("core.node.delete", { ids });
   const lock = editor.availability("core.lock.set", { ids, locked: !allLocked });
   const connect = editor.availability("core.tool.set", { tool: CONNECTOR });
-  const target = nodes.length === 1 ? nodes[0] : undefined;
+  const target = nodes.length === 1 && view.selection.length === 1 ? nodes[0] : undefined;
+  const link = target && nodeLink(target);
+  const destination =
+    link &&
+    linkDestination(
+      editor,
+      link,
+      link.kind === "node" ? scene.nodes.find((n) => n.id === link.id) : undefined,
+    );
   const connectAvailable =
     target &&
     editor
@@ -890,6 +902,33 @@ export function SelectionBar(): ReactNode {
         <Button variant="ghost" aria-label="Details" onClick={inspector.show}>
           <Icon icon={PanelRightOpen} />
         </Button>
+      )}
+      {target?.v === 1 && isLinkableType(target.type) && writable && (
+        <Button
+          variant="ghost"
+          aria-label="Link…"
+          title={destination ?? "Link…"}
+          disabled={!editableNode(scene.nodes, target.id)}
+          onClick={() => {
+            objectLinks.edit(target.id);
+          }}
+        >
+          <Icon icon={LinkIcon} />
+        </Button>
+      )}
+      {target && link && (
+        <Tooltip label={destination ?? "Open link"}>
+          <Button
+            variant="ghost"
+            aria-label="Open link"
+            title={destination}
+            onClick={(e) => {
+              openObjectLink(editor, target.id, e.currentTarget, notify);
+            }}
+          >
+            <Icon icon={ExternalLink} />
+          </Button>
+        </Tooltip>
       )}
     </div>
   );

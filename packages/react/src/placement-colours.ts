@@ -1,9 +1,10 @@
+import { isShapeType } from "./shape-choices";
 import type { JsonValue } from "@blanco/model";
 import { color } from "@blanco/theme";
 export type FillKind = "sticky" | "shape";
 export function placementKind(type: string | null): FillKind | null {
   if (type === "core.sticky") return "sticky";
-  return type && ["core.rect", "core.ellipse", "core.diamond"].includes(type) ? "shape" : null;
+  return isShapeType(type) ? "shape" : null;
 }
 export interface PlacementColours {
   readonly read: (kind: FillKind) => string | null;

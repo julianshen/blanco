@@ -1,5 +1,5 @@
 import type { PaintItem } from "@blanco/editor";
-import { connectorPath } from "@blanco/geometry";
+import { connectorPath, isOutlineShape, shapeLabelBox, shapeOutline } from "@blanco/geometry";
 import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanco/model";
 import { color, font, shadow, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
@@ -146,8 +146,12 @@ function text(value: string, w: number, h: number, wrap = true): Paint {
   };
 }
 
-function fittedText(label: string, w: number, h: number): Paint {
-  const padding = size["shape.labelInset"];
+function fittedText(
+  label: string,
+  w: number,
+  h: number,
+  padding: number = size["shape.labelInset"],
+): Paint {
   const style = typography["canvas.m"];
   const lines = fitLabelLines(
     label,
@@ -157,7 +161,7 @@ function fittedText(label: string, w: number, h: number): Paint {
     style.size * style.lineHeight,
   );
   const paint = text(lines.join("\n"), w, h, false);
-  return { ...paint, attrs: { ...paint.attrs, wrap: "none" } };
+  return { ...paint, attrs: { ...paint.attrs, padding, wrap: "none" } };
 }
 
 /** Core object painters; asset and unregistered views use an explicit placeholder. [arch p7; draft] */
@@ -241,7 +245,7 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
   const label = node.texts["label"] ?? node.texts["body"] ?? node.texts["title"] ?? "";
   const labelled = (shape: Paint): readonly Paint[] =>
     detail === "full" && label.length ? [shape, text(label, w, h)] : [shape];
-  const filled = (shape: Paint): readonly Paint[] => {
+  const filled = (shape: Paint, box = { x: 0, y: 0, w, h }): readonly Paint[] => {
     const style = closedFill(node.props);
     const layers: Paint[] = [];
     if (style.visible) {
@@ -259,24 +263,36 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
     }
     layers.push({ ...shape, attrs: { ...shape.attrs, fillEnabled: false } });
     if (detail !== "full" || !label) return layers;
+    const padding = isOutlineShape(node.type) ? 0 : size["shape.labelInset"];
+    const textPaint = fittedText(label, box.w, box.h, padding);
+    if (!textPaint.attrs["text"]) return layers;
     if (style.patch) {
       const backing =
         style.ink === color["text.onCustomLight"] ? color["surface.panel"] : style.effective;
+      const patch = labelPatch(label, box.w, box.h, typography.note.size, padding);
       layers.push({
         kind: "Rect",
         attrs: {
-          ...labelPatch(label, w, h, typography.note.size, size["shape.labelInset"]),
+          ...patch,
+          x: box.x + patch.x,
+          y: box.y + patch.y,
           fill: backing,
         },
       });
     }
-    const textPaint = fittedText(label, w, h);
     layers.push({
       ...textPaint,
-      attrs: { ...textPaint.attrs, fill: style.ink, align: "center" },
+      attrs: { ...textPaint.attrs, x: box.x, y: box.y, fill: style.ink, align: "center" },
     });
     return layers;
   };
+  if (detail !== "placeholder" && isOutlineShape(node.type)) {
+    const points = shapeOutline(node.type, w, h).flatMap(({ x, y }) => [x, y]);
+    return filled(
+      { kind: "Line", attrs: { ...base, points, closed: true } },
+      shapeLabelBox(node.type, w, h),
+    );
+  }
   if (detail !== "placeholder")
     switch (node.type) {
       case "core.sticky": {

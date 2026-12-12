@@ -1,3 +1,4 @@
+import { shapeIcons } from "./shape-icons";
 import { Input } from "./ui/fields";
 import { objectTypeLabel } from "./object-type-label";
 import {
@@ -21,7 +22,6 @@ import {
   Frame,
   Pencil,
   Shapes,
-  Square,
   StickyNote,
   Type,
   CornerUpRight,
@@ -96,7 +96,7 @@ const typeIcons = {
   "core.section": Frame,
   "core.text": Type,
   "core.connector": Cable,
-  "core.rect": Square,
+  ...shapeIcons,
   "core.freehand": Pencil,
 } as const;
 

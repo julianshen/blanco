@@ -7,7 +7,12 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import type { Camera, Preview } from "@blanco/editor";
-import { composeTransforms, poseToTransform, type Transform } from "@blanco/geometry";
+import {
+  composeTransforms,
+  isOutlineShape,
+  poseToTransform,
+  type Transform,
+} from "@blanco/geometry";
 import { type as typography } from "@blanco/theme";
 import type { SceneIndex } from "./scene-index";
 
@@ -172,7 +177,10 @@ function detailFor(
       ? typography.body.size
       : type === "core.sticky"
         ? typography.note.size
-        : type === "core.rect" || type === "core.ellipse" || type === "core.diamond"
+        : isOutlineShape(type) ||
+            type === "core.rect" ||
+            type === "core.ellipse" ||
+            type === "core.diamond"
           ? typography["canvas.m"].size
           : undefined;
   const summarize = glyphSize === undefined ? camera.zoom < 0.4 : camera.zoom * glyphSize < 4;

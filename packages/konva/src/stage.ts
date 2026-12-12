@@ -10,7 +10,13 @@ import {
   type ToolPointer,
   type TransformMetrics,
 } from "@blanco/editor";
-import { applyTransform, clientToWorld, invertTransform, poseCorners } from "@blanco/geometry";
+import {
+  applyTransform,
+  clientToWorld,
+  connectorPath,
+  invertTransform,
+  poseCorners,
+} from "@blanco/geometry";
 import {
   sectionDisplayTitle,
   type Id,
@@ -998,14 +1004,23 @@ export function createStage(
       }
     }
     if (connector?.kind === "path") {
+      const path = connectorPath(connector.a, connector.b, connector.route === "elbow");
+      const attrs = {
+        points: path.flatMap(({ x, y }) => [x, y]),
+        dash: [6, 4],
+        stroke: color["focus.ring"],
+        strokeWidth: size.space["1"] / 2,
+        listening: false,
+      };
       overlay.add(
-        new Konva.Line({
-          points: [connector.a.x, connector.a.y, connector.b.x, connector.b.y],
-          dash: [6, 4],
-          stroke: color["focus.ring"],
-          strokeWidth: 2,
-          listening: false,
-        }),
+        connector.endArrow === "arrow"
+          ? new Konva.Arrow({
+              ...attrs,
+              fill: color["focus.ring"],
+              pointerLength: size.space["2"],
+              pointerWidth: size.space["2"],
+            })
+          : new Konva.Line(attrs),
       );
       if (connector.receivingNode)
         overlay.add(

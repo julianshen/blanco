@@ -1,3 +1,4 @@
+import type { ShapeType } from "./shape-choices";
 import { eraserTool, ERASER } from "./eraser-tool";
 import { nodeTransform } from "./phone-geometry";
 import { CONNECTOR } from "./connector-gesture";
@@ -67,13 +68,6 @@ export function historyFeedback(action: "undo" | "redo", settlement: Settlement)
         : "Part of the change was redone.";
   return skipped ? `${outcome} ${skipped}` : outcome;
 }
-
-export const shapes = [
-  ["core.rect", "Rectangle"],
-  ["core.ellipse", "Ellipse"],
-  ["core.diamond", "Diamond"],
-] as const;
-export type ShapeType = (typeof shapes)[number][0];
 
 interface Command {
   readonly id: string;
@@ -219,7 +213,7 @@ export function penTool(
 /** [draft] Camera pan, a port-aware connector, and freehand drawing. */
 export function chromeTools(
   execute: (id: string, input: JsonValue, source: CommandSource) => void,
-  connector: ToolDefinition,
+  connectors: readonly ToolDefinition[],
   getPenStyle: () => PenStyle = () => DEFAULT_PEN_STYLE,
   getMarkerStyle?: () => PenStyle,
   writable: () => boolean = () => true,
@@ -262,7 +256,7 @@ export function chromeTools(
       for (const tool of [
         eraserTool(execute, writable),
         pan,
-        connector,
+        ...connectors,
         penTool(execute, getPenStyle),
         ...(getMarkerStyle
           ? [penTool(execute, getMarkerStyle, BOARD_SHORTCUT_IDS.highlighter)]

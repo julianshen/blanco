@@ -3,6 +3,8 @@ import type { ShapeDefinition } from "@blanco/editor";
 import {
   applyTransform,
   connectorPath,
+  isOutlineShape,
+  shapeLabelBox,
   pointsBounds,
   poseCorners,
   poseToTransform,
@@ -13,6 +15,8 @@ import {
 } from "@blanco/geometry";
 import {
   sectionDisplayTitle,
+  isLinkableType,
+  parseObjectLink,
   compareOrder,
   comparePaintOrder,
   type Id,
@@ -111,8 +115,14 @@ const TEXT_ELEMENT = /<text([^>]*)>([^<]*)<\/text>/gu;
 /** Wraps node text with the same word model as the canvas painter. [R-28 G-09] */
 function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
   if (node.type === "core.sticky" || node.type === "core.section") return content;
-  const maxWidth = Math.max(0, local.w - 2 * size["shape.labelInset"]);
-  const bounded = ["core.rect", "core.ellipse", "core.diamond", "core.text"].includes(node.type);
+  const box = isOutlineShape(node.type)
+    ? shapeLabelBox(node.type, local.w, local.h)
+    : { x: 0, y: 0, w: local.w, h: local.h };
+  const padding = isOutlineShape(node.type) ? 0 : size["shape.labelInset"];
+  const maxWidth = Math.max(0, box.w - 2 * padding);
+  const bounded =
+    isOutlineShape(node.type) ||
+    ["core.rect", "core.ellipse", "core.diamond", "core.text"].includes(node.type);
   if (!(maxWidth > 0) && !bounded) return content;
   const style = typography["canvas.m"];
   const fontSize = style.size;
@@ -120,23 +130,17 @@ function wrapSvgText(content: string, node: SceneNode, local: Pose): string {
     const decoded = decodeXmlText(raw);
     if (bounded) {
       const lineHeight = fontSize * style.lineHeight;
-      const lines = fitLabelLines(
-        decoded,
-        maxWidth,
-        local.h - 2 * size["shape.labelInset"],
-        fontSize,
-        lineHeight,
-      );
+      const lines = fitLabelLines(decoded, maxWidth, box.h - 2 * padding, fontSize, lineHeight);
       if (!lines.length) return "";
       if (lines.length === 1) return "<text" + attrs + ">" + escapeXml(lines[0] ?? "") + "</text>";
-      const x = fmt(node.type === "core.text" ? size["shape.labelInset"] : local.w / 2);
+      const x = fmt(node.type === "core.text" ? size["shape.labelInset"] : box.x + box.w / 2);
       const spans = lines
         .map(
           (line, index) =>
             '<tspan x="' +
             x +
             '" y="' +
-            fmt(local.h / 2 + (index - (lines.length - 1) / 2) * lineHeight) +
+            fmt(box.y + box.h / 2 + (index - (lines.length - 1) / 2) * lineHeight) +
             '">' +
             escapeXml(line) +
             "</tspan>",
@@ -478,18 +482,16 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
   const stroke =
     node.props["stroke"] === null ? "none" : styleColor(node.props["stroke"], "border.strong");
   const label = node.texts["label"] ?? "";
-  const backing = labelPatch(
-    label,
-    local.w,
-    local.h,
-    typography.note.size,
-    size["shape.labelInset"],
-  );
+  const box = isOutlineShape(node.type)
+    ? shapeLabelBox(node.type, local.w, local.h)
+    : { x: 0, y: 0, w: local.w, h: local.h };
+  const padding = isOutlineShape(node.type) ? 0 : size["shape.labelInset"];
+  const backing = labelPatch(label, box.w, box.h, typography.note.size, padding);
   const patchFill =
     style.ink === colorValue("text.onCustomLight") ? colorValue("surface.panel") : style.effective;
   const patch =
     style.patch && label
-      ? `<rect x="${fmt(backing.x)}" y="${fmt(backing.y)}" width="${fmt(backing.width)}" height="${fmt(backing.height)}" fill="${patchFill}"/>`
+      ? `<rect x="${fmt(box.x + backing.x)}" y="${fmt(box.y + backing.y)}" width="${fmt(backing.width)}" height="${fmt(backing.height)}" fill="${patchFill}"/>`
       : "";
   return content
     .replace(
@@ -500,6 +502,13 @@ function paintClosedShape(content: string, node: SceneNode, local: Pose, index: 
       /<text(?=[\s>])/u,
       `${patch}<text text-anchor="middle" dominant-baseline="central" font-family="${escapeXml(font.ui)}" font-size="${fmt(typography["canvas.m"].size)}" fill="${style.ink}"`,
     );
+}
+
+function linkNode(node: SceneNode, content: string): string {
+  const link = isLinkableType(node.type) ? parseObjectLink(node.props["link"]) : undefined;
+  return link?.kind === "url"
+    ? '<a href="' + escapeXml(link.href) + '">' + content + "</a>"
+    : content;
 }
 
 /** Pure, deterministic SVG exporter independent of DOM/canvas. [arch p4, p6, D-02] */
@@ -552,7 +561,10 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
       if (request.fallback === "omit") continue;
       const matrix = world.map(fmt).join(" ");
       nodeElements.push(
-        `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${renderPlaceholder(node, local)}</g>`,
+        linkNode(
+          node,
+          `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})">${renderPlaceholder(node, local)}</g>`,
+        ),
       );
       continue;
     }
@@ -579,7 +591,10 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
         )
         .replace('font-family="system-ui, sans-serif"', `font-family="${escapeXml(font.ui)}"`)
         .replace(/<text(?=[\s>])/u, `<text style="fill:${ink}"`);
-    } else if (["core.rect", "core.ellipse", "core.diamond"].includes(node.type)) {
+    } else if (
+      isOutlineShape(node.type) ||
+      ["core.rect", "core.ellipse", "core.diamond"].includes(node.type)
+    ) {
       styled = paintClosedShape(content, node, local, nodeElements.length);
     } else if (node.type === "core.freehand") {
       const stroke = escapeXml(styleColor(node.props["stroke"], "text.primary"));
@@ -594,7 +609,10 @@ export function exportSvg(request: SvgExportRequest): Result<SvgExport> {
     }
     const matrix = world.map(fmt).join(" ");
     nodeElements.push(
-      `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${styled}${stickyCreatorFooter(node, local, request)}</g>`,
+      linkNode(
+        node,
+        `<g data-id="${escapeXml(node.id)}" transform="matrix(${matrix})"${paint}>${styled}${stickyCreatorFooter(node, local, request)}</g>`,
+      ),
     );
   }
 

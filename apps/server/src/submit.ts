@@ -713,6 +713,7 @@ export function createSubmitService(deps: SubmitDeps): SubmitService {
             ops: requested,
             env,
             attributeCreations: !historyOp,
+            restoredIds: restored,
           });
           if (!result.ok || historyOp) return result;
           const normalized = normalizeOrderKeys(room.scene, result.value.normalized);
