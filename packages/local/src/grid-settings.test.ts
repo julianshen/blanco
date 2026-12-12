@@ -1,5 +1,5 @@
-import { IDBFactory } from "fake-indexeddb";
-import { expect, it } from "vitest";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { expect, it, vi } from "vitest";
 import { createIndexedDbBackend } from "./idb-backend";
 
 it("R-28 G-06 hard rule 3: preferences persist per key without opening or writing a board", async () => {
@@ -23,4 +23,36 @@ it("R-28 G-06 hard rule 3: preferences persist per key without opening or writin
     value: { mode: "none", snap: false },
   });
   await expect(reopened.load("one")).resolves.toEqual({ ok: true, value: null });
+});
+
+it("X-03: a queued preference enters commit before navigation can abort the active transaction", async () => {
+  const factory = new IDBFactory();
+  const backend = createIndexedDbBackend({ factory });
+  let queued!: (tx: IDBTransaction) => void;
+  const transaction = new Promise<IDBTransaction>((resolve) => {
+    queued = resolve;
+  });
+  const spy = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(function (
+    this: IDBObjectStore,
+    value: unknown,
+  ) {
+    spy.mockRestore();
+    const request = this.put(value);
+    queued(this.transaction);
+    return request;
+  });
+  try {
+    const writing = backend.settings.write("grid:board", { minimap: true });
+    const tx = await transaction;
+    expect(() => {
+      tx.abort();
+    }).toThrow(expect.objectContaining({ name: "InvalidStateError" }));
+    await expect(writing).resolves.toMatchObject({ ok: true });
+    await expect(createIndexedDbBackend({ factory }).settings.read("grid:board")).resolves.toEqual({
+      ok: true,
+      value: { minimap: true },
+    });
+  } finally {
+    spy.mockRestore();
+  }
 });

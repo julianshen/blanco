@@ -6,6 +6,31 @@ test.use({ viewport: { width: 1440, height: 900 } });
 const stage = (page: Page) => page.getByRole("region", { name: "Whiteboard" });
 const map = (page: Page) => page.getByRole("application", { name: "Minimap" });
 const camera = (page: Page) => page.evaluate(() => window.__blancoTest!.camera());
+// A keyboard toggle updates the view before the board's IndexedDB settings transaction commits.
+const savedMinimap = (page: Page): Promise<boolean | undefined> =>
+  page.evaluate(
+    () =>
+      new Promise<boolean | undefined>((resolve, reject) => {
+        const key = `grid:${window.__blancoTest!.snapshot().id}`;
+        const open = indexedDB.open("blanco");
+        open.onerror = () => {
+          reject(new Error("Could not open board settings", { cause: open.error }));
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          const request = db.transaction("settings").objectStore("settings").get([key]);
+          db.close();
+          request.onerror = () => {
+            reject(new Error("Could not read board settings", { cause: request.error }));
+          };
+          request.onsuccess = () => {
+            const row = request.result as { value: { minimap?: boolean } } | undefined;
+            resolve(row?.value.minimap);
+          };
+        };
+      }),
+  );
+
 test("X-03: minimap choice survives reload, switches off in Fit and is absent on phone", async ({
   page,
 }, info) => {
@@ -16,7 +41,9 @@ test("X-03: minimap choice survives reload, switches off in Fit and is absent on
   await page.screenshot({ path: info.outputPath("example-map.png") });
   await map(page).press("Shift+m");
   await expect(stage(page)).toBeFocused();
+  await expect.poll(() => savedMinimap(page)).toBe(false);
   await stage(page).press("Shift+m");
+  await expect.poll(() => savedMinimap(page)).toBe(true);
   await page.reload();
   await expect(map(page)).toBeVisible();
   await page.getByRole("button", { name: "Fit", exact: true }).click();
