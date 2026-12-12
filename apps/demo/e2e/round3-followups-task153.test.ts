@@ -152,3 +152,45 @@ test("X-14: Move to frame opens just the destinations from the palette and selec
     )
     .toBeTruthy();
 });
+
+test("X-03: a low selection on the left keeps its bar below beside an open minimap", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  const stage = page.locator("[data-blanco-stage]");
+  await stage.press("Shift+m");
+  const map = page.getByRole("application", { name: "Minimap" });
+  await expect(map).toBeVisible();
+  const id = await page.evaluate(() => {
+    const b = window.__blancoTest!,
+      s = document.querySelector("[data-blanco-stage]")!.getBoundingClientRect();
+    const map = document.querySelector(".blanco-minimap")!.getBoundingClientRect();
+    const cam = b.camera();
+    const x = (350 - cam.offsetX) / cam.zoom,
+      y = (map.top - s.y - cam.offsetY) / cam.zoom;
+    for (const [dy, h] of [
+      [-120, 114],
+      [0, 40],
+    ] as const) {
+      b.execute("core.node.create", {
+        type: "core.rect",
+        exact: true,
+        pose: { x, y: y + dy, w: 100, h, r: 0 },
+      });
+    }
+    return b.selection()[0]!;
+  });
+  const box = await projectNode(page, id);
+  await page.mouse.click(box.centerX, box.centerY);
+  const bar = page.getByRole("toolbar", { name: "Selection style" });
+  await expect(bar).toBeVisible();
+  await page.screenshot({ path: info.outputPath("minimap-beside-selection.png") });
+  await expect
+    .poll(async () => (await bar.boundingBox())!.y)
+    .toBeGreaterThanOrEqual(box.y + box.height);
+  const mb = (await map.boundingBox())!;
+  const bb = (await bar.boundingBox())!;
+  expect(bb.x + bb.width).toBeLessThan(mb.x);
+});

@@ -287,10 +287,7 @@ export function useSelectionPlacement(
         // the bar above a low selection instead of flipping beside it at dock height.
         const dockTop = Math.min(
           v.bottom,
-          ...boardElements(
-            board,
-            ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap",
-          )
+          ...boardElements(board, ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools")
             .filter((control) => control.getClientRects().length)
             .map((control) => control.getBoundingClientRect().top),
         );
