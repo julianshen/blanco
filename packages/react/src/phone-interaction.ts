@@ -1,5 +1,3 @@
-import { createSelectTransformTool } from "@blanco/editor";
-import { handleMetrics } from "@blanco/konva";
 import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/editor";
 import {
   applyTransform,
@@ -143,9 +141,6 @@ export function createPhoneInteraction(
     readonly flatPoints: number[];
     readonly style: PenStyle;
   } | null = null;
-  const handles = createSelectTransformTool({ id: PHONE_TOOL, metrics: handleMetrics });
-  let handleContext: ToolContext | undefined;
-  let draggingHandle = false;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
@@ -163,11 +158,6 @@ export function createPhoneInteraction(
     for (const listener of listeners) listener();
   };
   const cancel = (): void => {
-    if (handleContext) {
-      handles.cancel(handleContext);
-      handleContext = undefined;
-      draggingHandle = false;
-    }
     ink = null;
     if (!gesture) return;
     const active = gesture;
@@ -488,15 +478,9 @@ export function createPhoneInteraction(
     activate(registry) {
       return registry.registerTool({
         id: PHONE_TOOL,
-        get transform() {
-          return state.mode === "select" && canWrite();
-        },
         onPointerDown(context, pointer) {
           cancel();
           if (multiTouch) return;
-          if (state.mode === "select" && canWrite() && handles.beginHandle(context, pointer)) {
-            handleContext = context;
-          }
           const target = pointer.targets[0];
           const camera = context.view.camera;
           const nodes =
@@ -572,26 +556,12 @@ export function createPhoneInteraction(
           }
         },
         onPointerMove(context, pointer) {
-          if (handleContext && gesture) {
-            const delta = deltaAt(gesture, context, pointer.world);
-            if (!draggingHandle && Math.hypot(delta.x, delta.y) < size["hitTolerance.touch"])
-              return;
-            clearTimeout(gesture.longPress);
-            draggingHandle = true;
-            handles.onPointerMove(context, pointer);
-            return;
-          }
           if (state.mode === "pen") inkPoint(context, pointer.world);
           else if (state.mode === "connect" && gesture && !gesture.pan)
             previewDestination(context, pointer);
           else if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
         },
         onPointerUp(context, pointer: ToolPointer) {
-          if (draggingHandle) {
-            handles.onPointerUp(context, pointer);
-            cancel();
-            return;
-          }
           const active = gesture;
           if (!active) return;
           if (state.mode === "pen") {

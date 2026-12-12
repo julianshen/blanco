@@ -398,7 +398,7 @@ export function createSelectTransformTool(options: {
   readonly id: string;
   readonly metrics: TransformMetrics;
   readonly observe?: ObservePointer | undefined;
-}): ToolDefinition & { beginHandle(context: ToolContext, pointer: ToolPointer): boolean } {
+}): ToolDefinition {
   let lastPointer: ToolPointer | null = null;
   let gesture: Gesture | null = null;
   let bypassGuides = false;
@@ -579,56 +579,47 @@ export function createSelectTransformTool(options: {
     });
   };
 
-  function beginHandle(context: ToolContext, pointer: ToolPointer): boolean {
-    const scene = context.session.snapshot().scene;
-    // Handles of the single selection take priority, even on a press just outside the shape.
-    const selected =
-      context.view.selection.length === 1
-        ? scene.nodes.find((item) => item.id === context.view.selection[0])
-        : undefined;
-    if (
-      selected !== undefined &&
-      !lockedNode(scene, selected) &&
-      selected.type !== "core.freehand"
-    ) {
-      const visible = visibleHandleIds(selected.type, selected.pose, context.view.camera.zoom);
-      const handle = hitTransformHandle(
-        selected.pose,
-        worldTransformOfNode(scene, selected),
-        context.view.camera.zoom,
-        options.metrics,
-        pointer.world,
-        pointer.pointerType,
-        (id) => visible.has(id),
-      );
-      if (handle) {
-        bypassGuides = pointer.modifiers.alt;
-        guides = [];
-        const base = {
-          node: selected,
-          startPose: selected.pose,
-          start: parentLocal(context, selected, pointer.world),
-        };
-        gesture =
-          handle === "rotate" ? { ...base, kind: "rotate" } : { ...base, kind: "resize", handle };
-        return true;
-      }
-    }
-    return false;
-  }
-
   return {
     id: options.id,
     transform: true,
-    beginHandle,
     onPointerDown(context, pointer) {
       lastPointer = pointer;
       options.observe?.("down", pointer);
       gesture = null;
       bypassGuides = pointer.modifiers.alt;
       guides = [];
-      if (beginHandle(context, pointer)) return;
       const scene = context.session.snapshot().scene;
+      // Handles of the single selection take priority, even on a press just outside the shape.
+      const selected =
+        context.view.selection.length === 1
+          ? scene.nodes.find((item) => item.id === context.view.selection[0])
+          : undefined;
+      if (
+        selected !== undefined &&
+        !lockedNode(scene, selected) &&
+        selected.type !== "core.freehand"
+      ) {
+        const visible = visibleHandleIds(selected.type, selected.pose, context.view.camera.zoom);
+        const handle = hitTransformHandle(
+          selected.pose,
+          worldTransformOfNode(scene, selected),
+          context.view.camera.zoom,
+          options.metrics,
+          pointer.world,
+          pointer.pointerType,
+          (id) => visible.has(id),
+        );
+        if (handle) {
+          const base = {
+            node: selected,
+            startPose: selected.pose,
+            start: parentLocal(context, selected, pointer.world),
+          };
+          gesture =
+            handle === "rotate" ? { ...base, kind: "rotate" } : { ...base, kind: "resize", handle };
+          return;
+        }
+      }
       const id = pointer.targets[0];
       const node = id === undefined ? undefined : scene.nodes.find((item) => item.id === id);
       // Shift+click toggles the object in the selection without starting a gesture. [N2]
