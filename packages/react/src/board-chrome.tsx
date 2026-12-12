@@ -1663,9 +1663,9 @@ export function Header({
               />
             }
           >
-            {moreEntries.map(({ label, onSelect, disabled, onDismiss }) => (
+            {moreEntries.map(({ id, label, onSelect, disabled, onDismiss }) => (
               <MenuItem
-                key={label}
+                key={id}
                 disabled={disabled ?? false}
                 onSelect={() => {
                   if (onDismiss) beforePanel(label, onDismiss);
@@ -2202,9 +2202,9 @@ function DesktopToolbar({
                       </Button>
                     </MenuItem>
                   )}
-                  {insertEntries.map(({ label, onSelect, disabled }) => (
+                  {insertEntries.map(({ id, label, onSelect, disabled }) => (
                     <MenuItem
-                      key={label}
+                      key={id}
                       disabled={disabled ?? false}
                       onSelect={() => {
                         returnToStage.current = true;
