@@ -66,6 +66,13 @@ test("TASK-38 Q-01..Q-06: axe WCAG 2.1 AA across start, blank, 9 examples, inspe
 
   await page.getByRole("button", { name: "Export", exact: true }).click();
   await expect(page.getByRole("group", { name: "Export format" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+  // A blank board finishes preview preparation with an empty-scope message.
+  await expect(dialog.getByRole("alert")).toHaveText("Export scope is empty");
+  await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
+  await expect
+    .poll(() => dialog.evaluate((el) => el.getAnimations({ subtree: true }).length))
+    .toBe(0);
   await scanAxe(page, "export-dialog", violations);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("group", { name: "Export format" })).toBeHidden();
