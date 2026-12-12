@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { StrictMode, useEffect } from "react";
 
 interface FabProbe {
+  activeTool?: () => string;
   checkExport: () => ReturnType<typeof exportSvg>;
   reopenPhoto: (assetId: string) => Promise<number[]>;
   select: (id: string) => void;
@@ -32,6 +33,7 @@ function ActivateDrag(): null {
   useEffect(() => {
     editor.execute("core.tool.set", { tool: fabPlacementTool }, "host");
     const probe = window.__fab;
+    if (probe) probe.activeTool = () => editor.view().tool;
     if (probe)
       probe.checkExport = () =>
         exportSvg({

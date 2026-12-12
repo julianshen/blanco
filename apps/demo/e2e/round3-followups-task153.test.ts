@@ -107,7 +107,7 @@ test("X-02: Fab placement has one palette option with the host tool identity", a
   await page.getByRole("combobox").fill("fab");
   const option = page.getByRole("option", { name: "Fab placement", exact: true });
   await expect(option).toHaveCount(1);
-  await expect(option).toHaveAttribute("data-command-id", /fab/i);
+  await expect(option).toHaveAttribute("data-command-id", "blanco.fab.placement");
   await option.click();
   await expect(page.getByRole("combobox")).toHaveCount(0);
 });
@@ -116,9 +116,14 @@ test("X-02: a desktop host exposes a phone plugin tool without an insert entry",
   page,
 }) => {
   await page.goto("/e2e/fab.html?host-tools");
-  await page.locator("[data-blanco-board] [data-blanco-stage]").first().press("Control+k");
+  const stage = page.locator("[data-blanco-board] [data-blanco-stage]").first();
+  const activeTool = () => page.evaluate(() => window.__fab?.activeTool?.());
+  await stage.press("h");
+  await expect.poll(activeTool).toBe("blanco.chrome.pan");
+  await stage.press("Control+k");
   await page.getByRole("combobox").fill("Host placement");
   await page.getByRole("option", { name: "Host placement", exact: true }).click();
+  await expect.poll(activeTool).toBe("blanco.fab.placement");
   await expect(page.getByRole("combobox")).toHaveCount(0);
 });
 
