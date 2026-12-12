@@ -57,3 +57,17 @@ The browser suites used their configured workers and zero retries. An earlier de
 | Return the rendered node without wrapping it in an SVG anchor | The URL link journey opens the downloaded SVG and cannot find the expected href. | `links.patch`, `links.log`       |
 
 The shared test checks both validation layers. A direct write of a complete unsafe URL link is rejected by the frame schema. A nested write to the existing link’s href passes frame validation and receives a transaction rejection from the server rules. The peer receives the earlier valid edit.
+
+## Review fixes
+
+On the reviewed commit `f5fd0d4`, deleting the target section and then its linked sticky left an empty board after Undo. The regression asserts that the restored sticky has the same ID and still references the deleted section. Fresh additions and explicit link writes continue to require a valid current target. Local history and both server Undo paths pass only the IDs the history planner authorized to restore. Restored nodes still undergo type, syntax and self-link validation. The server’s final execution uses the same IDs as its plan. Rules, local history, and server recovery tests cover full and partial replay.
+
+The removed-target test moves the pointer away, reads the polite notification and compares selection and camera before and after opening the link. The star test attaches to the east tip at 38.2% of the star’s height, distinct from its rectangular bounding box. The phone shape test checks width and height for each 44 px target.
+
+Desktop and phone hide the link icon when the object is too small for its hit area. The desktop test clicks a small linked rectangle and verifies selection, the available Open link action, and the open page count. Icon placement now composes each linked object’s pose with its ancestor transform. A focused unit test moves a rotated parent, verifies the icon’s coordinates and checks that unrelated shapes are never measured. Phone retains Move to frame in the primary bar and offers Open link under More selection actions. Enter on a keyboard-focused linked sticky still opens its text editor and keeps the existing browser pages.
+
+The three new browser cases also failed on `6c90d3b`: the Undo case could not choose Link to object…, the Enter case could not fill a URL field, and the base rejected the linked rectangle fixture, leaving no node ID to project. On the reviewed implementation the rectangle did exist, and clicking its centre left the selection empty. The reviewed-SHA Undo run reached the final restoration assertion. The reviewed implementation also failed the small-rectangle and primary-phone-control checks. See `review/exact-base.log`, `review/reviewed-undo.log` and `review/reviewed-ui.log` under the evidence directory.
+
+At `3436c3be1d55d637df826eb220ad962c17e08bee`, `VITEST_MAX_WORKERS=3 npm run check` passed all 1,745 tests in 192 files. On Friday, the focused shapes and links file passed all 9 cases. The full default, shared and offline suites passed 546, 36 and 4 cases respectively with no retries. The logs in `review/` begin with the tested SHA. The updated phone screenshot is `review/after/phone-link.png`.
+
+Disabling duplicate-target remapping left the copied sticky pointing to the original section. The browser test “X-09: keyboard object picker reveals a section, remaps both duplicates and handles a deleted target” failed on that target ID. See `review/remap.patch` and `review/remap.log`.
