@@ -259,6 +259,36 @@ test("X-09: keyboard object picker reveals a section, remaps both duplicates and
   );
   expect(await location()).toEqual(before);
 });
+test("X-09: clicking a small linked rectangle selects it without opening its URL", async ({
+  page,
+  context,
+}) => {
+  await blank(page);
+  const href = new URL("/small-reference", page.url()).href;
+  const id = await page.evaluate((href) => {
+    const b = window.__blancoTest!;
+    const link = { kind: "url", href };
+    b.execute("core.node.create", {
+      type: "core.rect",
+      exact: true,
+      pose: { x: 420, y: 250, w: 32, h: 32, r: 0 },
+      props: { link },
+    });
+    const id = b.selection()[0]!;
+    b.execute("core.select.set", { ids: [] });
+    return id;
+  }, href);
+  const box = await projectNode(page, id);
+  const pages = context.pages();
+  await page.mouse.click(box.centerX, box.centerY);
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+  await expect(
+    page
+      .getByRole("toolbar", { name: "Selection style" })
+      .getByRole("button", { name: "Open link" }),
+  ).toBeVisible();
+  expect(context.pages()).toEqual(pages);
+});
 test.describe("phone links", () => {
   test.use(phoneViewport);
   test("X-09: Open link in the phone selection bar opens the saved destination", async ({

@@ -69,7 +69,7 @@ export function ObjectLinkIcons({
   return (
     <>
       {links.map(({ node, label, point }) => {
-        if (phone && Math.min(node.pose.w, node.pose.h) * camera.zoom < 2 * hit) return null;
+        if (Math.min(node.pose.w, node.pose.h) * camera.zoom < 2 * hit) return null;
         const x = point.x * camera.zoom + camera.offsetX,
           y = point.y * camera.zoom + camera.offsetY;
         if (x < 0 || y + hit < 0 || x - hit > viewport.w || y > viewport.h) return null;
