@@ -470,19 +470,17 @@ function Canvas({
       dismissingPenPopover =
         event.target instanceof Node &&
         element.contains(event.target) &&
-        Boolean(
-          board?.querySelector(
-            '[aria-label="Pen settings"][aria-expanded="true"], [aria-label="Pen style"][aria-expanded="true"]',
-          ),
-        );
+        Boolean(board?.querySelector(".blanco-dock .blanco-pen-panel"));
     };
     const stopForPenPopover = (event: PointerEvent): void => {
       if (!dismissingPenPopover) return;
       dismissingPenPopover = false;
       event.stopImmediatePropagation();
     };
-    window.addEventListener("pointerdown", detectPenPopover, true);
-    element.addEventListener("pointerdown", stopForPenPopover, true);
+    if (!phoneLayout) {
+      window.addEventListener("pointerdown", detectPenPopover, true);
+      element.addEventListener("pointerdown", stopForPenPopover, true);
+    }
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
       ...(phoneLayout
@@ -527,8 +525,10 @@ function Canvas({
     });
     return () => {
       unbind?.();
-      window.removeEventListener("pointerdown", detectPenPopover, true);
-      element.removeEventListener("pointerdown", stopForPenPopover, true);
+      if (!phoneLayout) {
+        window.removeEventListener("pointerdown", detectPenPopover, true);
+        element.removeEventListener("pointerdown", stopForPenPopover, true);
+      }
       binding.dispose();
       presence?.cursor(undefined);
       presence?.viewport(undefined);
