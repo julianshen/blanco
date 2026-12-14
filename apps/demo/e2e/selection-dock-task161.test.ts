@@ -239,3 +239,35 @@ test("B13: a crowded sheet keeps its buttons clickable even when the dock fills 
   await sheet.getByRole("button", { name: "Selection actions" }).click();
   await expect(page.getByRole("dialog", { name: "Selection actions" })).toBeVisible();
 });
+
+test("B13: resizing across a placement flip preserves the focused control and open Align menu", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  const a = await place(page, 440, 480, "A");
+  const b = await place(page, 760, 580, "B");
+  await page.mouse.click(150, 350);
+  await select(page, [a, b]);
+  await page.addStyleTag({
+    content:
+      "@media (max-width: 1300px) { .blanco-root .blanco-dock { inset:0; transform:none; } }",
+  });
+  const align = bar(page).getByRole("button", { name: "Align", exact: true });
+  await align.focus();
+  const original = await align.elementHandle();
+  if (!original) throw Error("Missing Align button");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(bar(page)).toHaveRole("dialog");
+  await expect.poll(() => original.evaluate((el) => el === document.activeElement)).toBe(true);
+  await align.press("Enter");
+  const top = page.getByRole("menuitem", { name: "Top", exact: true });
+  await top.focus();
+  const focusedItem = await top.elementHandle();
+  if (!focusedItem) throw Error("Missing Top menu item");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(bar(page)).toHaveRole("toolbar");
+  await expect(align).toHaveAttribute("aria-expanded", "true");
+  await expect(top).toBeVisible();
+  await expect.poll(() => focusedItem.evaluate((el) => el === document.activeElement)).toBe(true);
+});

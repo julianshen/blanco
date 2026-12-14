@@ -288,7 +288,6 @@ interface SelectionPlacement {
   top: number;
   flipped: boolean;
   sheet: boolean;
-  portal: HTMLElement | null;
 }
 
 export function useSelectionPlacement(
@@ -298,7 +297,6 @@ export function useSelectionPlacement(
   obstacles: readonly Area[],
 ): SelectionPlacement | undefined {
   const [placement, setPlacement] = useState<SelectionPlacement>();
-  const portal = placement?.portal;
   useLayoutEffect(() => {
     const element = bar.current,
       board = element?.closest<HTMLElement>("[data-blanco-board]");
@@ -358,32 +356,15 @@ export function useSelectionPlacement(
               ),
             );
         const position = clear ?? freePlace(v, preferred, controls, true) ?? preferred;
-        // A host canvas can form its own stacking context. Escape it only when a
-        // control really overlaps the best available sheet position.
-        const raised =
-          !clear &&
-          controls.some(
-            (wall) =>
-              position.x < wall.right &&
-              position.x + b.width > wall.left &&
-              position.y < wall.bottom &&
-              position.y + b.height > wall.top,
-          );
-        const origin = raised ? board.getBoundingClientRect() : v;
+        const origin = board.getBoundingClientRect();
         const next = {
-          portal: raised ? board : null,
-          left:
-            position.x -
-            origin.x +
-            b.width / 2 -
-            (raised ? board.clientLeft - board.scrollLeft : 0),
-          top: position.y - origin.y - (raised ? board.clientTop - board.scrollTop : 0),
+          left: position.x - origin.x + b.width / 2 - board.clientLeft + board.scrollLeft,
+          top: position.y - origin.y - board.clientTop + board.scrollTop,
           flipped: result ? result.y >= a.y + a.height : true,
           sheet: !result,
         };
         setPlacement((old) =>
-          old?.portal === next.portal &&
-          old.left === next.left &&
+          old?.left === next.left &&
           old.top === next.top &&
           old.flipped === next.flipped &&
           old.sheet === next.sheet
@@ -393,7 +374,7 @@ export function useSelectionPlacement(
       },
       [stage],
     );
-  }, [bar, visible, anchor, obstacles, portal]);
+  }, [bar, visible, anchor, obstacles]);
   return placement;
 }
 

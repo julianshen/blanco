@@ -186,6 +186,19 @@ function menuItem(
 }
 
 export function SelectionBar(): ReactNode {
+  const [board, setBoard] = useState<HTMLElement | null>(null);
+  const locateBoard = useCallback((marker: HTMLSpanElement | null) => {
+    setBoard(marker?.closest<HTMLElement>("[data-blanco-board]") ?? null);
+  }, []);
+  return (
+    <>
+      <span hidden ref={locateBoard} />
+      {board && createPortal(<BoardSelectionBar />, board)}
+    </>
+  );
+}
+
+function BoardSelectionBar(): ReactNode {
   const { editor, role, onProblem, connector, placementColours, objectLinks } = useBoardContext();
   const notify = useNotify();
   const inspector = useInspectorState();
@@ -481,7 +494,7 @@ export function SelectionBar(): ReactNode {
     buttons[next]?.focus();
   };
 
-  const toolbar = (
+  return (
     <div
       ref={bar}
       className="blanco-selection-bar"
@@ -959,5 +972,4 @@ export function SelectionBar(): ReactNode {
       )}
     </div>
   );
-  return placement?.portal ? createPortal(toolbar, placement.portal) : toolbar;
 }
