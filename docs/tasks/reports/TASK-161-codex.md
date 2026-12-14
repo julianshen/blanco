@@ -53,3 +53,9 @@ The coordinator extended the write scope to `apps/demo/src/example-view.tsx` for
 The shared Undo journey now checks that the visible selection bar and “Show diagram” have disjoint bounding boxes after a remote Undo, immediately before the existing click and diagram-content assertion. On `e394640` with the new assertion overlaid, the rectangles intersected and the assertion failed. On `acec611` the same journey passed in 23.4 s. See `toggle-red.log` and `toggle-green.log` in the evidence directory.
 
 The full shared suite passed all 36 tests and the full default suite passed all 574 on `acec611b045a79f469d9f83f4946d988ab78aee4`, both with `--retries=0`. The tested SHA is the first line of `toggle-shared.log` and `toggle-default.log`.
+
+## Verifier round 3
+
+The selection bar now stays inside `<main>` in a stable canvas host. Tab from the stage passes the four quick-add controls and reaches Fill before the inspector. On `c8708f1`, Fill failed the focus assertion after the fourth quick-add control (`r2-base.log`). The host shares the stage inset, so the initial anchor and measured placement use the same origin. When a surface overlaps the bar, only its direct board ancestor determines the bar’s elevation, capped at 7 below menus and dialogs. The README explains how hosts declare floating controls and panels with `data-blanco-occupied`.
+
+On `e2fcce6`, `npm run check` passed all 1,788 tests across 196 files (`r2-check.log`). Playwright passed all 6 focused cases (`r2-focused.log`), 580 default (`r2-default.log`), 36 shared (`r2-shared.log`) and 4 offline (`r2-offline.log`) with zero retries. Each log in `/tmp/blanco-task161-evidence/` named above starts with its tested SHA.
