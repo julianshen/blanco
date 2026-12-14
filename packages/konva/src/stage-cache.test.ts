@@ -183,6 +183,11 @@ describe("TASK-41 stage cache", () => {
       await settle();
       expect(frames).toBeGreaterThan(before);
       for (const [i, child] of children.entries()) expect(shapes?.getChildren()[i]).toBe(child);
+      expect(
+        editor.execute("core.view.zoom", { factor: 1.1, at: { x: 50, y: 40 } }, "host").ok,
+      ).toBe(true);
+      await settle();
+      for (const [i, child] of children.entries()) expect(shapes?.getChildren()[i]).toBe(child);
       expect(builds).toBe(1);
     } finally {
       stage.dispose();

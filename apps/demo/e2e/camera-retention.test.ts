@@ -89,13 +89,11 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
   );
   if (!file.ok) throw new Error(file.problem.message);
   await page.goto("/");
-  await page
-    .getByLabel("Import file")
-    .setInputFiles({
-      name: "dense.blanco",
-      mimeType: "application/zip",
-      buffer: Buffer.from(file.value),
-    });
+  await page.getByLabel("Import file").setInputFiles({
+    name: "dense.blanco",
+    mimeType: "application/zip",
+    buffer: Buffer.from(file.value),
+  });
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect.poll(() => scenePixels(page)).not.toBe("");
