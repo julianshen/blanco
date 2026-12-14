@@ -83,6 +83,7 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
         image.width > this.canvas.width &&
         this.canvas === document.querySelector("[data-blanco-stage] canvas")
       ) {
+        if (args.length === 3) performance.mark("integer-pan-blit");
         if (args.length === 5 && args[3] !== image.width) performance.mark("scaled-scene");
       }
       Reflect.apply(draw, this, args);
@@ -116,6 +117,9 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
   const start = await scenePixels(page);
   await page.mouse.move(640, 440);
   for (let i = 0; i < 4; i++) await page.mouse.wheel(17, 7);
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("integer-pan-blit").length))
+    .toBeGreaterThan(0);
   await expect.poll(() => scenePixels(page)).not.toBe(start);
   const camera = await page.evaluate(() => window.__blancoTest!.camera());
   const pan = await scenePixels(page);
