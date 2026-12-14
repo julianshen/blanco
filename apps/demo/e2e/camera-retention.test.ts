@@ -72,6 +72,22 @@ test("B01: a wheel gesture saves its settled camera once and reload flushes the 
 test("B01: a dense pan reuses only exact device pixels, including the newly exposed border", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      ...args: [CanvasImageSource, ...number[]]
+    ) {
+      const [image] = args;
+      if (
+        image instanceof HTMLCanvasElement &&
+        image.width > this.canvas.width &&
+        this.canvas === document.querySelector("[data-blanco-stage] canvas")
+      ) {
+        if (args.length === 5 && args[3] !== image.width) performance.mark("scaled-scene");
+      }
+      Reflect.apply(draw, this, args);
+    };
+  });
   const nodes = Array.from({ length: 48 }, (_, i) => ({
     id: String(i),
     type: "core.sticky",
@@ -107,4 +123,18 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.camera())).toEqual(camera);
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect.poll(async () => (await scenePixels(page)) === pan).toBe(true);
+  await page.mouse.move(640, 440);
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -4);
+  await page.keyboard.up("Control");
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("scaled-scene").length))
+    .toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.cameraSettled())).toBe(true);
+  const settled = await scenePixels(page);
+  const zoomedCamera = await page.evaluate(() => window.__blancoTest!.camera());
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__blancoTest?.camera())).toEqual(zoomedCamera);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect.poll(async () => (await scenePixels(page)) === settled).toBe(true);
 });

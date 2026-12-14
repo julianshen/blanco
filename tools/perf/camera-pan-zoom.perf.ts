@@ -80,9 +80,8 @@ for (const count of [1, 32, 128, 200]) {
       const result = { count, gesture, median: stats.p50, p90, max: stats.max, longTasks: tasks };
       writeResult(`camera-${String(count)}-${gesture}.json`, result);
       stdout.write(JSON.stringify(result) + "\n");
-      // Integer pans should fit two 60 Hz frames even on the dense overlap fixture.
-      if (count === 200 && gesture !== "zoom") expect.soft(p90).toBeLessThan(34);
-      if (count === 200 && gesture === "zoom") expect.soft(p90).toBeLessThan(95);
+      // Camera gestures should fit two 60 Hz frames even on the dense overlap fixture.
+      if (count === 200) expect.soft(p90).toBeLessThan(34);
     }
   });
 }

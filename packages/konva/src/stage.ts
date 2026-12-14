@@ -195,6 +195,8 @@ export function createStage(
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
   const panSurface = createPanSurface(shapes);
+  let zoomPreview = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   // Presence has its own invalidation path. Konva must not schedule scene painting for its nodes.
   class PresenceLayer extends Konva.Layer {
     override batchDraw(): this {
@@ -448,7 +450,6 @@ export function createStage(
       }
       redrawPresence();
     }
-    container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
     grid.update({ ...view, camera: displayCamera });
     const model = updateIndex();
     const preview = model.preview;
@@ -1142,17 +1143,29 @@ export function createStage(
         }),
       );
     if (!shapesClean) {
-      const panOnly =
+      const cameraOnly =
         reusable &&
         !paintChanged &&
         previousShapes !== null &&
         previousShapes.hoveredFrameId === hoveredFrameId &&
         previousShapes.viewport.width === viewport.width &&
-        previousShapes.viewport.height === viewport.height &&
-        previousZoom === displayCamera.zoom;
-      if (!panOnly) panSurface.clear();
-      if (!panOnly || !panSurface.draw(painted.size)) shapes.draw();
+        previousShapes.viewport.height === viewport.height;
+      const scaling = previousZoom !== displayCamera.zoom || zoomPreview;
+      if (!cameraOnly) panSurface.clear();
+      const copied = cameraOnly && panSurface.draw(painted.size, scaling);
+      if (!copied) shapes.draw();
+      zoomPreview = copied && scaling;
+      clearTimeout(settleTimer);
+      if (zoomPreview) {
+        settleTimer = setTimeout(() => {
+          zoomPreview = false;
+          panSurface.clear();
+          shapes.draw();
+          container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
+        }, 150);
+      }
     }
+    container.dataset["cameraSettled"] = !zoomPreview && cameraAnim === null ? "true" : "false";
     overlay.draw();
     redrawPresence();
     for (const { id, error } of paintFailures) {
@@ -1390,6 +1403,7 @@ export function createStage(
       if (disposed) return;
       cancel();
       disposed = true;
+      clearTimeout(settleTimer);
       if (cameraFrameId !== undefined) {
         cancelAnimationFrame(cameraFrameId);
         cameraFrameId = undefined;
