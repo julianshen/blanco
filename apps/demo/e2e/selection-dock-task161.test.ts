@@ -57,13 +57,7 @@ async function clear(page: Page) {
     .toEqual([]);
 }
 
-test("B13: after Align Top every button clears the dock and Selection actions opens", async ({
-  page,
-}, info) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Blank board" }).click();
-  const a = await place(page, 410, 550, "First");
-  const b = await place(page, 770, 630, "Second");
+async function crowd(page: Page, firstId: string, lastId: string) {
   // Surround the four preferred anchor positions, leaving open canvas farther away.
   await page.evaluate(
     ([first, last]) => {
@@ -88,8 +82,18 @@ test("B13: after Align Top every button clears the dock and Selection actions op
           "host",
         );
     },
-    [a, b],
+    [firstId, lastId],
   );
+}
+
+test("B13: after Align Top every button clears the dock and Selection actions opens", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  const a = await place(page, 410, 550, "First");
+  const b = await place(page, 770, 630, "Second");
+  await crowd(page, a, b);
   await page.mouse.click(190, 400);
   await select(page, [a, b]);
   await bar(page).getByRole("button", { name: "Align", exact: true }).focus();
@@ -141,16 +145,18 @@ test("B13: a low selection clears resizing controls after edits, history and nav
   await page.getByRole("button", { name: "Blank board" }).click();
   const ids = [];
   for (const [x, y, label] of [
-    [300, 640, "One"],
-    [620, 725, "Two"],
-    [1030, 680, "Three"],
+    [260, 640, "One"],
+    [450, 725, "Two"],
+    [710, 680, "Three"],
   ] as const)
     ids.push(await place(page, x, y, label));
   await page.mouse.click(190, 400);
+  await crowd(page, ids[0]!, ids[2]!);
   await select(page, ids);
   const arrange = async (label: string) => {
-    await bar(page).getByRole("button", { name: "Align", exact: true }).click();
+    await bar(page).getByRole("button", { name: "Align", exact: true }).press("Enter");
     await page.getByRole("menuitem", { name: label, exact: true }).click();
+    if (label === "Top") await expect(bar(page)).toHaveRole("dialog");
     await clear(page);
   };
   const poses = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.pose));
