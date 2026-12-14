@@ -287,6 +287,50 @@ export const chromeCss = `
 .blanco-save[data-state="error"]::before { background: ${color["status.danger"]}; }
 .blanco-tool { position: relative; }
 .blanco-tool:has([aria-label="Pen options"], [aria-label="Highlighter colour"]) { display: flex; align-items: center; }
+.blanco-pen-row,
+[data-blanco-board]:not([data-blanco-phone]) .blanco-marker-row {
+  position: absolute;
+  inset-block-end: calc(100% + var(--blanco-shell-gap));
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: ${String(size.space["2"])}px;
+  padding: ${String(size.space["1"])}px ${String(size.space["2"])}px;
+  border: ${String(thin)}px solid ${color["border.subtle"]};
+  border-radius: ${String(size.radius.lg)}px;
+  background: ${color["surface.panel"]};
+  box-shadow: ${shadow.raised};
+  white-space: nowrap;
+  z-index: 3;
+}
+.blanco-pen-chips,
+.blanco-marker-row {
+  display: flex;
+  align-items: center;
+  gap: ${String(size.space["1"])}px;
+}
+[data-blanco-board] .blanco-pen-chip {
+  flex-direction: column;
+  gap: 2px;
+  padding-inline: ${String(size.space["1"])}px;
+}
+.blanco-pen-chip-sample { display: block; flex: none; }
+[data-blanco-board] .blanco-pen-chip .blanco-pen-chip-label,
+.blanco-pen-group-label {
+  font-size: ${String(type.caption.size)}px;
+  line-height: ${String(type.caption.lineHeight)};
+  white-space: nowrap;
+}
+.blanco-pen-group-label { color: ${color["text.secondary"]}; }
+[data-blanco-phone] .blanco-pen-group-label { display: none; }
+.blanco-pen-style-swatch {
+  display: inline-block;
+  flex: none;
+  inline-size: ${String(size.space["4"])}px;
+  block-size: ${String(size.space["4"])}px;
+  border-radius: ${String(size.radius.pill)}px;
+}
 .blanco-pen-panel {
   position: absolute;
   inset-block-end: calc(100% + var(--blanco-shell-gap));

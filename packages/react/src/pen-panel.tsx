@@ -7,9 +7,14 @@ import {
   type ReactNode,
 } from "react";
 import { color, size } from "@blanco/theme";
+import { ChevronDown } from "lucide-react";
 import { ColorPicker, colorChoice } from "./color-picker";
-import { markerColours, PEN_WIDTHS, type PenPreferences } from "./pen-options";
+import { markerColours, PEN_WIDTHS, type PenPreferences, type PenStyle } from "./pen-options";
 import { Button } from "./ui/button";
+
+function widthName(width: number): string {
+  return PEN_WIDTHS.find((entry) => entry.value === width)?.name ?? String(width);
+}
 
 export function PenWidthControl({
   value,
@@ -51,6 +56,49 @@ export function PenWidthControl({
   );
 }
 
+function PenStyleChip({
+  style,
+  pressed,
+  phone,
+  label,
+  onSelect,
+}: {
+  readonly style: PenStyle;
+  readonly pressed: boolean;
+  readonly phone: boolean;
+  readonly label: string;
+  readonly onSelect: () => void;
+}): ReactNode {
+  const colour = colorChoice(style.stroke);
+  const title = `${widthName(style.width)} · ${colour.name}`;
+  return (
+    <Button
+      variant="ghost"
+      className="blanco-pen-chip"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={title}
+      style={{
+        minWidth: phone ? size["target.min"] : size["target.desktop"],
+        minHeight: phone ? size["target.min"] : size["target.desktop"],
+      }}
+      onClick={onSelect}
+    >
+      <span
+        className="blanco-pen-chip-sample"
+        aria-hidden="true"
+        style={{
+          width: size.space["4"],
+          height: style.width,
+          background: colour.sample,
+          borderRadius: style.width,
+        }}
+      />
+      <span className="blanco-pen-chip-label">{phone ? colour.name : title}</span>
+    </Button>
+  );
+}
+
 export function PenPresets({
   preferences,
   phone = false,
@@ -58,43 +106,31 @@ export function PenPresets({
   readonly preferences: PenPreferences;
   readonly phone?: boolean;
 }): ReactNode {
-  useSyncExternalStore(preferences.subscribe, preferences.read);
+  const pressed = useSyncExternalStore(
+    preferences.subscribe,
+    useCallback(() => preferences.active(), [preferences]),
+  );
   return (
-    <div role="group" aria-label="Pen presets" style={{ display: "flex" }}>
+    <div className="blanco-pen-chips" role="group" aria-label="Pen presets">
+      <span className="blanco-pen-group-label" aria-hidden="true">
+        Presets
+      </span>
       {preferences.presets().map((style, i) => (
-        <Button
+        <PenStyleChip
           key={i}
-          variant="ghost"
-          aria-label={"Pen: preset " + String(i + 1)}
-          aria-pressed={preferences.active() === i}
-          title={
-            (PEN_WIDTHS.find((w) => w.value === style.width)?.name ?? String(style.width)) +
-            " · " +
-            colorChoice(style.stroke).name
-          }
-          style={{
-            minWidth: phone ? size["target.min"] : size["target.desktop"],
-            minHeight: phone ? size["target.min"] : size["target.desktop"],
-          }}
-          onClick={() => {
+          style={style}
+          pressed={pressed === i}
+          phone={phone}
+          label={"Pen: preset " + String(i + 1)}
+          onSelect={() => {
             preferences.select(i);
           }}
-        >
-          <span
-            aria-hidden="true"
-            style={{
-              display: "block",
-              width: size.space["4"],
-              height: style.width,
-              background: colorChoice(style.stroke).sample,
-              borderRadius: style.width,
-            }}
-          />
-        </Button>
+        />
       ))}
     </div>
   );
 }
+
 export function MarkerOptions({
   preferences,
 }: {
@@ -102,11 +138,15 @@ export function MarkerOptions({
 }): ReactNode {
   const style = useSyncExternalStore(preferences.subscribe, preferences.marker);
   return (
-    <div role="group" aria-label="Highlighter colour" style={{ display: "flex" }}>
+    <div className="blanco-marker-row" role="group" aria-label="Highlighter colour">
+      <span className="blanco-pen-group-label" aria-hidden="true">
+        Highlighter
+      </span>
       {markerColours.map(({ value: token, name }) => (
         <Button
           key={token}
           variant="ghost"
+          className="blanco-pen-chip"
           aria-label={name}
           aria-pressed={token === style.stroke}
           style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
@@ -115,20 +155,22 @@ export function MarkerOptions({
           }}
         >
           <span
+            className="blanco-pen-chip-sample"
             aria-hidden="true"
             style={{
-              display: "block",
               width: size.space["4"],
               height: size.space["4"],
               background: color[token],
               borderRadius: size.radius.sm,
             }}
           />
+          <span className="blanco-pen-chip-label">{name}</span>
         </Button>
       ))}
     </div>
   );
 }
+
 export function PenPanel({ preferences }: { readonly preferences: PenPreferences }): ReactNode {
   const style = useSyncExternalStore(
     useCallback((listener) => preferences.subscribe(listener), [preferences]),
@@ -151,11 +193,10 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
     setExpanded(false);
     trigger.current?.focus();
   };
-  const width = PEN_WIDTHS.find((entry) => entry.value === style.width);
   const colour = colorChoice(style.stroke);
   return (
     <div
-      style={{ display: "flex", alignItems: "center" }}
+      className="blanco-pen-row"
       ref={root}
       role="region"
       aria-label="Pen options"
@@ -171,25 +212,25 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
       <Button
         ref={trigger}
         variant="ghost"
-        aria-label="Pen settings"
+        className="blanco-pen-style"
+        aria-label="Pen style"
+        aria-haspopup="dialog"
         aria-expanded={expanded}
+        title={`${widthName(style.width)} · ${colour.name}`}
         onClick={() => {
           setExpanded(!expanded);
         }}
       >
         <span
           aria-hidden="true"
-          style={{
-            width: size.space["4"],
-            height: style.width,
-            background: colour.sample,
-            borderRadius: style.width,
-          }}
+          className="blanco-pen-style-swatch"
+          style={{ background: colour.sample }}
         />
-        {width?.name} · {colour.name}
+        <span>Style</span>
+        <ChevronDown aria-hidden="true" size={size.space["3"]} strokeWidth={size["icon.stroke"]} />
       </Button>
       {expanded && (
-        <div className="blanco-pen-panel">
+        <div className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
           <PenWidthControl value={style.width} onChange={preferences.setWidth} />
           <ColorPicker
             kind="pen"

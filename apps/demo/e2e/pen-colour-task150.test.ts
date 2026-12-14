@@ -53,7 +53,7 @@ test("X-04 R7: presets paint red and blue strokes and restore a personal edit af
   const pen = page.getByRole("button", { name: "Pen", exact: true });
   await pen.click();
   const options = page.getByRole("region", { name: "Pen options" });
-  await options.getByRole("button", { name: "Pen settings" }).click();
+  await options.getByRole("button", { name: "Pen style" }).click();
   await page.screenshot({ path: info.outputPath("pen-options.png") });
   await options.getByRole("button", { name: "Red", exact: true }).click();
   await line(page, 300, 360.5, 600, 360.5);
@@ -68,7 +68,7 @@ test("X-04 R7: presets paint red and blue strokes and restore a personal edit af
   await page.reload();
   await pen.click();
   await options.getByRole("button", { name: "Pen: preset 1", exact: true }).click();
-  await expect(options.getByRole("button", { name: "Pen settings" })).toContainText("Red");
+  await expect(options.getByRole("button", { name: "Pen style" })).toHaveAttribute("title", /Red/);
 });
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -110,7 +110,8 @@ test("X-04: a single highlighter loop blends with the sticky once and exports to
     .boundingBox();
   const groupBox = await group.boundingBox();
   if (!toolBox || !groupBox) throw Error("Missing marker tools");
-  expect(Math.abs(toolBox.y + toolBox.height / 2 - groupBox.y - groupBox.height / 2)).toBeLessThan(
+  expect(groupBox.y + groupBox.height).toBeLessThanOrEqual(toolBox.y);
+  expect(Math.abs(toolBox.x + toolBox.width / 2 - (groupBox.x + groupBox.width / 2))).toBeLessThan(
     1,
   );
   const id = await page.evaluate(() => window.__blancoTest!.snapshot().nodes[0]!.id);
