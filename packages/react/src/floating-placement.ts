@@ -383,10 +383,11 @@ export function useSelectionPlacement(
             }
           }
         }
-        const origin = board.getBoundingClientRect();
+        const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : board;
+        const origin = parent.getBoundingClientRect();
         const next = {
-          left: position.x - origin.x + b.width / 2 - board.clientLeft + board.scrollLeft,
-          top: position.y - origin.y - board.clientTop + board.scrollTop,
+          left: position.x - origin.x + b.width / 2 - parent.clientLeft + parent.scrollLeft,
+          top: position.y - origin.y - parent.clientTop + parent.scrollTop,
           flipped: result ? result.y >= a.y + a.height : true,
           sheet: !result,
           zIndex,

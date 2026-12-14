@@ -71,6 +71,9 @@ const DISTRIBUTE_MODES = [
 
 const selectionBarCss = `
 .blanco-pose-dialog { --blanco-inspector-field-height:${String(size.space["6"])}px; position:absolute; z-index:10; top:50%; left:50%; transform:translate(-50%,-50%); width:min(calc(100% - ${String(size.space["5"])}px),${String(size["inspector.width"])}px); padding:${String(size.space["4"])}px; background:${color["surface.panel"]}; border-radius:${String(size.radius.xl)}px; box-shadow:${shadow.overlay}; }
+/* Match the absolute stage inset so the initial anchor and measured placement share an origin. */
+[data-blanco-selection-host] { position:absolute; inset:0; pointer-events:none; }
+.blanco-selection-bar { pointer-events:auto; }
 .blanco-selection-bar[hidden] { display:none; }
 .blanco-selection-bar[data-blanco-sheet] { box-shadow:${shadow.overlay};}
 .blanco-fill-dot {width:${String(size["icon.size"])}px;height:${String(size["icon.size"])}px; border:1px solid ${color["border.control"]}; border-radius:50%;}
