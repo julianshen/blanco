@@ -118,7 +118,7 @@ test.describe("B16 TASK-160 phone Pen style does not swallow drawing or pinch", 
 test("B16 TASK-160: dismissing desktop Pen popover leaves no dot", async ({ page }) => {
   await blankBoard(page);
   await page.getByRole("button", { name: "Pen", exact: true }).click();
-  const trigger = page.locator(".blanco-dock [aria-expanded]").first();
+  const trigger = page.locator('.blanco-dock [role="region"] button[aria-expanded]').first();
   await trigger.click();
   await expect(page.locator(".blanco-dock .blanco-pen-panel")).toBeVisible();
 
@@ -135,7 +135,7 @@ test("B16 TASK-160: dismissing desktop Pen popover leaves no dot", async ({ page
 test("B16 TASK-160: deliberate tap with Pen popover closed draws a dot", async ({ page }) => {
   await blankBoard(page);
   await page.getByRole("button", { name: "Pen", exact: true }).click();
-  const trigger = page.locator(".blanco-dock [aria-expanded]").first();
+  const trigger = page.locator('.blanco-dock [role="region"] button[aria-expanded]').first();
   await trigger.click();
   await expect(page.locator(".blanco-dock .blanco-pen-panel")).toBeVisible();
   await trigger.click();
