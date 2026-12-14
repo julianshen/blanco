@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { Button, Icon, type Glyph } from "./ui/button";
 import { Dialog, DialogTitle } from "./ui/dialog";
+import { PoseEditor } from "./panels";
 import type { Availability, Editor } from "@blanco/editor";
 import { canvasMetrics, type Id, type JsonValue, type Scene, type SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
@@ -129,6 +130,7 @@ function PhoneActionButton({
   reason,
   visibleReason,
   variant,
+  title,
   children,
   ...props
 }: {
@@ -136,6 +138,7 @@ function PhoneActionButton({
   /** Show the reason as visible text inside the control, not only for assistive tech. [M3] */
   readonly visibleReason?: boolean | undefined;
   readonly variant?: "secondary" | "danger" | undefined;
+  readonly title?: string | undefined;
   readonly children: ReactNode;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -149,7 +152,7 @@ function PhoneActionButton({
         {...(variant ? { variant } : {})}
         type="button"
         disabled={reason !== undefined}
-        title={reason}
+        title={reason ?? title}
         aria-describedby={reason !== undefined ? reasonId : undefined}
       >
         {children}
@@ -337,6 +340,7 @@ function PhoneMenuSheet({
   moreActions,
   selected,
   pluginTools,
+  onOpenSize,
 }: {
   readonly container: RefObject<HTMLDivElement | null>;
   readonly menu: PhoneMenu;
@@ -353,6 +357,7 @@ function PhoneMenuSheet({
   readonly moreActions: ReactNode;
   readonly selected: SceneNode | undefined;
   readonly pluginTools: NonNullable<PhoneToolbarProps["phonePluginTools"]>;
+  readonly onOpenSize: () => void;
 }): ReactNode {
   const openPalette = useContext(PaletteContext);
   const search = useSearchState();
@@ -680,6 +685,24 @@ function PhoneMenuSheet({
             Details
           </PhoneActionButton>
           <PhoneActionButton
+            onClick={() => {
+              phone.update({ menu: null });
+              onOpenSize();
+            }}
+          >
+            Position and size…
+          </PhoneActionButton>
+          {frameTargets(editor.session.snapshot().scene.nodes, selected).length > 0 && (
+            <PhoneActionButton
+              reason={writeReason}
+              onClick={() => {
+                phone.update({ menu: "frames" });
+              }}
+            >
+              Move to frame
+            </PhoneActionButton>
+          )}
+          <PhoneActionButton
             reason={writeReason ?? reasonFor(availability?.move)}
             onClick={() => {
               phone.update({ menu: "move" });
@@ -898,8 +921,10 @@ function PhoneTools({
   );
   const [penColorOpen, setPenColorOpen] = useState(false);
   const notify = useNotify();
+  const { objectLinks } = useBoardContext();
   const { state: search } = useSearchState();
   const sections = useSections();
+  const [poseOpen, setPoseOpen] = useState(false);
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   const selectionIds = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
@@ -1274,12 +1299,35 @@ function PhoneTools({
               </PhoneActionButton>
               {selected && (
                 <PhoneActionButton
-                  reason={writeReason ?? (hasFrames ? undefined : "No other frames")}
+                  onClick={() => {
+                    setPoseOpen(true);
+                  }}
+                >
+                  Size
+                </PhoneActionButton>
+              )}
+              {selected?.v === 1 && isLinkableType(selected.type) && !writeReason && (
+                <PhoneActionButton
+                  reason={
+                    editableNode(scene.nodes, selected.id) ? undefined : "This object is locked"
+                  }
+                  onClick={() => {
+                    objectLinks.edit(selected.id);
+                  }}
+                >
+                  Link
+                </PhoneActionButton>
+              )}
+              {selected && hasFrames && (
+                <PhoneActionButton
+                  reason={writeReason}
+                  aria-label="Move to frame"
+                  title="Move to frame"
                   onClick={() => {
                     phone.update({ menu: "frames" });
                   }}
                 >
-                  Move to frame
+                  <Icon icon={Frame} />
                 </PhoneActionButton>
               )}
               {selected && (
@@ -1297,6 +1345,41 @@ function PhoneTools({
             </div>
           )}
         </>
+      )}
+      {selected && (
+        <Dialog
+          open={poseOpen}
+          container={root}
+          onOpenChange={setPoseOpen}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusBoard();
+          }}
+        >
+          <section className="blanco-pose-dialog">
+            <DialogTitle>
+              <h2>Position and size</h2>
+            </DialogTitle>
+            <PoseEditor
+              key={selected.id}
+              editor={editor}
+              node={selected}
+              writable={writable && !!editableNode(scene.nodes, selected.id)}
+              compact
+              onApplied={() => {
+                setPoseOpen(false);
+              }}
+            />
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setPoseOpen(false);
+              }}
+            >
+              Close
+            </Button>
+          </section>
+        </Dialog>
       )}
       {state.target && state.sheet !== "closed" && (
         <PhoneSheet
@@ -1337,6 +1420,9 @@ function PhoneTools({
           moreActions={moreActions}
           selected={selected}
           pluginTools={phonePluginTools}
+          onOpenSize={() => {
+            setPoseOpen(true);
+          }}
         />
       )}
     </div>

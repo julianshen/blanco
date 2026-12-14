@@ -344,7 +344,10 @@ test.describe("phone links", () => {
     await url.fill(href);
     await url.press("Enter");
     const actions = page.getByRole("toolbar", { name: "Object actions" });
-    await expect(actions.getByRole("button", { name: "Move to frame", exact: true })).toBeVisible();
+    await expect(actions.getByRole("button", { name: "Link", exact: true })).toBeVisible();
+    await expect(actions.getByRole("button", { name: "Move to frame", exact: true })).toHaveCount(
+      0,
+    );
     await actions.getByRole("button", { name: "More selection actions" }).tap();
     const open = page.getByRole("dialog").getByRole("button", { name: "Open link", exact: true });
     await expect(open).toBeVisible();
