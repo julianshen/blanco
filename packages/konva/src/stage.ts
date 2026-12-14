@@ -26,7 +26,7 @@ import {
 } from "@blanco/model";
 import { color, font, motion, size, type as typography } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
-import type { RenderModel } from "./render-plan";
+import type { DetailLevel, RenderModel } from "./render-plan";
 import { hitTest } from "./hit-test";
 import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
@@ -35,6 +35,7 @@ import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
 import { connectorEndpointDrag } from "./connector-endpoint-drag";
 
+import { createPanSurface } from "./scroll-layer";
 import { wheelNavigation } from "./wheel-navigation";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
@@ -143,6 +144,7 @@ export function createStage(
       if (previous) return previous.naturalWidth > 0 ? previous : undefined;
       const image = container.ownerDocument.createElement("img");
       image.onload = () => {
+        assetGen += 1;
         requestDraw();
       };
       const unit = String(hatch.size);
@@ -192,6 +194,9 @@ export function createStage(
   const shapes = new ScheduledLayer({ listening: false }),
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
+  const panSurface = createPanSurface(shapes);
+  let zoomPreview = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   // Presence has its own invalidation path. Konva must not schedule scene painting for its nodes.
   class PresenceLayer extends Konva.Layer {
     override batchDraw(): this {
@@ -318,6 +323,14 @@ export function createStage(
     readonly regGen: number;
     readonly fontGen: number;
   }
+  interface PaintedItem {
+    readonly group: Konva.Group;
+    readonly failed: boolean;
+    readonly detail: DetailLevel;
+    readonly title: Konva.Text | undefined;
+    readonly creator: string | undefined;
+  }
+  const painted = new Map<Id, PaintedItem>();
   let lastShapes: ShapesState | null = null;
   const ensureAsset = (assetId: string): CachedAsset => {
     const seq = editor.session.snapshot().seq;
@@ -437,7 +450,6 @@ export function createStage(
       }
       redrawPresence();
     }
-    container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
     grid.update({ ...view, camera: displayCamera });
     const model = updateIndex();
     const preview = model.preview;
@@ -535,21 +547,14 @@ export function createStage(
       regGen,
       fontGen,
     };
-    const shapesClean =
+    const reusable =
       lastShapes !== null &&
       lastShapes.scene === nextShapes.scene &&
       lastShapes.seq === nextShapes.seq &&
-      lastShapes.camera.zoom === nextShapes.camera.zoom &&
-      lastShapes.camera.offsetX === nextShapes.camera.offsetX &&
-      lastShapes.camera.offsetY === nextShapes.camera.offsetY &&
-      lastShapes.viewport.width === nextShapes.viewport.width &&
-      lastShapes.viewport.height === nextShapes.viewport.height &&
       lastShapes.endpointId === nextShapes.endpointId &&
       lastShapes.focusBodyId === nextShapes.focusBodyId &&
       lastShapes.focusBodyText === nextShapes.focusBodyText &&
-      lastShapes.hoveredFrameId === nextShapes.hoveredFrameId &&
       sameSet(lastShapes.selectedFrameIds, nextShapes.selectedFrameIds) &&
-      lastShapes.creatorKey === nextShapes.creatorKey &&
       lastShapes.assetGen === nextShapes.assetGen &&
       lastShapes.regGen === nextShapes.regGen &&
       lastShapes.fontGen === nextShapes.fontGen &&
@@ -557,8 +562,34 @@ export function createStage(
       sameSet(lastShapes.editing, nextShapes.editing) &&
       sameSet(lastShapes.captured, nextShapes.captured) &&
       sameSet(lastShapes.previewInScene, nextShapes.previewInScene);
+    const previousShapes = lastShapes;
+    const shapesClean =
+      lastShapes !== null &&
+      reusable &&
+      lastShapes.hoveredFrameId === nextShapes.hoveredFrameId &&
+      lastShapes.creatorKey === nextShapes.creatorKey &&
+      lastShapes.camera.zoom === nextShapes.camera.zoom &&
+      lastShapes.camera.offsetX === nextShapes.camera.offsetX &&
+      lastShapes.camera.offsetY === nextShapes.camera.offsetY &&
+      lastShapes.viewport.width === nextShapes.viewport.width &&
+      lastShapes.viewport.height === nextShapes.viewport.height;
+    const previousZoom = lastShapes?.camera.zoom;
     lastShapes = nextShapes;
-    if (!shapesClean) shapes.destroyChildren();
+    let paintChanged = false;
+    if (!reusable) {
+      shapes.destroyChildren();
+      painted.clear();
+    } else if (!shapesClean) {
+      const visible = new Set(plan.map((item) => item.id));
+      for (const [id, entry] of painted) {
+        if (!visible.has(id)) {
+          paintChanged = true;
+          entry.group.destroy();
+          painted.delete(id);
+        }
+      }
+    }
+    let rank = 0;
     overlay.destroyChildren();
     const camera = {
       x: displayCamera.offsetX,
@@ -580,6 +611,40 @@ export function createStage(
             ? model.nodesById.get(item.id)
             : undefined;
       const layer = isPreview ? overlay : shapes;
+      const creator = node?.createdBy ? options.creatorName?.(node.createdBy) : undefined;
+      const entry = !isPreview ? painted.get(item.id) : undefined;
+      if (entry?.detail === item.detail && !entry.failed && entry.creator === creator) {
+        if (entry.title && node) {
+          if (previousZoom !== displayCamera.zoom) {
+            const zoom = displayCamera.zoom;
+            entry.title.setAttrs({
+              y: -(size["frame.titleGap"] + entry.title.height()) / zoom,
+              width: Math.max(1, node.pose.w * zoom),
+              scaleX: 1 / zoom,
+              scaleY: 1 / zoom,
+            });
+          }
+          entry.title.fill(
+            selectedFrameIds.has(node.id)
+              ? color["action.primary"]
+              : hoveredFrameId === node.id
+                ? color["text.primary"]
+                : color["text.secondary"],
+          );
+        }
+        if (entry.group.zIndex() !== rank) entry.group.zIndex(rank);
+        rank++;
+        continue;
+      }
+      entry?.group.destroy();
+      const attach = (group: Konva.Group, title?: Konva.Text, failed = false): void => {
+        layer.add(group);
+        if (isPreview) return;
+        paintChanged = true;
+        painted.set(item.id, { group, detail: item.detail, title, creator, failed });
+        if (group.zIndex() !== rank) group.zIndex(rank);
+        rank++;
+      };
       if (node) {
         const [a, b, , , x, y] = item.world;
         const group = new Konva.Group({
@@ -589,6 +654,7 @@ export function createStage(
           rotation: (Math.atan2(b, a) * 180) / Math.PI,
           listening: false,
         });
+        let failed = false;
         const detail = item.detail;
         const customPainter = detail !== "placeholder" ? editor.painter(node.type) : undefined;
         if (customPainter && detail !== "placeholder") {
@@ -626,6 +692,7 @@ export function createStage(
               }
             }
           } catch (error) {
+            failed = true;
             group.destroyChildren();
             paint(group, nodePaint(node, "placeholder"));
             if (!reportedPainters.has(node.id)) {
@@ -650,7 +717,6 @@ export function createStage(
             paint(group, nodePaint(node, "placeholder"));
           }
         } else {
-          const id = node.createdBy;
           const focus = view.focus;
           const editingBody =
             focus !== null &&
@@ -658,40 +724,37 @@ export function createStage(
             focus.nodeId === node.id &&
             focus.field === "body" &&
             focus.partId === undefined;
-          paint(
-            group,
-            nodePaint(node, item.detail, id ? options.creatorName?.(id) : undefined, editingBody),
-          );
+          paint(group, nodePaint(node, item.detail, creator, editingBody));
         }
+        let title: Konva.Text | undefined;
         if (node.type === "core.section") {
           const zoom = displayCamera.zoom;
           const style = typography.frameTitle;
           const height = style.size * style.lineHeight;
           const hover = hovered === node.id;
-          group.add(
-            new Konva.Text({
-              y: -(size["frame.titleGap"] + height) / zoom,
-              width: Math.max(1, node.pose.w * zoom),
-              height,
-              scaleX: 1 / zoom,
-              scaleY: 1 / zoom,
-              text: sectionDisplayTitle(node.texts["title"]),
-              fontSize: style.size,
-              fontFamily: font.ui,
-              fontStyle: String(style.weight),
-              lineHeight: style.lineHeight,
-              fill: view.selection.includes(node.id)
-                ? color["action.primary"]
-                : hover
-                  ? color["text.primary"]
-                  : color["text.secondary"],
-              wrap: "none",
-              ellipsis: true,
-              listening: false,
-            }),
-          );
+          title = new Konva.Text({
+            y: -(size["frame.titleGap"] + height) / zoom,
+            width: Math.max(1, node.pose.w * zoom),
+            height,
+            scaleX: 1 / zoom,
+            scaleY: 1 / zoom,
+            text: sectionDisplayTitle(node.texts["title"]),
+            fontSize: style.size,
+            fontFamily: font.ui,
+            fontStyle: String(style.weight),
+            lineHeight: style.lineHeight,
+            fill: view.selection.includes(node.id)
+              ? color["action.primary"]
+              : hover
+                ? color["text.primary"]
+                : color["text.secondary"],
+            wrap: "none",
+            ellipsis: true,
+            listening: false,
+          });
+          group.add(title);
         }
-        layer.add(group);
+        attach(group, title, failed);
       } else if (item.kind === "edge") {
         const edge =
           record?.kind === "edge"
@@ -717,7 +780,9 @@ export function createStage(
             a = endpointPosition(endA);
             b = endpointPosition(endB);
           }
-          paint(layer, edgePaint(edge, a, b, item.detail));
+          const group = new Konva.Group({ listening: false });
+          paint(group, edgePaint(edge, a, b, item.detail));
+          attach(group);
         }
       }
     }
@@ -1077,7 +1142,30 @@ export function createStage(
           listening: false,
         }),
       );
-    if (!shapesClean) shapes.draw();
+    if (!shapesClean) {
+      const cameraOnly =
+        reusable &&
+        !paintChanged &&
+        previousShapes !== null &&
+        previousShapes.hoveredFrameId === hoveredFrameId &&
+        previousShapes.viewport.width === viewport.width &&
+        previousShapes.viewport.height === viewport.height;
+      const scaling = previousZoom !== displayCamera.zoom || zoomPreview;
+      if (!cameraOnly) panSurface.clear();
+      const copied = cameraOnly && panSurface.draw(painted.size, scaling);
+      if (!copied) shapes.draw();
+      zoomPreview = copied && scaling;
+      clearTimeout(settleTimer);
+      if (cameraOnly) {
+        settleTimer = setTimeout(() => {
+          panSurface.clear();
+          if (zoomPreview) shapes.draw();
+          zoomPreview = false;
+          container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
+        }, 150);
+      }
+    }
+    container.dataset["cameraSettled"] = !zoomPreview && cameraAnim === null ? "true" : "false";
     overlay.draw();
     redrawPresence();
     for (const { id, error } of paintFailures) {
@@ -1315,6 +1403,7 @@ export function createStage(
       if (disposed) return;
       cancel();
       disposed = true;
+      clearTimeout(settleTimer);
       if (cameraFrameId !== undefined) {
         cancelAnimationFrame(cameraFrameId);
         cameraFrameId = undefined;
@@ -1333,6 +1422,10 @@ export function createStage(
       container.removeEventListener("lostpointercapture", cancel);
       container.removeEventListener("wheel", wheel);
       detachGuides();
+      for (const tile of hatchTiles.values()) tile.onload = null;
+      hatchTiles.clear();
+      panSurface.clear();
+      painted.clear();
       renderCache.dispose();
       for (const cancelDecode of pendingDecodes) cancelDecode();
       for (const entry of assetCache.values()) {

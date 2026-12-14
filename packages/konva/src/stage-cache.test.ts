@@ -175,10 +175,19 @@ describe("TASK-41 stage cache", () => {
     try {
       await settle();
       expect(builds).toBe(1);
+      const shapes = Konva.stages.at(-1)?.getLayers()[0];
+      const children = shapes?.getChildren().slice() ?? [];
+      expect(children).toHaveLength(2);
       const before = frames;
       editor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
       await settle();
       expect(frames).toBeGreaterThan(before);
+      for (const [i, child] of children.entries()) expect(shapes?.getChildren()[i]).toBe(child);
+      expect(
+        editor.execute("core.view.zoom", { factor: 1.1, at: { x: 50, y: 40 } }, "host").ok,
+      ).toBe(true);
+      await settle();
+      for (const [i, child] of children.entries()) expect(shapes?.getChildren()[i]).toBe(child);
       expect(builds).toBe(1);
     } finally {
       stage.dispose();
@@ -938,5 +947,43 @@ it("TASK-140 R2 (4): document.fonts loadingdone redraws shapes layer", async () 
     binding.dispose();
     editor.dispose();
     Reflect.deleteProperty(document, "fonts");
+  }
+});
+
+it("B01: a retained hatch fill is painted when its tile finishes loading", async () => {
+  installCanvas();
+  const source = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+  const rect = node("hatched", {
+    type: "core.rect",
+    props: { fill: "#112233", fillPattern: "hatch" },
+  });
+  const fake = fakeSession(scene([rect]));
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const box = boxShape("core.rect");
+  const stage = createStage(container(), {
+    ...editor,
+    shape: (type) => (type === "core.rect" ? box : editor.shape(type)),
+  });
+  function pattern(): boolean {
+    return (
+      Konva.stages
+        .at(-1)
+        ?.getLayers()[0]
+        ?.find("Rect")
+        .some((item) => item.getAttr("fillPriority") === "pattern") ?? false
+    );
+  }
+  try {
+    await settle();
+    const tile: unknown = source.mock.contexts[0];
+    if (!(tile instanceof HTMLImageElement)) throw new Error("Expected hatch tile request");
+    expect(pattern()).toBe(false);
+    Object.defineProperty(tile, "naturalWidth", { value: 8 });
+    tile.dispatchEvent(new Event("load"));
+    await settle();
+    expect(pattern()).toBe(true);
+  } finally {
+    stage.dispose();
+    editor.dispose();
   }
 });
