@@ -529,6 +529,7 @@ export function createPhoneInteraction(
       return registry.registerTool({
         id: PHONE_TOOL,
         onPointerDown(context, pointer) {
+          const handlesVisible = !context.view.focus && getEditor().preview() === null;
           cancel();
           if (multiTouch) return;
           const target = pointer.targets[0];
@@ -536,6 +537,7 @@ export function createPhoneInteraction(
           const selectedId =
             context.view.selection.length === 1 ? context.view.selection[0] : undefined;
           if (
+            handlesVisible &&
             state.mode === "select" &&
             state.sheet === "closed" &&
             !state.menu &&
