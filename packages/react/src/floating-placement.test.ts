@@ -272,7 +272,28 @@ it("B13: a sheet chooses the smaller intersection when every position touches a 
   const best = freePlace(viewport, preferred, controls, true);
   expect(best).toBeDefined();
   // The bar spans the entire free strip (202..274) and shares the minimum remaining width with controls.
+  expect(best!.x).toBe(preferred.x);
   expect(best!.x).toBeLessThanOrEqual(202);
   expect(best!.x + preferred.width).toBeGreaterThanOrEqual(274);
   expect(best!.y).toBe(preferred.y);
+});
+
+it("merges overlapping horizontal walls and chooses the nearest clear vertical interval", () => {
+  const viewport = { x: 0, y: 0, width: 400, height: 300 };
+  const preferred = { x: 160, y: 120, width: 80, height: 40 };
+  const walls = [
+    { x: 0, y: 50, width: 400, height: 60 },
+    { x: 0, y: 100, width: 400, height: 50 },
+  ];
+  for (const order of [walls, [...walls].reverse()]) {
+    expect(freePlace(viewport, preferred, order)).toEqual({ x: 160, y: 158 });
+  }
+});
+it("chooses the nearest horizontal opening beside overlapping full-height walls", () => {
+  expect(
+    freePlace({ x: 0, y: 0, width: 400, height: 300 }, { x: 165, y: 80, width: 80, height: 40 }, [
+      { x: 60, y: 0, width: 100, height: 300 },
+      { x: 140, y: 0, width: 60, height: 300 },
+    ]),
+  ).toEqual({ x: 208, y: 80 });
 });
