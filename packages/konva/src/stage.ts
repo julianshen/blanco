@@ -321,6 +321,7 @@ export function createStage(
   }
   interface PaintedItem {
     readonly group: Konva.Group;
+    readonly failed: boolean;
     readonly detail: DetailLevel;
     readonly title: Konva.Text | undefined;
     readonly creator: string | undefined;
@@ -606,7 +607,7 @@ export function createStage(
       const layer = isPreview ? overlay : shapes;
       const creator = node?.createdBy ? options.creatorName?.(node.createdBy) : undefined;
       const entry = !isPreview ? painted.get(item.id) : undefined;
-      if (entry?.detail === item.detail && entry.creator === creator) {
+      if (entry?.detail === item.detail && !entry.failed && entry.creator === creator) {
         if (entry.title && node) {
           if (previousZoom !== displayCamera.zoom) {
             const zoom = displayCamera.zoom;
@@ -630,10 +631,10 @@ export function createStage(
         continue;
       }
       entry?.group.destroy();
-      const attach = (group: Konva.Group, title?: Konva.Text): void => {
+      const attach = (group: Konva.Group, title?: Konva.Text, failed = false): void => {
         layer.add(group);
         if (isPreview) return;
-        painted.set(item.id, { group, detail: item.detail, title, creator });
+        painted.set(item.id, { group, detail: item.detail, title, creator, failed });
         if (group.zIndex() !== rank) group.zIndex(rank);
         rank++;
       };
@@ -646,6 +647,7 @@ export function createStage(
           rotation: (Math.atan2(b, a) * 180) / Math.PI,
           listening: false,
         });
+        let failed = false;
         const detail = item.detail;
         const customPainter = detail !== "placeholder" ? editor.painter(node.type) : undefined;
         if (customPainter && detail !== "placeholder") {
@@ -683,6 +685,7 @@ export function createStage(
               }
             }
           } catch (error) {
+            failed = true;
             group.destroyChildren();
             paint(group, nodePaint(node, "placeholder"));
             if (!reportedPainters.has(node.id)) {
@@ -744,7 +747,7 @@ export function createStage(
           });
           group.add(title);
         }
-        attach(group, title);
+        attach(group, title, failed);
       } else if (item.kind === "edge") {
         const edge =
           record?.kind === "edge"

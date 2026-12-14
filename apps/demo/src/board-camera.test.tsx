@@ -88,7 +88,7 @@ function createStubSession(initialEpoch = 1): Session & { setEpoch: (epoch: numb
 }
 
 describe("P11: BoardCamera does not save K7 fallback camera", () => {
-  it("leaves localStorage empty after K7 fallback, and saves only after user interaction", () => {
+  it("leaves localStorage empty after K7 fallback, and saves only after user interaction", async () => {
     const session = createStubSession();
     let captured: ReturnType<typeof useEditor> | null = null;
     function Probe() {
@@ -133,7 +133,10 @@ describe("P11: BoardCamera does not save K7 fallback camera", () => {
             .ok,
         ).toBe(true);
       });
-      expect(localStorage.getItem("blanco.camera.test-k7")).not.toBeNull();
+      expect(localStorage.getItem("blanco.camera.test-k7")).toBeNull();
+      await vi.waitFor(() => {
+        expect(localStorage.getItem("blanco.camera.test-k7")).not.toBeNull();
+      });
     } finally {
       raf.mockRestore();
     }
