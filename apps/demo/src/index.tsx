@@ -14,7 +14,14 @@ import {
   webLocksOwnership,
   type LeaseClaim,
 } from "@blanco/local";
-import type { Id, JsonValue, Result, Scene, Sha256 } from "@blanco/model";
+import {
+  newId,
+  type Id,
+  type JsonValue,
+  type Result,
+  type Scene,
+  type Sha256,
+} from "@blanco/model";
 import { Board, useEditor, type GridPreferenceStore } from "@blanco/react";
 import type { Session } from "@blanco/session";
 import { color, font, size } from "@blanco/theme";
@@ -219,7 +226,7 @@ async function mount(): Promise<void> {
     return { ok: true, value: undefined };
   };
   const create = async (example?: Example): Promise<Result<void>> => {
-    const id = crypto.randomUUID();
+    const id = newId();
     if (!example) return publish({ record: newBoardRecord(id, { title: "Untitled board" }) });
     const seed = { ...example.scene, id };
     const file = writeNativeFile(seed, new Map());
@@ -241,7 +248,7 @@ async function mount(): Promise<void> {
     }
     return publish(
       {
-        record: newBoardRecord(crypto.randomUUID(), scene),
+        record: newBoardRecord(newId(), scene),
         archive: stored,
       },
       true,
@@ -384,7 +391,7 @@ async function mount(): Promise<void> {
       rules: rules.value,
       actorId: demoActorId,
       actorName: "You",
-      tabId: crypto.randomUUID(),
+      tabId: newId(),
       ...(!tabOnly && "locks" in navigator
         ? { ownership: webLocksOwnership(navigator.locks) }
         : {}),

@@ -12,3 +12,4 @@ export * from "./apply";
 export { STICKY_GEOMETRY, stickyLayout } from "./sticky-layout";
 export { canvasMetrics } from "./canvas-metrics.generated";
 export * from "./object-link";
+export * from "./id";

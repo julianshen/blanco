@@ -1,5 +1,6 @@
 import { Input, Select } from "@blanco/react";
 import {
+  newId,
   ROLES,
   type HttpBodies,
   type InviteDescription,
@@ -181,7 +182,7 @@ export function ShareDialog({
     const result = await client.authorized<HttpBodies["createInviteResponse"]>(
       `${boardPath}/invites`,
       {
-        key: crypto.randomUUID(),
+        key: newId(),
         body: {
           role: inviteRole,
           expiresAt: Date.now() + expiry,
@@ -225,7 +226,7 @@ export function ShareDialog({
       `${boardPath}/members/${encodeURIComponent(memberId)}`,
       {
         method: "PATCH",
-        key: crypto.randomUUID(),
+        key: newId(),
         body: { role: next } satisfies HttpBodies["setMemberRoleRequest"],
       },
     );
@@ -245,7 +246,7 @@ export function ShareDialog({
   async function remove(client: Api, memberId: string): Promise<void> {
     const result = await client.authorized<HttpBodies["removeMemberResponse"]>(
       `${boardPath}/members/${encodeURIComponent(memberId)}`,
-      { method: "DELETE", key: crypto.randomUUID() },
+      { method: "DELETE", key: newId() },
     );
     if (!result.ok) {
       setError(

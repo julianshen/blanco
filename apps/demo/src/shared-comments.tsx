@@ -1,11 +1,12 @@
-import type {
-  CommentDescription,
-  HttpBodies,
-  Id,
-  JsonValue,
-  Problem,
-  ThreadAnchor,
-  ThreadDescription,
+import {
+  newId,
+  type CommentDescription,
+  type HttpBodies,
+  type Id,
+  type JsonValue,
+  type Problem,
+  type ThreadAnchor,
+  type ThreadDescription,
 } from "@blanco/model";
 import { Board } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
@@ -307,8 +308,7 @@ function useSideWrite(write: Discussion["write"]) {
   const run = async (operation: Write, request: Request): Promise<JsonValue | undefined> => {
     if (busy.current) return undefined;
     const fingerprint = JSON.stringify([operation, request]);
-    const key =
-      retry.current?.fingerprint === fingerprint ? retry.current.key : crypto.randomUUID();
+    const key = retry.current?.fingerprint === fingerprint ? retry.current.key : newId();
     retry.current = { fingerprint, key };
     busy.current = true;
     setPending(true);
