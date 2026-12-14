@@ -1,5 +1,6 @@
+import { handleMetrics } from "@blanco/konva";
 import { createSelectTransformTool } from "@blanco/editor";
-import { phoneCorners, phoneHandleSize, phoneMetrics } from "./phone-resize";
+import { phoneCorners, phoneHandleSize } from "./phone-resize";
 import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/editor";
 import {
   applyTransform,
@@ -146,7 +147,7 @@ export function createPhoneInteraction(
     readonly flatPoints: number[];
     readonly style: PenStyle;
   } | null = null;
-  const transform = createSelectTransformTool({ id: PHONE_TOOL, metrics: phoneMetrics });
+  const transform = createSelectTransformTool({ id: PHONE_TOOL, metrics: handleMetrics });
   let resize: { context: ToolContext; offset: Point } | undefined;
   const resizePointer = (pointer: ToolPointer, offset: Point): ToolPointer => ({
     ...pointer,

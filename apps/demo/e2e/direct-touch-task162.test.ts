@@ -146,12 +146,20 @@ test("B09 Q-02: four touch resize targets clear the linked rectangle and commit 
     rectangles.push(r);
   }
   const se = (await page.locator('[data-blanco-phone-handle="se"]').boundingBox())!;
-  const start = { x: se.x + se.width / 2, y: se.y + se.height / 2 };
+  // Start inside the 44 px hit box but outside the painted square.
+  const start = { x: se.x + se.width - 2, y: se.y + se.height - 2 };
   const pose = (await nodes(page))[0]!.pose;
-  await gesture(page, [start], [{ x: start.x + 30, y: start.y + 35 }]);
+  await gesture(page, [start], [{ x: start.x + 30, y: start.y + 35 }], async () => {
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes[0]?.pose.w))
+      .toBe(pose.w + 30);
+    expect((await nodes(page))[0]!.pose).toEqual(pose);
+  });
   await expect
     .poll(async () => (await nodes(page))[0]?.pose)
     .toMatchObject({ w: pose.w + 30, h: pose.h + 35 });
+  await page.locator("[data-blanco-stage]").press("Control+z");
+  await expect.poll(async () => (await nodes(page))[0]?.pose).toEqual(pose);
 });
 test("B09 Q-02: phone quick-add dots are visible and inside the viewport", async ({
   page,

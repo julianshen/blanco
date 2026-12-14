@@ -16,7 +16,7 @@ import {
   poseToTransform,
   shapeOutline,
 } from "@blanco/geometry";
-import { closedFill, stickyFill } from "@blanco/konva";
+import { closedFill, stickyFill, handleMetrics } from "@blanco/konva";
 import type { Pose, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useBoardContext } from "./board-provider";
@@ -71,16 +71,10 @@ export function QuickAddHandles({
   };
   const b = bounds(source.pose);
   const target = mobile ? size["target.min"] : size["selection.handleHit"];
-  const metrics = {
-    handle: size["selection.handle"],
-    mouseHit: size["selection.handleHit"] / 2,
-    touchHit: size["selection.handleHitTouch"],
-    rotateGap: size["handle.rotateGap"],
-  };
-  const radius = mobile ? metrics.touchHit / 2 : metrics.mouseHit;
+  const radius = mobile ? handleMetrics.touchHit / 2 : handleMetrics.mouseHit;
   const inset = target / 2 + radius;
   const visible = visibleHandleIds(source.type, source.pose, camera.zoom);
-  const handles = transformHandles(source.pose, camera.zoom, metrics)
+  const handles = transformHandles(source.pose, camera.zoom, handleMetrics)
     .filter((h) => visible.has(h.id))
     .map((h) => {
       const point = applyTransform(parent, h.at);
@@ -158,7 +152,7 @@ export function QuickAddHandles({
           dir === "above"
             ? b.top - verticalInset
             : dir === "below"
-              ? b.bottom + verticalInset + (mobile ? metrics.rotateGap : 0)
+              ? b.bottom + verticalInset + (mobile ? handleMetrics.rotateGap : 0)
               : b.top + (b.bottom - b.top) * SIDE_FRACTION;
         // Compare the entire button hit rectangle with each circular transform target.
         const needsClearance = handles.some(
