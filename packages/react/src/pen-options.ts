@@ -51,7 +51,6 @@ export function createPenPreferences(
     { width: PEN_WIDTHS[2].value, stroke: "pen.blue" },
   ];
   let active = 0;
-  let edited = false;
   let marker: PenStyle = {
     highlighter: true,
     width: size["pen.width.medium"] * size["marker.widthFactor"],
@@ -108,7 +107,6 @@ export function createPenPreferences(
   const read = () => slots[active] ?? initial;
   const edit = (patch: Partial<PenStyle>) => {
     slots = slots.map((s, i) => (i === active ? { ...s, ...patch } : s));
-    edited = true;
     notify();
   };
   return {
@@ -125,12 +123,11 @@ export function createPenPreferences(
         }
       notify();
     },
-    active: () => (edited ? -1 : active),
+    active: () => active,
     presets: () => slots,
     select(index) {
-      if (Number.isInteger(index) && index >= 0 && index < 3 && (active !== index || edited)) {
+      if (Number.isInteger(index) && index >= 0 && index < 3 && active !== index) {
         active = index;
-        edited = false;
         notify();
       }
     },
