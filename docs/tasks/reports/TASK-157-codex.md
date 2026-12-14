@@ -2,6 +2,8 @@
 
 On 2026-12-14, the 200-sticky board on friday reached **16.7 ms p90 for hand pan and wheel pan**. The sustained-load base measured 116.7 ms and 100.0 ms respectively. In the final isolated run, **Ctrl+wheel zoom passed at 83.3 ms p90**, down from 99.9 ms on the lightly loaded base. Under sustained load, zoom missed its 95 ms budget. It measured 150.1 ms with the change and 166.7 ms on the base under comparable load. Full-resolution sticky shadows remain expensive in the headless renderer.
 
+The measurements above describe the initial implementation. The fix-round results below cover scaled zoom previews and the tighter zoom budget.
+
 ## Camera behavior
 
 - Each stage owns a map of painted nodes and edges. On camera movement it preserves groups in paint order, removes groups outside the existing culling margin, and creates groups that enter the viewport or change detail. A frame title keeps its screen-space gap, width limit and type size across zoom. The grid, presence, selection rings, handles and previews continue to use their own draw paths.
@@ -77,3 +79,23 @@ The default browser run started at `58eb85c`. The following commit, `56f8ade`, a
 ## Performance limit under contention
 
 Ctrl+wheel zoom on the dense overlap fixture retains the groups and rasterizes them at the exact new scale. Its p90 misses the original budget on the sustained run. The benchmark keeps this failure visible.
+
+## Fix round 1
+
+On 2026-12-14 at `4558399`, the dense-layer backing serves zoom previews as well as integer pans. Each zoom frame translates and scales the capture around the live camera. The stage recaptures when the padded area no longer covers the viewport, or paints vectors when the retained content changes. After 150 ms idle, it paints the vectors at the exact scale, releases the backing and marks the camera settled. Integer pans release their backing on the same deadline. Fractional device-pixel pans use ordinary vector draws for the remainder of the gesture.
+
+| 200 visible stickies, p90 in ms |  Hand | Wheel | Ctrl+wheel |
+| ------------------------------- | ----: | ----: | ---------: |
+| Fix-round implementation        |  16.8 |  16.7 |       66.7 |
+| Unconditional rebuild mutation  | 133.3 | 133.3 |      183.3 |
+| Required upper bound            |    34 |    34 |         34 |
+
+The mutation failed the zoom assertion and the node-identity unit test. The branch also missed the new zoom limit. In a separate run it measured 50.1 ms. During a 48-event diagnostic on the same fixture, Chromium sampled about 2.1 seconds in React's synchronous render path and 85 ms in canvas `drawImage`. The desktop toolbar subscribes to the changing zoom, which rerenders its tool and menu components. The profiler measures the whole React tree, so it does not attribute the full 2.1 seconds to that toolbar.
+
+The dense browser test spies on the real shapes canvas. It observes both an integer blit and a scaled blit, checks the captured pan surface shrinks to zero after idle, and compares the final camera pixels with a fresh load. The zoom-spy assertion failed on the pre-review branch. At DPR 1.5 a unit test counts one capture across a sequence of fractional deltas and permits another after settling. Three fake-timer tests check that page hide, document hide and unmount each write the pending camera before its debounce expires.
+
+The workflow explicitly excludes `tools/perf` from CI (`.github/workflows/ci.yml:17`). Only the node-identity unit test directly guards against recreating retained nodes in CI. The stopwatch thresholds run separately on friday.
+
+After all other TASK-157 gates finished, a separate same-checkout branch/mutant pair isolated the dense gesture at host load 2.80. The branch measured **16.7 / 16.7 / 33.4 ms p90** for hand / wheel / zoom. The unconditional-rebuild mutant measured **66.7 / 50.0 / 83.3 ms**, failing all three 34 ms limits. This establishes a two-frame zoom on the isolated host. The loaded full-matrix miss above remains a limitation. Both runs used the same Chromium configuration and zero retries. Logs are `r1-isolated-branch.log` and `r1-isolated-mutant.log`.
+
+On the tested head `4558399`, the full check passed 1,777 tests in 195 files. Playwright passed 568 default, 36 shared and 4 offline cases, with explicit `--retries=0` on each suite. All three focused camera journeys passed. The SHA-tagged `r1-*.log` files are in `/tmp/blanco-task157-evidence/`.
