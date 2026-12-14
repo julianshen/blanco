@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSceneIndex } from "@blanco/konva";
 import { collectRuleSet, type Editor } from "@blanco/editor";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
-import { freePlace, placeClearChip, useClearChipPlacement } from "./floating-placement";
+import {
+  freePlace,
+  placeClearChip,
+  selectionLayerAbove,
+  useClearChipPlacement,
+} from "./floating-placement";
 
 afterEach(cleanup);
 
@@ -296,4 +301,20 @@ it("chooses the nearest horizontal opening beside overlapping full-height walls"
       { x: 140, y: 0, width: 60, height: 300 },
     ]),
   ).toEqual({ x: 208, y: 80 });
+});
+
+it.each([
+  ["5", 6],
+  ["99", 7],
+  ["auto", undefined],
+] as const)("B13: a board-level wall at %s sets the bounded fallback layer", (level, expected) => {
+  const board = document.createElement("main");
+  const child = document.createElement("aside");
+  const nested = document.createElement("div");
+  child.style.zIndex = level;
+  nested.style.zIndex = "99";
+  board.append(child);
+  child.append(nested);
+  expect(selectionLayerAbove(board, nested)).toBe(expected);
+  expect(selectionLayerAbove(board, child)).toBe(expected);
 });

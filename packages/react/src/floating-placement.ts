@@ -292,6 +292,16 @@ interface SelectionPlacement {
   zIndex: number | undefined;
 }
 
+/** Only the board child's stacking level competes with the selection bar. */
+export function selectionLayerAbove(board: HTMLElement, surface: HTMLElement): number | undefined {
+  let child = surface;
+  while (child.parentElement && child.parentElement !== board) child = child.parentElement;
+  if (child.parentElement !== board) return undefined;
+  const level = Number.parseInt(getComputedStyle(child).zIndex, 10);
+  // Keep the bar at or above its normal layer (4) but below menus (8) and dialogs.
+  return Number.isFinite(level) ? Math.min(7, Math.max(4, level + 1)) : undefined;
+}
+
 export function useSelectionPlacement(
   bar: RefObject<HTMLDivElement | null>,
   visible: boolean,
@@ -372,15 +382,9 @@ export function useSelectionPlacement(
               position.y + b.height <= wall.top
             )
               continue;
-            // The sheet is a board child. Account for the wall's enclosing stacking contexts too.
-            for (
-              let el: HTMLElement | null | undefined = surfaces[i];
-              el && el !== board;
-              el = el.parentElement
-            ) {
-              const level = Number(getComputedStyle(el).zIndex);
-              if (Number.isFinite(level)) zIndex = Math.max(zIndex ?? 0, level + 1);
-            }
+            const surface = surfaces[i];
+            const level = surface && selectionLayerAbove(board, surface);
+            if (level !== undefined) zIndex = Math.max(zIndex ?? level, level);
           }
         }
         const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : board;
