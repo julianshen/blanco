@@ -113,6 +113,9 @@ test.describe("phone", () => {
     }
     for (let i = 1; i < boxes.length; i++)
       expect(boxes[i]!.x - (boxes[i - 1]!.x + boxes[i - 1]!.width)).toBeGreaterThanOrEqual(4);
+    const label = await row.getByRole("status").boundingBox();
+    if (!label) throw new Error("Missing pen status");
+    expect(Math.abs(label.y - boxes[0]!.y)).toBeLessThan(1);
     await page.screenshot({ path: info.outputPath("phone-pen-row.png") });
   });
 });
