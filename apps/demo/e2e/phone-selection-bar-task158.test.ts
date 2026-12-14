@@ -117,7 +117,9 @@ test("B10 TASK-158: Link and Size on phone selection bar, Move to frame conditio
   });
   const shapeBox = await projectNode(page, frameAndShape);
   await page.touchscreen.tap(shapeBox.centerX, shapeBox.centerY);
-  await expect(bar.getByRole("button", { name: "Move to frame", exact: true })).toBeVisible();
+  const moveToFrame = bar.getByRole("button", { name: "Move to frame", exact: true });
+  await expect(moveToFrame).toBeVisible();
+  await expect(moveToFrame).toHaveAttribute("title", "Move to frame");
   await assertBarFitsAndTargets(page);
   await page.screenshot({ path: info.outputPath("phone-bar-shape.png"), animations: "disabled" });
 

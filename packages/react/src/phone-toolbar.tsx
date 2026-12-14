@@ -130,6 +130,7 @@ function PhoneActionButton({
   reason,
   visibleReason,
   variant,
+  title,
   children,
   ...props
 }: {
@@ -137,6 +138,7 @@ function PhoneActionButton({
   /** Show the reason as visible text inside the control, not only for assistive tech. [M3] */
   readonly visibleReason?: boolean | undefined;
   readonly variant?: "secondary" | "danger" | undefined;
+  readonly title?: string | undefined;
   readonly children: ReactNode;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
@@ -150,7 +152,7 @@ function PhoneActionButton({
         {...(variant ? { variant } : {})}
         type="button"
         disabled={reason !== undefined}
-        title={reason}
+        title={reason ?? title}
         aria-describedby={reason !== undefined ? reasonId : undefined}
       >
         {children}
@@ -1320,6 +1322,7 @@ function PhoneTools({
                 <PhoneActionButton
                   reason={writeReason}
                   aria-label="Move to frame"
+                  title="Move to frame"
                   onClick={() => {
                     phone.update({ menu: "frames" });
                   }}
