@@ -114,8 +114,8 @@ export const phoneCss = `
   box-sizing: border-box;
   block-size: ${String(size["dock.heightTouch"])}px;
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  gap: ${String(size.space["1"])}px;
+  padding: ${String(size.space["1"])}px;
   border-radius: var(--phone-radius);
 }
 /* Allocate space from each label's width before sharing the space left beside Fit. */

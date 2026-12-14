@@ -19,6 +19,11 @@ async function assertBarFitsAndTargets(page: Page): Promise<void> {
   expect(barBox!.x).toBeGreaterThanOrEqual(0);
   expect(barBox!.x + barBox!.width).toBeLessThanOrEqual(390);
 
+  const fit = page.getByRole("button", { name: "Fit", exact: true });
+  await expect(fit).toBeVisible();
+  const fitBox = await fit.boundingBox();
+  expect(fitBox).not.toBeNull();
+
   const buttons = await bar.getByRole("button").all();
   const boxes = [];
   for (const button of buttons) {
@@ -26,11 +31,15 @@ async function assertBarFitsAndTargets(page: Page): Promise<void> {
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(barBox!.x + barBox!.width);
+    const disjointFromFit =
+      box!.x + box!.width <= fitBox!.x - 1 || box!.x >= fitBox!.x + fitBox!.width;
+    expect(disjointFromFit).toBe(true);
     boxes.push(box!);
   }
   boxes.sort((a, b) => a.x - b.x);
   for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width + 1);
+    expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width + 4);
   }
 }
 
