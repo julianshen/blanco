@@ -39,8 +39,7 @@ export function createPanSurface(layer: Konva.Layer): {
         return false;
       }
       if (
-        !backing ||
-        backing.ratio !== ratio ||
+        backing?.ratio !== ratio ||
         (!zooming && scale !== 1) ||
         left > 0 ||
         top > 0 ||

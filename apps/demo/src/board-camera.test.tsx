@@ -205,7 +205,9 @@ it.each(["pagehide", "hidden", "unmount"])(
           <BoardCamera storageKey="pending" />
         </BoardProvider>,
       );
-      act(() => vi.advanceTimersByTime(32));
+      act(() => {
+        vi.advanceTimersByTime(32);
+      });
       const stage = mounted.container.querySelector("[data-blanco-stage]")!;
       act(() => {
         stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));

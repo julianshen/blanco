@@ -24,7 +24,7 @@ function surfaceFixture() {
   return {
     surface,
     capture,
-    pan(next: number) {
+    pan: (next: number) => {
       x = next;
       return surface.draw(200, false);
     },

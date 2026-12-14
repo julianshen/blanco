@@ -73,7 +73,8 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
   page,
 }) => {
   await page.addInitScript(() => {
-    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    const draw = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "drawImage")
+      ?.value as CanvasRenderingContext2D["drawImage"];
     CanvasRenderingContext2D.prototype.drawImage = function (
       ...args: [CanvasImageSource, ...number[]]
     ) {
