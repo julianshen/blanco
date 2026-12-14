@@ -748,7 +748,11 @@ function Canvas({
           phone={phoneLayout}
         />
       )}
-      {selectionBar && <SelectionBar />}
+      {selectionBar && (
+        <div data-blanco-selection-host="">
+          <SelectionBar />
+        </div>
+      )}
       <FollowingFrame />
       {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}
       {focus && fieldStyle && (
