@@ -356,6 +356,7 @@ function BoardSelectionBar(): ReactNode {
     flipped,
   };
   const style: CSSProperties = {
+    zIndex: placement?.zIndex,
     left: resolved.left,
     top: resolved.top,
     transform: "translateX(-50%)",

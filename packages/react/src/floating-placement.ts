@@ -11,6 +11,7 @@ const groups = [
   ".blanco-header-actions",
   "[data-blanco-header-tools]",
   ".blanco-dock",
+  ".blanco-pen-panel",
   ".blanco-history-tools",
   ".blanco-zoom-tools,.blanco-minimap",
   ".blanco-desktop-inspector",
@@ -288,6 +289,7 @@ interface SelectionPlacement {
   top: number;
   flipped: boolean;
   sheet: boolean;
+  zIndex?: number;
 }
 
 export function useSelectionPlacement(
@@ -355,19 +357,46 @@ export function useSelectionPlacement(
                 ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap",
               ),
             );
-        const position = clear ?? freePlace(v, preferred, controls, true) ?? preferred;
+        const position =
+          clear ??
+          freePlace(v, preferred, surfaceBounds) ??
+          freePlace(v, preferred, controls, true) ??
+          preferred;
+        let zIndex: number | undefined;
+        if (!clear) {
+          for (const [i, wall] of surfaceBounds.entries()) {
+            if (
+              position.x >= wall.right ||
+              position.x + b.width <= wall.left ||
+              position.y >= wall.bottom ||
+              position.y + b.height <= wall.top
+            )
+              continue;
+            // The sheet is a board child. Account for the wall's enclosing stacking contexts too.
+            for (
+              let el: HTMLElement | null | undefined = surfaces[i];
+              el && el !== board;
+              el = el.parentElement
+            ) {
+              const level = Number(getComputedStyle(el).zIndex);
+              if (Number.isFinite(level)) zIndex = Math.max(zIndex ?? 0, level + 1);
+            }
+          }
+        }
         const origin = board.getBoundingClientRect();
         const next = {
           left: position.x - origin.x + b.width / 2 - board.clientLeft + board.scrollLeft,
           top: position.y - origin.y - board.clientTop + board.scrollTop,
           flipped: result ? result.y >= a.y + a.height : true,
           sheet: !result,
+          zIndex,
         };
         setPlacement((old) =>
           old?.left === next.left &&
           old.top === next.top &&
           old.flipped === next.flipped &&
-          old.sheet === next.sheet
+          old.sheet === next.sheet &&
+          old.zIndex === next.zIndex
             ? old
             : next,
         );

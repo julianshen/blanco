@@ -271,3 +271,19 @@ test("B13: resizing across a placement flip preserves the focused control and op
   await expect(top).toBeVisible();
   await expect.poll(() => focusedItem.evaluate((el) => el === document.activeElement)).toBe(true);
 });
+
+test("B13: a host occupied panel leaves the fallback sheet clickable", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await place(page, 410, 550, "Selected");
+  await bar(page).evaluate((el) => {
+    const panel = document.createElement("aside");
+    panel.dataset.blancoOccupied = "";
+    panel.style.cssText = "position:absolute;inset:0;z-index:12";
+    el.closest("[data-blanco-board]")!.append(panel);
+  });
+  await expect(bar(page)).toHaveRole("dialog");
+  await clear(page);
+  await bar(page).getByRole("button", { name: "Selection actions" }).click();
+  await expect(page.getByRole("dialog", { name: "Selection actions" })).toBeVisible();
+});
