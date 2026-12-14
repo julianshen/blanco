@@ -256,7 +256,6 @@ test("B13: resizing across a placement flip preserves the focused control and op
   const align = bar(page).getByRole("button", { name: "Align", exact: true });
   await align.focus();
   const original = await align.elementHandle();
-  if (!original) throw Error("Missing Align button");
   await page.setViewportSize({ width: 1200, height: 800 });
   await expect(bar(page)).toHaveRole("dialog");
   await expect.poll(() => original.evaluate((el) => el === document.activeElement)).toBe(true);
@@ -264,7 +263,6 @@ test("B13: resizing across a placement flip preserves the focused control and op
   const top = page.getByRole("menuitem", { name: "Top", exact: true });
   await top.focus();
   const focusedItem = await top.elementHandle();
-  if (!focusedItem) throw Error("Missing Top menu item");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(bar(page)).toHaveRole("toolbar");
   await expect(align).toHaveAttribute("aria-expanded", "true");
