@@ -34,10 +34,11 @@
   5. `P0` plain HTTP (`crypto.randomUUID` removed via `addInitScript`): `Blank board` creates a board with `Saved locally` and `0` alerts.
 - **On base `9253867` (`friday`, `--retries=0`, `/tmp/t160-logs/base.log`):** `B21`, `B16` dismiss, and `P0` failed (`3 failed`).
 - **E2E Mutation Tests on `friday` (`--retries=0`):**
-  1. Remove `minWidth`/`minHeight` from `export-dialog.tsx` (`/tmp/t160-logs/mut1.log`): `1 failed` (`small-fixes-task160.test.ts:27`).
-  2. Remove `event.stopImmediatePropagation()` from `board.tsx` (`/tmp/t160-logs/mut2.log`): `1 failed` (`small-fixes-task160.test.ts:57`).
-  3. Guard always swallows (`if (!dismissingPenPopover) return;` removed, `/tmp/t160-logs/mut_swallow.log`): `1 failed` on `deliberate tap with Pen popover closed draws a dot` (`small-fixes-task160.test.ts:156`).
-  4. Restore `crypto.randomUUID()` in `apps/demo/src/index.tsx` (`/tmp/t160-logs/mut3.log`): `1 failed` (`small-fixes-task160.test.ts:80`).
+  1. Remove `minWidth`/`minHeight` from `export-dialog.tsx`: `0222033` (`/tmp/t160-logs/mut1_0222033.log`): `1 failed` (`small-fixes-task160.test.ts:43`); round 1 `bcc68ae` (`/tmp/t160-logs/mut1.log`): `1 failed` (`small-fixes-task160.test.ts:27`).
+  2. Remove `event.stopImmediatePropagation()` from `board.tsx`: `0222033` (`/tmp/t160-logs/mut2_0222033.log`): `1 failed` (`small-fixes-task160.test.ts:132`); round 1 `bcc68ae` (`/tmp/t160-logs/mut2.log`): `1 failed` (`small-fixes-task160.test.ts:57`).
+  3. Guard always swallows (`if (!dismissingPenPopover) return;` removed, `0222033`, `/tmp/t160-logs/mut_swallow.log`): `1 failed` on `deliberate tap with Pen popover closed draws a dot` (`small-fixes-task160.test.ts:156`).
+  4. Remove `!phoneLayout` gate from `board.tsx` (`0222033`, `/tmp/t160-logs/mut_phone_gate_0222033.log`): `1 passed (5.0s)` on `At 390x844 opening Pen style...` (because `.blanco-dock .blanco-pen-panel` does not match `.blanco-phone-bar .blanco-pen-panel`).
+  5. Restore `crypto.randomUUID()` in `apps/demo/src/index.tsx` (round 1 `bcc68ae`, `/tmp/t160-logs/mut3.log`): `1 failed` (`small-fixes-task160.test.ts:80`).
 
 ### Full Gate on `friday` (`0222033`, merged with `origin/main` `bd72db5`, in `~/prj/t160a`, cleaned up afterward)
 
