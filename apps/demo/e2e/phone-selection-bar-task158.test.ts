@@ -115,19 +115,18 @@ test("B10 TASK-158: Link and Size on phone selection bar, Move to frame conditio
   // 5. Select a line/connector -> bar fits 390px
   const edgeId = await page.evaluate(() => {
     const hook = window.__blancoTest!;
-    hook.execute("core.connect", {
+    hook.execute("core.edge.connect", {
       a: { kind: "point", x: 100, y: 260 },
       b: { kind: "point", x: 260, y: 260 },
       type: "core.connector",
     });
     return hook.snapshot().edges[0]?.id;
   });
-  if (edgeId) {
-    await page.evaluate(
-      (id) => window.__blancoTest?.execute("core.select.set", { ids: [id] }),
-      edgeId,
-    );
-    await assertBarFitsAndTargets(page);
-    await page.screenshot({ path: info.outputPath("phone-bar-line.png"), animations: "disabled" });
-  }
+  expect(edgeId).toBeTruthy();
+  await page.evaluate(
+    (id) => window.__blancoTest?.execute("core.select.set", { ids: [id] }),
+    edgeId!,
+  );
+  await assertBarFitsAndTargets(page);
+  await page.screenshot({ path: info.outputPath("phone-bar-line.png"), animations: "disabled" });
 });
