@@ -186,3 +186,44 @@ describe("P11: BoardCamera does not save K7 fallback camera", () => {
     }
   });
 });
+
+it.each(["pagehide", "hidden", "unmount"])(
+  "B01: %s flushes the latest camera before the debounce expires",
+  (reason) => {
+    vi.useFakeTimers();
+    let captured: ReturnType<typeof useEditor> | undefined;
+    function Probe() {
+      captured = useEditor();
+      captured.setViewport({ width: 390, height: 844 });
+      return null;
+    }
+    try {
+      const mounted = render(
+        <BoardProvider session={createStubSession()} plugins={[]}>
+          <Probe />
+          <div data-blanco-stage="" />
+          <BoardCamera storageKey="pending" />
+        </BoardProvider>,
+      );
+      act(() => vi.advanceTimersByTime(32));
+      const stage = mounted.container.querySelector("[data-blanco-stage]")!;
+      act(() => {
+        stage.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        captured!.execute("core.view.zoom", { factor: 1.25, at: { x: 195, y: 422 } }, "toolbar");
+        vi.advanceTimersByTime(50);
+      });
+      const key = "blanco.camera.pending";
+      const expected = JSON.stringify(captured!.view().camera);
+      expect(localStorage.getItem(key)).toBeNull();
+      if (reason === "pagehide") window.dispatchEvent(new Event("pagehide"));
+      else if (reason === "hidden") {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        document.dispatchEvent(new Event("visibilitychange"));
+      } else mounted.unmount();
+      expect(localStorage.getItem(key)).toBe(expected);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  },
+);
