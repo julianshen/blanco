@@ -312,7 +312,7 @@ export const chromeCss = `
 }
 [data-blanco-board] .blanco-pen-chip {
   flex-direction: column;
-  gap: 2px;
+  gap: ${String(size["objectLink.handleGap"])}px;
   padding-inline: ${String(size.space["1"])}px;
 }
 .blanco-pen-chip-sample { display: block; flex: none; }
