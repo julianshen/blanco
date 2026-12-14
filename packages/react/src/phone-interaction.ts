@@ -148,7 +148,9 @@ export function createPhoneInteraction(
     readonly style: PenStyle;
   } | null = null;
   const transform = createSelectTransformTool({ id: PHONE_TOOL, metrics: handleMetrics });
-  let resize: { context: ToolContext; offset: Point } | undefined;
+  let resize:
+    | { context: ToolContext; offset: Point; start: Point; moved: boolean; target: Id | undefined }
+    | undefined;
   const resizePointer = (pointer: ToolPointer, offset: Point): ToolPointer => ({
     ...pointer,
     world: { x: pointer.world.x + offset.x, y: pointer.world.y + offset.y },
@@ -554,6 +556,9 @@ export function createPhoneInteraction(
               lastTap = undefined;
               resize = {
                 context,
+                start: screen,
+                moved: false,
+                target,
                 offset: {
                   x: corner.world.x - pointer.world.x,
                   y: corner.world.y - pointer.world.y,
@@ -636,17 +641,34 @@ export function createPhoneInteraction(
           }
         },
         onPointerMove(context, pointer) {
-          if (resize) transform.onPointerMove(context, resizePointer(pointer, resize.offset));
-          else if (state.mode === "pen") inkPoint(context, pointer.world);
+          if (resize) {
+            const screen = worldToScreen(context.view.camera, pointer.world);
+            if (
+              Math.hypot(screen.x - resize.start.x, screen.y - resize.start.y) >=
+              size["hitTolerance.touch"]
+            )
+              resize.moved = true;
+            if (resize.moved)
+              transform.onPointerMove(context, resizePointer(pointer, resize.offset));
+          } else if (state.mode === "pen") inkPoint(context, pointer.world);
           else if (state.mode === "connect" && gesture && !gesture.pan)
             previewDestination(context, pointer);
           else if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
         },
         onPointerUp(context, pointer: ToolPointer) {
           if (resize) {
-            const { offset } = resize;
+            const { offset, start, moved, target } = resize;
             resize = undefined;
-            transform.onPointerUp(context, resizePointer(pointer, offset));
+            const screen = worldToScreen(context.view.camera, pointer.world);
+            if (
+              moved ||
+              Math.hypot(screen.x - start.x, screen.y - start.y) >= size["hitTolerance.touch"]
+            )
+              transform.onPointerUp(context, resizePointer(pointer, offset));
+            else {
+              transform.cancel(context);
+              if (target) tap(target, pointer.world);
+            }
             return;
           }
           const active = gesture;
