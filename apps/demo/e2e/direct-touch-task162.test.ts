@@ -181,11 +181,27 @@ test("B09 Q-02: phone quick-add dots are visible and inside the viewport", async
   }
 });
 
-test("B09: double-tap inside a selected sticky corner opens its canvas editor", async ({ page }) => {
+test("B09: double-tap inside a selected sticky corner opens its canvas editor", async ({
+  page,
+}) => {
   const id = await object(page);
   const b = await projectNode(page, id);
   await page.touchscreen.tap(b.centerX, b.centerY);
   await expect(page.locator("[data-blanco-phone-handle]")).toHaveCount(4);
   for (let i = 0; i < 2; i++) await page.touchscreen.tap(b.x + 10, b.y + 10);
   await expect(page.getByRole("textbox", { name: "Edit text", exact: true })).toBeFocused();
+});
+
+test("B09 hard rule 7: keyboard placement on phone opens one sticky editor", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).tap();
+  await page.getByRole("button", { name: "Sticky", exact: true }).tap();
+  await page.locator("[data-blanco-stage]").press("Enter");
+  const editor = page.locator(
+    'textarea[aria-label="Edit text"],textarea[data-blanco-inspector-field="text:body"]',
+  );
+  await expect(editor).toHaveCount(1);
+  await expect(
+    page.getByRole("dialog").getByRole("textbox", { name: "body", exact: true }),
+  ).toBeFocused();
 });

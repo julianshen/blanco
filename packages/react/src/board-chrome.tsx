@@ -1052,6 +1052,7 @@ export function BoardRoot({
                 false,
                 "keyboard",
                 "local",
+                phoneLayout ? "sheet" : "canvas",
               );
               if (created.ok && created.value.affected[0]) {
                 if (phoneLayout) {

@@ -13,6 +13,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("hard rule 7: phone Enter placement leaves text focus exclusively to the sheet", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const { session } = createFakeSession();
+  let editor!: Editor;
+  function Capture() {
+    editor = useBoardContext().editor;
+    return <div tabIndex={0} aria-label="Placement target" />;
+  }
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Header />
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  const execute = vi.spyOn(editor, "execute");
+  fireEvent.click(screen.getByRole("button", { name: "Sticky" }));
+  fireEvent.keyDown(screen.getByLabelText("Placement target"), { key: "Enter" });
+  expect(screen.getByRole("dialog").getAttribute("data-height")).toBe("full");
+  expect(execute.mock.calls.map(([id]) => id)).toContain("core.node.create");
+  expect(execute.mock.calls.map(([id]) => id)).not.toContain("blanco.react.editText");
+});
+
 it("C-04: phone Undo and Redo announce skipped fields from More", async () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
