@@ -276,7 +276,7 @@ test("B13: a host occupied panel leaves the fallback sheet clickable", async ({ 
   await place(page, 410, 550, "Selected");
   await bar(page).evaluate((el) => {
     const panel = document.createElement("aside");
-    panel.dataset.blancoOccupied = "";
+    panel.setAttribute("data-blanco-occupied", "");
     panel.style.cssText = "position:absolute;inset:0;z-index:12";
     el.closest("[data-blanco-board]")!.append(panel);
   });

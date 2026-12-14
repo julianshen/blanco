@@ -289,7 +289,7 @@ interface SelectionPlacement {
   top: number;
   flipped: boolean;
   sheet: boolean;
-  zIndex?: number;
+  zIndex: number | undefined;
 }
 
 export function useSelectionPlacement(
