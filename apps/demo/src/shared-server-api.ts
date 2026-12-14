@@ -1,6 +1,7 @@
 import { createIndexedDbPendingStore } from "@blanco/local";
 import { makeImagePreview } from "./image-preview";
 import {
+  newId,
   PROBLEM_CODES,
   type Checkpoint,
   type HttpBodies,
@@ -344,7 +345,7 @@ export async function openSharedBoard(
         { signal: historySignal },
       ),
     fetchState: (url, stateSignal) => api.authorized<Checkpoint>(url, { signal: stateSignal }),
-    newId: () => crypto.randomUUID(),
+    newId: () => newId(),
     clock: {
       now: () => Date.now(),
       schedule(delay, run) {

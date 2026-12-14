@@ -230,8 +230,8 @@ export function StartPage(props: StartPageProps): ReactNode {
       .then((result) => {
         if (!result.ok) setProblem(result.problem.message);
       })
-      .catch((error: unknown) => {
-        setProblem(error instanceof Error ? error.message : "Could not open this board");
+      .catch(() => {
+        setProblem("Could not open this board.");
       })
       .finally(() => {
         setBusy(false);

@@ -31,7 +31,7 @@ export interface BoardProviderProps {
    */
   readonly session: Session;
   readonly plugins: readonly Plugin[];
-  /** Globally unique ids for new objects. Defaults to `crypto.randomUUID()`. [draft] */
+  /** Globally unique ids for new objects. Defaults to `newId()` (`crypto.randomUUID()` with `getRandomValues` fallback). [draft] */
   readonly newId?: () => Id;
   /** BCP 47 tag. */
   readonly locale?: string;

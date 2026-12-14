@@ -2,6 +2,7 @@ import { Input } from "@blanco/react";
 import {
   canonicalDigestSync,
   canonicalJson,
+  newId,
   type Checkpoint,
   type HttpBodies,
   type Id,
@@ -255,8 +256,7 @@ export function VersionsPanel({
   function create(): void {
     const trimmed = name.trim();
     if (!trimmed || !canCreate || !canCapture) return;
-    const key =
-      createRetry.current?.name === trimmed ? createRetry.current.key : crypto.randomUUID();
+    const key = createRetry.current?.name === trimmed ? createRetry.current.key : newId();
     createRetry.current = { name: trimmed, key };
     run(async () => {
       const body = { name: trimmed } satisfies HttpBodies["createVersionRequest"];
@@ -329,7 +329,7 @@ export function VersionsPanel({
         version: selected,
         plan: {
           baseline: { expectedEpoch, expectedSeq },
-          key: crypto.randomUUID(),
+          key: newId(),
           ...sceneChanges(snapshot.scene, targetScene),
         },
       });

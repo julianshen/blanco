@@ -9,7 +9,7 @@ import {
   type DemoIdentity,
   type SharedRoute,
 } from "./shared-server-api";
-import type { HttpBodies } from "@blanco/model";
+import { newId, type HttpBodies } from "@blanco/model";
 import { useEffect, useRef, useState } from "react";
 
 export function IdentityChooser({
@@ -82,7 +82,7 @@ export function InviteJoin({
     setBusy(true);
     setError("");
     if (redemption.current?.identity !== actor)
-      redemption.current = { identity: actor, key: crypto.randomUUID() };
+      redemption.current = { identity: actor, key: newId() };
     const api = sharedApi(route.origin, actor, controller.signal);
     const auth = await api.signIn();
     const joined = auth.ok
