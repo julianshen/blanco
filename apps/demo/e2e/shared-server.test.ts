@@ -553,6 +553,27 @@ test("R-25 C-04 T-03 T-06 TR-46 T4: shared Undo survives reload and tabs and ski
     });
     await undo(phone).tap();
     await expect(redo(ian)).toBeEnabled();
+    const selectionBar = ian.locator("[data-blanco-selection-bar]");
+    await expect(selectionBar).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          const [bar, toggle] = await Promise.all([
+            selectionBar.boundingBox(),
+            diagram(ian).boundingBox(),
+          ]);
+          return (
+            !!bar &&
+            !!toggle &&
+            (bar.x + bar.width <= toggle.x ||
+              toggle.x + toggle.width <= bar.x ||
+              bar.y + bar.height <= toggle.y ||
+              toggle.y + toggle.height <= bar.y)
+          );
+        },
+        { message: "The selection bar clears Show diagram after remote Undo" },
+      )
+      .toBe(true);
     await diagram(ian).click();
     await expect(ian.getByRole("region", { name: "In Progress" }).locator(card(ian))).toBeVisible();
 

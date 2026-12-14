@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSceneIndex } from "@blanco/konva";
 import { collectRuleSet, type Editor } from "@blanco/editor";
 import { createFakeSession, makeNode, makeScene } from "./test-fake-session";
-import { placeClearChip, useClearChipPlacement } from "./floating-placement";
+import {
+  freePlace,
+  placeClearChip,
+  selectionLayerAbove,
+  useClearChipPlacement,
+} from "./floating-placement";
 
 afterEach(cleanup);
 
@@ -258,4 +263,58 @@ describe("TASK-139 fix5 (1 & 2): match-adjacent candidates and persistent scene 
       vi.useRealTimers();
     }
   });
+});
+
+it("B13: a sheet chooses the smaller intersection when every position touches a control", () => {
+  const viewport = { x: 0, y: 0, width: 400, height: 200 };
+  const preferred = { x: 132, y: 75, width: 160, height: 50 };
+  const fullHeight = { y: 0, height: 200 };
+  const controls = [
+    { ...fullHeight, x: 0, width: 202 },
+    { ...fullHeight, x: 274, width: 126 },
+  ];
+  expect(freePlace(viewport, preferred, controls)).toBeUndefined();
+  const best = freePlace(viewport, preferred, controls, true);
+  expect(best).toBeDefined();
+  // The bar spans the entire free strip (202..274) and shares the minimum remaining width with controls.
+  expect(best!.x).toBe(preferred.x);
+  expect(best!.x).toBeLessThanOrEqual(202);
+  expect(best!.x + preferred.width).toBeGreaterThanOrEqual(274);
+  expect(best!.y).toBe(preferred.y);
+});
+
+it("merges overlapping horizontal walls and chooses the nearest clear vertical interval", () => {
+  const viewport = { x: 0, y: 0, width: 400, height: 300 };
+  const preferred = { x: 160, y: 120, width: 80, height: 40 };
+  const walls = [
+    { x: 0, y: 50, width: 400, height: 60 },
+    { x: 0, y: 100, width: 400, height: 50 },
+  ];
+  for (const order of [walls, [...walls].reverse()]) {
+    expect(freePlace(viewport, preferred, order)).toEqual({ x: 160, y: 158 });
+  }
+});
+it("chooses the nearest horizontal opening beside overlapping full-height walls", () => {
+  expect(
+    freePlace({ x: 0, y: 0, width: 400, height: 300 }, { x: 165, y: 80, width: 80, height: 40 }, [
+      { x: 60, y: 0, width: 100, height: 300 },
+      { x: 140, y: 0, width: 60, height: 300 },
+    ]),
+  ).toEqual({ x: 208, y: 80 });
+});
+
+it.each([
+  ["5", 6],
+  ["99", 7],
+  ["auto", undefined],
+] as const)("B13: a board-level wall at %s sets the bounded fallback layer", (level, expected) => {
+  const board = document.createElement("main");
+  const child = document.createElement("aside");
+  const nested = document.createElement("div");
+  child.style.zIndex = level;
+  nested.style.zIndex = "99";
+  board.append(child);
+  child.append(nested);
+  expect(selectionLayerAbove(board, nested)).toBe(expected);
+  expect(selectionLayerAbove(board, child)).toBe(expected);
 });

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { ToolPointer } from "@blanco/editor";
+import type { Editor, ToolPointer } from "@blanco/editor";
 import type { Settlement } from "@blanco/session";
 import { Board } from "./board";
 import { BoardProvider, useBoardContext } from "./board-provider";
@@ -396,4 +396,59 @@ it("RV43-06: Arrange explains unavailable writes and updates them when locks cha
     expect(button.title).toBe("");
     expect(button.hasAttribute("aria-describedby")).toBe(false);
   }
+});
+
+it("B10 TASK-158: Link and Size are on the phone selection bar and Move to frame hides without frames", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const fake = createFakeSession({
+    scene: makeScene([
+      {
+        id: "sticky",
+        type: "core.sticky",
+        v: 1,
+        parentId: null,
+        order: "a",
+        pose: { x: 10, y: 20, w: 160, h: 160, r: 0 },
+        props: {},
+        texts: { body: "Note" },
+        assetIds: [],
+      },
+    ]),
+  });
+  let editor!: Editor;
+  function Probe() {
+    editor = useBoardContext().editor;
+    return null;
+  }
+  render(
+    <BoardProvider session={fake.session} plugins={[]}>
+      <Probe />
+      <Board.Toolbar />
+    </BoardProvider>,
+  );
+  await act(async () => {
+    editor.execute("core.select.set", { ids: ["sticky"] }, "host");
+    await Promise.resolve();
+  });
+
+  const bar = screen.getByRole("toolbar", { name: "Object actions" });
+  expect(within(bar).getByRole("button", { name: "Size" })).toBeTruthy();
+  expect(within(bar).getByRole("button", { name: "Link" })).toBeTruthy();
+  expect(within(bar).queryByRole("button", { name: "Move to frame" })).toBeNull();
+
+  // Size opens Position and size directly
+  fireEvent.click(within(bar).getByRole("button", { name: "Size" }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Position and size" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  // Actions sheet still keeps Link… and Position and size
+  fireEvent.click(within(bar).getByRole("button", { name: "More selection actions" }));
+  expect(screen.getByRole("button", { name: "Link…" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Position and size…" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Move to frame" })).toBeNull();
 });

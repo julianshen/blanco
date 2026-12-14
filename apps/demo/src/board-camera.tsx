@@ -34,16 +34,30 @@ export function BoardCamera({
     let userInteracted = false;
     let fallbackCamera = "";
     let previous = "";
+    let pending = "";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function flush(): void {
+      clearTimeout(timer);
+      if (!pending) return;
+      const value = pending;
+      pending = "";
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        /* Session-only camera. */
+      }
+    }
+    function onVisibilityChange(): void {
+      if (document.visibilityState === "hidden") flush();
+    }
     function save(): void {
       if (!userSet) return;
       const next = JSON.stringify(editor.view().camera);
       if (next === previous) return;
       previous = next;
-      try {
-        localStorage.setItem(key, next);
-      } catch {
-        /* Session-only camera. */
-      }
+      pending = next;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 150);
     }
     function initialize(): void {
       if (initialized || !editor.viewport() || (shared && !editor.session.snapshot().epoch)) return;
@@ -84,6 +98,8 @@ export function BoardCamera({
     board?.addEventListener("pointerdown", markUserInteracted, true);
     board?.addEventListener("touchstart", markUserInteracted, { capture: true, passive: true });
     board?.addEventListener("keydown", markUserInteracted, true);
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     const frame = requestAnimationFrame(initialize);
     const stopScene = editor.session.subscribe(initialize);
     const stopAvailability = editor.subscribeAvailability(initialize);
@@ -102,6 +118,9 @@ export function BoardCamera({
       save();
     });
     return () => {
+      flush();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       cancelAnimationFrame(frame);
       stopView();
       stopScene();

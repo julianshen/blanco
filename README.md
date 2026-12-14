@@ -14,6 +14,16 @@ An embeddable infinite canvas with cross-device collaboration and domain plugins
 | Rules for coding agents                     | `CLAUDE.md`            |
 | What is missing from the handoff            | `contracts/README.md`  |
 
+## Embedding Board.Canvas
+
+Mark each host control or panel that floats over a board with `data-blanco-occupied`.
+Apply the attribute to the visible element whose bounds the canvas should reserve, such
+as a diagram toggle, and render it inside the corresponding board root. The SDK uses
+those bounds when fitting the camera and placing floating controls. Use
+`data-blanco-occupied="panel"` for a host panel that participates in panel visibility.
+Keep ordinary overlays below the menu layer and the canvas in the board's stacking
+context so the selection bar can clear them when space is tight.
+
 ## Develop
 
 ```sh

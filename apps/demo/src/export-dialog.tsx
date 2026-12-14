@@ -165,6 +165,7 @@ function Segments<T extends string>({
             variant="ghost"
             disabled={disabled.includes(option)}
             aria-pressed={option === value}
+            style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
             onClick={() => {
               change(option);
             }}
@@ -499,6 +500,7 @@ export function ExportDialog({
               <Button
                 key={n.id}
                 aria-pressed={n.id === frame}
+                style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
                 onClick={() => {
                   setSection(n.id);
                 }}

@@ -25,6 +25,7 @@ import {
 } from "@blanco/geometry";
 import { nodeTransform } from "./phone-geometry";
 import {
+  newId,
   UNTITLED_SECTION,
   type Cleanup,
   type Id,
@@ -98,7 +99,7 @@ interface BoardContextValue {
 const BoardContext = createContext<BoardContextValue | null>(null);
 
 function defaultNewId(): Id {
-  return crypto.randomUUID();
+  return newId();
 }
 
 function effectiveRole(sessionRole: Role, narrowedRole: Role | undefined): Role {

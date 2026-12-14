@@ -11,6 +11,7 @@ const groups = [
   ".blanco-header-actions",
   "[data-blanco-header-tools]",
   ".blanco-dock",
+  ".blanco-pen-panel",
   ".blanco-history-tools",
   ".blanco-zoom-tools,.blanco-minimap",
   ".blanco-desktop-inspector",
@@ -57,6 +58,7 @@ export function freePlace(
   bounds: Area,
   object: Area,
   occupied: readonly Area[],
+  allowOverlap = false,
 ): { readonly x: number; readonly y: number } | undefined {
   const maxX = bounds.x + bounds.width - object.width - inset;
   const maxY = bounds.y + bounds.height - object.height - inset;
@@ -65,28 +67,64 @@ export function freePlace(
     object.x,
     ...occupied.flatMap((p) => [p.x - object.width - gap, p.x + p.width + gap]),
   ]);
+  let best: { readonly x: number; readonly y: number } | undefined;
+  let distance = Infinity;
+  const minY = bounds.y + inset;
+  const sorted = [...occupied].sort((a, b) => a.y - b.y);
+  // The nearest clear position is either the preferred point or flush with an obstacle.
+  // Sweep free vertical intervals at each candidate x, instead of testing every x/y
+  // pair against every nearby object on a crowded canvas.
+  if (!allowOverlap) {
+    for (const left of xs) {
+      const x = Math.max(bounds.x + inset, Math.min(maxX, left));
+      if (Math.abs(x - object.x) >= distance) continue;
+      const consider = (lo: number, hi: number): void => {
+        if (hi < lo) return;
+        const y = Math.max(lo, Math.min(object.y, hi));
+        const score = Math.hypot(x - object.x, y - object.y);
+        if (score < distance) {
+          distance = score;
+          best = { x, y };
+        }
+      };
+      let lo = minY;
+      for (const wall of sorted) {
+        if (x + object.width + gap <= wall.x || x >= wall.x + wall.width + gap) continue;
+        consider(lo, Math.min(maxY, wall.y - gap - object.height));
+        lo = Math.max(lo, wall.y + wall.height + gap);
+        if (lo > maxY) break;
+      }
+      consider(lo, maxY);
+    }
+    return best;
+  }
+
+  // Only the fixed controls remain when no fully clear position exists.
   const ys = new Set([
     object.y,
     ...occupied.flatMap((p) => [p.y - object.height - gap, p.y + p.height + gap]),
   ]);
-  let best: { readonly x: number; readonly y: number } | undefined;
-  let distance = Infinity;
+  let leastOverlap = Infinity;
   for (const left of xs) {
     const x = Math.max(bounds.x + inset, Math.min(maxX, left));
     for (const top of ys) {
-      const y = Math.max(bounds.y + inset, Math.min(maxY, top));
+      const y = Math.max(minY, Math.min(maxY, top));
       const score = Math.hypot(x - object.x, y - object.y);
-      if (
-        score >= distance ||
-        occupied.some(
-          (p) =>
-            x + object.width + gap > p.x &&
-            x < p.x + p.width + gap &&
-            y + object.height + gap > p.y &&
-            y < p.y + p.height + gap,
-        )
-      )
-        continue;
+      const overlap = occupied.reduce(
+        (total, wall) =>
+          total +
+          Math.max(
+            0,
+            Math.min(x + object.width, wall.x + wall.width + gap) - Math.max(x, wall.x - gap),
+          ) *
+            Math.max(
+              0,
+              Math.min(y + object.height, wall.y + wall.height + gap) - Math.max(y, wall.y - gap),
+            ),
+        0,
+      );
+      if (overlap > leastOverlap || (overlap === leastOverlap && score >= distance)) continue;
+      leastOverlap = overlap;
       distance = score;
       best = { x, y };
     }
@@ -246,18 +284,31 @@ export function observePlacement(
   };
 }
 
+interface SelectionPlacement {
+  left: number;
+  top: number;
+  flipped: boolean;
+  sheet: boolean;
+  zIndex: number | undefined;
+}
+
+/** Only the board child's stacking level competes with the selection bar. */
+export function selectionLayerAbove(board: HTMLElement, surface: HTMLElement): number | undefined {
+  let child = surface;
+  while (child.parentElement && child.parentElement !== board) child = child.parentElement;
+  if (child.parentElement !== board) return undefined;
+  const level = Number.parseInt(getComputedStyle(child).zIndex, 10);
+  // Keep the bar at or above its normal layer (4) but below menus (8) and dialogs.
+  return Number.isFinite(level) ? Math.min(7, Math.max(4, level + 1)) : undefined;
+}
+
 export function useSelectionPlacement(
   bar: RefObject<HTMLDivElement | null>,
   visible: boolean,
   anchor: Area | null,
   obstacles: readonly Area[],
-): { left: number; top: number; flipped: boolean; sheet: boolean } | undefined {
-  const [placement, setPlacement] = useState<{
-    left: number;
-    top: number;
-    flipped: boolean;
-    sheet: boolean;
-  }>();
+): SelectionPlacement | undefined {
+  const [placement, setPlacement] = useState<SelectionPlacement>();
   useLayoutEffect(() => {
     const element = bar.current,
       board = element?.closest<HTMLElement>("[data-blanco-board]");
@@ -278,12 +329,11 @@ export function useSelectionPlacement(
         const top = Math.min(object.y, ...targets.map((r) => r.top + gap));
         const bottom = Math.max(object.y + object.height, ...targets.map((r) => r.bottom - gap));
         const a = { ...object, y: top, height: bottom - top };
-        const walls = [
-          ...floatingElements(board, element)
-            .filter((i) => !i.matches(".blanco-positioned-menu"))
-            .map((i) => i.getBoundingClientRect()),
-          ...obstacles.map((o) => translate(o, v.x, v.y)),
-        ];
+        const surfaces = floatingElements(board, element).filter(
+          (i) => !i.matches(".blanco-positioned-menu"),
+        );
+        const surfaceBounds = surfaces.map((el) => el.getBoundingClientRect());
+        const walls = [...surfaceBounds, ...obstacles.map((o) => translate(o, v.x, v.y))];
         // Prefer the workspace above the bottom controls. A few pixels of clearance can keep
         // the bar above a low selection instead of flipping beside it at dock height.
         const dockTop = Math.min(
@@ -301,17 +351,57 @@ export function useSelectionPlacement(
         const result =
           anchoredPlace(workspace, a, b.width, b.height, walls, orders.top) ??
           anchoredPlace(v, a, b.width, b.height, walls, orders.top);
+        // All four anchored positions can be blocked while there is still room for a sheet.
+        // Keep its preferred bottom-centre position only when the controls leave it clear.
+        const preferred = {
+          x: v.x + (v.width - b.width) / 2,
+          y: v.bottom - b.height - inset,
+          width: b.width,
+          height: b.height,
+        };
+        const clear = result ?? freePlace(v, preferred, [...walls, a]);
+        const controls = clear
+          ? []
+          : surfaceBounds.filter((_, i) =>
+              surfaces[i]?.matches(
+                ".blanco-dock,.blanco-history-tools,.blanco-zoom-tools,.blanco-minimap",
+              ),
+            );
+        const position =
+          clear ??
+          freePlace(v, preferred, surfaceBounds) ??
+          freePlace(v, preferred, controls, true) ??
+          preferred;
+        let zIndex: number | undefined;
+        if (!clear) {
+          for (const [i, wall] of surfaceBounds.entries()) {
+            if (
+              position.x >= wall.right ||
+              position.x + b.width <= wall.left ||
+              position.y >= wall.bottom ||
+              position.y + b.height <= wall.top
+            )
+              continue;
+            const surface = surfaces[i];
+            const level = surface && selectionLayerAbove(board, surface);
+            if (level !== undefined) zIndex = Math.max(zIndex ?? level, level);
+          }
+        }
+        const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : board;
+        const origin = parent.getBoundingClientRect();
         const next = {
-          left: result ? result.x - v.x + b.width / 2 : v.width / 2,
-          top: result ? result.y - v.y : v.height - b.height - inset,
+          left: position.x - origin.x + b.width / 2 - parent.clientLeft + parent.scrollLeft,
+          top: position.y - origin.y - parent.clientTop + parent.scrollTop,
           flipped: result ? result.y >= a.y + a.height : true,
           sheet: !result,
+          zIndex,
         };
         setPlacement((old) =>
           old?.left === next.left &&
           old.top === next.top &&
           old.flipped === next.flipped &&
-          old.sheet === next.sheet
+          old.sheet === next.sheet &&
+          old.zIndex === next.zIndex
             ? old
             : next,
         );

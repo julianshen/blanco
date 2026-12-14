@@ -1,6 +1,6 @@
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
-import type { HttpBodies, Problem } from "@blanco/model";
+import { newId, type HttpBodies, type Problem } from "@blanco/model";
 import { BoardCamera } from "./board-camera";
 import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
@@ -99,7 +99,7 @@ function Launch({
       const board = auth.ok
         ? await api.authorized<HttpBodies["board"]>("/api/v1/boards", {
             body: { title: title.trim() },
-            key: crypto.randomUUID(),
+            key: newId(),
           })
         : auth;
       if (controller.signal.aborted) return;
