@@ -45,3 +45,11 @@ Both the Mac and friday have the following 1440 × 900 captures under `/tmp/blan
 | `after.png` on `e394640`  | `ef9d25d8436d4dfa2159b6464338869aa286e8a2d1e0ece87221a0a5e7bb1117` |
 
 On `e394640`, `npm run check` passed (1,781 tests in 195 files), the full default suite passed (574), and offline passed (4). Shared passed 35 of 36 on two full runs with zero retries. The shared Undo journey passed on `bd72db5` in 26.5 s and timed out on the branch in isolation. The Playwright trace shows the Selection actions button intercepting the click on Show diagram at `shared-server.test.ts:556`. The demo positions that toggle over the canvas without declaring it as an occupied surface. The proposed correction is to mark the canvas-view toggle in `apps/demo/src/example-view.tsx` with `data-blanco-occupied`. The task's write list requires coordinator approval for that file. The comparison logs are `review-shared-main.log` and `review-shared-compare.log`; the trace is `shared-toggle-trace.zip` on friday.
+
+## Approved demo toggle fix
+
+The coordinator extended the write scope to `apps/demo/src/example-view.tsx` for the canvas-view diagram toggle only. Its wrapper now declares `data-blanco-occupied`, so the existing placement logic reserves the toggle's rendered bounds. Local and shared boards use this component.
+
+The shared Undo journey now checks that the visible selection bar and “Show diagram” have disjoint bounding boxes after a remote Undo, immediately before the existing click and diagram-content assertion. On `e394640` with the new assertion overlaid, the rectangles intersected and the assertion failed. On `acec611` the same journey passed in 23.4 s. See `toggle-red.log` and `toggle-green.log` in the evidence directory.
+
+The full shared suite passed all 36 tests and the full default suite passed all 574 on `acec611b045a79f469d9f83f4946d988ab78aee4`, both with `--retries=0`. The tested SHA is the first line of `toggle-shared.log` and `toggle-default.log`.
