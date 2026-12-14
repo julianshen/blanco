@@ -579,6 +579,14 @@ function Canvas({
         onPointerDownCapture={(event) => {
           openingFocus.current = false;
           event.currentTarget.focus({ preventScroll: true });
+          const board = event.currentTarget.closest("[data-blanco-board]");
+          if (
+            board?.querySelector(
+              '[aria-label="Pen settings"][aria-expanded="true"], [aria-label="Pen style"][aria-expanded="true"]',
+            )
+          ) {
+            event.stopPropagation();
+          }
         }}
         onPointerMove={(event) => {
           if (!presence) return;
