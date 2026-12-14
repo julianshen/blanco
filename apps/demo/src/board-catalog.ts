@@ -9,7 +9,7 @@ import {
   type LocalBackend,
   type LocalStoreName,
 } from "@blanco/local";
-import type { Id, ProblemCode, Result, Scene } from "@blanco/model";
+import { newId, type Id, type ProblemCode, type Result, type Scene } from "@blanco/model";
 import { decodeArchive, fileProblem, legacyArchives, removeLegacyArchive } from "./imported-boards";
 
 const seedKey = (id: Id): [string] => [`demo-archive:${id}`];
@@ -180,12 +180,7 @@ export function createBoardCatalog(factory: IDBFactory, backend: LocalBackend): 
     if (browserLock === null) return fileProblem("CONFLICT", "This board is open in another tab");
     let lease: LeaseClaim | undefined;
     try {
-      const result = await backend.takeLease(
-        id,
-        crypto.randomUUID(),
-        Date.now(),
-        browserLock !== undefined,
-      );
+      const result = await backend.takeLease(id, newId(), Date.now(), browserLock !== undefined);
       if (!result.ok) return result;
       if (result.value.kind !== "acquired")
         return fileProblem("CONFLICT", "This board is open in another tab");
