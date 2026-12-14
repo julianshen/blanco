@@ -1,6 +1,7 @@
 import { Link as LinkIcon, ExternalLink } from "lucide-react";
 import { isLinkableType } from "@blanco/model";
 import { linkDestination, nodeLink, openObjectLink } from "./object-links";
+import { createPortal } from "react-dom";
 import { Tooltip } from "./ui/tooltip";
 import { PaletteCommands } from "./command-palette";
 import { unionBounds, type Bounds } from "@blanco/geometry";
@@ -72,7 +73,7 @@ const DISTRIBUTE_MODES = [
 const selectionBarCss = `
 .blanco-pose-dialog { --blanco-inspector-field-height:${String(size.space["6"])}px; position:absolute; z-index:10; top:50%; left:50%; transform:translate(-50%,-50%); width:min(calc(100% - ${String(size.space["5"])}px),${String(size["inspector.width"])}px); padding:${String(size.space["4"])}px; background:${color["surface.panel"]}; border-radius:${String(size.radius.xl)}px; box-shadow:${shadow.overlay}; }
 .blanco-selection-bar[hidden] { display:none; }
-.blanco-selection-bar[data-blanco-sheet] {z-index:9; box-shadow:${shadow.overlay};}
+.blanco-selection-bar[data-blanco-sheet] { box-shadow:${shadow.overlay};}
 .blanco-fill-dot {width:${String(size["icon.size"])}px;height:${String(size["icon.size"])}px; border:1px solid ${color["border.control"]}; border-radius:50%;}
 
 .blanco-selection-bar {
@@ -480,7 +481,7 @@ export function SelectionBar(): ReactNode {
     buttons[next]?.focus();
   };
 
-  return (
+  const toolbar = (
     <div
       ref={bar}
       className="blanco-selection-bar"
@@ -958,4 +959,5 @@ export function SelectionBar(): ReactNode {
       )}
     </div>
   );
+  return placement?.portal ? createPortal(toolbar, placement.portal) : toolbar;
 }
