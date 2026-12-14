@@ -464,16 +464,24 @@ function Canvas({
   useEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const stopForPenPopover = (event: PointerEvent): void => {
+    let dismissingPenPopover = false;
+    const detectPenPopover = (event: PointerEvent): void => {
       const board = element.closest("[data-blanco-board]");
-      if (
-        board?.querySelector(
-          '[aria-label="Pen settings"][aria-expanded="true"], [aria-label="Pen style"][aria-expanded="true"]',
-        )
-      ) {
-        event.stopImmediatePropagation();
-      }
+      dismissingPenPopover =
+        event.target instanceof Node &&
+        element.contains(event.target) &&
+        Boolean(
+          board?.querySelector(
+            '[aria-label="Pen settings"][aria-expanded="true"], [aria-label="Pen style"][aria-expanded="true"]',
+          ),
+        );
     };
+    const stopForPenPopover = (event: PointerEvent): void => {
+      if (!dismissingPenPopover) return;
+      dismissingPenPopover = false;
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener("pointerdown", detectPenPopover, true);
     element.addEventListener("pointerdown", stopForPenPopover, true);
     const unbind = phoneLayout ? bindPhoneTouches(element, editor, phone) : undefined;
     const binding = createStage(element, displayEditor(editor), {
@@ -519,6 +527,7 @@ function Canvas({
     });
     return () => {
       unbind?.();
+      window.removeEventListener("pointerdown", detectPenPopover, true);
       element.removeEventListener("pointerdown", stopForPenPopover, true);
       binding.dispose();
       presence?.cursor(undefined);
