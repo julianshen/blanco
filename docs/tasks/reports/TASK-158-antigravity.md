@@ -1,44 +1,71 @@
 # TASK-158 Report: Link and Size on the Phone Selection Bar (R4-B)
 
 - **Branch:** `task/158` (base `main` `9253867` + brief commit)
-- **Code SHA:** `6127e99` (implementation + unit/E2E tests), `40ffa91` (E2E connector creation fix in `apps/demo/e2e/phone-selection-bar-task158.test.ts`)
+- **Tested Code SHA:** `35bf088` (includes `6127e99`, `40ffa91`, `df38771`, `35bf088`)
 
 ## Summary of Changes
 
 1. **`packages/react/src/phone-toolbar.tsx`**
-   - Added `Size` (`aria-label="Size"`) and `Link` (`aria-label="Link"`, rendered when `selected?.v === 1 && isLinkableType(selected.type) && !writeReason`) buttons to the primary phone selection bar (`.blanco-phone-selection`).
+   - Added `Size` and `Link` buttons to the primary phone selection bar (`.blanco-phone-selection`) using text content (`Size` and `Link`, short forms of the desktop `Position and size…` and `Link…` labels, not `aria-label`). `Link` renders when `selected?.v === 1 && isLinkableType(selected.type) && !writeReason`.
    - Tapping `Size` opens a `<Dialog>` containing `PoseEditor` directly for the selected node.
    - Kept both `Link…` and `Position and size…` inside the `Actions` sheet (`PhoneMenuSheet` `case "selection"`).
-   - Made `Move to frame` conditional on `selected && hasFrames` (`frameTargets(scene.nodes, selected).length > 0`) on both the primary bar (using `<Icon icon={Frame} />` with `aria-label="Move to frame"`) and inside the `Actions` sheet. When no frame is available to move to, `Move to frame` is hidden.
+   - Made `Move to frame` conditional on `selected && hasFrames` (`frameTargets(scene.nodes, selected).length > 0`) on both the primary bar (icon button with `aria-label="Move to frame"` and visible `title="Move to frame"` tooltip) and inside the `Actions` sheet. When no frame is available to move to, `Move to frame` is hidden.
 2. **`packages/react/src/phone-styles.ts`**
+   - Replaced literal `gap: 4px; padding: 4px;` at lines 117–118 with `${String(size.space["1"])}px`.
    - Added `.blanco-phone .blanco-pose-dialog` styling using `@blanco/theme` tokens (`size["target.min"]`, `size.space`, `size["inspector.width"]`, `color["surface.panel"]`, `size.radius.xl`, `shadow.overlay`).
 3. **`packages/react/src/phone.test.tsx`**
    - Added unit test `B10 TASK-158: Link and Size are on the phone selection bar and Move to frame hides without frames`:
      - Verifies `Size` and `Link` are on the bar and `Move to frame` is absent when no frames exist.
      - Verifies `Size` opens `Position and size` directly.
-     - Verifies `Move to frame` appears once a frame exists on the board.
+     - **Scope note:** This unit test does **not** cover `Move to frame` when a frame is present on the board; the with-frame case is covered by `apps/demo/e2e/phone-selection-bar-task158.test.ts` and existing phone E2E tests.
 4. **`apps/demo/e2e/phone-selection-bar-task158.test.ts`**
-   - Added `390 × 844` touch Playwright test verifying sticky (no frames: `Link` + `Size` visible, `Move to frame` hidden, all buttons `>= 44 × 44`, `>= 1 px` gaps, total bar width `<= 390 px`), `Link` URL save, `Size` width edit (`240`), shape + frame (`Move to frame` visible, fits `390 px`), and line/connector (`fits 390 px`), plus screenshots.
+   - Added `390 × 844` touch Playwright test verifying sticky (no frames: `Link` + `Size` visible, `Move to frame` hidden), `Link` URL save, `Size` width edit (`240`), shape + frame (`Move to frame` visible with `title="Move to frame"`), line/connector, every button `>= 44 × 44`, right edge inside bar, disjoint from `Fit` button, `>= 4 px` gaps, total bar width `<= 390 px`, and screenshots.
 5. **`apps/demo/e2e/shapes-links-task152.test.ts:347`**
    - **Why updated:** The existing phone link test created a single sticky on a blank board (no frames) and previously asserted `Move to frame` was visible (disabled) on the bar. Per TASK-158 requirement 2, `Move to frame` is now hidden when the board has no frame to move to; updated line 347 to assert `Link` is visible and `Move to frame` has count `0`.
 
 ## Verification & Mutation Testing
 
-- **Before/After (E2E):**
-  - On base `9253867`, `e2e/phone-selection-bar-task158.test.ts` failed (`1 failed`: missing `Link` button on the phone selection bar).
-  - On `40ffa91`, `e2e/phone-selection-bar-task158.test.ts` passed (`1 passed (5.4s)`).
-- **Mutation Testing (`packages/react/src/phone-toolbar.tsx`):**
-  - Temporarily removed `hasFrames` from `{selected && hasFrames && (` in `PhoneDock`: `npx vitest run packages/react/src/phone.test.tsx` failed on `B10 TASK-158` (`expected <button ...> to be null`, exit `1`). Restored `phone-toolbar.tsx` and re-ran: `7 passed (7)`.
-- **Unit & Static Check (`NODE_OPTIONS="--max-old-space-size=8192" VITEST_MAX_WORKERS=3 npm run check`):**
-  - Local Mac (`6127e99`): passed (`194` test files, `1773` tests, `0` prettier/eslint/typecheck errors).
-  - `friday` (`6127e99`, `~/prj/t158a`): passed (`Test Files  194 passed (194)`, `Tests  1773 passed (1773)`). _(Note: an earlier `npm run check` on `friday` without `NODE_OPTIONS="--max-old-space-size=8192"` hit a Node V8 OOM.)_
-- **Playwright Suites on `friday` (`--retries=0`, `6127e99` in `~/prj/t158a`):**
-  - `shared` (`-c e2e/shared-server.config.mjs`): `36 passed (8.5m)`.
-  - `offline` (`-c playwright.offline.config.mjs`): `4 passed (13.6s)`.
-  - `default`: `564 passed (25.8m)`, `2 failed`:
-    1. `e2e/fixtures-10000.test.ts:8` (`A-09: the generated board has 10,000 objects and 300 visible at the start`) — fails in a fresh worktree because the gitignored `board-39.blanco` fixture is not present.
-    2. `e2e/asset-regressions.test.ts:166` (`RV30-02: two native imports cannot assign one ID to different bytes`) — failed once during the full default run while another suite was concurrently running on `friday`; re-running `npx playwright test e2e/asset-regressions.test.ts --retries=0` on `6127e99` passed (`4 passed (12.6s)`).
-- **Targeted `e2e/phone-selection-bar-task158.test.ts` on `friday` (`40ffa91`):** `1 passed (5.4s)`.
+### Unit Mutation Test (`packages/react/src/phone.test.tsx`)
+
+- Temporarily removed `hasFrames` from `{selected && hasFrames && (` in `PhoneDock`: `npx vitest run packages/react/src/phone.test.tsx` failed on `B10 TASK-158` (`expected <button ...> to be null`, exit `1`). Restored `phone-toolbar.tsx` and re-ran: `7 passed (7)`.
+
+### E2E Mutation Tests on `friday` (`35bf088`, `e2e/phone-selection-bar-task158.test.ts --retries=0`)
+
+1. **Mutation 1 — Drop `hasFrames` on the bar (`{selected && hasFrames && (` -> `{selected && (`):**
+   - Log: `/tmp/t158-logs/mut1.log` (`SHA=35bf088 (mut1: drop hasFrames)`)
+   - Failing output:
+     ```text
+     - Expect "toHaveCount" getByRole('toolbar', { name: 'Object actions' }).getByRole('button', { name: 'Move to frame' }) with timeout 5000ms
+     - waiting for getByRole('toolbar', { name: 'Object actions' }).getByRole('button', { name: 'Move to frame' })
+       14 × locator resolved to 1 element
+          - unexpected value "1"
+     at /home/julianshen/prj/t158a/apps/demo/e2e/phone-selection-bar-task158.test.ts:69:68
+     ```
+2. **Mutation 2 — Make `Size` open `Details` sheet (`setPoseOpen(true);` -> `phone.details(selected.id);`):**
+   - Log: `/tmp/t158-logs/mut2.log` (`SHA=35bf088 (mut2: Size opens Details)`)
+   - Failing output:
+     ```text
+     - Expect "toBeVisible" getByRole('heading', { name: 'Position and size' }) with timeout 5000ms
+     - waiting for getByRole('heading', { name: 'Position and size' })
+     at /home/julianshen/prj/t158a/apps/demo/e2e/phone-selection-bar-task158.test.ts:90:74
+     ```
+3. **Mutation 3 — Set bar gap to `0px` (`gap: ${String(size.space["1"])}px;` -> `gap: 0px;`):**
+   - Log: `/tmp/t158-logs/mut3.log` (`SHA=35bf088 (mut3: bar gap 0px)`)
+   - Failing output:
+     ```text
+     Error: expect(received).toBeGreaterThanOrEqual(expected)
+     Expected: >= 82.75
+     Received:    78.75
+     at assertBarFitsAndTargets (/home/julianshen/prj/t158a/apps/demo/e2e/phone-selection-bar-task158.test.ts:42:25)
+     ```
+
+### Full Gate on `friday` (`35bf088` in `~/prj/t158a`, cleaned up afterward)
+
+- Generated `tools/perf/fixtures/board-39.blanco` (`2150989 bytes 8000 nodes 2000 edges`) via `node tools/perf/generate-board.mjs --preset board --seed 39 --out tools/perf/fixtures/board-39.blanco`.
+- **`npm run check`** (`NODE_OPTIONS="--max-old-space-size=8192" VITEST_MAX_WORKERS=3`): `Test Files  194 passed (194)`, `Tests  1773 passed (1773)`. Log: `/tmp/t158-logs/check.log` (`SHA=35bf088`).
+- **`default` (`npx playwright test --retries=0`):** `566 passed (26.3m)` (0 failed). Log: `/tmp/t158-logs/default.log` (`SHA=35bf088`).
+- **`shared` (`npx playwright test -c e2e/shared-server.config.mjs --retries=0`):** `36 passed (8.2m)` (0 failed). Log: `/tmp/t158-logs/shared.log` (`SHA=35bf088`).
+- **`offline` (`npx playwright test -c playwright.offline.config.mjs --retries=0`):** `4 passed (12.7s)` (0 failed). Log: `/tmp/t158-logs/offline.log` (`SHA=35bf088`).
 
 ## Phone Screenshots (`390 × 844`)
 
