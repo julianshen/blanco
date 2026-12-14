@@ -1,22 +1,26 @@
-import { expect, test } from "@playwright/test";
+import { writeNativeFile } from "@blanco/export";
+import { expect, test, type Page } from "@playwright/test";
 import { loadBoard } from "./frames-panels-fixture.config";
 
 test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+
+function scenePixels(page: Page): Promise<string> {
+  const layer = page.locator("[data-blanco-stage] canvas").first();
+  return layer.evaluate((el: HTMLCanvasElement) => {
+    const context = el.getContext("2d");
+    if (!context) throw new Error("Missing scene canvas");
+    const data = context.getImageData(0, 0, el.width, el.height).data;
+    let opaque = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] === 255) opaque++;
+    return opaque > 1000 ? el.toDataURL() : "";
+  });
+}
 
 test("B01: pan and zoom paint the same pixels as reopening at that camera", async ({
   page,
 }, info) => {
   await loadBoard(page, true);
-  const layer = page.locator("[data-blanco-stage] canvas").first();
-  const pixels = () =>
-    layer.evaluate((el: HTMLCanvasElement) => {
-      const context = el.getContext("2d");
-      if (!context) throw new Error("Missing scene canvas");
-      const data = context.getImageData(0, 0, el.width, el.height).data;
-      let opaque = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] === 255) opaque++;
-      return opaque > 1000 ? el.toDataURL() : "";
-    });
+  const pixels = () => scenePixels(page);
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect.poll(pixels).not.toBe("");
   const initial = await pixels();
@@ -63,4 +67,46 @@ test("B01: a wheel gesture saves its settled camera once and reload flushes the 
   const latest = await page.evaluate(() => window.__blancoTest!.camera());
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.camera())).toEqual(latest);
+});
+
+test("B01: a dense pan reuses only exact device pixels, including the newly exposed border", async ({
+  page,
+}) => {
+  const nodes = Array.from({ length: 48 }, (_, i) => ({
+    id: String(i),
+    type: "core.sticky",
+    v: 1,
+    parentId: null,
+    order: "h",
+    pose: { x: (i % 8) * 170 - 50, y: Math.floor(i / 8) * 150 - 25, w: 160, h: 160, r: 0 },
+    props: { color: "yellow" },
+    texts: { body: "Planning note " + String(i) },
+    assetIds: [],
+  }));
+  const file = writeNativeFile(
+    { format: "blanco", version: 1, id: "dense", title: "Dense", assets: [], edges: [], nodes },
+    new Map(),
+  );
+  if (!file.ok) throw new Error(file.problem.message);
+  await page.goto("/");
+  await page
+    .getByLabel("Import file")
+    .setInputFiles({
+      name: "dense.blanco",
+      mimeType: "application/zip",
+      buffer: Buffer.from(file.value),
+    });
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect.poll(() => scenePixels(page)).not.toBe("");
+  const start = await scenePixels(page);
+  await page.mouse.move(640, 440);
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(17, 7);
+  await expect.poll(() => scenePixels(page)).not.toBe(start);
+  const camera = await page.evaluate(() => window.__blancoTest!.camera());
+  const pan = await scenePixels(page);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => window.__blancoTest?.camera())).toEqual(camera);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await expect.poll(async () => (await scenePixels(page)) === pan).toBe(true);
 });

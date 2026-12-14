@@ -35,6 +35,7 @@ import { drawPresence, type StagePresence } from "./presence-overlay";
 import { mountGridLayer } from "./grid-layer";
 import { connectorEndpointDrag } from "./connector-endpoint-drag";
 
+import { createPanSurface } from "./scroll-layer";
 import { wheelNavigation } from "./wheel-navigation";
 
 /** [draft] Optional per-frame instrumentation; no scene mutation or Konva objects are exposed. */
@@ -193,6 +194,7 @@ export function createStage(
   const shapes = new ScheduledLayer({ listening: false }),
     overlay = new ScheduledLayer({ listening: false });
   stage.add(shapes, overlay);
+  const panSurface = createPanSurface(shapes);
   // Presence has its own invalidation path. Konva must not schedule scene painting for its nodes.
   class PresenceLayer extends Konva.Layer {
     override batchDraw(): this {
@@ -559,6 +561,7 @@ export function createStage(
       sameSet(lastShapes.editing, nextShapes.editing) &&
       sameSet(lastShapes.captured, nextShapes.captured) &&
       sameSet(lastShapes.previewInScene, nextShapes.previewInScene);
+    const previousShapes = lastShapes;
     const shapesClean =
       lastShapes !== null &&
       reusable &&
@@ -571,6 +574,7 @@ export function createStage(
       lastShapes.viewport.height === nextShapes.viewport.height;
     const previousZoom = lastShapes?.camera.zoom;
     lastShapes = nextShapes;
+    let paintChanged = false;
     if (!reusable) {
       shapes.destroyChildren();
       painted.clear();
@@ -578,6 +582,7 @@ export function createStage(
       const visible = new Set(plan.map((item) => item.id));
       for (const [id, entry] of painted) {
         if (!visible.has(id)) {
+          paintChanged = true;
           entry.group.destroy();
           painted.delete(id);
         }
@@ -634,6 +639,7 @@ export function createStage(
       const attach = (group: Konva.Group, title?: Konva.Text, failed = false): void => {
         layer.add(group);
         if (isPreview) return;
+        paintChanged = true;
         painted.set(item.id, { group, detail: item.detail, title, creator, failed });
         if (group.zIndex() !== rank) group.zIndex(rank);
         rank++;
@@ -1135,7 +1141,18 @@ export function createStage(
           listening: false,
         }),
       );
-    if (!shapesClean) shapes.draw();
+    if (!shapesClean) {
+      const panOnly =
+        reusable &&
+        !paintChanged &&
+        previousShapes !== null &&
+        previousShapes.hoveredFrameId === hoveredFrameId &&
+        previousShapes.viewport.width === viewport.width &&
+        previousShapes.viewport.height === viewport.height &&
+        previousZoom === displayCamera.zoom;
+      if (!panOnly) panSurface.clear();
+      if (!panOnly || !panSurface.draw(painted.size)) shapes.draw();
+    }
     overlay.draw();
     redrawPresence();
     for (const { id, error } of paintFailures) {
@@ -1393,6 +1410,7 @@ export function createStage(
       detachGuides();
       for (const tile of hatchTiles.values()) tile.onload = null;
       hatchTiles.clear();
+      panSurface.clear();
       painted.clear();
       renderCache.dispose();
       for (const cancelDecode of pendingDecodes) cancelDecode();
