@@ -43,4 +43,10 @@ describe("newId", () => {
     expect(newId()).toBe("11111111-2222-4333-8444-555555555555");
     expect(randomUUID).toHaveBeenCalledTimes(1);
   });
+
+  it("throws when neither crypto.randomUUID nor crypto.getRandomValues is available", () => {
+    vi.stubGlobal("crypto", undefined);
+
+    expect(() => newId()).toThrow(/unavailable/i);
+  });
 });

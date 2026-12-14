@@ -6,21 +6,18 @@ interface WebCryptoLike {
 /**
  * Generate a globally unique RFC 4122 version 4 UUID.
  * Uses `crypto.randomUUID()` in secure contexts and falls back to
- * `crypto.getRandomValues()` on plain HTTP or older runtimes.
+ * `crypto.getRandomValues()` on plain HTTP. Throws if neither is available.
  */
 export function newId(): string {
   const cryptoObj = (globalThis as { readonly crypto?: WebCryptoLike }).crypto;
   if (typeof cryptoObj?.randomUUID === "function") {
     return cryptoObj.randomUUID();
   }
-  const bytes = new Uint8Array(16);
-  if (typeof cryptoObj?.getRandomValues === "function") {
-    cryptoObj.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+  if (typeof cryptoObj?.getRandomValues !== "function") {
+    throw new Error("Cryptographically secure random UUID generation is unavailable.");
   }
+  const bytes = new Uint8Array(16);
+  cryptoObj.getRandomValues(bytes);
   const b6 = bytes[6] ?? 0;
   const b8 = bytes[8] ?? 0;
   bytes[6] = (b6 & 0x0f) | 0x40;
