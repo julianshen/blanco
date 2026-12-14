@@ -74,7 +74,7 @@ test("B10 TASK-158: Link and Size on phone selection bar, Move to frame conditio
         stickyId!,
       ),
     )
-    .toEqual({ kind: "url", url: href });
+    .toEqual({ kind: "url", href });
 
   // 3. Tapping Size opens Position and size; change W, apply, and verify width changed
   await sizeButton.tap();
