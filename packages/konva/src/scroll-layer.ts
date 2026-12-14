@@ -12,14 +12,16 @@ export function createPanSurface(layer: Konva.Layer): {
   let backing:
     | { image: HTMLCanvasElement; x: number; y: number; pad: number; ratio: number; zoom: number }
     | undefined;
+  let fractionalPan = false;
   function clear(): void {
+    fractionalPan = false;
     if (backing) backing.image.width = backing.image.height = 0;
     backing = undefined;
   }
   return {
     clear,
     draw(count, zooming) {
-      if (count < MIN_ITEMS) return false;
+      if ((!zooming && fractionalPan) || count < MIN_ITEMS) return false;
       const w = layer.width(),
         h = layer.height();
       const ratio = layer.getCanvas().getPixelRatio();
@@ -33,6 +35,7 @@ export function createPanSurface(layer: Konva.Layer): {
       const top = backing ? y - (backing.y + backing.pad) * scale : 0;
       if (backing && !zooming && (!Number.isInteger(left) || !Number.isInteger(top))) {
         clear();
+        fractionalPan = true;
         return false;
       }
       if (

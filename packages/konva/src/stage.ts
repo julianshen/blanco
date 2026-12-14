@@ -1156,11 +1156,11 @@ export function createStage(
       if (!copied) shapes.draw();
       zoomPreview = copied && scaling;
       clearTimeout(settleTimer);
-      if (zoomPreview) {
+      if (zoomPreview || (cameraOnly && !copied)) {
         settleTimer = setTimeout(() => {
-          zoomPreview = false;
           panSurface.clear();
-          shapes.draw();
+          if (zoomPreview) shapes.draw();
+          zoomPreview = false;
           container.dataset["cameraSettled"] = cameraAnim === null ? "true" : "false";
         }, 150);
       }
