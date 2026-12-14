@@ -189,7 +189,9 @@ export function ExampleContents({
       <div className="demo-canvas-inspector" data-example-inspector={example.kind}>
         <ActivityInspector />
       </div>
-      <div className="demo-diagram-toggle">{toggle}</div>
+      <div className="demo-diagram-toggle" data-blanco-occupied>
+        {toggle}
+      </div>
     </>
   );
   return contents;
