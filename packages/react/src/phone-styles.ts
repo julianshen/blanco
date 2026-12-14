@@ -127,6 +127,20 @@ export const phoneCss = `
 .blanco-phone:has(.blanco-phone-fit) .blanco-phone-selection {
   inset-inline-end: calc(2 * var(--phone-space) + var(--phone-fit-width) + env(safe-area-inset-right, 0px));
 }
+.blanco-phone .blanco-pose-dialog {
+  --blanco-inspector-field-height: ${String(size["target.min"])}px;
+  position: absolute;
+  z-index: 10;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(calc(100% - ${String(size.space["5"])}px), ${String(size["inspector.width"])}px);
+  padding: ${String(size.space["4"])}px;
+  background: ${color["surface.panel"]};
+  border-radius: ${String(size.radius.xl)}px;
+  box-shadow: ${shadow.overlay};
+  pointer-events: auto;
+}
 .blanco-phone[data-selection-bar="true"] .blanco-phone-sheet:is([data-height="half"], [data-height="peek"]):not(:has(.blanco-phone-menu), [data-short-editor]) {
   inset-block-end: calc(var(--phone-bar-height) + 2 * var(--phone-target) + 16px);
 }
