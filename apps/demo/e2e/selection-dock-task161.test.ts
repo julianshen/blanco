@@ -108,6 +108,28 @@ test("B13: after Align Top every button clears the dock and Selection actions op
     .toBe(true);
   await page.screenshot({ path: info.outputPath("align-dock.png") });
   await clear(page);
+  const neighbours = await page.evaluate(() =>
+    window
+      .__blancoTest!.snapshot()
+      .nodes.filter((node) => node.texts["body"] === "Neighbour")
+      .map((node) => node.id),
+  );
+  const boxes = await Promise.all(neighbours.map((id) => projectNode(page, id)));
+  await expect
+    .poll(async () => {
+      const box = await bar(page).boundingBox();
+      return (
+        box &&
+        boxes.every(
+          (n) =>
+            box.x + box.width <= n.x ||
+            n.x + n.width <= box.x ||
+            box.y + box.height <= n.y ||
+            n.y + n.height <= box.y,
+        )
+      );
+    })
+    .toBe(true);
   await bar(page).getByRole("button", { name: "Selection actions" }).click();
   await expect(page.getByRole("menu", { name: "Selection actions" })).toBeVisible();
 });

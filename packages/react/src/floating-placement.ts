@@ -66,38 +66,64 @@ export function freePlace(
     object.x,
     ...occupied.flatMap((p) => [p.x - object.width - gap, p.x + p.width + gap]),
   ]);
+  let best: { readonly x: number; readonly y: number } | undefined;
+  let distance = Infinity;
+  const minY = bounds.y + inset;
+  const sorted = [...occupied].sort((a, b) => a.y - b.y);
+  // The nearest clear position is either the preferred point or flush with an obstacle.
+  // Sweep free vertical intervals at each candidate x, instead of testing every x/y
+  // pair against every nearby object on a crowded canvas.
+  if (!allowOverlap) {
+    for (const left of xs) {
+      const x = Math.max(bounds.x + inset, Math.min(maxX, left));
+      if (Math.abs(x - object.x) >= distance) continue;
+      const consider = (lo: number, hi: number): void => {
+        if (hi < lo) return;
+        const y = Math.max(lo, Math.min(object.y, hi));
+        const score = Math.hypot(x - object.x, y - object.y);
+        if (score < distance) {
+          distance = score;
+          best = { x, y };
+        }
+      };
+      let lo = minY;
+      for (const wall of sorted) {
+        if (x + object.width + gap <= wall.x || x >= wall.x + wall.width + gap) continue;
+        consider(lo, Math.min(maxY, wall.y - gap - object.height));
+        lo = Math.max(lo, wall.y + wall.height + gap);
+        if (lo > maxY) break;
+      }
+      consider(lo, maxY);
+    }
+    return best;
+  }
+
+  // Only the fixed controls remain when no fully clear position exists.
   const ys = new Set([
     object.y,
     ...occupied.flatMap((p) => [p.y - object.height - gap, p.y + p.height + gap]),
   ]);
-  let best: { readonly x: number; readonly y: number } | undefined;
-  let distance = Infinity;
   let leastOverlap = Infinity;
   for (const left of xs) {
     const x = Math.max(bounds.x + inset, Math.min(maxX, left));
     for (const top of ys) {
-      const y = Math.max(bounds.y + inset, Math.min(maxY, top));
+      const y = Math.max(minY, Math.min(maxY, top));
       const score = Math.hypot(x - object.x, y - object.y);
-      const area = { x, y, width: object.width, height: object.height };
-      if (!allowOverlap && (score >= distance || occupied.some((wall) => collides(area, wall))))
-        continue;
-      if (allowOverlap) {
-        const overlap = occupied.reduce(
-          (total, wall) =>
-            total +
+      const overlap = occupied.reduce(
+        (total, wall) =>
+          total +
+          Math.max(
+            0,
+            Math.min(x + object.width, wall.x + wall.width + gap) - Math.max(x, wall.x - gap),
+          ) *
             Math.max(
               0,
-              Math.min(x + area.width, wall.x + wall.width + gap) - Math.max(x, wall.x - gap),
-            ) *
-              Math.max(
-                0,
-                Math.min(y + area.height, wall.y + wall.height + gap) - Math.max(y, wall.y - gap),
-              ),
-          0,
-        );
-        if (overlap > leastOverlap || (overlap === leastOverlap && score >= distance)) continue;
-        leastOverlap = overlap;
-      }
+              Math.min(y + object.height, wall.y + wall.height + gap) - Math.max(y, wall.y - gap),
+            ),
+        0,
+      );
+      if (overlap > leastOverlap || (overlap === leastOverlap && score >= distance)) continue;
+      leastOverlap = overlap;
       distance = score;
       best = { x, y };
     }
@@ -323,7 +349,7 @@ export function useSelectionPlacement(
           width: b.width,
           height: b.height,
         };
-        const clear = result ?? freePlace(v, preferred, [...surfaceBounds, a]);
+        const clear = result ?? freePlace(v, preferred, [...walls, a]);
         const controls = clear
           ? []
           : surfaceBounds.filter((_, i) =>
