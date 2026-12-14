@@ -205,3 +205,89 @@ test("B09 hard rule 7: keyboard placement on phone opens one sticky editor", asy
     page.getByRole("dialog").getByRole("textbox", { name: "body", exact: true }),
   ).toBeFocused();
 });
+
+test("B09: adding a second finger cancels an object move before pinching", async ({
+  page,
+  context,
+}) => {
+  const id = await object(page);
+  const b = await projectNode(page, id);
+  const pose = (await nodes(page))[0]!.pose;
+  const cdp = await context.newCDPSession(page);
+  const first = { id: 0, x: b.centerX, y: b.centerY };
+  const moved = { ...first, x: first.x + 25 };
+  const second = { id: 1, x: moved.x + 75, y: moved.y };
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [moved] });
+    await expect
+      .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes[0]?.id))
+      .toBe(id);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [moved, second],
+    });
+    await expect.poll(() => page.evaluate(() => window.__blancoTest!.preview())).toBeNull();
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [moved, { ...second, x: second.x + 30 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", await stationaryTouchEnd());
+    await expect.poll(async () => (await camera(page)).zoom).toBeCloseTo(1.4, 3);
+    expect((await nodes(page))[0]!.pose).toEqual(pose);
+  } finally {
+    await cdp.detach();
+  }
+});
+
+test("B09: dragging a locked sticky leaves its preview and pose unchanged", async ({ page }) => {
+  const id = await object(page);
+  await page.evaluate((id) => {
+    window.__blancoTest!.execute("core.lock.set", { ids: [id], locked: true });
+  }, id);
+  const node = (await nodes(page))[0]!;
+  expect(node.locked).toBe(true);
+  const b = await projectNode(page, id);
+  await gesture(
+    page,
+    [{ x: b.centerX, y: b.centerY }],
+    [{ x: b.centerX + 70, y: b.centerY }],
+    async () => {
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                r();
+              }),
+            ),
+          ),
+      );
+      expect(await page.evaluate(() => window.__blancoTest!.preview()?.nodes.length ?? 0)).toBe(0);
+    },
+  );
+  expect((await nodes(page))[0]!.pose).toEqual(node.pose);
+});
+test("B09: resize from the single outward corner at quarter zoom", async ({ page }) => {
+  const id = await object(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.view.set", {
+      selection: [],
+      camera: { zoom: 0.25, offsetX: 140, offsetY: 260 },
+    });
+  });
+  await waitForCameraSettled(page);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.centerX, b.centerY);
+  const handles = page.locator("[data-blanco-phone-handle]");
+  await expect(handles).toHaveCount(1);
+  await expect(handles).toHaveAttribute("data-blanco-phone-handle", "se");
+  const rect = (await handles.boundingBox())!;
+  expect(rect.x).toBeGreaterThanOrEqual(b.x + b.width);
+  const start = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+  const pose = (await nodes(page))[0]!.pose;
+  await gesture(page, [start], [{ x: start.x + 15, y: start.y + 20 }]);
+  await expect
+    .poll(async () => (await nodes(page))[0]?.pose)
+    .toEqual({ ...pose, w: pose.w + 60, h: pose.h + 80 });
+});
