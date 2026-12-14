@@ -1,7 +1,6 @@
 import { Link as LinkIcon, ExternalLink } from "lucide-react";
 import { isLinkableType } from "@blanco/model";
 import { linkDestination, nodeLink, openObjectLink } from "./object-links";
-import { createPortal } from "react-dom";
 import { Tooltip } from "./ui/tooltip";
 import { PaletteCommands } from "./command-palette";
 import { unionBounds, type Bounds } from "@blanco/geometry";
@@ -186,19 +185,6 @@ function menuItem(
 }
 
 export function SelectionBar(): ReactNode {
-  const [board, setBoard] = useState<HTMLElement | null>(null);
-  const locateBoard = useCallback((marker: HTMLSpanElement | null) => {
-    setBoard(marker?.closest<HTMLElement>("[data-blanco-board]") ?? null);
-  }, []);
-  return (
-    <>
-      <span hidden ref={locateBoard} />
-      {board && createPortal(<BoardSelectionBar />, board)}
-    </>
-  );
-}
-
-function BoardSelectionBar(): ReactNode {
   const { editor, role, onProblem, connector, placementColours, objectLinks } = useBoardContext();
   const notify = useNotify();
   const inspector = useInspectorState();

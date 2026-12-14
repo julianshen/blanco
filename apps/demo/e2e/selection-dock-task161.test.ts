@@ -285,3 +285,25 @@ test("B13: a host occupied panel leaves the fallback sheet clickable", async ({ 
   await bar(page).getByRole("button", { name: "Selection actions" }).click();
   await expect(page.getByRole("dialog", { name: "Selection actions" })).toBeVisible();
 });
+
+test("B13 Q-04: Tab from canvas content reaches the first selection action before the inspector", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  const id = await place(page, 410, 450, "Focus order");
+  await select(page, [id]);
+  await bar(page).getByRole("button", { name: "Details", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Position and size" })).toBeVisible();
+  await select(page, [id]);
+  await expect(stage(page)).toBeFocused();
+  // The four quick-add buttons are part of canvas content and precede its selection toolbar.
+  const dots = page.getByRole("button", { name: /^Add sticky/ });
+  for (const dot of await dots.all()) {
+    await page.keyboard.press("Tab");
+    await expect(dot).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(bar(page).getByRole("button").first()).toBeFocused();
+  await expect(page.getByRole("main").locator("[data-blanco-selection-bar]")).toHaveCount(1);
+});
