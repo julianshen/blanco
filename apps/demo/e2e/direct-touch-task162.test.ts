@@ -291,3 +291,13 @@ test("B09: resize from the single outward corner at quarter zoom", async ({ page
     .poll(async () => (await nodes(page))[0]?.pose)
     .toEqual({ ...pose, w: pose.w + 60, h: pose.h + 80 });
 });
+
+test("B09: tapping empty canvas inside a corner target deselects", async ({ page }) => {
+  const id = await object(page);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.centerX, b.centerY);
+  const handle = page.locator('[data-blanco-phone-handle="nw"]');
+  const box = (await handle.boundingBox())!;
+  await page.touchscreen.tap(box.x + 1, box.y + 1);
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
+});

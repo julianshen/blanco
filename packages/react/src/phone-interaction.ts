@@ -669,7 +669,7 @@ export function createPhoneInteraction(
               transform.onPointerUp(context, resizePointer(pointer, offset));
             } else {
               transform.cancel(context);
-              if (target) tap(target, pointer.world);
+              tap(target, pointer.world);
             }
             return;
           }
