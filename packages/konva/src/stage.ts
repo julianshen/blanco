@@ -1156,7 +1156,7 @@ export function createStage(
       if (!copied) shapes.draw();
       zoomPreview = copied && scaling;
       clearTimeout(settleTimer);
-      if (zoomPreview || (cameraOnly && !copied)) {
+      if (cameraOnly) {
         settleTimer = setTimeout(() => {
           panSurface.clear();
           if (zoomPreview) shapes.draw();

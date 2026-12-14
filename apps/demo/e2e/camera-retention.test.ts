@@ -83,7 +83,10 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
         image.width > this.canvas.width &&
         this.canvas === document.querySelector("[data-blanco-stage] canvas")
       ) {
-        if (args.length === 3) performance.mark("integer-pan-blit");
+        if (args.length === 3) {
+          performance.mark("integer-pan-blit");
+          Object.assign(this.canvas, { lastPanSurface: image });
+        }
         if (args.length === 5 && args[3] !== image.width) performance.mark("scaled-scene");
       }
       Reflect.apply(draw, this, args);
@@ -122,6 +125,18 @@ test("B01: a dense pan reuses only exact device pixels, including the newly expo
     .toBeGreaterThan(0);
   await expect.poll(() => scenePixels(page)).not.toBe(start);
   const camera = await page.evaluate(() => window.__blancoTest!.camera());
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-blanco-stage] canvas")
+        .first()
+        .evaluate(
+          (el) =>
+            (el as HTMLCanvasElement & { lastPanSurface?: HTMLCanvasElement }).lastPanSurface
+              ?.width,
+        ),
+    )
+    .toBe(0);
   const pan = await scenePixels(page);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.__blancoTest?.camera())).toEqual(camera);
