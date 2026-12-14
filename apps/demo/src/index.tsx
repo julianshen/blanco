@@ -488,9 +488,8 @@ async function mount(): Promise<void> {
     const version = ++routeVersion;
     routing = routing
       .then(() => show(id, version))
-      .catch((error: unknown) => {
-        if (!closed && version === routeVersion)
-          start(error instanceof Error ? error.message : "Could not open board");
+      .catch(() => {
+        if (!closed && version === routeVersion) start("Could not open this board.");
       });
   };
 
@@ -552,8 +551,8 @@ function Demo({
       .then((result) => {
         if (!result.ok) setFileIssue(result.problem.message);
       })
-      .catch((error: unknown) => {
-        setFileIssue(error instanceof Error ? error.message : "The file operation failed");
+      .catch(() => {
+        setFileIssue("Could not save this file.");
       });
   };
   useEffect(() => {
@@ -688,7 +687,7 @@ function Demo({
   );
 }
 
-void mount().catch((error: unknown) => {
+void mount().catch(() => {
   const status = document.querySelector("#status");
-  if (status) status.textContent = error instanceof Error ? error.message : "Could not open board";
+  if (status) status.textContent = "Could not open this board.";
 });
