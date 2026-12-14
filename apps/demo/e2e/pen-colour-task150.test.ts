@@ -58,7 +58,7 @@ test("X-04 R7: presets paint red and blue strokes and restore a personal edit af
   await options.getByRole("button", { name: "Red", exact: true }).click();
   await line(page, 300, 360.5, 600, 360.5);
   await expect.poll(() => pixel(page, 450, 360)).toEqual(rgb(color["pen.red"]));
-  await options.getByRole("button", { name: "Pen: preset 3", exact: true }).click();
+  await options.getByRole("button", { name: /Preset 3/ }).click();
   await line(page, 300, 460, 600, 460);
   await expect.poll(() => pixel(page, 450, 461)).toEqual(rgb(color["pen.blue"]));
   await expect
@@ -67,7 +67,7 @@ test("X-04 R7: presets paint red and blue strokes and restore a personal edit af
   await page.screenshot({ path: info.outputPath("red-blue.png") });
   await page.reload();
   await pen.click();
-  await options.getByRole("button", { name: "Pen: preset 1", exact: true }).click();
+  await options.getByRole("button", { name: /Preset 1/ }).click();
   await expect(options.getByRole("button", { name: "Pen style" })).toHaveAttribute("title", /Red/);
 });
 test.describe("phone", () => {
@@ -79,7 +79,7 @@ test.describe("phone", () => {
     const pen = page.getByRole("toolbar", { name: "Pen tools" });
     await page.screenshot({ path: info.outputPath("phone-presets.png") });
     for (const i of [1, 2, 3]) {
-      const chip = pen.getByRole("button", { name: "Pen: preset " + String(i) });
+      const chip = pen.getByRole("button", { name: new RegExp("Preset " + String(i)) });
       await chip.tap();
       await expect(chip).toHaveAttribute("aria-pressed", "true");
       const b = await chip.boundingBox();

@@ -71,11 +71,12 @@ function PenStyleChip({
 }): ReactNode {
   const colour = colorChoice(style.stroke);
   const title = `${widthName(style.width)} · ${colour.name}`;
+  const visible = phone ? colour.name : title;
   return (
     <Button
       variant="ghost"
       className="blanco-pen-chip"
-      aria-label={label}
+      aria-label={`${label}: ${visible}`}
       aria-pressed={pressed}
       title={title}
       style={{
@@ -94,7 +95,7 @@ function PenStyleChip({
           borderRadius: style.width,
         }}
       />
-      <span className="blanco-pen-chip-label">{phone ? colour.name : title}</span>
+      <span className="blanco-pen-chip-label">{visible}</span>
     </Button>
   );
 }
@@ -121,7 +122,7 @@ export function PenPresets({
           style={style}
           pressed={pressed === i}
           phone={phone}
-          label={"Pen: preset " + String(i + 1)}
+          label={"Preset " + String(i + 1)}
           onSelect={() => {
             preferences.select(i);
           }}

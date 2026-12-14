@@ -22,27 +22,41 @@ test("TASK-159: pen presets show a group label and a visible label on each chip"
   const row = options(page);
   await expect(row.getByText("Presets", { exact: true })).toBeVisible();
   for (const [i, label] of presets.entries()) {
-    const chip = row.getByRole("button", { name: "Pen: preset " + String(i + 1) });
+    const chip = row.getByRole("button", { name: new RegExp("Preset " + String(i + 1)) });
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(label);
   }
   await page.screenshot({ path: info.outputPath("pen-row-open.png") });
 });
 
-test("TASK-159: editing the current style clears the pressed preset", async ({ page }, info) => {
+test("TASK-159: editing the current style updates the active preset and keeps it pressed", async ({
+  page,
+}, info) => {
   await blank(page);
   await pen(page).click();
-  const second = options(page).getByRole("button", { name: "Pen: preset 2" });
+  const second = options(page).getByRole("button", { name: /Pen: preset 2/ });
   await second.click();
   await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(second).toContainText("Medium · Red");
   await options(page).getByRole("button", { name: "Pen style" }).click();
   const dialog = page.getByRole("dialog", { name: "Pen style options" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Thick", exact: true }).click();
-  for (const i of [1, 2, 3])
-    await expect(
-      options(page).getByRole("button", { name: "Pen: preset " + String(i) }),
-    ).toHaveAttribute("aria-pressed", "false");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(second).toContainText("Thick · Red");
+  await expect(options(page).getByRole("button", { name: /Pen: preset 1/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(options(page).getByRole("button", { name: /Pen: preset 3/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  const after = options(page).getByRole("button", { name: /Pen: preset 2/ });
+  await expect(after).toHaveAttribute("aria-pressed", "true");
+  await expect(after).toContainText("Thick · Red");
   await page.screenshot({ path: info.outputPath("pen-row-edited.png") });
 });
 
@@ -102,7 +116,7 @@ test.describe("phone", () => {
     const row = page.getByRole("toolbar", { name: "Pen tools" });
     const boxes = [];
     for (const [i, label] of ["Ink", "Red", "Blue"].entries()) {
-      const chip = row.getByRole("button", { name: "Pen: preset " + String(i + 1) });
+      const chip = row.getByRole("button", { name: new RegExp("Preset " + String(i + 1)) });
       await expect(chip).toBeVisible();
       await expect(chip).toContainText(label);
       const box = await chip.boundingBox();
