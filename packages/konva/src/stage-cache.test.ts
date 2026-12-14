@@ -175,10 +175,14 @@ describe("TASK-41 stage cache", () => {
     try {
       await settle();
       expect(builds).toBe(1);
+      const shapes = Konva.stages.at(-1)?.getLayers()[0];
+      const children = shapes?.getChildren().slice() ?? [];
+      expect(children).toHaveLength(2);
       const before = frames;
       editor.execute("core.view.pan", { dx: 10, dy: 0 }, "host");
       await settle();
       expect(frames).toBeGreaterThan(before);
+      for (const [i, child] of children.entries()) expect(shapes?.getChildren()[i]).toBe(child);
       expect(builds).toBe(1);
     } finally {
       stage.dispose();
