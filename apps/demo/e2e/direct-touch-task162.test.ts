@@ -1,0 +1,174 @@
+import { expect, test, type Page } from "@playwright/test";
+import { size } from "@blanco/theme";
+import { projectNode, waitForCameraSettled } from "./camera-projection.config";
+import { stationaryTouchEnd } from "./touch-drag";
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+async function object(page: Page, type = "core.sticky", x = 90, linked = false) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).tap();
+  await expect(page.getByRole("status", { name: "Save state" })).toHaveText("Saved locally");
+  const id = await page.evaluate(
+    ({ type, x, linked }) => {
+      const board = window.__blancoTest!;
+      const props: Record<string, { kind: string; href: string }> = {};
+      if (linked) props["link"] = { kind: "url", href: "https://example.org/" };
+      board.execute("core.node.create", {
+        type,
+        exact: true,
+        pose: { x, y: 285, w: 140, h: 120, r: 0 },
+        texts: type === "core.rect" ? { label: "Original" } : { body: "Original" },
+        props,
+      });
+      const id = board.selection()[0]!;
+      board.execute("core.view.set", {
+        selection: [],
+        camera: { zoom: 1, offsetX: 0, offsetY: 0 },
+      });
+      return id;
+    },
+    { type, x, linked },
+  );
+  await waitForCameraSettled(page);
+  return id;
+}
+interface Point {
+  x: number;
+  y: number;
+  id?: number;
+}
+async function gesture(page: Page, start: Point[], end: Point[], mid?: () => Promise<void>) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: start });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: end });
+    await mid?.();
+    await cdp.send("Input.dispatchTouchEvent", await stationaryTouchEnd());
+  } finally {
+    await cdp.detach();
+  }
+}
+const nodes = (page: Page) => page.evaluate(() => window.__blancoTest!.snapshot().nodes);
+const camera = (page: Page) => page.evaluate(() => window.__blancoTest!.camera());
+test("B09 hard rule 6: drag an unselected sticky once; empty drags and two fingers navigate", async ({
+  page,
+}) => {
+  const id = await object(page);
+  const cam = await camera(page);
+  await gesture(page, [{ x: 90, y: 540 }], [{ x: 118, y: 560 }]);
+  await expect.poll(async () => (await camera(page)).offsetX).toBe(cam.offsetX + 28);
+  await gesture(
+    page,
+    [
+      { x: 120, y: 540, id: 0 },
+      { x: 220, y: 540, id: 1 },
+    ],
+    [
+      { x: 110, y: 540, id: 0 },
+      { x: 230, y: 540, id: 1 },
+    ],
+  );
+  await expect.poll(async () => (await camera(page)).zoom).toBeCloseTo(1.2, 3);
+  await waitForCameraSettled(page);
+  const b = await projectNode(page, id);
+  const pose = (await nodes(page))[0]!.pose;
+  await gesture(
+    page,
+    [{ x: b.centerX, y: b.centerY }],
+    [{ x: b.centerX + 100, y: b.centerY }],
+    async () => {
+      await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([id]);
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest!.preview()?.nodes[0]?.id))
+        .toBe(id);
+      expect((await nodes(page))[0]!.pose).toEqual(pose);
+    },
+  );
+  await expect
+    .poll(async () => Math.round(((await nodes(page))[0]!.pose.x - pose.x) * 1.2))
+    .toBe(100);
+  await page.locator("[data-blanco-stage]").press("Control+z");
+  await expect.poll(async () => (await nodes(page))[0]?.pose).toEqual(pose);
+});
+for (const type of ["core.sticky", "core.rect", "core.text"]) {
+  test(`B09: double-tap ${type} edits its label in place`, async ({ page }, info) => {
+    const id = await object(page, type);
+    const b = await projectNode(page, id);
+    await page.touchscreen.tap(b.centerX, b.centerY);
+    await page.touchscreen.tap(b.centerX, b.centerY);
+    await page.screenshot({ path: info.outputPath("label-editor.png") });
+    const input = page.getByRole("textbox", { name: "Edit text", exact: true });
+    await expect(input).toBeFocused();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    if (type === "core.sticky") {
+      await page.evaluate(() => {
+        const vp = window.visualViewport;
+        if (!vp) throw Error("Missing visual viewport");
+        Object.defineProperty(vp, "height", { configurable: true, value: 320 });
+        vp.dispatchEvent(new Event("resize"));
+      });
+      await expect
+        .poll(async () => {
+          const r = (await input.boundingBox())!;
+          return r.y + r.height;
+        })
+        .toBeLessThanOrEqual(320);
+      await expect(input).toBeFocused();
+    }
+    await input.fill("After double tap");
+    await input.press("Escape");
+    await expect
+      .poll(async () => (await nodes(page))[0]?.texts[type === "core.rect" ? "label" : "body"])
+      .toBe("After double tap");
+  });
+}
+test("B09 Q-02: four touch resize targets clear the linked rectangle and commit on release", async ({
+  page,
+}, info) => {
+  const id = await object(page, "core.rect", 90, true);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.centerX, b.centerY);
+  await page.screenshot({ path: info.outputPath("linked-rectangle.png") });
+  const handles = page.locator("[data-blanco-phone-handle]");
+  await expect(handles).toHaveCount(4);
+  const link = (await page.locator("[data-blanco-link-icon]").boundingBox())!;
+  const rectangles = [link];
+  for (const handle of await handles.all()) {
+    const r = (await handle.boundingBox())!;
+    expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(size["target.min"]);
+    for (const box of rectangles)
+      expect(
+        r.x >= box.x + box.width ||
+          r.x + r.width <= box.x ||
+          r.y >= box.y + box.height ||
+          r.y + r.height <= box.y,
+      ).toBe(true);
+    rectangles.push(r);
+  }
+  const se = (await page.locator('[data-blanco-phone-handle="se"]').boundingBox())!;
+  const start = { x: se.x + se.width / 2, y: se.y + se.height / 2 };
+  const pose = (await nodes(page))[0]!.pose;
+  await gesture(page, [start], [{ x: start.x + 30, y: start.y + 35 }]);
+  await expect
+    .poll(async () => (await nodes(page))[0]?.pose)
+    .toMatchObject({ w: pose.w + 30, h: pose.h + 35 });
+});
+test("B09 Q-02: phone quick-add dots are visible and inside the viewport", async ({
+  page,
+}, info) => {
+  const id = await object(page, "core.sticky", -22);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.centerX, b.centerY);
+  await page.screenshot({ path: info.outputPath("selected-sticky.png") });
+  const dots = page.locator("[data-blanco-quick-add]");
+  await expect(dots).toHaveCount(4);
+  for (const dot of await dots.all()) {
+    const r = (await dot.boundingBox())!,
+      glyph = (await dot.locator("span").boundingBox())!;
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+    expect(r.x + r.width).toBeLessThanOrEqual(390);
+    expect(r.y + r.height).toBeLessThanOrEqual(844);
+    expect(Math.min(glyph.width, glyph.height)).toBeGreaterThanOrEqual(size.space["4"]);
+  }
+});

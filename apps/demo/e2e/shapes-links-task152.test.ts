@@ -438,31 +438,29 @@ for (const phone of [false, true]) {
           if (phone) {
             expect(hit.x).toBeGreaterThanOrEqual(corner.x);
             expect(hit.width).toBe(size["target.min"]);
-            // A painted corner handle fills this pixel just inside the object's outline.
-            const inside = { x: corner.x - 2, y: corner.y + 2 };
-            const overlay = stage(page).locator("canvas").nth(1);
-            await expect
-              .poll(() =>
-                overlay.evaluate((canvas, point) => {
-                  const layer = canvas as HTMLCanvasElement;
-                  const rect = layer.getBoundingClientRect();
-                  return layer
-                    .getContext("2d")!
-                    .getImageData(
-                      Math.floor(((point.x - rect.left) * layer.width) / rect.width),
-                      Math.floor(((point.y - rect.top) * layer.height) / rect.height),
-                      1,
-                      1,
-                    ).data[3];
-                }, inside),
-              )
-              .toBe(0);
+            const handles = page.locator("[data-blanco-phone-handle]");
+            await expect(handles).toHaveCount(zoom === 1 ? 4 : 1);
+            for (const handle of await handles.all()) {
+              const r = (await handle.boundingBox())!;
+              expect(
+                r.x + r.width <= hit.x ||
+                  hit.x + hit.width <= r.x ||
+                  r.y + r.height <= hit.y ||
+                  hit.y + hit.height <= r.y,
+              ).toBe(true);
+            }
+            // The body must still move, including when its projected width is below one touch target.
+            const inside = { x: box.centerX, y: box.centerY };
+            const moveTo = { x: inside.x + 28, y: inside.y - 28 };
             const touch = await page.context().newCDPSession(page);
             await touch.send("Input.dispatchTouchEvent", {
               type: "touchStart",
               touchPoints: [inside],
             });
-            await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+            await touch.send("Input.dispatchTouchEvent", {
+              type: "touchMove",
+              touchPoints: [moveTo],
+            });
             await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
             await touch.detach();
             await expect

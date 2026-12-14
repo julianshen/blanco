@@ -6,6 +6,7 @@ import { applyTransform, poseCorners } from "@blanco/geometry";
 import type { Scene } from "@blanco/model";
 import { nodeLink, linkDestination, openObjectLink } from "./object-links";
 import { useNotify } from "./notify";
+import { phoneLinkClearance } from "./phone-resize";
 import { Tooltip } from "./ui/tooltip";
 
 export function ObjectLinkIcons({
@@ -65,8 +66,10 @@ export function ObjectLinkIcons({
     <>
       {links.map(({ node, label, point }) => {
         const clearance =
-          !phone && node.id === selectedId
-            ? size["selection.handleHit"] / 2 + size["objectLink.handleGap"]
+          node.id === selectedId
+            ? phone
+              ? phoneLinkClearance
+              : size["selection.handleHit"] / 2 + size["objectLink.handleGap"]
             : 0;
         const x = point.x * camera.zoom + camera.offsetX + clearance,
           y = point.y * camera.zoom + camera.offsetY;

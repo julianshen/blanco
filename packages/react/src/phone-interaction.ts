@@ -1,3 +1,5 @@
+import { createSelectTransformTool } from "@blanco/editor";
+import { phoneCorners, phoneHandleSize, phoneMetrics } from "./phone-resize";
 import type { Camera, Editor, Plugin, ToolContext, ToolPointer } from "@blanco/editor";
 import {
   applyTransform,
@@ -18,13 +20,14 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import { size } from "@blanco/theme";
-import { fitCreatedText } from "./canvas-editing";
+import { EDIT_TEXT_ID, fitCreatedText, editableNode } from "./canvas-editing";
 import {
   connectNodes,
   connectorAim,
   connectorNodeName,
   type LinePreset,
 } from "./connector-gesture";
+import { isShapeType } from "./shape-choices";
 import { DEFAULT_PEN_STYLE, type PenStyle } from "./pen-options";
 import type { PlaceableType } from "./place-tool";
 import {
@@ -74,6 +77,8 @@ interface Gesture {
   moved: boolean;
   longPress: ReturnType<typeof setTimeout> | undefined;
 }
+
+const DOUBLE_TAP_MS = 350;
 
 const previousHeight: Readonly<Record<SheetHeight, SheetHeight>> = {
   closed: "closed",
@@ -141,6 +146,13 @@ export function createPhoneInteraction(
     readonly flatPoints: number[];
     readonly style: PenStyle;
   } | null = null;
+  const transform = createSelectTransformTool({ id: PHONE_TOOL, metrics: phoneMetrics });
+  let resize: { context: ToolContext; offset: Point } | undefined;
+  const resizePointer = (pointer: ToolPointer, offset: Point): ToolPointer => ({
+    ...pointer,
+    world: { x: pointer.world.x + offset.x, y: pointer.world.y + offset.y },
+  });
+  let lastTap: { id: Id; screen: Point; time: number } | undefined;
   let multiTouch = false;
 
   const update = (patch: Partial<PhoneState>): void => {
@@ -158,6 +170,10 @@ export function createPhoneInteraction(
     for (const listener of listeners) listener();
   };
   const cancel = (): void => {
+    if (resize) {
+      transform.cancel(resize.context);
+      resize = undefined;
+    }
     ink = null;
     if (!gesture) return;
     const active = gesture;
@@ -167,6 +183,7 @@ export function createPhoneInteraction(
   };
   const mode = (next: PhoneMode, linePreset?: LinePreset): void => {
     cancel();
+    lastTap = undefined;
     if (state.mode === "plugin" && next !== "plugin") {
       getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
     }
@@ -186,6 +203,7 @@ export function createPhoneInteraction(
   };
   const armPlace = (type: PlaceableType): void => {
     cancel();
+    lastTap = undefined;
     if (state.mode === "plugin") {
       getEditor().execute("core.tool.set", { tool: PHONE_TOOL }, "touch");
     }
@@ -367,6 +385,27 @@ export function createPhoneInteraction(
       if (id) toggle(id);
     } else if (state.mode === "select") {
       const { nodes, edges } = getEditor().session.snapshot().scene;
+      const node = id && nodes.find((n) => n.id === id);
+      if (
+        node &&
+        canWrite() &&
+        (node.type === "core.sticky" || node.type === "core.text" || isShapeType(node.type)) &&
+        editableNode(nodes, node.id)
+      ) {
+        const screen = worldToScreen(getEditor().view().camera, point);
+        const time = performance.now();
+        if (
+          lastTap?.id === node.id &&
+          time - lastTap.time <= DOUBLE_TAP_MS &&
+          Math.hypot(screen.x - lastTap.screen.x, screen.y - lastTap.screen.y) <=
+            size["hitTolerance.touch"]
+        ) {
+          lastTap = undefined;
+          getEditor().execute(EDIT_TEXT_ID, node.id, "touch");
+          return;
+        }
+        lastTap = { id: node.id, screen, time };
+      } else lastTap = undefined;
       if (id && (nodes.some((node) => node.id === id) || edges.some((edge) => edge.id === id)))
         select(id);
       else {
@@ -381,6 +420,14 @@ export function createPhoneInteraction(
   };
   const drag = (active: Gesture, context: ToolContext, delta: Point): void => {
     if (!active.moved && Math.hypot(delta.x, delta.y) < size["hitTolerance.touch"]) return;
+    if (
+      !active.moved &&
+      active.target &&
+      active.nodes.length &&
+      !context.view.selection.includes(active.target)
+    )
+      select(active.target);
+    lastTap = undefined;
     active.moved = true;
     clearTimeout(active.longPress);
     if (active.pan) {
@@ -483,12 +530,44 @@ export function createPhoneInteraction(
           if (multiTouch) return;
           const target = pointer.targets[0];
           const camera = context.view.camera;
-          const nodes =
+          const selectedId =
+            context.view.selection.length === 1 ? context.view.selection[0] : undefined;
+          if (
             state.mode === "select" &&
-            target !== undefined &&
-            context.view.selection.includes(target) &&
-            canWrite()
-              ? movableNodes(context)
+            state.sheet === "closed" &&
+            !state.menu &&
+            canWrite() &&
+            selectedId !== undefined
+          ) {
+            const scene = context.session.snapshot().scene;
+            const selected = editableNode(scene.nodes, selectedId);
+            const screen = worldToScreen(camera, pointer.world);
+            const corner =
+              selected &&
+              phoneCorners(scene.nodes, selected, camera).find(
+                (h) =>
+                  Math.abs(h.x - screen.x) <= phoneHandleSize / 2 &&
+                  Math.abs(h.y - screen.y) <= phoneHandleSize / 2,
+              );
+            if (corner) {
+              lastTap = undefined;
+              resize = {
+                context,
+                offset: {
+                  x: corner.world.x - pointer.world.x,
+                  y: corner.world.y - pointer.world.y,
+                },
+              };
+              transform.onPointerDown(context, resizePointer(pointer, resize.offset));
+              return;
+            }
+          }
+          const nodes =
+            state.mode === "select" && target !== undefined && canWrite()
+              ? movableNodes(
+                  context,
+                  context.view.selection.includes(target) ? context.view.selection : [target],
+                )
               : [];
           const active: Gesture = {
             camera,
@@ -556,12 +635,19 @@ export function createPhoneInteraction(
           }
         },
         onPointerMove(context, pointer) {
-          if (state.mode === "pen") inkPoint(context, pointer.world);
+          if (resize) transform.onPointerMove(context, resizePointer(pointer, resize.offset));
+          else if (state.mode === "pen") inkPoint(context, pointer.world);
           else if (state.mode === "connect" && gesture && !gesture.pan)
             previewDestination(context, pointer);
           else if (gesture) drag(gesture, context, deltaAt(gesture, context, pointer.world));
         },
         onPointerUp(context, pointer: ToolPointer) {
+          if (resize) {
+            const { offset } = resize;
+            resize = undefined;
+            transform.onPointerUp(context, resizePointer(pointer, offset));
+            return;
+          }
           const active = gesture;
           if (!active) return;
           if (state.mode === "pen") {
@@ -673,7 +759,10 @@ export function createPhoneInteraction(
     },
     setMulti(active: boolean): void {
       multiTouch = active;
-      if (active) cancel();
+      if (active) {
+        lastTap = undefined;
+        cancel();
+      }
     },
     back(): boolean {
       if (state.menu) {

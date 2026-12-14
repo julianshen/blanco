@@ -42,6 +42,7 @@ import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
 import { TidyHandles } from "./tidy-handles";
+import { PhoneResizeHandles } from "./phone-resize-handles";
 import { QuickAddHandles } from "./quick-add";
 import { SelectionBar } from "./selection-bar";
 
@@ -200,6 +201,7 @@ function FieldEditor({
   address,
   style,
   deleted,
+  mobile,
   close,
   onProblem,
 }: {
@@ -207,6 +209,7 @@ function FieldEditor({
   readonly address: NodeTextAddress;
   readonly style: CSSProperties;
   readonly deleted: boolean;
+  readonly mobile: boolean;
   readonly close: (restoreFocus: boolean) => void;
   readonly onProblem: ((problem: Problem) => void) | undefined;
 }): ReactNode {
@@ -262,6 +265,23 @@ function FieldEditor({
       },
     );
   }, [editor, nodeId, partId, field, presence, deleted]);
+  useLayoutEffect(() => {
+    const field = input.current;
+    const viewport = window.visualViewport;
+    if (!field || !viewport || !mobile) return;
+    const reveal = (): void => {
+      const r = field.getBoundingClientRect();
+      const top = viewport.offsetTop + size.space["2"];
+      const bottom = viewport.offsetTop + viewport.height - size.space["2"];
+      const dy = r.top < top ? top - r.top : Math.max(Math.min(0, bottom - r.bottom), top - r.top);
+      if (dy) editor.execute("core.view.pan", { dx: 0, dy }, "touch");
+    };
+    reveal();
+    viewport.addEventListener("resize", reveal);
+    return () => {
+      viewport.removeEventListener("resize", reveal);
+    };
+  }, [editor, mobile]);
   const centred = style.textAlign === "center";
   const fieldElement = (
     <textarea
@@ -706,6 +726,9 @@ function Canvas({
           camera={view.camera}
         />
       )}
+      {!previewActive && phoneLayout && quickSource && (
+        <PhoneResizeHandles nodes={scene.nodes} node={quickSource} camera={view.camera} />
+      )}
       {!previewActive && quickSource && (
         <QuickAddHandles
           key={quickSource.id}
@@ -728,13 +751,14 @@ function Canvas({
       {selectionBar && <SelectionBar />}
       <FollowingFrame />
       {session.drafts && <DraftMarks editor={editor} scene={scene} camera={view.camera} />}
-      {!phoneLayout && focus && fieldStyle && (
+      {focus && fieldStyle && (
         <FieldEditor
           key={fieldKey}
           editor={editor}
           address={focus}
           style={fieldStyle}
           deleted={gone}
+          mobile={phoneLayout}
           close={close}
           onProblem={onProblem}
         />
