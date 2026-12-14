@@ -553,7 +553,6 @@ export function createPhoneInteraction(
                   Math.abs(h.y - screen.y) <= phoneHandleSize / 2,
               );
             if (corner) {
-              lastTap = undefined;
               resize = {
                 context,
                 start: screen,
@@ -646,8 +645,10 @@ export function createPhoneInteraction(
             if (
               Math.hypot(screen.x - resize.start.x, screen.y - resize.start.y) >=
               size["hitTolerance.touch"]
-            )
+            ) {
+              lastTap = undefined;
               resize.moved = true;
+            }
             if (resize.moved)
               transform.onPointerMove(context, resizePointer(pointer, resize.offset));
           } else if (state.mode === "pen") inkPoint(context, pointer.world);
@@ -663,9 +664,10 @@ export function createPhoneInteraction(
             if (
               moved ||
               Math.hypot(screen.x - start.x, screen.y - start.y) >= size["hitTolerance.touch"]
-            )
+            ) {
+              lastTap = undefined;
               transform.onPointerUp(context, resizePointer(pointer, offset));
-            else {
+            } else {
               transform.cancel(context);
               if (target) tap(target, pointer.world);
             }

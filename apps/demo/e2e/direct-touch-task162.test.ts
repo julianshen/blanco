@@ -180,3 +180,12 @@ test("B09 Q-02: phone quick-add dots are visible and inside the viewport", async
     expect(Math.min(glyph.width, glyph.height)).toBeGreaterThanOrEqual(size.space["4"]);
   }
 });
+
+test("B09: double-tap inside a selected sticky corner opens its canvas editor", async ({ page }) => {
+  const id = await object(page);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.centerX, b.centerY);
+  await expect(page.locator("[data-blanco-phone-handle]")).toHaveCount(4);
+  for (let i = 0; i < 2; i++) await page.touchscreen.tap(b.x + 10, b.y + 10);
+  await expect(page.getByRole("textbox", { name: "Edit text", exact: true })).toBeFocused();
+});
