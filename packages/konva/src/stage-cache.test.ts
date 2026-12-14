@@ -944,3 +944,41 @@ it("TASK-140 R2 (4): document.fonts loadingdone redraws shapes layer", async () 
     Reflect.deleteProperty(document, "fonts");
   }
 });
+
+it("B01: a retained hatch fill is painted when its tile finishes loading", async () => {
+  installCanvas();
+  const source = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+  const rect = node("hatched", {
+    type: "core.rect",
+    props: { fill: "#112233", fillPattern: "hatch" },
+  });
+  const fake = fakeSession(scene([rect]));
+  const editor = createEditor(fake.session, { plugins: [], newId: () => "id" });
+  const box = boxShape("core.rect");
+  const stage = createStage(container(), {
+    ...editor,
+    shape: (type) => (type === "core.rect" ? box : editor.shape(type)),
+  });
+  function pattern(): boolean {
+    return (
+      Konva.stages
+        .at(-1)
+        ?.getLayers()[0]
+        ?.find("Rect")
+        .some((item) => item.getAttr("fillPriority") === "pattern") ?? false
+    );
+  }
+  try {
+    await settle();
+    const tile: unknown = source.mock.contexts[0];
+    if (!(tile instanceof HTMLImageElement)) throw new Error("Expected hatch tile request");
+    expect(pattern()).toBe(false);
+    Object.defineProperty(tile, "naturalWidth", { value: 8 });
+    tile.dispatchEvent(new Event("load"));
+    await settle();
+    expect(pattern()).toBe(true);
+  } finally {
+    stage.dispose();
+    editor.dispose();
+  }
+});

@@ -143,6 +143,7 @@ export function createStage(
       if (previous) return previous.naturalWidth > 0 ? previous : undefined;
       const image = container.ownerDocument.createElement("img");
       image.onload = () => {
+        assetGen += 1;
         requestDraw();
       };
       const unit = String(hatch.size);
@@ -1387,6 +1388,8 @@ export function createStage(
       container.removeEventListener("lostpointercapture", cancel);
       container.removeEventListener("wheel", wheel);
       detachGuides();
+      for (const tile of hatchTiles.values()) tile.onload = null;
+      hatchTiles.clear();
       painted.clear();
       renderCache.dispose();
       for (const cancelDecode of pendingDecodes) cancelDecode();
