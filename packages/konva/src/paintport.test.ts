@@ -119,12 +119,13 @@ describe("TASK-35 Konva PaintPort integration", () => {
           return { ok: true as const, value: () => undefined };
         },
       };
+      let revision = 1;
       const editor = createEditor(
         {
           boardId: "b1",
           role: "owner",
           capabilities: [],
-          snapshot: () => ({ seq: 1, epoch: 0, pendingIds: [], scene }),
+          snapshot: () => ({ seq: revision, epoch: 0, pendingIds: [], scene }),
           status: () => ({ kind: "local", durable: true }),
           submit: () => ({
             ok: false,
@@ -186,6 +187,13 @@ describe("TASK-35 Konva PaintPort integration", () => {
         expect(texts).toContain("Healthy card");
         expect(texts).not.toContain("Leaked partial drawing");
         const before = goodPainter.mock.calls.length;
+        const failures = badPainter.mock.calls.length;
+        expect(editor.execute("core.view.pan", { dx: 10, dy: 10 }, "host").ok).toBe(true);
+        await vi.waitFor(() => {
+          expect(badPainter.mock.calls.length).toBeGreaterThan(failures);
+        });
+        expect(goodPainter).toHaveBeenCalledTimes(before);
+        revision++;
         expect(editor.execute("core.view.pan", { dx: 10, dy: 10 }, "host").ok).toBe(true);
         await vi.waitFor(() => {
           expect(goodPainter.mock.calls.length).toBeGreaterThan(before);
