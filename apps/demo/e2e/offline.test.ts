@@ -140,3 +140,18 @@ test("F7 TASK-165: offline status clears the header and identity group on Kanban
   expect(disjoint(statusBox!, headerBox!)).toBe(true);
   expect(disjoint(statusBox!, identityBox!)).toBe(true);
 });
+
+test.describe("F7 TASK-165 phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("offline status is not shown over the phone canvas at 390x844", async ({ page }) => {
+    await page.goto("/");
+    await page
+      .getByRole("region", { name: "Examples" })
+      .getByRole("button", { name: "Kanban" })
+      .click();
+
+    await expect(page.locator("[data-blanco-board][data-blanco-phone]")).toBeVisible();
+    await expect(page.getByRole("status", { name: "Offline availability" })).toBeHidden();
+  });
+});
