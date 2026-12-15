@@ -920,6 +920,21 @@ function PhoneTools({
     penPreferences.read,
   );
   const [penColorOpen, setPenColorOpen] = useState(false);
+  const penStyleButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!penColorOpen) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPenColorOpen(false);
+      penStyleButton.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [penColorOpen]);
   const notify = useNotify();
   const { objectLinks } = useBoardContext();
   const { state: search } = useSearchState();
@@ -1070,8 +1085,10 @@ function PhoneTools({
             <>
               <PenPresets preferences={penPreferences} phone />
               <Button
+                ref={penStyleButton}
                 variant="ghost"
                 aria-label="Pen style"
+                aria-haspopup="dialog"
                 aria-expanded={penColorOpen}
                 onClick={() => {
                   setPenColorOpen((open) => !open);
@@ -1091,7 +1108,7 @@ function PhoneTools({
                 Pen style
               </Button>
               {penColorOpen && (
-                <div className="blanco-pen-panel" role="region" aria-label="Pen style options">
+                <div className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
                   <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"
