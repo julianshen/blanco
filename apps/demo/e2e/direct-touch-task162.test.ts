@@ -201,7 +201,8 @@ test("B09 Q-02: phone quick-add dots are visible and inside the viewport", async
   await page.touchscreen.tap(b.centerX, b.centerY);
   await page.screenshot({ path: info.outputPath("selected-sticky.png") });
   const dots = page.locator("[data-blanco-quick-add]");
-  await expect(dots).toHaveCount(4);
+  await expect(quickAddButton(page, "left")).toHaveCount(0);
+  await expect(dots).toHaveCount(3);
   for (const dot of await dots.all()) {
     const r = (await dot.boundingBox())!,
       glyph = (await dot.locator("span").boundingBox())!;
@@ -350,7 +351,9 @@ for (const [edge, offsetY] of [
     const b = await projectNode(page, id);
     await page.touchscreen.tap(b.centerX, b.y + 30);
     const dots = page.locator("[data-blanco-quick-add]");
-    await expect(dots).toHaveCount(4);
+    await expect(quickAddButton(page, edge === "header" ? "above" : "below")).toHaveCount(0);
+    await expect(quickAddButton(page, edge === "header" ? "below" : "above")).toBeVisible();
+    await expect(dots).toHaveCount(edge === "header" ? 3 : 1);
     for (const dot of await dots.all()) await clearsPhoneChrome(dot);
   });
 }
@@ -370,3 +373,107 @@ test("B09: the canvas editor opens clear of the phone bottom bars", async ({ pag
   await expect(input).toBeFocused();
   await clearsPhoneChrome(input);
 });
+
+const quickAddSides = ["left", "right", "above", "below"] as const;
+type Side = (typeof quickAddSides)[number];
+function quickAddButton(page: Page, side: Side) {
+  const suffix = side === "left" || side === "right" ? "to the " + side : side;
+  return page.getByRole("button", { name: "Add sticky " + suffix, exact: true });
+}
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+function sideClearance(side: Side, source: Rect, other: Rect) {
+  switch (side) {
+    case "left":
+      return source.x - (other.x + other.width);
+    case "right":
+      return other.x - (source.x + source.width);
+    case "above":
+      return source.y - (other.y + other.height);
+    case "below":
+      return other.y - (source.y + source.height);
+  }
+}
+async function checkDot(page: Page, side: Side, source: Rect) {
+  const button = quickAddButton(page, side);
+  await expect(button).toBeVisible();
+  const box = (await button.boundingBox())!;
+  expect(box.width).toBe(size["target.min"]);
+  expect(box.height).toBe(size["target.min"]);
+  expect(sideClearance(side, source, box)).toBeGreaterThanOrEqual(0);
+  const horizontal = side === "left" || side === "right";
+  const centre = horizontal ? box.y + box.height / 2 : box.x + box.width / 2;
+  expect(centre).toBeGreaterThanOrEqual(horizontal ? source.y : source.x);
+  expect(centre).toBeLessThanOrEqual(
+    horizontal ? source.y + source.height : source.x + source.width,
+  );
+  await clearsPhoneChrome(button);
+}
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 393, height: 659 },
+]) {
+  test(`F1 X-11: a resized sticky keeps its add dots on their sides at ${String(viewport.height)} px high`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    const id = await object(page);
+    const initial = await projectNode(page, id);
+    const start = { x: initial.centerX, y: initial.centerY };
+    await gesture(page, [start], [{ x: start.x + 25, y: start.y - 2 }]);
+    async function resizeTo(x: number) {
+      const handle = (await page.locator('[data-blanco-phone-handle="se"]').boundingBox())!;
+      await gesture(
+        page,
+        [{ x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }],
+        [{ x, y: 518 }],
+      );
+      await expect
+        .poll(async () => {
+          const b = await projectNode(page, id);
+          return Math.abs(b.x + b.width - x);
+        })
+        .toBeLessThanOrEqual(1);
+    }
+    await resizeTo(332);
+    const source = await projectNode(page, id);
+    await expect(quickAddButton(page, "left")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("phone-right-edge.png") });
+    for (const side of quickAddSides)
+      if (await quickAddButton(page, side).isVisible()) await checkDot(page, side, source);
+    // At x=332 the right target still fits between the sticky and the workspace inset.
+    await checkDot(page, "right", source);
+    await resizeTo(363);
+    const wider = await projectNode(page, id);
+    expect(viewport.width - wider.x - wider.width).toBeLessThan(size["target.min"]);
+    await expect(quickAddButton(page, "right")).toHaveCount(0);
+    await checkDot(page, "left", wider);
+    await checkDot(page, "above", wider);
+    if (viewport.height === 844) await checkDot(page, "below", wider);
+    else await expect(quickAddButton(page, "below")).toHaveCount(0);
+  });
+}
+for (const side of quickAddSides) {
+  test("F1 X-11: a centred phone sticky adds on its " + side + " side", async ({ page }) => {
+    const id = await object(page);
+    const source = await projectNode(page, id);
+    await page.touchscreen.tap(source.centerX, source.centerY);
+    for (const direction of quickAddSides) await checkDot(page, direction, source);
+    await quickAddButton(page, side).tap();
+    await expect.poll(async () => (await nodes(page)).length).toBe(2);
+    const scene = await nodes(page);
+    const original = scene.find((n) => n.id === id)!.pose;
+    const created = scene.find((n) => n.id !== id)!.pose;
+    expect(
+      sideClearance(
+        side,
+        { ...original, width: original.w, height: original.h },
+        { ...created, width: created.w, height: created.h },
+      ),
+    ).toBeGreaterThan(0);
+  });
+}

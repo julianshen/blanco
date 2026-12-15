@@ -29,6 +29,35 @@ import { usePhoneWorkspace } from "./phone-workspace";
 
 const SIDE_FRACTION = 0.75;
 
+/** Restrict the placement search to the part of the workspace on the named side. */
+function sideArea(
+  area: Area,
+  bounds: { left: number; right: number; top: number; bottom: number },
+  side: AdjacentDirection,
+): Area {
+  // freePlace applies the workspace inset on every edge of its search rectangle.
+  // Only the real viewport edges need that inset. A button may touch the object
+  // on its named side, with its centre anywhere along the length of that side.
+  const inset = size.space["3"];
+  const reach = size["target.min"] / 2 + inset;
+  let left = area.x,
+    right = area.x + area.width;
+  let top = area.y,
+    bottom = area.y + area.height;
+  if (side === "left" || side === "right") {
+    top = Math.max(top, bounds.top - reach);
+    bottom = Math.min(bottom, bounds.bottom + reach);
+    if (side === "left") right = Math.min(right, bounds.left + inset);
+    else left = Math.max(left, bounds.right - inset);
+  } else {
+    left = Math.max(left, bounds.left - reach);
+    right = Math.min(right, bounds.right + reach);
+    if (side === "above") bottom = Math.min(bottom, bounds.top + inset);
+    else top = Math.max(top, bounds.bottom - inset);
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 export function QuickAddHandles({
   nodes,
   source,
@@ -173,9 +202,7 @@ export function QuickAddHandles({
         }
         if (mobile && area) {
           const preferred = { x: x - target / 2, y: y - target / 2, width: target, height: target };
-          const body = { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
-          const position =
-            freePlace(area, preferred, [...occupied, body]) ?? freePlace(area, preferred, occupied);
+          const position = freePlace(sideArea(area, b, dir), preferred, occupied);
           if (!position) return null;
           x = position.x + target / 2;
           y = position.y + target / 2;
