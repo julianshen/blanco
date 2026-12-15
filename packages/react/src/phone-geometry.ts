@@ -36,11 +36,9 @@ export function localVector(nodes: readonly SceneNode[], parentId: Id | null, de
   return { x: end.x - origin.x, y: end.y - origin.y };
 }
 
-export function movableNodes(context: ToolContext): SceneNode[] {
+export function movableNodes(context: ToolContext, ids = context.view.selection): SceneNode[] {
   const { nodes } = context.session.snapshot().scene;
-  const allowed = nodes.filter(
-    (node) => context.view.selection.includes(node.id) && editableNode(nodes, node.id),
-  );
+  const allowed = nodes.filter((node) => ids.includes(node.id) && editableNode(nodes, node.id));
   const selected = new Set(allowed.map((node) => node.id));
   return allowed.filter((node) => {
     let parent = node.parentId;

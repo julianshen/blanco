@@ -13,6 +13,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("hard rule 7: phone Enter placement leaves text focus exclusively to the sheet", () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const { session } = createFakeSession();
+  let editor!: Editor;
+  function Capture() {
+    editor = useBoardContext().editor;
+    return <div tabIndex={0} aria-label="Placement target" />;
+  }
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Header />
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  const execute = vi.spyOn(editor, "execute");
+  fireEvent.click(screen.getByRole("button", { name: "Sticky" }));
+  fireEvent.keyDown(screen.getByLabelText("Placement target"), { key: "Enter" });
+  expect(screen.getByRole("dialog").getAttribute("data-height")).toBe("full");
+  expect(execute.mock.calls.map(([id]) => id)).toContain("core.node.create");
+  expect(execute.mock.calls.map(([id]) => id)).not.toContain("blanco.react.editText");
+});
+
 it("C-04: phone Undo and Redo announce skipped fields from More", async () => {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
@@ -451,4 +478,51 @@ it("B10 TASK-158: Link and Size are on the phone selection bar and Move to frame
   expect(screen.getByRole("button", { name: "Link…" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Position and size…" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Move to frame" })).toBeNull();
+});
+
+it.each(["editing", "preview"] as const)("B09: hidden corners cannot resize while %s", (state) => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const node = makeNode("sticky", {
+    type: "core.sticky",
+    texts: { body: "Edit me" },
+    pose: { x: 0, y: 0, w: 150, h: 150, r: 0 },
+  });
+  const { session } = createFakeSession({ scene: makeScene([node]) });
+  let editor!: Editor;
+  function Capture() {
+    editor = useBoardContext().editor;
+    return null;
+  }
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  const point = (at: number): ToolPointer => ({
+    world: { x: at, y: at },
+    pointerType: "touch",
+    buttons: 1,
+    targets: [node.id],
+    modifiers: { alt: false, shift: false, meta: false },
+  });
+  act(() => {
+    editor.execute("core.select.set", { ids: [node.id] }, "host");
+    if (state === "editing") {
+      editor.execute("blanco.react.editText", node.id, "touch");
+      expect(editor.view().focus).toBeTruthy();
+    } else {
+      editor.pointer("down", point(70));
+      editor.pointer("move", point(90));
+      expect(editor.preview()?.nodes[0]?.pose.x).toBe(20);
+    }
+    editor.pointer("down", point(146));
+    editor.pointer("move", point(166));
+    expect(editor.preview()?.nodes[0]?.pose).toEqual({ ...node.pose, x: 20, y: 20 });
+    editor.pointer("cancel", point(166));
+  });
 });

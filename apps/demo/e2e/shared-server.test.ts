@@ -1942,3 +1942,86 @@ test("X-09: a peer receives an object link and the server rejects an unsafe URL"
     await Promise.all([writer.close(), peer.close()]);
   }
 });
+
+test("B09: dragging a sticky on a viewer phone never starts an object move", async ({
+  browser,
+  service,
+}) => {
+  const room = await membersFixture(service, "viewer-phone-drag");
+  const { token } = await identity(service.server, "ian");
+  const pose = { x: 90, y: 230, w: 140, h: 120, r: 0 };
+  const frames = await rawSubmit(service.server, token, room, "viewer-phone-sticky", [
+    {
+      op: "node.add",
+      node: {
+        type: "core.sticky",
+        id: "viewer-note",
+        v: 1,
+        order: "a",
+        parentId: null,
+        props: { color: "yellow" },
+        texts: { body: "Viewer note" },
+        assetIds: [],
+        pose,
+      },
+    },
+  ]);
+  expect(frames).toContainEqual(expect.objectContaining({ t: "ack" }));
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const wire = await join(page, service, room, "viewer");
+    const stage = page.locator("[data-blanco-stage]");
+    const labelPosition = () =>
+      stage.evaluate((el) => {
+        const { Konva } = window as Window & {
+          Konva?: {
+            stages: {
+              find(selector: string): {
+                text(): string;
+                getClientRect(): { x: number; y: number; width: number; height: number };
+              }[];
+            }[];
+          };
+        };
+        const label = Konva?.stages
+          .flatMap((s) => s.find("Text"))
+          .find((t) => t.text() === "Viewer note");
+        if (!label) return null;
+        const rect = label.getClientRect(),
+          bounds = el.getBoundingClientRect();
+        return { x: bounds.x + rect.x + rect.width / 2, y: bounds.y + rect.y + rect.height / 2 };
+      });
+    await expect.poll(labelPosition).not.toBeNull();
+    const start = (await labelPosition())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ ...start, x: start.x + 60 }],
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((r) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              r();
+            }),
+          ),
+        ),
+    );
+    expect(await labelPosition()).toEqual(start);
+    const actions = page.getByRole("toolbar", { name: "Object actions" });
+    await expect(actions).toHaveCount(0);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    expect(await labelPosition()).toEqual(start);
+    expect(wire.sent.filter((f) => f.t === "submit")).toHaveLength(0);
+    await page.touchscreen.tap(start.x, start.y);
+    await expect(actions).toBeVisible();
+  } finally {
+    await page.close();
+  }
+});
