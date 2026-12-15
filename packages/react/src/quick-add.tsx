@@ -283,8 +283,8 @@ export function QuickAddHandles({
           >
             <span
               style={{
-                width: mobile ? size.space["4"] : size["selection.handle"],
-                height: mobile ? size.space["4"] : size["selection.handle"],
+                width: mobile ? size["phone.quickAddGlyph"] : size["selection.handle"],
+                height: mobile ? size["phone.quickAddGlyph"] : size["selection.handle"],
                 borderRadius: "50%",
                 background: color["action.primary"],
               }}

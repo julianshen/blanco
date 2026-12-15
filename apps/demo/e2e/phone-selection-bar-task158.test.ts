@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { size } from "@blanco/theme";
 import type {} from "../src/index";
 import { projectNode } from "./camera-projection.config";
 import { phoneViewport, saveState } from "./demo-example.config";
@@ -26,20 +27,24 @@ async function assertBarFitsAndTargets(page: Page): Promise<void> {
 
   const buttons = await bar.getByRole("button").all();
   const boxes = [];
+  const subpixelTolerance = 0.5;
   for (const button of buttons) {
     const box = await button.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
+    expect(box!.x, "inside the left edge").toBeGreaterThanOrEqual(barBox!.x);
     expect(box!.x + box!.width).toBeLessThanOrEqual(barBox!.x + barBox!.width);
     const disjointFromFit =
       box!.x + box!.width <= fitBox!.x - 1 || box!.x >= fitBox!.x + fitBox!.width;
-    expect(disjointFromFit).toBe(true);
+    expect(disjointFromFit, "clear of Fit").toBe(true);
     boxes.push(box!);
   }
   boxes.sort((a, b) => a.x - b.x);
   for (let i = 1; i < boxes.length; i++) {
-    expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width + 4);
+    const previous = boxes[i - 1]!;
+    const gap = boxes[i]!.x - (previous.x + previous.width);
+    expect(gap).toBeGreaterThanOrEqual(size.space["1"] - subpixelTolerance);
   }
 }
 

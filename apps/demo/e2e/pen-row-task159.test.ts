@@ -64,34 +64,41 @@ test("TASK-159: editing the current style updates the active preset and keeps it
   await page.screenshot({ path: info.outputPath("pen-row-edited.png") });
 });
 
-test("TASK-159: opening the pen row does not move the other toolbar buttons", async ({ page }) => {
-  await blank(page);
-  const names = [
-    "Select",
-    "Sticky note",
-    "Text",
-    "Shapes",
-    "Highlighter",
-    "Eraser",
-    "Connector",
-    "More",
-  ];
-  const before = await Promise.all(
-    names.map(async (name) => {
+for (const tool of ["Pen", "Highlighter"] as const)
+  test(`TASK-159: opening the ${tool.toLowerCase()} row does not move the other toolbar buttons`, async ({
+    page,
+  }) => {
+    await blank(page);
+    const names = [
+      "Select",
+      "Sticky note",
+      "Text",
+      "Shapes",
+      tool === "Pen" ? "Highlighter" : "Pen",
+      "Eraser",
+      "Connector",
+      "More",
+    ];
+    const before = await Promise.all(
+      names.map(async (name) => {
+        const box = await dock(page).getByRole("button", { name, exact: true }).boundingBox();
+        if (!box) throw new Error("Missing " + name);
+        return box;
+      }),
+    );
+    await dock(page).getByRole("button", { name: tool, exact: true }).click();
+    const row =
+      tool === "Pen" ? options(page) : page.getByRole("group", { name: "Highlighter colour" });
+    await expect(row).toBeVisible();
+    for (const [i, name] of names.entries()) {
       const box = await dock(page).getByRole("button", { name, exact: true }).boundingBox();
       if (!box) throw new Error("Missing " + name);
-      return box;
-    }),
-  );
-  await pen(page).click();
-  await expect(options(page)).toBeVisible();
-  for (const [i, name] of names.entries()) {
-    const box = await dock(page).getByRole("button", { name, exact: true }).boundingBox();
-    if (!box) throw new Error("Missing " + name);
-    expect(box.x).toBeCloseTo(before[i]!.x, 1);
-    expect(box.width).toBeCloseTo(before[i]!.width, 1);
-  }
-});
+      expect(box.x).toBeCloseTo(before[i]!.x, 1);
+      expect(box.y).toBeCloseTo(before[i]!.y, 1);
+      expect(box.height).toBeCloseTo(before[i]!.height, 1);
+      expect(box.width).toBeCloseTo(before[i]!.width, 1);
+    }
+  });
 
 test("TASK-159: Esc closes the pen style popover but keeps the pen tool", async ({
   page,

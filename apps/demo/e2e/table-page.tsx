@@ -1,7 +1,7 @@
 import { collectRuleSet, type Editor, type Plugin } from "@blanco/editor";
 import { readNativeFile, writeNativeFile } from "@blanco/export";
 import { createIndexedDbBackend, createLocalAdapter, webLocksOwnership } from "@blanco/local";
-import type { JsonValue, Op, Result, Scene } from "@blanco/model";
+import { newId, type JsonValue, type Op, type Result, type Scene } from "@blanco/model";
 import { tablePlugin } from "@blanco/plugin-table";
 import { tableEntity } from "@blanco/plugin-table/rules";
 import { Board, BoardProvider, useEditor } from "@blanco/react";
@@ -178,7 +178,7 @@ async function mount(): Promise<void> {
         backend,
         rules,
         actorId: "table-local",
-        tabId: crypto.randomUUID(),
+        tabId: newId(),
         ownership: webLocksOwnership(navigator.locks),
         clock: {
           now: Date.now,
