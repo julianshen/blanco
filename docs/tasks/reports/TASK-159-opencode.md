@@ -11,9 +11,9 @@ Base `9253867`; tested `90be52f` on `task/159`. Worktree `~/prj/t159a` on friday
   `aria-haspopup="dialog"`; the popover is `role="dialog"` with the name `Pen style options`. Esc
   closes the popover and stops there, so the pen tool stays active. Highlighter options use the
   same labelled chip pattern with a visible `Highlighter` group label.
-- `packages/react/src/pen-options.ts`: an internal `edited` flag makes `active()` return `-1`
-  after the current style is edited, so no preset is pressed. Choosing a preset clears the flag,
-  including choosing the same slot again.
+- `packages/react/src/pen-options.ts`: editing a style updates the active preset slot and keeps it
+  pressed (presets are the user's three remembered pens). The style persists by the existing
+  per-board key and is restored after reload.
 - `packages/react/src/chrome-styles.ts`: the desktop pen row and highlighter row sit above the
   tool as overlays, so the dock width and the other buttons do not move. Chips get a 4 px gap,
   column layout and caption labels. Phone-only rule hides the group labels.
@@ -49,6 +49,13 @@ reversions were killed (`~/t159-logs/mut/`):
 | Esc handler disabled                             | the global Escape left the pen tool, so `Pen` was not pressed |
 | phone chip minimum reduced to the desktop target | chip width was 40 px, below 44                                |
 
+Fix-round mutations (run on the merged head worktree, source restored after each run):
+
+| Mutation                                                                            | Observed failure                                                                                     | Result | Log                                                                              |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------- |
+| `.blanco-pen-chips` / `.blanco-marker-row` gap forced to `0px` (`chrome-styles.ts`) | phone 4 px gap assertion failed (`>= 4`) while 3/5 tests passed                                      | killed | `~/t159-logs/mut-gap3.log`                                                       |
+| `active()` forced to return `-1` (`pen-options.ts`)                                 | "editing the current style updates the active preset..." and reload case failed (2 failed, 3 passed) | killed | local `vitest run packages/react/src/pen-options.test.ts` (see commit `eb4ae18`) |
+
 The focused file then passed 5/5 at `90be52f` (`~/t159-logs/targeted.log`).
 
 ## Screenshots
@@ -82,18 +89,30 @@ start; the result below is the rerun.
 
 ## Verification
 
-`npm run check` passed at `90be52f` on friday with Node 26.14.0, `NODE_OPTIONS=--max-old-space-size=8192`
-and `VITEST_MAX_WORKERS=3`: formatting, lint, every workspace typecheck, 194 files and 1,773 tests
-(`~/t159-logs/check2.log`, `EXIT=0`).
+The first `npm run check` on friday at `90be52f` (`~/t159-logs/check.log`) failed with two 15 s
+Vitest timeouts under default worker pressure (`packages/konva/src/board-stage.test.ts` "D-04 P-01
+P-02 ... pans and zooms..." and `packages/react/src/selection-edit.test.tsx` "T-04 R-26: commit
+stays local ..."); both passed when rerun in isolation. `npm run check` then passed at `90be52f`
+with `NODE_OPTIONS=--max-old-space-size=8192` and `VITEST_MAX_WORKERS=3`: formatting, lint, every
+workspace typecheck, 194 files and 1,773 tests (`~/t159-logs/check2.log`, `EXIT=0`).
+
+After merging `origin/main` (`faa2d76`, PRs #33-#36) into `task/159` and applying the fix commits,
+`npm run check` passed again on friday with the same constrained settings: 196 files and 1,789
+tests (`~/t159-logs/check-merge.log`, `SHA=dc8de55`, `EXIT=0`).
 
 The shared host was running other tasks on the default ports, so all three suites used the same
-configuration with disposable ports (workers and zero retries unchanged):
+configuration with disposable ports (workers and zero retries unchanged). The results below are the
+runs on the merged/fixed head (see log SHA):
 
-| Suite                                                                  | Result                 | Log                             |
-| ---------------------------------------------------------------------- | ---------------------- | ------------------------------- |
-| default (`playwright test -c /home/julianshen/t159-suite-default.mjs`) | 570 passed in 25.8 min | `~/t159-logs/suite-default.log` |
-| shared (`playwright test -c e2e/shared-server.config.mjs`)             | 36 passed in 9.1 min   | `~/t159-logs/suite-shared.log`  |
-| offline (`playwright test -c /home/julianshen/t159-suite-offline.mjs`) | 4 passed in 17.2 s     | `~/t159-logs/suite-offline.log` |
+| Suite                                                                  | Result  | Log                                   |
+| ---------------------------------------------------------------------- | ------- | ------------------------------------- |
+| default (`playwright test -c /home/julianshen/t159-suite-default.mjs`) | PENDING | `~/t159-logs/suite-default-merge.log` |
+| shared (`playwright test -c e2e/shared-server.config.mjs`)             | PENDING | `~/t159-logs/suite-shared-merge.log`  |
+| offline (`playwright test -c /home/julianshen/t159-suite-offline.mjs`) | PENDING | `~/t159-logs/suite-offline-merge.log` |
+
+Earlier pre-merge runs on `90be52f` also passed: default 570/570 (`~/t159-logs/suite-default.log`,
+rerun after generating the gitignored fixture), shared 36/36 (`~/t159-logs/suite-shared.log`),
+offline 4/4 (`~/t159-logs/suite-offline.log`).
 
 Each log starts with the tested SHA.
 
