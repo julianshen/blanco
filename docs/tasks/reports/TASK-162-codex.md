@@ -32,3 +32,30 @@ Each mutation ran separately against the committed browser tests on `c2f19b0`. E
 ## Full gate
 
 On 2026-12-14, `npm run check` passed on `c2f19b0253bbeff2cd161001397058ce1e512c59` with 1,782 tests across 196 files. Playwright passed all 580 default, 36 shared and 4 offline cases with `--retries=0`. The first default run exposed the stationary corner-tap regression in A-07 U-06. Both the desktop and phone versions of that journey passed in the final run.
+
+## Verifier fix round
+
+The corner double-tap test failed on `148cf45` before the fix (`review-corner-red.log`). A stationary press ten pixels inside the selected sticky's corner now counts toward a double-tap. Crossing the resize threshold clears tap history. Releasing over empty canvas in a corner target deselects. Hidden corners do not intercept presses while a field has focus or while a drag preview exists.
+
+Enter in phone Sticky or Place mode gives text editing to the sheet. The browser test counts both possible editors and checks that the sheet's existing “body” textbox has focus. A unit test also checks that placing the sticky never issues the canvas edit command, including during the transition to the sheet.
+
+At 25% zoom, dragging the single outward target by 15 × 20 screen pixels adds 60 × 80 canvas units to the object's size. The pinch test adds a second finger after the first has already produced a move preview and checks that the preview disappears, zoom changes and the stored pose remains intact. A locked sticky stays stationary. A second test uses a real shared viewer session and checks the label's screen position during and after the drag, absence of submitted edits, and selection by a subsequent tap.
+
+The add dots and canvas editor now share a measurement of the usable stage between the rendered header and bottom controls, intersected with the visual viewport. Tests cover both edges, keyboard resize and scrolling the visual viewport while the field retains focus.
+
+All twelve isolated mutations failed on code head `8310ca1146b3c7c5533d61f232e18579a1cde16c`, which includes `origin/main` at `b456aa5`. The logs are in `/tmp/blanco-task162-evidence/review-mut-<name>.log` on both machines.
+
+| Mutation log name | What changed and what detected it                                                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| corner            | Clearing tap history on corner press prevented the second tap from focusing the editor.                                                                  |
+| placement         | Routing phone Enter through canvas editing issued an extra edit command during placement. The unit test caught it even though the final sheet had focus. |
+| pinch             | Skipping the two-finger handoff left the one-finger move preview active.                                                                                 |
+| locked            | Including locked objects in the movable set previewed a move of the locked sticky.                                                                       |
+| viewer            | Granting phone gesture writes to a shared viewer moved the painted label during the drag.                                                                |
+| compact           | Skipping resize routing at 25% zoom left the durable width and height unchanged.                                                                         |
+| empty             | Ignoring an empty tap inside the corner target kept the previous selection.                                                                              |
+| editing, preview  | Removing each visibility guard separately turned a press on a hidden corner into a resize.                                                               |
+| header, dock      | Ignoring the measured header or bottom controls allowed add targets to overlap them. Ignoring the bottom controls also left the editor behind them.      |
+| scroll            | Ignoring visual viewport scroll left the input above the viewport's new top edge.                                                                        |
+
+On 2026-12-15 the full gate on friday passed at `8310ca1`. The check suite passed 1,791 tests in 196 files. Playwright passed 595 default, 37 shared and 4 offline cases with `--retries=0`. The four logs (`review-check.log`, `review-default.log`, `review-shared.log`, `review-offline.log`) each start with the full tested SHA.
