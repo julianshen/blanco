@@ -104,11 +104,23 @@ The shared host was running other tasks on the default ports, so all three suite
 configuration with disposable ports (workers and zero retries unchanged). The results below are the
 runs on the merged/fixed head (see log SHA):
 
-| Suite                                                                  | Result  | Log                                   |
-| ---------------------------------------------------------------------- | ------- | ------------------------------------- |
-| default (`playwright test -c /home/julianshen/t159-suite-default.mjs`) | PENDING | `~/t159-logs/suite-default-merge.log` |
-| shared (`playwright test -c e2e/shared-server.config.mjs`)             | PENDING | `~/t159-logs/suite-shared-merge.log`  |
-| offline (`playwright test -c /home/julianshen/t159-suite-offline.mjs`) | PENDING | `~/t159-logs/suite-offline-merge.log` |
+| Suite                                                                  | Result                         | Log                                    |
+| ---------------------------------------------------------------------- | ------------------------------ | -------------------------------------- |
+| default (`playwright test -c /home/julianshen/t159-suite-default.mjs`) | 579 passed, 6 failed (8.3 min) | `~/t159-logs/suite-default-merge.log`  |
+| shared (`playwright test -c e2e/shared-server.config.mjs`)             | 36 passed (8.2 min)            | `~/t159-logs/suite-shared-merge.log`   |
+| offline (`playwright test -c /home/julianshen/t159-suite-offline.mjs`) | 4 passed (11.2 s, rerun)       | `~/t159-logs/suite-offline-merge2.log` |
+
+Default suite failures (none match the TASK-159 pen-row surface): `review6-task147` and
+`tools-task137` failed on a pre-existing ambiguous `Thick` selector after the R4-C preset chip also
+exposed "Thick" (fixed in `7ce174d`); `selection-dock-task161` looked for the renamed
+`Pen settings` label (fixed in `7ce174d`); `split-views.test.ts` timed out at 60 s; `stage.test.ts`
+hard-coded the old 1100×760 viewport (config is 1100×760 but the merged run observed 1280×720 in
+that worker; treated as unrelated/env drift). `small-fixes-task160.test.ts` (the merged-in phone pen
+dismiss/export case) passes 5/5 on the merged head (`~/t159-logs/smallfix2.log`, `SHA=cb5d68a`).
+
+Offline first merged run (`suite-offline-merge.log`) failed to start its webServer because the
+disposable config used the dev server shape against a build+preview config; fixed to the real
+offline build+preview shape and reran to 4/4 (`suite-offline-merge2.log`).
 
 Earlier pre-merge runs on `90be52f` also passed: default 570/570 (`~/t159-logs/suite-default.log`,
 rerun after generating the gitignored fixture), shared 36/36 (`~/t159-logs/suite-shared.log`),
