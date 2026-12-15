@@ -310,7 +310,7 @@ test("Pen: tap leaves a dot, 200-move drag thins points, Thick + colour appear i
   const penOptions = page.getByRole("region", { name: "Pen options" });
   await penOptions.getByRole("button", { name: "Pen style" }).click();
   await penOptions.getByRole("button", { name: "Thick", exact: true }).click();
-  await penOptions.getByRole("button", { name: "Blue" }).click();
+  await penOptions.getByRole("button", { name: "Blue", exact: true }).click();
 
   await page.mouse.move(480, 350);
   await page.mouse.down();

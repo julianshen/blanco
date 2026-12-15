@@ -433,7 +433,7 @@ test("R6, TASK-159: Pen options float above the dock and finished strokes stay u
   await expect(thick).toHaveCSS("background-color", "rgb(" + channels.join(", ") + ")");
   await expect(medium).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: info.outputPath("pen-expanded.png") });
-  await options.getByRole("button", { name: "Blue" }).click();
+  await options.getByRole("button", { name: "Blue", exact: true }).click();
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page.mouse.click(450, 450);
   expect(
