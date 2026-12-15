@@ -4,6 +4,7 @@ import { Dialog, DialogTitle } from "./ui/dialog";
 import { AttributionLine } from "./change-attribution";
 import { useBoardContext } from "./board-provider";
 import type { Editor } from "@blanco/editor";
+import { useCreationReveal } from "./phone-workspace";
 import { revealWorkspace } from "./workspace-camera";
 import type { Id, SceneEdge, SceneNode } from "@blanco/model";
 import { size } from "@blanco/theme";
@@ -61,7 +62,9 @@ export function PhoneSheet({
   const preview = useRef<HTMLTextAreaElement>(null);
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
-  const { sheet, focusText, editingSticky } = phone.read();
+  const { sheet, focusText, editingSticky, createdTarget } = phone.read();
+  const creating = createdTarget === target && !hidden && sheet !== "closed";
+  useCreationReveal(editor, creating ? dialog : null, node);
   const [editingField, setEditingField] = useState(false);
   const editing = sheet === "full" || (sheet === "half" && (keyboard || editingField));
   const shortEditor = editing && viewportHeight < size["sheet.shortHeight"];
@@ -88,8 +91,8 @@ export function PhoneSheet({
     } else if (!root.contains(document.activeElement)) {
       title.current?.focus({ preventScroll: true });
     }
-    if (!keyboard && target) revealWorkspace(editor, root, target);
-  }, [dialog, editor, focusText, hidden, keyboard, phone, sectionTitle, sheet, target]);
+    if (!creating && !keyboard && target) revealWorkspace(editor, root, target);
+  }, [creating, dialog, editor, focusText, hidden, keyboard, phone, sectionTitle, sheet, target]);
   useLayoutEffect(() => {
     if (dialog && (keyboard || shortEditor)) scrollField(dialog);
   }, [dialog, keyboard, shortEditor, viewportHeight]);

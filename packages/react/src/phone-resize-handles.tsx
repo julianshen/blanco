@@ -19,7 +19,7 @@ export function PhoneResizeHandles({
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   if (
     state.mode !== "select" ||
-    state.sheet !== "closed" ||
+    (state.sheet !== "closed" && state.createdTarget !== node.id) ||
     state.menu ||
     !editableNode(nodes, node.id)
   )

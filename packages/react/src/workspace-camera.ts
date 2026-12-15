@@ -21,6 +21,7 @@ import { nodeTransform } from "./phone-geometry";
 export function workspace(
   element: Element | null,
   navigation = false,
+  excludedSurface?: HTMLElement,
 ): { stage: HTMLElement; right: number; bottom: number; top: number } | null {
   const board = element?.closest<HTMLElement>("[data-blanco-board]") ?? null;
   const stage = boardElements(board, "[data-blanco-stage]")[0];
@@ -28,7 +29,7 @@ export function workspace(
   const canvas = stage.getBoundingClientRect();
   const visible = (selector: string) =>
     boardElements(board, selector)
-      .filter((item) => item.getClientRects().length > 0)
+      .filter((item) => item !== excludedSurface && item.getClientRects().length > 0)
       .map((item) => item.getBoundingClientRect());
   const panels = navigation ? visible('[data-blanco-occupied="panel"]') : [];
   const phone = board?.hasAttribute("data-blanco-phone");

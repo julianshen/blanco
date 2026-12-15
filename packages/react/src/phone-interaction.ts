@@ -43,6 +43,8 @@ import {
   type PhonePort,
 } from "./phone-geometry";
 
+import { phoneWorkspace } from "./phone-workspace";
+
 export const PHONE_TOOL = "blanco.phone.select";
 export type PhoneMode =
   "select" | "pan" | "multiple" | "connect" | "sticky" | "place" | "pen" | "plugin";
@@ -57,6 +59,7 @@ interface PhoneState {
   readonly target: Id | null;
   readonly focusText: boolean;
   readonly editingSticky: boolean;
+  readonly createdTarget: Id | null;
   readonly pluginLabel: string;
   readonly linePreset: LinePreset | undefined;
   readonly placeType: PlaceableType | null;
@@ -93,7 +96,7 @@ export interface PhoneInteraction {
   readonly read: () => PhoneState;
   readonly subscribe: (listener: () => void) => () => void;
   update(patch: Partial<PhoneState>): void;
-  inspect(id: Id, focusText?: boolean): void;
+  inspect(id: Id, focusText?: boolean, newlyCreated?: boolean): void;
   select(id: Id): void;
   details(id: Id): void;
   close(): void;
@@ -105,10 +108,7 @@ export interface PhoneInteraction {
   chooseConnectionTarget(node: SceneNode): void;
   connectFrom(node: SceneNode): void;
   report(problem: Problem): void;
-  create(
-    type: string,
-    viewport: Pick<HTMLElement, "clientWidth" | "clientHeight"> | null | undefined,
-  ): void;
+  create(type: string, viewport: HTMLElement | null | undefined, openSheet?: boolean): void;
   setMulti(active: boolean): void;
   back(): boolean;
   reset(): void;
@@ -129,6 +129,7 @@ export function createPhoneInteraction(
     target: null,
     focusText: false,
     editingSticky: false,
+    createdTarget: null,
     pluginLabel: "",
     linePreset: undefined,
     placeType: null,
@@ -160,6 +161,8 @@ export function createPhoneInteraction(
 
   const update = (patch: Partial<PhoneState>): void => {
     const next = { ...state, ...patch };
+    if ((state.sheet !== "closed" && next.sheet === "closed") || next.target !== next.createdTarget)
+      next.createdTarget = null;
     if (
       newAutoText &&
       state.target === newAutoText &&
@@ -224,7 +227,7 @@ export function createPhoneInteraction(
       connection: null,
     });
   };
-  const inspect = (id: Id, focusText = false): void => {
+  const inspect = (id: Id, focusText = false, newlyCreated = false): void => {
     const editor = getEditor();
     editor.execute("core.select.set", { ids: [id] }, "touch");
     const editingSticky =
@@ -237,6 +240,7 @@ export function createPhoneInteraction(
       target: id,
       focusText,
       editingSticky,
+      createdTarget: newlyCreated ? id : state.createdTarget,
       menu: null,
     });
   };
@@ -325,7 +329,7 @@ export function createPhoneInteraction(
       ),
     );
   };
-  const createAt = (type: string, world: Point, focusText: boolean): void => {
+  const createAt = (type: string, world: Point, focusText: boolean, openSheet = true): void => {
     const editor = getEditor();
     const defaults = editor.shape(type)?.defaults().pose;
     if (!defaults || !canWrite()) return;
@@ -356,7 +360,8 @@ export function createPhoneInteraction(
       mode("select");
     const id = editor.view().selection[0];
     if (id) {
-      inspect(id, focusText);
+      if (openSheet) inspect(id, focusText, true);
+      else update({ target: id, createdTarget: id });
       if (type === "core.text") newAutoText = id;
     }
     void result.value.receipt?.settled.then((settled) => {
@@ -769,14 +774,15 @@ export function createPhoneInteraction(
       chooseEndpoint(connectorNodePick(getEditor(), node));
     },
     report,
-    create(type, viewport) {
+    create(type, viewport, openSheet = true) {
       const editor = getEditor();
-      if (!viewport) return;
+      const area = viewport && phoneWorkspace(viewport);
+      if (!area) return;
       const center = screenToWorld(editor.view().camera, {
-        x: viewport.clientWidth / 2,
-        y: Math.max(size["header.height"], viewport.clientHeight / 2 - size["target.min"]),
+        x: area.x + area.width / 2,
+        y: area.y + area.height / 2,
       });
-      if (center.ok) createAt(type, center.value, type === "core.text");
+      if (center.ok) createAt(type, center.value, type === "core.text", openSheet);
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
