@@ -422,7 +422,7 @@ test("R6, TASK-159: Pen options float above the dock and finished strokes stay u
   expect.soft(compact!.y + compact!.height).toBeLessThanOrEqual(bar!.y);
   const expand = options.getByRole("button", { name: "Pen style" });
   await expand.click();
-  await options.getByRole("button", { name: "Thick" }).click();
+  await options.getByRole("button", { name: "Thick", exact: true }).click();
   const thick = options.getByRole("button", { name: "Thick", exact: true });
   const medium = options.getByRole("button", { name: "Medium", exact: true });
   await expect(thick).toHaveAttribute("aria-pressed", "true");

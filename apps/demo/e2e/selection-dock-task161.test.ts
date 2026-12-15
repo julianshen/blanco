@@ -206,7 +206,7 @@ test("B13: a low selection clears resizing controls after edits, history and nav
   await page.setViewportSize({ width: 1200, height: 730 });
   await clear(page);
   await page.getByRole("button", { name: "Pen", exact: true }).click();
-  const pen = page.getByRole("button", { name: "Pen settings" });
+  const pen = page.getByRole("button", { name: "Pen style" });
   await expect(pen).toBeVisible();
   await clear(page);
   await pen.click();
