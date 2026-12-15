@@ -22,6 +22,13 @@ for (const size of [
       page,
     }) => {
       await blankBoard(page, true);
+      await page.evaluate(() => {
+        window.__blancoTest!.execute("core.node.create", {
+          type: "core.sticky",
+          pose: { x: 40, y: 40, w: 180, h: 140, r: 0 },
+          texts: { body: "Export test" },
+        });
+      });
       await page.getByRole("button", { name: "Export", exact: true }).tap();
       const dialog = page.getByRole("dialog", { name: "Export", exact: true });
       await expect(dialog).toBeVisible();
