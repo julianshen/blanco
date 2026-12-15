@@ -1,6 +1,6 @@
 # TASK-159 · A pen row people can read
 
-Base `9253867`; tested `90be52f` on `task/159`. Worktree `~/prj/t159a` on friday.
+Base `9253867`; merged head verified at `29f485d` / final report head `2e58ef6` (pre-#37 merge) and then `75f7529`+ on `task/159`. Worktree `~/prj/t159a` on friday.
 
 ## What changed
 
@@ -29,8 +29,9 @@ All five new browser cases failed on `9253867` with only the test file overlaid
 (`~/t159-logs/base.log`):
 
 1. No `Presets` text in the pen row.
-2. No button named `Pen style` (base calls it `Pen settings`). The stale pressed state itself is
-   killed by mutation 1 below.
+2. No button named `Pen style` (base calls it `Pen settings`). (The original “pressed clears on
+   edit” assertion was superseded by owner decision in fix commit `eb4ae18`: editing updates the
+   active preset and keeps it pressed.)
 3. Opening the pen row moved `Select`/`Sticky note`/the other tools by 114.5 px.
 4. No `Pen style` button with `aria-haspopup="dialog"`. The Esc scoping is killed by mutation 4.
 5. Phone preset chips had no visible text; the first chip's `innerText` was empty.
@@ -41,13 +42,13 @@ Each production change was reversed alone on `90be52f`, the focused case was run
 retries, and the source was restored with `git checkout -- packages/react/src`. All five
 reversions were killed (`~/t159-logs/mut/`):
 
-| Reversion                                        | Result                                                        |
-| ------------------------------------------------ | ------------------------------------------------------------- |
-| `active()` ignores `edited`                      | preset 2 stayed `aria-pressed="true"` after the width edit    |
-| `Presets` text removed                           | the group label was not visible                               |
-| pen row `position: static`                       | `Select` moved from x 508 to 282                              |
-| Esc handler disabled                             | the global Escape left the pen tool, so `Pen` was not pressed |
-| phone chip minimum reduced to the desktop target | chip width was 40 px, below 44                                |
+| Reversion                                                                                     | Result                                                        |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `active()` ignores `edited` (superseded by `eb4ae18`: active preset keeps pressed after edit) | preset 2 stayed `aria-pressed="true"` after the width edit    |
+| `Presets` text removed                                                                        | the group label was not visible                               |
+| pen row `position: static`                                                                    | `Select` moved from x 508 to 282                              |
+| Esc handler disabled                                                                          | the global Escape left the pen tool, so `Pen` was not pressed |
+| phone chip minimum reduced to the desktop target                                              | chip width was 40 px, below 44                                |
 
 Fix-round mutations (run on the merged head worktree, source restored after each run):
 
@@ -96,7 +97,7 @@ stays local ..."); both passed when rerun in isolation. `npm run check` then pas
 with `NODE_OPTIONS=--max-old-space-size=8192` and `VITEST_MAX_WORKERS=3`: formatting, lint, every
 workspace typecheck, 194 files and 1,773 tests (`~/t159-logs/check2.log`, `EXIT=0`).
 
-After merging `origin/main` (`faa2d76`, PRs #33-#36) into `task/159` and applying the fix commits,
+After merging `origin/main` (`d731194`, PRs #33-#37) into `task/159` and applying the fix commits,
 `npm run check` passed again on friday with the same constrained settings: 196 files and 1,789
 tests (`~/t159-logs/check-merge.log`, `SHA=dc8de55`, `EXIT=0`).
 
@@ -142,6 +143,14 @@ offline build+preview shape and reran to 4/4 (`suite-offline-merge2.log`).
 Earlier pre-merge runs on `90be52f` also passed: default 570/570 (`~/t159-logs/suite-default.log`,
 rerun after generating the gitignored fixture), shared 36/36 (`~/t159-logs/suite-shared.log`),
 offline 4/4 (`~/t159-logs/suite-offline.log`).
+
+Pre-final merged-head run (disposable-port config, before selector fixes / config correction) —
+superseded by the final gate above: default 579 passed, 6 failed
+(`~/t159-logs/suite-default-merge.log`, `SHA=cb5d68a`; failures were the ambiguous Thick/Blue
+selectors fixed in `7ce174d`/`29f485d`, the renamed `Pen settings` label fixed in `7ce174d`, plus
+`stage.test` viewport drift and a `split-views` 60 s timeout); shared 36/36
+(`~/t159-logs/suite-shared-merge.log`); offline 4/4 after config-shape fix
+(`~/t159-logs/suite-offline-merge2.log`).
 
 Each log starts with the tested SHA.
 
