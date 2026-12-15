@@ -1,0 +1,154 @@
+import { expect, test, type Page } from "@playwright/test";
+import type {} from "../src/index";
+import { projectNode } from "./camera-projection.config";
+import { phoneViewport, saveState } from "./demo-example.config";
+
+async function blankBoard(page: Page, phone = false): Promise<void> {
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Blank board" });
+  if (phone) await button.tap();
+  else await button.click();
+  await expect(saveState(page)).toHaveText("Saved locally");
+}
+
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 393, height: 659 },
+]) {
+  test.describe(`F4 TASK-165 Export footer at ${String(size.width)}x${String(size.height)}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+    test("Close, Copy, Download stay in viewport without scrolling while body scrolls", async ({
+      page,
+    }) => {
+      await blankBoard(page, true);
+      await page.getByRole("button", { name: "Export", exact: true }).tap();
+      const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+      await expect(dialog).toBeVisible();
+
+      const body = dialog.locator("[data-export-body]");
+      await expect(body).toBeVisible();
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+
+      for (const name of ["Close", "Copy", "Download"] as const) {
+        const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+      }
+
+      // Scroll body to its bottom option ("Include grid")
+      const gridSwitch = dialog.getByRole("switch", { name: "Include grid" });
+      await gridSwitch.scrollIntoViewIfNeeded();
+      await expect(gridSwitch).toBeVisible();
+      if (size.height === 659) {
+        const scrolled = await body.evaluate((el) => el.scrollTop);
+        expect(scrolled).toBeGreaterThan(0);
+      }
+      for (const name of ["Close", "Copy", "Download"] as const) {
+        const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+      }
+    });
+  });
+}
+
+test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
+  test.use(phoneViewport);
+
+  test("F6: phone Actions button matches Link fontSize, background, and height", async ({
+    page,
+  }) => {
+    await blankBoard(page, true);
+    await page.getByRole("button", { name: "Sticky", exact: true }).tap();
+    await page.touchscreen.tap(195, 320);
+    await page.keyboard.press("Escape");
+
+    const stickyId = await page.evaluate(
+      () => window.__blancoTest?.snapshot().nodes.find((n) => n.type === "core.sticky")?.id,
+    );
+    expect(stickyId).toBeTruthy();
+    const stickyBox = await projectNode(page, stickyId!);
+    await page.touchscreen.tap(stickyBox.centerX, stickyBox.centerY);
+
+    const bar = page.getByRole("toolbar", { name: "Object actions" });
+    const linkBtn = bar.getByRole("button", { name: "Link", exact: true });
+    const actionsBtn = bar.getByRole("button", { name: "More selection actions", exact: true });
+    await expect(linkBtn).toBeVisible();
+    await expect(actionsBtn).toBeVisible();
+
+    const readStyles = (el: HTMLElement) => {
+      const s = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return {
+        fontSize: s.fontSize,
+        backgroundColor: s.backgroundColor,
+        height: Math.round(r.height),
+      };
+    };
+    const linkStyles = await linkBtn.evaluate(readStyles);
+    const actionsStyles = await actionsBtn.evaluate(readStyles);
+    expect(actionsStyles).toEqual(linkStyles);
+  });
+
+  test("F8 & #38: phone Pen style dialog semantics, Esc focus return, and single-row widths", async ({
+    page,
+  }) => {
+    await blankBoard(page, true);
+    await page
+      .getByRole("toolbar", { name: "Phone tools" })
+      .getByRole("button", { name: "More" })
+      .tap();
+    await page
+      .getByRole("dialog", { name: "More tools" })
+      .getByRole("button", { name: "Pen", exact: true })
+      .tap();
+
+    const trigger = page
+      .getByRole("toolbar", { name: "Pen tools" })
+      .getByRole("button", { name: "Pen style" });
+    await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const dialog = page.getByRole("dialog", { name: "Pen style options" });
+    await expect(dialog).toBeVisible();
+
+    const thinBox = await dialog.getByRole("button", { name: "Thin", exact: true }).boundingBox();
+    const medBox = await dialog.getByRole("button", { name: "Medium", exact: true }).boundingBox();
+    const thickBox = await dialog.getByRole("button", { name: "Thick", exact: true }).boundingBox();
+    expect(thinBox).not.toBeNull();
+    expect(medBox).not.toBeNull();
+    expect(thickBox).not.toBeNull();
+    expect(Math.abs(medBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(thickBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+  });
+});
+
+test("F8 TASK-165: desktop Pen style Thin, Medium, Thick share one row at 1440x900", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await blankBoard(page);
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  const trigger = page.locator('.blanco-dock [role="region"] button[aria-expanded]').first();
+  await trigger.click();
+
+  const panel = page.locator(".blanco-dock .blanco-pen-panel");
+  await expect(panel).toBeVisible();
+  const thinBox = await panel.getByRole("button", { name: "Thin", exact: true }).boundingBox();
+  const medBox = await panel.getByRole("button", { name: "Medium", exact: true }).boundingBox();
+  const thickBox = await panel.getByRole("button", { name: "Thick", exact: true }).boundingBox();
+  expect(thinBox).not.toBeNull();
+  expect(medBox).not.toBeNull();
+  expect(thickBox).not.toBeNull();
+  expect(Math.abs(medBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(thickBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
+});

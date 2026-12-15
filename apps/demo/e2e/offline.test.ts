@@ -108,3 +108,35 @@ test("D-03, arch p12: a waiting update keeps the active worker in older tabs", a
     )
     .toBe(next.url());
 });
+
+test("F7 TASK-165: offline status clears the header and identity group on Kanban example at 1440x900", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page
+    .getByRole("region", { name: "Examples" })
+    .getByRole("button", { name: "Kanban" })
+    .click();
+
+  const offlineStatus = page.getByRole("status", { name: "Offline availability" });
+  await expect(offlineStatus).toBeVisible();
+  const header = page.locator(".blanco-header");
+  await expect(header).toBeVisible();
+
+  const statusBox = await offlineStatus.boundingBox();
+  const headerBox = await header.boundingBox();
+  const identityBox = await page.locator(".blanco-header-identity").boundingBox();
+  expect(statusBox).not.toBeNull();
+  expect(headerBox).not.toBeNull();
+  expect(identityBox).not.toBeNull();
+
+  const disjoint = (
+    a: { x: number; y: number; width: number; height: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) =>
+    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+  expect(disjoint(statusBox!, headerBox!)).toBe(true);
+  expect(disjoint(statusBox!, identityBox!)).toBe(true);
+});
