@@ -123,7 +123,8 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
     const dialog = page.getByRole("dialog", { name: "Pen style options" });
     await expect(dialog).toBeVisible();
 
-    const thinBox = await dialog.getByRole("button", { name: "Thin", exact: true }).boundingBox();
+    const thinButton = dialog.getByRole("button", { name: "Thin", exact: true });
+    const thinBox = await thinButton.boundingBox();
     const medBox = await dialog.getByRole("button", { name: "Medium", exact: true }).boundingBox();
     const thickBox = await dialog.getByRole("button", { name: "Thick", exact: true }).boundingBox();
     expect(thinBox).not.toBeNull();
@@ -132,6 +133,8 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
     expect(Math.abs(medBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(thickBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
 
+    await thinButton.focus();
+    await expect(thinButton).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
