@@ -1331,8 +1331,7 @@ function PhoneTools({
                 </PhoneActionButton>
               )}
               {selected && (
-                <button
-                  type="button"
+                <PhoneActionButton
                   aria-label="More selection actions"
                   data-move-trigger
                   onClick={() => {
@@ -1340,7 +1339,7 @@ function PhoneTools({
                   }}
                 >
                   Actions
-                </button>
+                </PhoneActionButton>
               )}
             </div>
           )}
