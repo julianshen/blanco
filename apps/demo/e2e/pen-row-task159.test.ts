@@ -25,7 +25,7 @@ test("TASK-159: pen presets show a group label and a visible label on each chip"
     const chip = row.getByRole("button", { name: new RegExp("Preset " + String(i + 1)) });
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(label);
-    await expect(chip).toHaveAccessibleName(new RegExp(`^Preset ${i + 1}: .*${label}`));
+    await expect(chip).toHaveAccessibleName(new RegExp(`^Preset ${String(i + 1)}: .*${label}`));
   }
   await page.screenshot({ path: info.outputPath("pen-row-open.png") });
 });
