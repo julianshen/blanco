@@ -100,6 +100,23 @@ After merging `origin/main` (`faa2d76`, PRs #33-#36) into `task/159` and applyin
 `npm run check` passed again on friday with the same constrained settings: 196 files and 1,789
 tests (`~/t159-logs/check-merge.log`, `SHA=dc8de55`, `EXIT=0`).
 
+Final gate on the merged head (repo commands, no custom Playwright config, `--retries=0`, fixture
+generated first; logs headed with SHA):
+
+- `npm run check` (`NODE_OPTIONS=--max-old-space-size=8192 VITEST_MAX_WORKERS=3`): PASS, 196 files /
+  1,789 tests (`~/t159-logs/gate-check.log`, `SHA=afdb8d3`, `EXIT=0`).
+- `npm run e2e -w apps/demo -- --retries=0`: PASS, 585 passed (22.7 min)
+  (`~/t159-logs/gate-default-2.log`, `SHA=29f485d`, `EXIT=0`).
+- `npm run e2e:shared -w apps/demo -- --retries=0`: PASS, 36 passed (6.5 min)
+  (`~/t159-logs/gate-shared.log`, `SHA=29f485d`, `EXIT=0`).
+- `npm run e2e:offline -w apps/demo -- --retries=0`: PASS, 4 passed (9.2 s)
+  (`~/t159-logs/gate-offline.log`, `SHA=29f485d`, `EXIT=0`).
+
+The first final-head default run (`~/t159-logs/gate-default.log`, `SHA=afdb8d3`) exposed two real
+selector collisions caused by this task's accessible-name change (`Preset N: ...` made `name:"Blue"`
+/ `"Thick"` ambiguous in `review6-task147.test.ts` and `tools-task137.test.ts`); fixed with exact
+dialog-control selectors in `29f485d` and reran to green.
+
 The shared host was running other tasks on the default ports, so all three suites used the same
 configuration with disposable ports (workers and zero retries unchanged). The results below are the
 runs on the merged/fixed head (see log SHA):
