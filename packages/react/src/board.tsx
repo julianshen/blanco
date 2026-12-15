@@ -11,7 +11,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode, RefObject } from "react";
 import type { Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf, isOutlineShape, shapeLabelBox } from "@blanco/geometry";
 import {
@@ -38,6 +38,7 @@ import { SectionsTrigger } from "./board-sections";
 import { bindTextInput } from "./text-input";
 import type { BoardComponents } from "./contracts";
 import { usePhoneLayout } from "./phone-layout";
+import { usePhoneWorkspace } from "./phone-workspace";
 import { bindPhoneTouches } from "./phone-touch";
 import { FollowingFrame } from "./presence-ui";
 import { PhoneToolbar } from "./phone-toolbar";
@@ -201,6 +202,7 @@ function FieldEditor({
   address,
   style,
   deleted,
+  stage,
   mobile,
   close,
   onProblem,
@@ -210,6 +212,7 @@ function FieldEditor({
   readonly style: CSSProperties;
   readonly deleted: boolean;
   readonly mobile: boolean;
+  readonly stage: RefObject<HTMLElement | null>;
   readonly close: (restoreFocus: boolean) => void;
   readonly onProblem: ((problem: Problem) => void) | undefined;
 }): ReactNode {
@@ -265,23 +268,25 @@ function FieldEditor({
       },
     );
   }, [editor, nodeId, partId, field, presence, deleted]);
+  const area = usePhoneWorkspace(stage, mobile);
   useLayoutEffect(() => {
     const field = input.current;
-    const viewport = window.visualViewport;
-    if (!field || !viewport || !mobile) return;
-    const reveal = (): void => {
-      const r = field.getBoundingClientRect();
-      const top = viewport.offsetTop + size.space["2"];
-      const bottom = viewport.offsetTop + viewport.height - size.space["2"];
-      const dy = r.top < top ? top - r.top : Math.max(Math.min(0, bottom - r.bottom), top - r.top);
-      if (dy) editor.execute("core.view.pan", { dx: 0, dy }, "touch");
-    };
-    reveal();
-    viewport.addEventListener("resize", reveal);
-    return () => {
-      viewport.removeEventListener("resize", reveal);
-    };
-  }, [editor, mobile]);
+    if (!field || !area || !stage.current || !area.height || !area.width) return;
+    const rect = field.getBoundingClientRect(),
+      origin = stage.current.getBoundingClientRect();
+    const gap = size.space["2"];
+    const left = origin.x + area.x + gap,
+      top = origin.y + area.y + gap;
+    const right = left + area.width - 2 * gap,
+      bottom = top + area.height - 2 * gap;
+    const dx =
+      rect.left < left
+        ? left - rect.left
+        : Math.max(Math.min(0, right - rect.right), left - rect.left);
+    const dy =
+      rect.top < top ? top - rect.top : Math.max(Math.min(0, bottom - rect.bottom), top - rect.top);
+    if (dx || dy) editor.execute("core.view.pan", { dx, dy }, "touch");
+  }, [editor, stage, area]);
   const centred = style.textAlign === "center";
   const fieldElement = (
     <textarea
@@ -736,6 +741,7 @@ function Canvas({
           source={quickSource}
           camera={view.camera}
           mobile={phoneLayout}
+          stage={stage}
         />
       )}
       {!previewActive && (
@@ -763,6 +769,7 @@ function Canvas({
           style={fieldStyle}
           deleted={gone}
           mobile={phoneLayout}
+          stage={stage}
           close={close}
           onProblem={onProblem}
         />

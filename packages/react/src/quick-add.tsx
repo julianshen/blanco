@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import {
   adjacentDirections,
   adjacentPlacement,
@@ -25,6 +25,8 @@ import { freePlace, revealPoint, type Area } from "./floating-placement";
 import { phoneCorners, phoneHandleSize, phoneLinkClearance } from "./phone-resize";
 import { nodeTransform } from "./phone-geometry";
 
+import { usePhoneWorkspace } from "./phone-workspace";
+
 const SIDE_FRACTION = 0.75;
 
 export function QuickAddHandles({
@@ -32,20 +34,18 @@ export function QuickAddHandles({
   source,
   camera,
   mobile,
+  stage,
 }: {
   nodes: readonly SceneNode[];
   source: SceneNode;
   camera: Camera;
   mobile: boolean;
+  stage: RefObject<HTMLElement | null>;
 }): ReactNode {
   const { editor, phone, selectTool, onProblem } = useBoardContext();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   const [hover, setHover] = useState<AdjacentDirection | null>(null);
-  const viewport = useSyncExternalStore(
-    useCallback((listener) => editor.subscribeViewport(listener), [editor]),
-    () => editor.viewport(),
-    () => null,
-  );
+  const area = usePhoneWorkspace(stage, mobile);
   const name = quickAddName(source.type);
   const editable = useMemo(() => name && editableNode(nodes, source.id), [name, nodes, source.id]);
   if (
@@ -101,8 +101,11 @@ export function QuickAddHandles({
     });
   if (
     mobile &&
-    viewport &&
-    (b.right < 0 || b.left > viewport.width || b.bottom < 0 || b.top > viewport.height)
+    (!area ||
+      b.right < area.x ||
+      b.left > area.x + area.width ||
+      b.bottom < area.y ||
+      b.top > area.y + area.height)
   )
     return null;
   const ghost = hover ? adjacentPlacement(nodes, source, hover).pose : null;
@@ -168,8 +171,7 @@ export function QuickAddHandles({
           if (dir === "left") x = Math.min(b.left, ...handles.map((h) => h.x)) - inset;
           if (dir === "right") x = Math.max(b.right, ...handles.map((h) => h.x)) + inset;
         }
-        if (mobile && viewport) {
-          const area = { x: 0, y: 0, ...viewport };
+        if (mobile && area) {
           const preferred = { x: x - target / 2, y: y - target / 2, width: target, height: target };
           const body = { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
           const position =

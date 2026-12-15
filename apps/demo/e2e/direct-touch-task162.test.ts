@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { size } from "@blanco/theme";
 import { projectNode, waitForCameraSettled } from "./camera-projection.config";
 import { stationaryTouchEnd } from "./touch-drag";
@@ -31,6 +31,30 @@ async function object(page: Page, type = "core.sticky", x = 90, linked = false) 
   );
   await waitForCameraSettled(page);
   return id;
+}
+async function clearsPhoneChrome(control: Locator) {
+  await expect
+    .poll(() =>
+      control.evaluate((el) => {
+        const box = el.getBoundingClientRect(),
+          board = el.closest("[data-blanco-board]")!;
+        const surfaces = board.querySelectorAll(
+          ".blanco-header,.blanco-phone-bar,.blanco-phone-selection,.blanco-phone-fit",
+        );
+        return [...surfaces]
+          .filter((s) => s.getClientRects().length)
+          .every((s) => {
+            const wall = s.getBoundingClientRect();
+            return (
+              box.right <= wall.left ||
+              box.left >= wall.right ||
+              box.bottom <= wall.top ||
+              box.top >= wall.bottom
+            );
+          });
+      }),
+    )
+    .toBe(true);
 }
 interface Point {
   x: number;
@@ -114,6 +138,14 @@ for (const type of ["core.sticky", "core.rect", "core.text"]) {
         })
         .toBeLessThanOrEqual(320);
       await expect(input).toBeFocused();
+      await clearsPhoneChrome(input);
+      await page.evaluate(() => {
+        const vp = window.visualViewport!;
+        Object.defineProperty(vp, "offsetTop", { configurable: true, value: 275 });
+        vp.dispatchEvent(new Event("scroll"));
+      });
+      await expect.poll(async () => (await input.boundingBox())!.y).toBeGreaterThanOrEqual(275);
+      await clearsPhoneChrome(input);
     }
     await input.fill("After double tap");
     await input.press("Escape");
@@ -300,4 +332,41 @@ test("B09: tapping empty canvas inside a corner target deselects", async ({ page
   const box = (await handle.boundingBox())!;
   await page.touchscreen.tap(box.x + 1, box.y + 1);
   await expect.poll(() => page.evaluate(() => window.__blancoTest!.selection())).toEqual([]);
+});
+
+for (const [edge, offsetY] of [
+  ["header", -243],
+  ["dock", 400],
+] as const) {
+  test(`B09: quick-add clears phone ${edge} controls`, async ({ page }) => {
+    const id = await object(page);
+    await page.evaluate((offsetY) => {
+      window.__blancoTest!.execute("core.view.set", {
+        selection: [],
+        camera: { zoom: 1, offsetX: 0, offsetY },
+      });
+    }, offsetY);
+    await waitForCameraSettled(page);
+    const b = await projectNode(page, id);
+    await page.touchscreen.tap(b.centerX, b.y + 30);
+    const dots = page.locator("[data-blanco-quick-add]");
+    await expect(dots).toHaveCount(4);
+    for (const dot of await dots.all()) await clearsPhoneChrome(dot);
+  });
+}
+test("B09: the canvas editor opens clear of the phone bottom bars", async ({ page }) => {
+  const id = await object(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.view.set", {
+      selection: [],
+      camera: { zoom: 1, offsetX: 0, offsetY: 375 },
+    });
+  });
+  await waitForCameraSettled(page);
+  const b = await projectNode(page, id);
+  await page.touchscreen.tap(b.x + 35, b.y + 22);
+  await page.touchscreen.tap(b.x + 35, b.y + 22);
+  const input = page.getByRole("textbox", { name: "Edit text", exact: true });
+  await expect(input).toBeFocused();
+  await clearsPhoneChrome(input);
 });
