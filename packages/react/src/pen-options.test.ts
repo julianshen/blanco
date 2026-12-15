@@ -25,6 +25,15 @@ it("X-04: editing a preset changes only the active slot", () => {
   p.select(1);
   expect(p.read().stroke).toBe("pen.green");
 });
+it("X-04: editing the current style updates the active preset and keeps it pressed", () => {
+  const p = createPenPreferences();
+  p.select(1);
+  expect(p.active()).toBe(1);
+  p.setWidth(4);
+  expect(p.active()).toBe(1);
+  expect(p.presets()[1]).toEqual({ stroke: "pen.red", width: 4 });
+  expect(p.read()).toEqual({ stroke: "pen.red", width: 4 });
+});
 it("X-04: presets reload by key and reject corrupt persisted slots", () => {
   const key = "test.pen";
   try {

@@ -14,7 +14,7 @@ test.describe("phone pen", () => {
     await page.getByRole("button", { name: "More", exact: true }).tap();
     await page.getByRole("button", { name: "Pen", exact: true }).tap();
     const row = page.getByRole("toolbar", { name: "Pen tools" });
-    await expect(row.getByRole("button", { name: "Pen: preset 3" })).toBeVisible();
+    await expect(row.getByRole("button", { name: /Preset 3/ })).toBeVisible();
     await page.screenshot({ path: info.outputPath("phone-pen-style.png") });
     const style = row.getByRole("button", { name: "Pen style", exact: true });
     await expect(style).toHaveText("Pen style");

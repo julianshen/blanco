@@ -399,7 +399,7 @@ test.describe("phone Text touch slop", () => {
   });
 });
 
-test("R6: Pen options occupy the dock until expanded and finished strokes stay unselected", async ({
+test("R6, TASK-159: Pen options float above the dock and finished strokes stay unselected", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -419,22 +419,21 @@ test("R6: Pen options occupy the dock until expanded and finished strokes stay u
   const bar = await dock.boundingBox();
   const options = page.getByRole("region", { name: "Pen options" });
   const compact = await options.boundingBox();
-  expect.soft(compact!.y).toBeGreaterThanOrEqual(bar!.y);
-  expect.soft(compact!.y + compact!.height).toBeLessThanOrEqual(bar!.y + bar!.height);
-  const expand = options.getByRole("button", { name: "Pen settings" });
+  expect.soft(compact!.y + compact!.height).toBeLessThanOrEqual(bar!.y);
+  const expand = options.getByRole("button", { name: "Pen style" });
   await expand.click();
-  await options.getByRole("button", { name: "Thick" }).click();
+  await options.getByRole("button", { name: "Thick", exact: true }).click();
   const thick = options.getByRole("button", { name: "Thick", exact: true });
   const medium = options.getByRole("button", { name: "Medium", exact: true });
   await expect(thick).toHaveAttribute("aria-pressed", "true");
   await expect(medium).toHaveAttribute("aria-pressed", "false");
-  await expect(expand).toContainText("Thick");
+  await expect(expand).toHaveAttribute("title", /Thick/);
   await page.mouse.move(340, 340);
   const channels = [1, 3, 5].map((i) => parseInt(color["action.primary"].slice(i, i + 2), 16));
   await expect(thick).toHaveCSS("background-color", "rgb(" + channels.join(", ") + ")");
   await expect(medium).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.screenshot({ path: info.outputPath("pen-expanded.png") });
-  await options.getByRole("button", { name: "Blue" }).click();
+  await options.getByRole("button", { name: "Blue", exact: true }).click();
   await expect(expand).toHaveAttribute("aria-expanded", "false");
   await page.mouse.click(450, 450);
   expect(
