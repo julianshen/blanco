@@ -439,14 +439,15 @@ export function ExportDialog({
           width: size["export.previewWidth"] * 2,
           maxWidth: "calc(100% - 2 * " + String(size["chrome.inset"]) + "px)",
           boxSizing: "border-box",
-          maxHeight: "94%",
-          overflow: "auto",
+          maxHeight: "calc(100% - 2 * " + String(size["chrome.inset"]) + "px)",
+          overflow: "hidden",
           padding: size.space["4"],
           borderRadius: size.radius.xl,
           boxShadow: shadow.overlay,
           background: color["surface.panel"],
           color: color["text.primary"],
           display: "grid",
+          gridTemplateRows: "auto minmax(0, 1fr) auto",
           gap: size.space["2"],
         }}
       >
@@ -454,206 +455,216 @@ export function ExportDialog({
           <h2 style={{ fontSize: typography.title.size, margin: 0 }}>Export</h2>
         </DialogTitle>
         <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            background: color["surface.canvas"],
-            borderRadius: size.radius.md,
-          }}
+          data-export-body=""
+          style={{ overflowY: "auto", minHeight: 0, display: "grid", gap: size.space["2"] }}
         >
-          {previewUrl ? (
-            <img
-              src={previewUrl}
-              alt="Export preview"
-              style={{
-                width: size["export.previewWidth"],
-                maxWidth: "100%",
-                height: size["export.previewHeight"],
-                objectFit: "contain",
-              }}
-            />
-          ) : (
-            <span
-              style={{
-                height: size["export.previewHeight"],
-                display: "grid",
-                placeItems: "center",
-              }}
-            >
-              No preview available
-            </span>
-          )}
-        </div>
-        <Segments<Scope>
-          label="What"
-          options={["Selection", "Section", "Whole board"]}
-          value={effectiveScope}
-          change={setScope}
-          disabled={[
-            ...(!selected.length || native ? ["Selection" as const] : []),
-            ...(!sections.length || native ? ["Section" as const] : []),
-          ]}
-        />
-        {effectiveScope === "Section" && sections.length > 1 && (
-          <div role="group" aria-label="Choose section">
-            {sections.map((n) => (
-              <Button
-                key={n.id}
-                aria-pressed={n.id === frame}
-                style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
-                onClick={() => {
-                  setSection(n.id);
-                }}
-              >
-                {sectionDisplayTitle(n.texts["title"])}
-              </Button>
-            ))}
-          </div>
-        )}
-        <Segments<Format>
-          label="Format"
-          accessibleLabel="Export format"
-          options={
-            canSaveSessionEditableFile(source)
-              ? ["PNG", "SVG", "Editable file (.blanco)"]
-              : ["PNG", "SVG"]
-          }
-          value={format}
-          change={setFormat}
-        />
-        {format === "PNG" && (
-          <>
-            <Segments
-              label="Scale"
-              options={["0.5×", "1×", "2×"]}
-              value={scale}
-              change={(value) => {
-                preferences.current.scale = value;
-                setScale(value);
-              }}
-            />
-            {pngInfo && (
-              <div
-                style={{ display: "grid", gap: size.space["1"], fontSize: typography.caption.size }}
-              >
-                <span style={{ color: color["text.secondary"] }}>
-                  {pngInfo.width.toLocaleString("en-US")} × {pngInfo.height.toLocaleString("en-US")}{" "}
-                  px, about {pngInfo.megaBytes.toLocaleString("en-US")} MB in memory
-                </span>
-                {pngInfo.overRefuse && pngInfo.refuseReason ? (
-                  <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
-                    {pngInfo.refuseReason} Choose a lower scale or export a section.
-                  </p>
-                ) : pngInfo.overWarn ? (
-                  <p
-                    style={{
-                      margin: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: size.space["1"],
-                      color: color["text.warning"],
-                    }}
-                  >
-                    <AlertTriangle
-                      size={size["icon.size"]}
-                      strokeWidth={size["icon.stroke"]}
-                      color={color["status.warning"]}
-                      aria-hidden
-                    />
-                    <span>
-                      Large PNGs may fail on iPhone and iPad. Choose a lower scale or export a
-                      section.
-                    </span>
-                  </p>
-                ) : null}
-              </div>
-            )}
-          </>
-        )}
-        {!native && (
-          <div style={{ display: "flex", flexWrap: "wrap", columnGap: size.space["4"] }}>
-            <Switch
-              label="Transparent background"
-              checked={transparent}
-              onCheckedChange={(value) => {
-                preferences.current.transparent = value;
-                setTransparent(value);
-              }}
-            />
-            <Switch label="Include grid" checked={grid} onCheckedChange={setGrid} />
-          </div>
-        )}
-        {missing.length > 0 && (
-          <aside
+          <div
             style={{
-              padding: size.space["2"],
-              background: color["surface.warningSubtle"],
+              display: "flex",
+              justifyContent: "center",
+              background: color["surface.canvas"],
               borderRadius: size.radius.md,
             }}
           >
-            Some objects cannot be exported as drawn.{" "}
-            <Button
-              variant="ghost"
-              aria-expanded={showObjects}
-              onClick={() => {
-                setShowObjects(!showObjects);
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt="Export preview"
+                style={{
+                  width: size["export.previewWidth"],
+                  maxWidth: "100%",
+                  height: size["export.previewHeight"],
+                  objectFit: "contain",
+                }}
+              />
+            ) : (
+              <span
+                style={{
+                  height: size["export.previewHeight"],
+                  display: "grid",
+                  placeItems: "center",
+                }}
+              >
+                No preview available
+              </span>
+            )}
+          </div>
+          <Segments<Scope>
+            label="What"
+            options={["Selection", "Section", "Whole board"]}
+            value={effectiveScope}
+            change={setScope}
+            disabled={[
+              ...(!selected.length || native ? ["Selection" as const] : []),
+              ...(!sections.length || native ? ["Section" as const] : []),
+            ]}
+          />
+          {effectiveScope === "Section" && sections.length > 1 && (
+            <div role="group" aria-label="Choose section">
+              {sections.map((n) => (
+                <Button
+                  key={n.id}
+                  aria-pressed={n.id === frame}
+                  style={{ minWidth: size["target.min"], minHeight: size["target.min"] }}
+                  onClick={() => {
+                    setSection(n.id);
+                  }}
+                >
+                  {sectionDisplayTitle(n.texts["title"])}
+                </Button>
+              ))}
+            </div>
+          )}
+          <Segments<Format>
+            label="Format"
+            accessibleLabel="Export format"
+            options={
+              canSaveSessionEditableFile(source)
+                ? ["PNG", "SVG", "Editable file (.blanco)"]
+                : ["PNG", "SVG"]
+            }
+            value={format}
+            change={setFormat}
+          />
+          {format === "PNG" && (
+            <>
+              <Segments
+                label="Scale"
+                options={["0.5×", "1×", "2×"]}
+                value={scale}
+                change={(value) => {
+                  preferences.current.scale = value;
+                  setScale(value);
+                }}
+              />
+              {pngInfo && (
+                <div
+                  style={{
+                    display: "grid",
+                    gap: size.space["1"],
+                    fontSize: typography.caption.size,
+                  }}
+                >
+                  <span style={{ color: color["text.secondary"] }}>
+                    {pngInfo.width.toLocaleString("en-US")} ×{" "}
+                    {pngInfo.height.toLocaleString("en-US")} px, about{" "}
+                    {pngInfo.megaBytes.toLocaleString("en-US")} MB in memory
+                  </span>
+                  {pngInfo.overRefuse && pngInfo.refuseReason ? (
+                    <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
+                      {pngInfo.refuseReason} Choose a lower scale or export a section.
+                    </p>
+                  ) : pngInfo.overWarn ? (
+                    <p
+                      style={{
+                        margin: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: size.space["1"],
+                        color: color["text.warning"],
+                      }}
+                    >
+                      <AlertTriangle
+                        size={size["icon.size"]}
+                        strokeWidth={size["icon.stroke"]}
+                        color={color["status.warning"]}
+                        aria-hidden
+                      />
+                      <span>
+                        Large PNGs may fail on iPhone and iPad. Choose a lower scale or export a
+                        section.
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              )}
+            </>
+          )}
+          {!native && (
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: size.space["4"] }}>
+              <Switch
+                label="Transparent background"
+                checked={transparent}
+                onCheckedChange={(value) => {
+                  preferences.current.transparent = value;
+                  setTransparent(value);
+                }}
+              />
+              <Switch label="Include grid" checked={grid} onCheckedChange={setGrid} />
+            </div>
+          )}
+          {missing.length > 0 && (
+            <aside
+              style={{
+                padding: size.space["2"],
+                background: color["surface.warningSubtle"],
+                borderRadius: size.radius.md,
               }}
             >
-              Show objects
-            </Button>
-            {showObjects && (
-              <div role="group" aria-label="Export fallback">
-                <ul>
-                  {missing.map((m) => (
-                    <li key={m.id}>
-                      {missingObjectLabel(scene, editor, m.id, m.type)} ·{" "}
-                      {m.reason === "asset" ? "Asset unavailable" : "No vector exporter"}
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  onClick={() => {
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  Retry
-                </Button>
-                <Button
-                  disabled={busy || pngRefused}
-                  onClick={() => void write(fallbackAction, prepared?.image, true)}
-                >
-                  Export with placeholders
-                </Button>
-                <Button
-                  disabled={busy || pngRefused}
-                  onClick={() => void write(fallbackAction, prepared?.omitted, true)}
-                >
-                  Omit unavailable objects
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    setShowObjects(false);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            )}
-          </aside>
-        )}
-        {notice && (
-          <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
-            {notice}
-          </p>
-        )}
-        {!native && !canCopy && (
-          <span>
-            {clipboardAllowed(source)
-              ? "Clipboard unavailable. Download the file instead."
-              : "Copy is turned off for this board."}
-          </span>
-        )}
+              Some objects cannot be exported as drawn.{" "}
+              <Button
+                variant="ghost"
+                aria-expanded={showObjects}
+                onClick={() => {
+                  setShowObjects(!showObjects);
+                }}
+              >
+                Show objects
+              </Button>
+              {showObjects && (
+                <div role="group" aria-label="Export fallback">
+                  <ul>
+                    {missing.map((m) => (
+                      <li key={m.id}>
+                        {missingObjectLabel(scene, editor, m.id, m.type)} ·{" "}
+                        {m.reason === "asset" ? "Asset unavailable" : "No vector exporter"}
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    onClick={() => {
+                      setAttempt((n) => n + 1);
+                    }}
+                  >
+                    Retry
+                  </Button>
+                  <Button
+                    disabled={busy || pngRefused}
+                    onClick={() => void write(fallbackAction, prepared?.image, true)}
+                  >
+                    Export with placeholders
+                  </Button>
+                  <Button
+                    disabled={busy || pngRefused}
+                    onClick={() => void write(fallbackAction, prepared?.omitted, true)}
+                  >
+                    Omit unavailable objects
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setShowObjects(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </aside>
+          )}
+          {notice && (
+            <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
+              {notice}
+            </p>
+          )}
+          {!native && !canCopy && (
+            <span>
+              {clipboardAllowed(source)
+                ? "Clipboard unavailable. Download the file instead."
+                : "Copy is turned off for this board."}
+            </span>
+          )}
+        </div>
         <div
           style={{ display: "flex", flexWrap: "wrap", gap: size.space["2"], justifyContent: "end" }}
         >
