@@ -14,3 +14,12 @@
 .demo-board-header > header {
   flex: 1;
 }
+
+[data-blanco-board] .demo-offline-status {
+  position: absolute;
+  inset-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
+  inset-inline-start: var(--blanco-shell-inset);
+  z-index: 2;
+  margin-inline-start: 0;
+  border-radius: var(--blanco-shell-radius, 8px);
+}
