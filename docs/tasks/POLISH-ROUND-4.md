@@ -1,6 +1,6 @@
 # Polish round 4: hands-on review 7
 
-Status: **planned** (2026-12-14). The source is hands-on review 7 (`reports/REVIEW-7-hands-on.md`). The owner accepted the coordinator's recommendation, which is based on the panel vote (`reports/review7/TALLY.md`).
+Status: **done** (2026-12-15). Planned 2026-12-14 from hands-on review 7 (`reports/REVIEW-7-hands-on.md`); the owner accepted the coordinator's recommendation, which is based on the panel vote (`reports/review7/TALLY.md`). Merged: R4-A TASK-157 (#34), R4-B TASK-158 (#33), R4-C TASK-159 (#38), R4-D TASK-160 (#35), R4-E TASK-161 (#36), R4-F TASK-162 (#37). R4-0, the owner's recording, is still open and moves to round 5 as R5-0. Review 8 (`reports/REVIEW-8-hands-on.md`) checks the result.
 
 ## Tasks
 
