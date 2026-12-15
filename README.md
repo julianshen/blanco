@@ -22,7 +22,9 @@ as a diagram toggle, and render it inside the corresponding board root. The SDK 
 those bounds when fitting the camera and placing floating controls. Use
 `data-blanco-occupied="panel"` for a host panel that participates in panel visibility.
 Keep ordinary overlays below the menu layer and the canvas in the board's stacking
-context so the selection bar can clear them when space is tight.
+context so the selection bar can clear them when space is tight. Avoid setting
+`position: fixed`, an explicit `z-index`, or a `transform` on the Canvas container.
+A separate stacking context can trap the selection bar below host controls.
 
 ## Develop
 

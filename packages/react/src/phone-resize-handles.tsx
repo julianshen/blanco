@@ -42,8 +42,8 @@ export function PhoneResizeHandles({
     >
       <span
         style={{
-          width: size.space["3"],
-          height: size.space["3"],
+          width: size["phone.resizeHandleGlyph"],
+          height: size["phone.resizeHandleGlyph"],
           background: color["surface.panel"],
           border: `${String(size["selection.outline"])}px solid ${color["action.primary"]}`,
           boxSizing: "border-box",
