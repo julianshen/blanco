@@ -25,6 +25,7 @@ test("TASK-159: pen presets show a group label and a visible label on each chip"
     const chip = row.getByRole("button", { name: new RegExp("Preset " + String(i + 1)) });
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(label);
+    await expect(chip).toHaveAccessibleName(new RegExp(`^Preset ${i + 1}: .*${label}`));
   }
   await page.screenshot({ path: info.outputPath("pen-row-open.png") });
 });
@@ -38,12 +39,14 @@ test("TASK-159: editing the current style updates the active preset and keeps it
   await second.click();
   await expect(second).toHaveAttribute("aria-pressed", "true");
   await expect(second).toContainText("Medium · Red");
+  await expect(second).toHaveAccessibleName("Preset 2: Medium · Red");
   await options(page).getByRole("button", { name: "Pen style" }).click();
   const dialog = page.getByRole("dialog", { name: "Pen style options" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Thick", exact: true }).click();
   await expect(second).toHaveAttribute("aria-pressed", "true");
   await expect(second).toContainText("Thick · Red");
+  await expect(second).toHaveAccessibleName("Preset 2: Thick · Red");
   await expect(options(page).getByRole("button", { name: /Preset 1/ })).toHaveAttribute(
     "aria-pressed",
     "false",
@@ -57,6 +60,7 @@ test("TASK-159: editing the current style updates the active preset and keeps it
   const after = options(page).getByRole("button", { name: /Preset 2/ });
   await expect(after).toHaveAttribute("aria-pressed", "true");
   await expect(after).toContainText("Thick · Red");
+  await expect(after).toHaveAccessibleName("Preset 2: Thick · Red");
   await page.screenshot({ path: info.outputPath("pen-row-edited.png") });
 });
 
