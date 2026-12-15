@@ -268,3 +268,8 @@ features:
     name: Links on objects
     route: /
     expect: Link a core object to a safe URL or another object on this board, then open its destination from an external corner icon at any zoom or from selection actions.
+
+  - id: phone-direct-manipulation
+    name: Phone direct manipulation
+    route: /
+    expect: B09. Drag an object to select and move it, double-tap its label to edit on canvas, or drag a corner to resize. Quick-add dots stay inside the viewport.

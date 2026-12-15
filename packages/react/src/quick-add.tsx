@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import {
   adjacentDirections,
   adjacentPlacement,
@@ -16,13 +16,16 @@ import {
   poseToTransform,
   shapeOutline,
 } from "@blanco/geometry";
-import { closedFill, stickyFill } from "@blanco/konva";
+import { closedFill, stickyFill, handleMetrics } from "@blanco/konva";
 import type { Pose, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useBoardContext } from "./board-provider";
 import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
-import { revealPoint } from "./floating-placement";
+import { freePlace, revealPoint, type Area } from "./floating-placement";
+import { phoneCorners, phoneHandleSize, phoneLinkClearance } from "./phone-resize";
 import { nodeTransform } from "./phone-geometry";
+
+import { usePhoneWorkspace } from "./phone-workspace";
 
 const SIDE_FRACTION = 0.75;
 
@@ -31,15 +34,18 @@ export function QuickAddHandles({
   source,
   camera,
   mobile,
+  stage,
 }: {
   nodes: readonly SceneNode[];
   source: SceneNode;
   camera: Camera;
   mobile: boolean;
+  stage: RefObject<HTMLElement | null>;
 }): ReactNode {
   const { editor, phone, selectTool, onProblem } = useBoardContext();
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   const [hover, setHover] = useState<AdjacentDirection | null>(null);
+  const area = usePhoneWorkspace(stage, mobile);
   const name = quickAddName(source.type);
   const editable = useMemo(() => name && editableNode(nodes, source.id), [name, nodes, source.id]);
   if (
@@ -65,16 +71,10 @@ export function QuickAddHandles({
   };
   const b = bounds(source.pose);
   const target = mobile ? size["target.min"] : size["selection.handleHit"];
-  const metrics = {
-    handle: size["selection.handle"],
-    mouseHit: size["selection.handleHit"] / 2,
-    touchHit: size["selection.handleHitTouch"],
-    rotateGap: size["handle.rotateGap"],
-  };
-  const radius = mobile ? metrics.touchHit / 2 : metrics.mouseHit;
+  const radius = mobile ? handleMetrics.touchHit / 2 : handleMetrics.mouseHit;
   const inset = target / 2 + radius;
   const visible = visibleHandleIds(source.type, source.pose, camera.zoom);
-  const handles = transformHandles(source.pose, camera.zoom, metrics)
+  const handles = transformHandles(source.pose, camera.zoom, handleMetrics)
     .filter((h) => visible.has(h.id))
     .map((h) => {
       const point = applyTransform(parent, h.at);
@@ -84,6 +84,30 @@ export function QuickAddHandles({
       };
     });
   const verticalInset = mobile ? inset : size.space["2"] / 2;
+  const occupied: Area[] = mobile
+    ? phoneCorners(nodes, source, camera).map((p) => ({
+        x: p.x - phoneHandleSize / 2,
+        y: p.y - phoneHandleSize / 2,
+        width: phoneHandleSize,
+        height: phoneHandleSize,
+      }))
+    : [];
+  if (mobile && source.props["link"])
+    occupied.push({
+      x: b.right + phoneLinkClearance,
+      y: b.top - target,
+      width: target,
+      height: target,
+    });
+  if (
+    mobile &&
+    (!area ||
+      b.right < area.x ||
+      b.left > area.x + area.width ||
+      b.bottom < area.y ||
+      b.top > area.y + area.height)
+  )
+    return null;
   const ghost = hover ? adjacentPlacement(nodes, source, hover).pose : null;
   const ghostTransform = ghost && composeTransforms(parent, poseToTransform(ghost));
   const clipPath =
@@ -131,7 +155,7 @@ export function QuickAddHandles({
           dir === "above"
             ? b.top - verticalInset
             : dir === "below"
-              ? b.bottom + verticalInset + (mobile ? metrics.rotateGap : 0)
+              ? b.bottom + verticalInset + (mobile ? handleMetrics.rotateGap : 0)
               : b.top + (b.bottom - b.top) * SIDE_FRACTION;
         // Compare the entire button hit rectangle with each circular transform target.
         const needsClearance = handles.some(
@@ -146,6 +170,16 @@ export function QuickAddHandles({
           if (dir === "below") y = Math.max(b.bottom, ...handles.map((h) => h.y)) + inset;
           if (dir === "left") x = Math.min(b.left, ...handles.map((h) => h.x)) - inset;
           if (dir === "right") x = Math.max(b.right, ...handles.map((h) => h.x)) + inset;
+        }
+        if (mobile && area) {
+          const preferred = { x: x - target / 2, y: y - target / 2, width: target, height: target };
+          const body = { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
+          const position =
+            freePlace(area, preferred, [...occupied, body]) ?? freePlace(area, preferred, occupied);
+          if (!position) return null;
+          x = position.x + target / 2;
+          y = position.y + target / 2;
+          occupied.push({ ...position, width: target, height: target });
         }
         return (
           <button
@@ -222,8 +256,8 @@ export function QuickAddHandles({
           >
             <span
               style={{
-                width: size["selection.handle"],
-                height: size["selection.handle"],
+                width: mobile ? size.space["4"] : size["selection.handle"],
+                height: mobile ? size.space["4"] : size["selection.handle"],
                 borderRadius: "50%",
                 background: color["action.primary"],
               }}

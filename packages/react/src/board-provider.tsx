@@ -85,6 +85,7 @@ interface BoardContextValue {
     dragged: boolean,
     source: CommandSource,
     space?: "world" | "local",
+    textEditor?: "canvas" | "sheet",
   ) => Result<{
     readonly affected: readonly Id[];
     readonly receipt?: { readonly settled: Promise<Result<unknown>> };
@@ -246,6 +247,7 @@ function createInstance(
     dragged,
     source,
     space = "world",
+    textEditor = "canvas",
   ) => {
     const parentId = editor.view().groupPath.at(-1) ?? null;
     let localPose: Pick<PlacePose, "x" | "y"> &
@@ -295,7 +297,7 @@ function createInstance(
           reportProblem(settled.problem);
           return;
         }
-        if (type === "core.section" && createdId !== undefined) {
+        if (textEditor === "canvas" && type === "core.section" && createdId !== undefined) {
           const selected = editor.view().selection;
           if (!focusTargetsDisposed && selected.length === 1 && selected[0] === createdId) {
             editor.execute(EDIT_TEXT_ID, createdId, "host");
@@ -303,7 +305,7 @@ function createInstance(
         }
       });
     }
-    if (type !== "core.section" && createdId !== undefined) {
+    if (textEditor === "canvas" && type !== "core.section" && createdId !== undefined) {
       editor.execute(EDIT_TEXT_ID, createdId, "host");
     }
     return created;
