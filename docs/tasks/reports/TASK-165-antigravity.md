@@ -1,7 +1,7 @@
 # TASK-165 Report: Phone Sheets and Small Visual Fixes (R5-C)
 
 - **Branch:** `task/165` (base `main` `42de27f` + brief commit)
-- **Tested Code SHA:** `2199328` (`399fd2f`, `6d88890`, `b47e434`, `eaec68a`, `f9c051e`, `bd06498`, `2199328`)
+- **Tested Code SHA:** `d06ad26` (`399fd2f`, `6d88890`, `b47e434`, `eaec68a`, `f9c051e`, `bd06498`, `2199328`, `d2f6cf1`, `74b56c0`, `2a04ecc`, `d06ad26`)
 
 ## Summary of Changes
 
@@ -11,36 +11,42 @@
 2. **F6 — Phone "Actions" button (`packages/react/src/phone-toolbar.tsx`)**
    - Replaced the plain `<button type="button">` with `<PhoneActionButton>` (`Button` with `variant="secondary"`) while keeping `aria-label="More selection actions"` and `data-move-trigger`, matching the font size, background, and height of `Edit`, `Size`, and `Link`.
 3. **F7 — Offline status clear of header (`apps/demo/src/offline-status.css`)**
-   - Added `[data-blanco-board] .demo-offline-status` positioning (`position: absolute; inset-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset)); inset-inline-start: var(--blanco-shell-inset); z-index: 2;`) so `<output aria-label="Offline availability">` stays clear of `.blanco-header` and `.blanco-header-identity` on every board view (including Kanban) while preserving Start page flex alignment and polite `<output>` status semantics.
+   - Scoped floating positioning to `[data-blanco-board]:not([data-blanco-phone]) .demo-offline-status` (`position: absolute; inset-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset)); inset-inline-start: var(--blanco-shell-inset); z-index: 2;`) so `<output aria-label="Offline availability">` stays clear of `.blanco-header` and `.blanco-header-identity` on desktop/tablet boards while preserving Start page flex alignment and polite `<output>` status semantics.
+   - Set `display: none` on `[data-blanco-board][data-blanco-phone] .demo-offline-status` so the offline status chip does not cover the canvas on phone viewports where the header is in normal flow.
+   - Removed the unused `border-radius: var(--blanco-shell-radius, 8px)` rule (undefined CSS variable with a literal `8px` fallback).
 4. **F8 — Single-row Pen style widths (`packages/react/src/chrome-styles.ts`)**
    - Updated `.blanco-pen-panel` (`width: max-content; min-width: ${String(size["colourPicker.width"])}px; max-width: calc(100vw - 2 * ${String(size["chrome.inset"])}px); box-sizing: border-box;`), `.blanco-pen-widths` (`flex-wrap: nowrap`), and `[data-blanco-board] .blanco-pen-widths button` (`flex: 1 0 auto; padding-inline: ${String(size.space["2"])}px;`) so `Thin`, `Medium`, and `Thick` share one row at both `390 px` and `1440 px`.
 5. **#38 follow-up — Phone Pen style dialog semantics (`packages/react/src/phone-toolbar.tsx`)**
-   - Changed the phone Pen style panel from `role="region"` to `role="dialog"` (`aria-label="Pen style options"`), added `aria-haspopup="dialog"` and `ref={penStyleButton}` on the `Pen style` button, and added a `keydown` `Escape` handler when open that closes the panel and returns focus to `penStyleButton.current`.
+   - Changed the phone Pen style panel from `role="region"` to `role="dialog"` (`aria-label="Pen style options"`), added `aria-haspopup="dialog"` and `ref={penStyleButton}` on the `Pen style` button.
+   - Replaced the capture-phase `document` keydown listener with a scoped `onKeyDown` handler on `.blanco-phone-bar` (checking `state.mode === "pen" && penColorOpen && event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented`) that closes the panel and returns focus to `penStyleButton.current`, plus an effect resetting `penColorOpen` to `false` when `state.mode !== "pen"`.
 
 ## Verification & Mutation Testing
 
 ### Browser Tests (`apps/demo/e2e/phone-sheets-visual-task165.test.ts` & `apps/demo/e2e/offline.test.ts`)
 
-- **On `2199328` (`friday`, `--retries=0`):**
-  - `e2e/phone-sheets-visual-task165.test.ts` (`/tmp/t165-logs/targeted_default.log`): `5 passed` (`F4` at `390 × 844`, `F4` at `393 × 659`, `F6`, `F8 & #38` phone, `F8` desktop).
-  - `e2e/offline.test.ts` (`-c playwright.offline.config.mjs`, `/tmp/t165-logs/targeted_offline.log`): `4 passed (13.3s)` (including `F7 TASK-165` on Kanban at `1440 × 900`).
+- **On `d06ad26` (`friday`, `--retries=0`, fix round 1):**
+  - `e2e/phone-sheets-visual-task165.test.ts` (`/tmp/t165-r1-logs/targeted-phone-sheets.log`, `SHA=d06ad26`): `5 passed (12.0s)` (`F4` at `390 × 844`, `F4` at `393 × 659`, `F6`, `F8 & #38` phone with `Thin` focused before `Escape`, `F8` desktop).
+  - `e2e/offline.test.ts` (`-c playwright.offline.config.mjs`, `/tmp/t165-r1-logs/targeted-offline.log`, `SHA=d06ad26`): `5 passed (15.4s)` (including `F7 TASK-165` on Kanban at `1440 × 900` and `F7 TASK-165 phone` at `390 × 844`).
 - **On base `42de27f` (`friday`, `--retries=0`):**
   - `e2e/phone-sheets-visual-task165.test.ts` (`/tmp/t165-logs/base_default.log`): `5 failed` (all 5 tests fail).
   - `e2e/offline.test.ts -g "F7 TASK-165"` (`/tmp/t165-logs/base_offline.log`): `1 failed`.
-- **E2E Mutation Tests on `friday` (`2199328`, `--retries=0`):**
-  1. **Mut 1 (`F4`, `/tmp/t165-logs/mut1_f4.log`):** Revert `overflow: "hidden"` / `gridTemplateRows` / `overflowY: "auto"` in `export-dialog.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:53`).
-  2. **Mut 2 (`F6`, `/tmp/t165-logs/mut2_f6.log`):** Revert `<PhoneActionButton>` to `<button type="button">` on `Actions` in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:99`).
-  3. **Mut 3 (`#38`, `/tmp/t165-logs/mut3_38.log`):** Revert `role="dialog"` to `role="region"` in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:124`).
-  4. **Mut 4 (`F7`, `/tmp/t165-logs/mut4_f7.log`):** Remove `[data-blanco-board] .demo-offline-status` from `offline-status.css` -> `1 failed` (`offline.test.ts:140`).
-  5. **Mut 5 (`F8`, `/tmp/t165-logs/mut5_f8.log`):** Revert `flex-wrap: nowrap` to `flex-wrap: wrap` and remove `width: max-content` in `chrome-styles.ts` -> `2 failed` (both phone and desktop `F8`, `phone-sheets-visual-task165.test.ts:160`).
+- **E2E Mutation Tests on `friday` (`--retries=0`):**
+  1. **Mut 1 (`F4`, `2199328`, `/tmp/t165-logs/mut1_f4.log`):** Revert `overflow: "hidden"` / `gridTemplateRows` / `overflowY: "auto"` in `export-dialog.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:53`).
+  2. **Mut 2 (`F6`, `2199328`, `/tmp/t165-logs/mut2_f6.log`):** Revert `<PhoneActionButton>` to `<button type="button">` on `Actions` in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:99`).
+  3. **Mut 3 (`#38`, `2199328`, `/tmp/t165-logs/mut3_38.log`):** Revert `role="dialog"` to `role="region"` in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:124`).
+  4. **Mut 4 (`F7`, `2199328`, `/tmp/t165-logs/mut4_f7.log`):** Remove `[data-blanco-board] .demo-offline-status` from `offline-status.css` -> `1 failed` (`offline.test.ts:140`).
+  5. **Mut 5 (`F8`, `2199328`, `/tmp/t165-logs/mut5_f8.log`):** Revert `flex-wrap: nowrap` to `flex-wrap: wrap` and remove `width: max-content` in `chrome-styles.ts` -> `2 failed` (both phone and desktop `F8`, `phone-sheets-visual-task165.test.ts:160`).
+  6. **Mut 6 (`#38` focus return, `d06ad26`, `/tmp/t165-r1-logs/mut_r1_focus.log`):** Remove `penStyleButton.current?.focus();` in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:141`: `expect(trigger).toBeFocused()` failed).
+  7. **Mut 7 (`#38` Esc handler, `d06ad26`, `/tmp/t165-r1-logs/mut_r1_esc.log`):** Remove the Esc handler body (`setPenColorOpen(false); penStyleButton.current?.focus();`) in `phone-toolbar.tsx` -> `1 failed` (`phone-sheets-visual-task165.test.ts:139`: `expect(dialog).toHaveCount(0)` failed).
+  8. **Mut 8 (`F7` phone hide, `d06ad26`, `/tmp/t165-r1-logs/mut_r1_phone_f7.log`):** Remove `[data-blanco-board][data-blanco-phone] .demo-offline-status { display: none; }` in `offline-status.css` -> `1 failed` (`offline.test.ts:155`: `expect(page.getByRole("status", { name: "Offline availability" })).toBeHidden()` failed).
 
-### Full Gate on `friday` (`2199328` in `~/prj/t165a`, cleaned up afterward)
+### Full Gate on `friday` (`d06ad26` in `~/prj/t165a`, cleaned up afterward)
 
 - Generated `tools/perf/fixtures/board-39.blanco` (`2150989 bytes 8000 nodes 2000 edges`) via `node tools/perf/generate-board.mjs --preset board --seed 39 --out tools/perf/fixtures/board-39.blanco`.
-- **`npm run check`** (`NODE_OPTIONS="--max-old-space-size=8192" VITEST_MAX_WORKERS=3`): `Test Files  196 passed (196)`, `Tests  1792 passed (1792)`. Log: `/tmp/t165-logs/check.log` (`SHA=2199328`).
-- **`default` (`npx playwright test --retries=0`):** `605 passed (27.0m)` (0 failed). Log: `/tmp/t165-logs/default.log` (`SHA=2199328`).
-- **`shared` (`npx playwright test -c e2e/shared-server.config.mjs --retries=0`):** `37 passed (8.6m)` (0 failed). Log: `/tmp/t165-logs/shared.log` (`SHA=2199328`).
-- **`offline` (`npx playwright test -c playwright.offline.config.mjs --retries=0`):** `5 passed (13.3s)` (0 failed). Log: `/tmp/t165-logs/offline.log` (`SHA=2199328`).
+- **`npm run check`** (`NODE_OPTIONS="--max-old-space-size=8192" VITEST_MAX_WORKERS=3`): `Test Files  196 passed (196)`, `Tests  1792 passed (1792)`. Log: `/tmp/t165-r1-logs/check.log` (`SHA=d06ad26`).
+- **`default` (`npx playwright test --retries=0`):** `605 passed (27.6m)` (0 failed). Log: `/tmp/t165-r1-logs/e2e-default.log` (`SHA=d06ad26`).
+- **`shared` (`npx playwright test -c e2e/shared-server.config.mjs --retries=0`):** `37 passed (8.1m)` (0 failed). Log: `/tmp/t165-r1-logs/e2e-shared.log` (`SHA=d06ad26`).
+- **`offline` (`npx playwright test -c playwright.offline.config.mjs --retries=0`):** `6 passed (14.6s)` (0 failed). Log: `/tmp/t165-r1-logs/e2e-offline.log` (`SHA=d06ad26`).
 
 ## Screenshots (`/tmp/t165-shots/`)
 
