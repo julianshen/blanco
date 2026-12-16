@@ -157,7 +157,7 @@ test.describe("F7 TASK-165 phone", () => {
     await expect(status).toHaveText(/Preparing offline use…|Ready offline|Update available/);
 
     const statusBox = await status.boundingBox();
-    const canvasBox = await page.getByRole("region", { name: "Whiteboard" }).boundingBox();
+    const canvasBox = await page.locator("[data-blanco-stage]").boundingBox();
     const coversNoCanvas =
       statusBox === null ||
       (statusBox.width <= 1 && statusBox.height <= 1) ||
