@@ -920,12 +920,16 @@ function PhoneTools({
     penPreferences.read,
   );
   const [penColorOpen, setPenColorOpen] = useState(false);
+  const penStyleButton = useRef<HTMLButtonElement>(null);
   const notify = useNotify();
   const { objectLinks } = useBoardContext();
   const { state: search } = useSearchState();
   const sections = useSections();
   const [poseOpen, setPoseOpen] = useState(false);
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
+  useEffect(() => {
+    if (state.mode !== "pen") setPenColorOpen(false);
+  }, [state.mode]);
   const selectionIds = useSyncExternalStore(
     useCallback((listener) => editor.subscribeView(listener), [editor]),
     useCallback(() => editor.view().selection, [editor]),
@@ -1061,6 +1065,20 @@ function PhoneTools({
           className="blanco-phone-bar"
           role="toolbar"
           aria-label={state.mode === "pen" ? "Pen tools" : "Placement tools"}
+          onKeyDown={(event) => {
+            if (
+              state.mode === "pen" &&
+              penColorOpen &&
+              event.key === "Escape" &&
+              !event.nativeEvent.isComposing &&
+              !event.defaultPrevented
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              setPenColorOpen(false);
+              penStyleButton.current?.focus();
+            }
+          }}
         >
           <span role="status">{state.mode === "pen" ? "Pen" : state.pluginLabel}</span>
           {state.mode === "plugin" && editor.view().tool === BOARD_SHORTCUT_IDS.highlighter && (
@@ -1070,8 +1088,10 @@ function PhoneTools({
             <>
               <PenPresets preferences={penPreferences} phone />
               <Button
+                ref={penStyleButton}
                 variant="ghost"
                 aria-label="Pen style"
+                aria-haspopup="dialog"
                 aria-expanded={penColorOpen}
                 onClick={() => {
                   setPenColorOpen((open) => !open);
@@ -1091,7 +1111,7 @@ function PhoneTools({
                 Pen style
               </Button>
               {penColorOpen && (
-                <div className="blanco-pen-panel" role="region" aria-label="Pen style options">
+                <div className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
                   <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"
@@ -1331,8 +1351,7 @@ function PhoneTools({
                 </PhoneActionButton>
               )}
               {selected && (
-                <button
-                  type="button"
+                <PhoneActionButton
                   aria-label="More selection actions"
                   data-move-trigger
                   onClick={() => {
@@ -1340,7 +1359,7 @@ function PhoneTools({
                   }}
                 >
                   Actions
-                </button>
+                </PhoneActionButton>
               )}
             </div>
           )}

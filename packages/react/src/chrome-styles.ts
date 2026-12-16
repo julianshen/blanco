@@ -343,13 +343,20 @@ export const chromeCss = `
   border-radius: ${String(size.radius.lg)}px;
   background: ${color["surface.panel"]};
   box-shadow: ${shadow.float};
-  width: ${String(size["colourPicker.width"])}px;
+  width: max-content;
+  min-width: ${String(size["colourPicker.width"])}px;
+  max-width: calc(100vw - 2 * ${String(size["chrome.inset"])}px);
+  box-sizing: border-box;
   z-index: 3;
 }
 .blanco-pen-widths {
   display: flex;
   gap: ${String(size.space["1"])}px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+[data-blanco-board] .blanco-pen-widths button {
+  flex: 1 0 auto;
+  padding-inline: ${String(size.space["2"])}px;
 }
 [data-blanco-board] .blanco-pen-widths button[aria-pressed="true"] {
   background: ${color["action.primary"]};
