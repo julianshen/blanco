@@ -152,6 +152,20 @@ test.describe("F7 TASK-165 phone", () => {
       .click();
 
     await expect(page.locator("[data-blanco-board][data-blanco-phone]")).toBeVisible();
-    await expect(page.getByRole("status", { name: "Offline availability" })).toBeHidden();
+    const status = page.getByRole("status", { name: "Offline availability" });
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveText(/Preparing offline use…|Ready offline|Update available/);
+
+    const statusBox = await status.boundingBox();
+    const canvasBox = await page.locator("[data-blanco-board] canvas").first().boundingBox();
+    const coversNoCanvas =
+      statusBox === null ||
+      (statusBox.width <= 1 && statusBox.height <= 1) ||
+      (canvasBox !== null &&
+        (statusBox.x + statusBox.width <= canvasBox.x ||
+          canvasBox.x + canvasBox.width <= statusBox.x ||
+          statusBox.y + statusBox.height <= canvasBox.y ||
+          canvasBox.y + canvasBox.height <= statusBox.y));
+    expect(coversNoCanvas).toBe(true);
   });
 });
