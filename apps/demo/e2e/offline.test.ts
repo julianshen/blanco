@@ -146,12 +146,11 @@ test.describe("F7 TASK-165 phone", () => {
 
   test("offline status is not shown over the phone canvas at 390x844", async ({ page }) => {
     await page.goto("/");
-    await page
-      .getByRole("region", { name: "Examples" })
-      .getByRole("button", { name: "Kanban" })
-      .click();
+    await page.getByRole("button", { name: "Blank board" }).click();
 
     await expect(page.locator("[data-blanco-board][data-blanco-phone]")).toBeVisible();
+    await expect(page.locator("[data-blanco-stage]")).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save state" })).toBeVisible();
     const status = page.getByRole("status", { name: "Offline availability" });
     await expect(status).toHaveCount(1);
     await expect(status).toHaveText(/Preparing offline use…|Ready offline|Update available/);
