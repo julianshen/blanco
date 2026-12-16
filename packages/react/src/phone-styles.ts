@@ -180,7 +180,7 @@ export const phoneCss = `
   display: flex;
   flex-direction: column;
   inset-block-end: var(--phone-bar-height);
-  max-height: min(51%, calc(var(--phone-visual-height) - var(--phone-bar-height)));
+  max-height: min(var(--phone-creation-sheet-limit, 100%), 51%, calc(var(--phone-visual-height) - var(--phone-bar-height)));
   border: 1px solid ${color["border.subtle"]};
   border-start-start-radius: var(--phone-radius);
   border-start-end-radius: var(--phone-radius);
@@ -188,7 +188,7 @@ export const phoneCss = `
   transition: max-height ${String(motion.sheet)}ms ease;
 }
 .blanco-phone-sheet[data-height="full"] {
-  max-height: min(82%, calc(var(--phone-visual-height) - var(--phone-bar-height)));
+  max-height: min(var(--phone-creation-sheet-limit, 100%), 82%, calc(var(--phone-visual-height) - var(--phone-bar-height)));
 }
 .blanco-phone [hidden] {
   display: none;

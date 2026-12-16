@@ -135,6 +135,7 @@ export function EmptyBoard({
   };
   const addObject = (): void => {
     if (onAddObject) onAddObject();
+    else if (phoneLayout) phone.create("core.rect", stageElement(), false);
     else createAt("core.rect");
   };
   return (
