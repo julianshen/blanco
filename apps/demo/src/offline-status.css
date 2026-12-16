@@ -24,5 +24,12 @@
 }
 
 [data-blanco-board][data-blanco-phone] .demo-offline-status {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  margin-inline-start: 0;
+  pointer-events: none;
 }
