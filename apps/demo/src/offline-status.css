@@ -3,6 +3,7 @@
   align-items: center;
   margin-inline-start: auto;
   font-weight: normal;
+  padding-inline: var(--demo-offline-pad);
 }
 
 .demo-board-header {
@@ -24,6 +25,7 @@
 }
 
 [data-blanco-board][data-blanco-phone] .demo-offline-status {
+  --demo-offline-pad: 0;
   position: absolute;
   width: 1px;
   height: 1px;
