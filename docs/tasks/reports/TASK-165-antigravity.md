@@ -64,3 +64,9 @@ Captured before (`42de27f`) and refreshed after (`f3034a9` / `6aafcf1`) on `frid
 ## Real-Device Limitation
 
 A **real phone is not verified**; all phone and touch checks were run in headless Chromium with mobile/touch emulation (`390 × 844` and `393 × 659`).
+
+## Coordinator note: F7 removed from this change (2026-12-16)
+
+The coordinator ran WebKit with the iPhone 15 preset (393 × 659) on builds of `1d8be3a` and of the same branch rebased onto `5bb016f`. On both, the phone F7 rule from fix round 2 (`position: absolute` on the visually hidden status inside `.blanco-root`) collapses the phone board root to 48 px tall: the stage measures 393 × 48 and the phone bar sits at y = −24. Once TASK-164 (#42) is present, "Add a sticky" then creates nothing, because the phone workspace measures an empty area. On current `main` the root is 659 px tall and the action works. Hiding the status with an injected `display: none` on the rebased build makes the action work again.
+
+The owner chose to ship TASK-165 without F7. `apps/demo/src/offline-status.css`, `apps/demo/src/offline-status.tsx` and `apps/demo/e2e/offline.test.ts` are restored to `main`. F7 (offline status placement on desktop example views, and keeping it a polite status on the phone without changing the layout) moves to a follow-up that needs a placement decision and a phone layout test.

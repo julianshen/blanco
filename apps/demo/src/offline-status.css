@@ -3,7 +3,6 @@
   align-items: center;
   margin-inline-start: auto;
   font-weight: normal;
-  padding-inline: var(--demo-offline-pad);
 }
 
 .demo-board-header {
@@ -14,26 +13,4 @@
 
 .demo-board-header > header {
   flex: 1;
-}
-
-[data-blanco-board]:not([data-blanco-phone]) .demo-offline-status {
-  position: absolute;
-  inset-block-start: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
-  inset-inline-start: var(--blanco-shell-inset);
-  z-index: 2;
-  margin-inline-start: 0;
-}
-
-[data-blanco-board][data-blanco-phone] .demo-offline-status {
-  --demo-offline-pad: 0;
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
-  pointer-events: none;
 }

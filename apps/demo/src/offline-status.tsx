@@ -1,5 +1,5 @@
 import { color, size, type as typography } from "@blanco/theme";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "./offline-status.css";
 
 type Status = "Preparing offline use…" | "Ready offline" | "Update available";
@@ -50,14 +50,12 @@ export function OfflineStatus(): ReactNode {
     <output
       aria-label="Offline availability"
       className="demo-offline-status"
-      style={
-        {
-          backgroundColor: color["surface.panel"],
-          color: color["text.secondary"],
-          fontSize: typography.caption.size,
-          "--demo-offline-pad": `${String(size.space["3"])}px`,
-        } as CSSProperties
-      }
+      style={{
+        backgroundColor: color["surface.panel"],
+        color: color["text.secondary"],
+        fontSize: typography.caption.size,
+        paddingInline: size.space["3"],
+      }}
     >
       {status}
     </output>
