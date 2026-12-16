@@ -27,9 +27,11 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  padding: 0;
+  border: 0;
+  margin: 0;
   overflow: hidden;
   white-space: nowrap;
   clip-path: inset(50%);
-  margin-inline-start: 0;
   pointer-events: none;
 }
