@@ -185,11 +185,8 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
       .getByRole("button", { name: "Pen", exact: true })
       .tap();
 
-    await page.getByRole("button", { name: "More", exact: true }).tap();
-    await page
-      .getByRole("dialog", { name: "More" })
-      .getByRole("button", { name: "Search", exact: true })
-      .tap();
+    await page.locator("[data-blanco-stage]").focus();
+    await page.keyboard.press("ControlOrMeta+f");
     const searchDialog = page.getByRole("dialog", { name: "Search board" });
     await searchDialog.getByRole("combobox", { name: "Search board" }).fill("Find me");
     await searchDialog
