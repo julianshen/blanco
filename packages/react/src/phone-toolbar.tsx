@@ -926,6 +926,7 @@ function PhoneTools({
   const { state: search } = useSearchState();
   const sections = useSections();
   const [poseOpen, setPoseOpen] = useState(false);
+  const poseHeading = useRef<HTMLHeadingElement>(null);
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   useEffect(() => {
     if (state.mode !== "pen") setPenColorOpen(false);
@@ -1370,6 +1371,10 @@ function PhoneTools({
           open={poseOpen}
           container={root}
           onOpenChange={setPoseOpen}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            poseHeading.current?.focus({ preventScroll: true });
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             focusBoard();
@@ -1377,7 +1382,9 @@ function PhoneTools({
         >
           <section className="blanco-pose-dialog">
             <DialogTitle>
-              <h2>Position and size</h2>
+              <h2 ref={poseHeading} tabIndex={-1}>
+                Position and size
+              </h2>
             </DialogTitle>
             <PoseEditor
               key={selected.id}
