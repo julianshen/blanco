@@ -46,3 +46,11 @@ All 16 focused phone creation and placement cases passed at `68ed138`. Each isol
 | Ignore a board layout-height change                | Resizing the phone left a 302 px cap active.                              |
 
 The full Friday gate on `68ed138` passed formatting, lint, typechecking and all 1,792 unit tests. Playwright passed 628 default, 37 shared and 4 offline tests with zero retries. The SHA-tagged gate logs, focused cases and isolated mutation logs are in `/tmp/blanco-task169-review-evidence/`.
+
+## Verifier round 2
+
+Only a newly created selection is eligible to keep the camera where the user pans it. Closing the creation sheet preserves eligibility for that selection. Changing the selection, target or tool ends it. Tapping an existing sticky and opening Edit after a pan therefore reveals it above the inspector.
+
+The new 390 × 844 touch test closes the creation sheet, deselects the sticky, taps it again, pans its centre to 610 px and opens Edit. On `34fb59c` its bottom extended 336.375 px behind the sheet. Restoring the broad pan guard on `da64293` reproduced that failure. The fixed test requires at most 1 px of overlap. Both short-phone tests now poll the rendered sheet height across animation frames and check that its transitions have finished. The coordinator separately measured 0 px of overlap in the Close, drag down, Edit journey on the iOS 26.1 Simulator.
+
+On `da64293`, all 12 focused phone tests passed. The full gate on Friday passed Prettier, lint, typechecking and 1,792 unit tests. Playwright passed 631 default, 37 shared and 11 offline tests with zero retries. SHA-tagged logs are in `/tmp/blanco-task169-round2-evidence/`.
