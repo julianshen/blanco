@@ -51,7 +51,7 @@ import {
 } from "./imported-boards";
 import { InsertImage } from "./insert-image";
 import { saveEditableFile, saveSessionEditableFile } from "./native-download";
-import { OfflineStatus } from "./offline-status";
+import { OfflineProvider, useOfflineMenuEntries } from "./offline-status";
 import { StartPage } from "./start-page";
 import "./fonts.css";
 import "./style.css";
@@ -115,7 +115,9 @@ async function mount(): Promise<void> {
     const { SharedBoard } = await import("./shared-board");
     root.render(
       <StrictMode>
-        <SharedBoard url={entryUrl} joining={joining} rules={rules.value} plugins={plugins} />
+        <OfflineProvider board>
+          <SharedBoard url={entryUrl} joining={joining} rules={rules.value} plugins={plugins} />
+        </OfflineProvider>
       </StrictMode>,
     );
     return;
@@ -290,15 +292,17 @@ async function mount(): Promise<void> {
   const start = (message?: string): void => {
     root.render(
       <StrictMode>
-        <StartPage
-          list={list}
-          create={create}
-          importFile={importFile}
-          rename={rename}
-          clear={clear}
-          exportBoard={exportBoard}
-          {...(message ? { message } : {})}
-        />
+        <OfflineProvider board={false}>
+          <StartPage
+            list={list}
+            create={create}
+            importFile={importFile}
+            rename={rename}
+            clear={clear}
+            exportBoard={exportBoard}
+            {...(message ? { message } : {})}
+          />
+        </OfflineProvider>
       </StrictMode>,
     );
   };
@@ -452,34 +456,36 @@ async function mount(): Promise<void> {
     const example = exampleView(source.snapshot().scene);
     root.render(
       <StrictMode>
-        <BoardViews
-          boardId={id}
-          key={id}
-          session={source}
-          plugins={plugins}
-          example={example}
-          gridPreferences={gridPreferences}
-          primary={(viewControl, selectTool) => (
-            <Demo
-              observe={observe}
-              importFile={importFile}
-              initialTitle={boardTitle}
-              rename={(title) =>
-                writeInOrder(async () => {
-                  if (!claim && !tabOnly)
-                    return fileProblem("CONFLICT", "This board is open in another tab");
-                  const result = await rename(id, title, claim);
-                  if (result.ok) boardTitle = title;
-                  return result;
-                })
-              }
-              viewControl={viewControl}
-              source={source}
-              example={example}
-              selectTool={selectTool}
-            />
-          )}
-        />
+        <OfflineProvider board>
+          <BoardViews
+            boardId={id}
+            key={id}
+            session={source}
+            plugins={plugins}
+            example={example}
+            gridPreferences={gridPreferences}
+            primary={(viewControl, selectTool) => (
+              <Demo
+                observe={observe}
+                importFile={importFile}
+                initialTitle={boardTitle}
+                rename={(title) =>
+                  writeInOrder(async () => {
+                    if (!claim && !tabOnly)
+                      return fileProblem("CONFLICT", "This board is open in another tab");
+                    const result = await rename(id, title, claim);
+                    if (result.ok) boardTitle = title;
+                    return result;
+                  })
+                }
+                viewControl={viewControl}
+                source={source}
+                example={example}
+                selectTool={selectTool}
+              />
+            )}
+          />
+        </OfflineProvider>
       </StrictMode>,
     );
   };
@@ -530,6 +536,7 @@ function Demo({
   readonly selectTool: string;
 }): ReactNode {
   const editor = useEditor();
+  const offlineEntries = useOfflineMenuEntries();
   const [canvasVisible, setCanvasVisible] = useState(true);
   const [title, setTitle] = useState(initialTitle);
   const [fileAction, setFileAction] = useState<"picture" | "import" | "selection">();
@@ -592,6 +599,7 @@ function Demo({
           openFileAction("selection");
         })}
         moreEntries={[
+          ...offlineEntries,
           {
             id: "export-picture",
             label: "Export PNG or SVG",
@@ -638,7 +646,6 @@ function Demo({
           setFileAction(undefined);
         }}
       />
-      <OfflineStatus />
       {fileIssue && (
         <p className="demo-header-notice" role="alert">
           {fileIssue}

@@ -26,7 +26,7 @@ import {
   exampleSelectTool,
   type ExampleView,
 } from "./example-view";
-import { OfflineStatus } from "./offline-status";
+import { useOfflineMenuEntries } from "./offline-status";
 import { splitNotePlugin, splitNoteTool } from "./split-note-tool";
 import "./board-views.css";
 import { BoardCamera } from "./board-camera";
@@ -93,6 +93,7 @@ interface RightCanvasProps {
 
 function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasProps): ReactNode {
   const editor = useEditor();
+  const offlineEntries = useOfflineMenuEntries();
   useEffect(() => {
     bind(editor);
     editor.execute("core.tool.set", { tool: selectTool }, "host");
@@ -138,9 +139,8 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
               </a>
             ) : undefined
           }
-          moreEntries={[control]}
+          moreEntries={[control, ...offlineEntries]}
         />
-        {solo && <OfflineStatus />}
         <div className="demo-host-actions">
           <div className="demo-host-tools" role="toolbar" aria-label="Right view tools">
             <button

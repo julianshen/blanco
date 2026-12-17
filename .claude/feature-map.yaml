@@ -273,3 +273,8 @@ features:
     name: Phone direct manipulation
     route: /
     expect: B09. Drag an object to select and move it, double-tap its label to edit on canvas, or drag a corner to resize. Quick-add dots stay inside the viewport.
+
+  - id: offline-update
+    name: Offline availability and Update
+    route: /
+    expect: The start page and Board actions offer to activate a waiting update and reload the initiating tab.

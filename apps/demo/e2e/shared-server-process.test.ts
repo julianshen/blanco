@@ -84,13 +84,17 @@ export interface SharedServerFixture {
 
 export async function launchSharedServer({
   pendingTransactionLimit,
-}: { readonly pendingTransactionLimit?: number } = {}): Promise<SharedServerFixture> {
+  previewOrigin,
+}: {
+  readonly pendingTransactionLimit?: number;
+  readonly previewOrigin?: string;
+} = {}): Promise<SharedServerFixture> {
   const [serverPort, demoPort] = await Promise.all([freePort(), freePort()]);
   const dir = await mkdtemp(join(tmpdir(), "blanco-shared-e2e-"));
   const database = join(dir, "db");
   const inviteSecretKey = randomBytes(32).toString("hex");
   const server = `http://127.0.0.1:${String(serverPort)}`;
-  const origin = `http://127.0.0.1:${String(demoPort)}`;
+  const origin = previewOrigin ?? `http://127.0.0.1:${String(demoPort)}`;
   const boot = () =>
     child(
       ["--import", "tsx", "src/index.ts"],
@@ -107,11 +111,13 @@ export async function launchSharedServer({
       /blanco server listening/,
     );
   let backend = boot();
-  const frontend = child(
-    [
-      "--input-type=module",
-      "-e",
-      `import { createServer } from "vite";
+  const frontend = previewOrigin
+    ? undefined
+    : child(
+        [
+          "--input-type=module",
+          "-e",
+          `import { createServer } from "vite";
       const [port, cacheDir, pendingLimit] = process.argv.slice(1);
       const vite = await createServer({
         cacheDir,
@@ -131,20 +137,20 @@ export async function launchSharedServer({
       process.once("SIGTERM", () => {
         void vite.close().then(() => process.exit(0), () => process.exit(1));
       });`,
-      String(demoPort),
-      join(dir, "vite-cache"),
-      pendingTransactionLimit === undefined ? "" : String(pendingTransactionLimit),
-    ],
-    demoDir,
-    { BLANCO_SHARED_SERVER: server },
-    /Shared demo listening/,
-  );
+          String(demoPort),
+          join(dir, "vite-cache"),
+          pendingTransactionLimit === undefined ? "" : String(pendingTransactionLimit),
+        ],
+        demoDir,
+        { BLANCO_SHARED_SERVER: server },
+        /Shared demo listening/,
+      );
   const close = async (): Promise<void> => {
-    await Promise.all([frontend.stop(), backend.stop()]);
+    await Promise.all([frontend?.stop(), backend.stop()]);
     await rm(dir, { force: true, recursive: true });
   };
   try {
-    await Promise.all([frontend.started, backend.started]);
+    await Promise.all([frontend?.started, backend.started]);
   } catch (error) {
     await close();
     throw error;
