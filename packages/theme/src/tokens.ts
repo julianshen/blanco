@@ -159,8 +159,6 @@ export const size = {
   "camera.zoomMax": 4,
   "pen.tension": 0.35,
   "pen.chipGap": 2,
-  "phone.quickAddGlyph": 16,
-  "phone.resizeHandleGlyph": 12,
   "pen.width.thin": 1,
   "pen.width.medium": 2,
   "pen.width.thick": 4,
@@ -183,6 +181,8 @@ export const size = {
   "sheet.createTile": 72,
   "sheet.handleWidth": 36,
   "sheet.shortHeight": 480,
+  "phone.quickAddGlyph": 16,
+  "phone.resizeHandleGlyph": 12,
 } as const;
 
 export const type = {

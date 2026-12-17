@@ -240,6 +240,12 @@ export function ExportDialog({
   const [previewUrl, setPreviewUrl] = useState("");
   const lock = useRef(false);
   const live = useRef(true);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice && typeof noticeRef.current?.scrollIntoView === "function") {
+      noticeRef.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [notice]);
   useEffect(() => {
     live.current = true;
     return () => {
@@ -653,7 +659,7 @@ export function ExportDialog({
             </aside>
           )}
           {notice && (
-            <p role="alert" style={{ margin: 0, color: color["text.danger"] }}>
+            <p ref={noticeRef} role="alert" style={{ margin: 0, color: color["text.danger"] }}>
               {notice}
             </p>
           )}

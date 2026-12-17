@@ -52,7 +52,7 @@ export interface Area {
 }
 
 const gap = size.space["2"];
-const inset = size.space["3"];
+export const inset = size.space["3"];
 
 export function freePlace(
   bounds: Area,

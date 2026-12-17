@@ -953,6 +953,7 @@ function PhoneTools({
   const writeReason = reasonFor(availability?.sticky);
   const writable = writeReason === undefined;
   const root = useRef<HTMLDivElement>(null);
+  const penStylePanelId = useId();
   const latestHistory = useRef(0);
   const area = useVisualArea();
   const keyboard = area.bottom > 0 && area.height < window.innerHeight;
@@ -1094,6 +1095,7 @@ function PhoneTools({
                 aria-label="Pen style"
                 aria-haspopup="dialog"
                 aria-expanded={penColorOpen}
+                aria-controls={penColorOpen ? penStylePanelId : undefined}
                 onClick={() => {
                   setPenColorOpen((open) => !open);
                 }}
@@ -1112,7 +1114,12 @@ function PhoneTools({
                 Pen style
               </Button>
               {penColorOpen && (
-                <div className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
+                <div
+                  id={penStylePanelId}
+                  className="blanco-pen-panel"
+                  role="dialog"
+                  aria-label="Pen style options"
+                >
                   <PenWidthControl value={penStyle.width} onChange={penPreferences.setWidth} />
                   <ColorPicker
                     kind="pen"
