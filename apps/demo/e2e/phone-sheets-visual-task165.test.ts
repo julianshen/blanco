@@ -176,6 +176,15 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
       });
     });
 
+    await page
+      .getByRole("toolbar", { name: "Phone tools" })
+      .getByRole("button", { name: "More" })
+      .tap();
+    await page
+      .getByRole("dialog", { name: "More tools" })
+      .getByRole("button", { name: "Pen", exact: true })
+      .tap();
+
     await page.getByRole("button", { name: "More", exact: true }).tap();
     await page
       .getByRole("dialog", { name: "More" })
@@ -190,15 +199,6 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
 
     const searchResult = page.getByRole("region", { name: "Search result" });
     await expect(searchResult).toBeVisible();
-
-    await page
-      .getByRole("toolbar", { name: "Phone tools" })
-      .getByRole("button", { name: "More" })
-      .tap();
-    await page
-      .getByRole("dialog", { name: "More tools" })
-      .getByRole("button", { name: "Pen", exact: true })
-      .tap();
 
     const trigger = page
       .getByRole("toolbar", { name: "Pen tools" })
