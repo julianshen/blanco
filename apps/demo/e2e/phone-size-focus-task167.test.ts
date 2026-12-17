@@ -13,7 +13,7 @@ async function blankBoard(page: Page) {
 
 test("R5-F TASK-167: phone Size opens without focusing an input; desktop still focuses X", async ({
   page,
-}) => {
+}, testInfo) => {
   await blankBoard(page);
 
   await page.getByRole("button", { name: "Sticky", exact: true }).tap();
@@ -28,10 +28,18 @@ test("R5-F TASK-167: phone Size opens without focusing an input; desktop still f
   await page.touchscreen.tap(stickyBox.centerX, stickyBox.centerY);
 
   const bar = page.getByRole("toolbar", { name: "Object actions" });
+  await page.screenshot({
+    path: testInfo.outputPath("phone-before-size-open.png"),
+    animations: "disabled",
+  });
   await bar.getByRole("button", { name: "Size", exact: true }).tap();
 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Position and size" })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("phone-size-open.png"),
+    animations: "disabled",
+  });
 
   const focus = await page.evaluate(() => {
     const active = document.activeElement;
