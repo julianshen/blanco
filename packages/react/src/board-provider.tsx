@@ -360,7 +360,12 @@ function createInstance(
   const stopGrid = gridPreferences?.subscribe(() => {
     editor.setGrid(gridPreferences.read());
   });
-  const stopKeepPlacingView = editor.subscribeView(() => {
+  const stopPhoneView = editor.subscribeView(() => {
+    const { target, createdTarget, preserveCamera } = phone.read();
+    const { selection } = editor.view();
+    if ((createdTarget || preserveCamera) && (selection.length !== 1 || selection[0] !== target)) {
+      phone.update({ createdTarget: null, preserveCamera: false });
+    }
     if (editor.view().tool !== placeToolId("core.sticky") && phone.read().mode !== "sticky") {
       keepPlacing.set(false);
     }
@@ -378,7 +383,7 @@ function createInstance(
     },
     stopGrid: () => {
       stopGrid?.();
-      stopKeepPlacingView();
+      stopPhoneView();
       stopKeepPlacingPhone();
     },
     attribution: createChangeAttributionStore(editor),

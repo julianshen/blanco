@@ -60,6 +60,8 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly createdTarget: Id | null;
+  /** Retire both creation and ordinary reveals once the user takes over this view. */
+  readonly preserveCamera: boolean;
   readonly pluginLabel: string;
   readonly linePreset: LinePreset | undefined;
   readonly placeType: PlaceableType | null;
@@ -130,6 +132,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     createdTarget: null,
+    preserveCamera: false,
     pluginLabel: "",
     linePreset: undefined,
     placeType: null,
@@ -161,8 +164,15 @@ export function createPhoneInteraction(
 
   const update = (patch: Partial<PhoneState>): void => {
     const next = { ...state, ...patch };
-    if ((state.sheet !== "closed" && next.sheet === "closed") || next.target !== next.createdTarget)
+    const changedDetent = state.sheet !== "closed" && next.sheet !== state.sheet;
+    if (state.createdTarget && changedDetent && !patch.createdTarget) {
       next.createdTarget = null;
+      next.preserveCamera = true;
+    }
+    if (next.target !== state.target || next.mode !== state.mode) {
+      next.preserveCamera = false;
+      if (!patch.createdTarget) next.createdTarget = null;
+    }
     if (
       newAutoText &&
       state.target === newAutoText &&
@@ -174,6 +184,9 @@ export function createPhoneInteraction(
     }
     state = next;
     for (const listener of listeners) listener();
+  };
+  const endCreationPan = (): void => {
+    if (state.createdTarget !== null) update({ createdTarget: null, preserveCamera: true });
   };
   const cancel = (): void => {
     if (resize) {
@@ -240,7 +253,7 @@ export function createPhoneInteraction(
       target: id,
       focusText,
       editingSticky,
-      createdTarget: newlyCreated ? id : state.createdTarget,
+      ...(newlyCreated ? { createdTarget: id } : {}),
       menu: null,
     });
   };
@@ -439,6 +452,7 @@ export function createPhoneInteraction(
     active.moved = true;
     clearTimeout(active.longPress);
     if (active.pan) {
+      endCreationPan();
       context.setView({
         camera: {
           ...active.camera,
@@ -793,6 +807,7 @@ export function createPhoneInteraction(
     setMulti(active: boolean): void {
       multiTouch = active;
       if (active) {
+        endCreationPan();
         lastTap = undefined;
         cancel();
       }

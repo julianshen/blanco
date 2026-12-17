@@ -2,7 +2,9 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { observePlacement, type Area } from "./floating-placement";
 import type { Editor } from "@blanco/editor";
 import { applyTransform, pointsBounds, poseCorners, worldToScreen } from "@blanco/geometry";
-import type { SceneNode } from "@blanco/model";
+import type { Id } from "@blanco/model";
+import type { PhoneInteraction } from "./phone-interaction";
+import { phoneKeyboardVisible } from "./phone-layout";
 import { nodeTransform } from "./phone-geometry";
 import { phoneCorners, phoneHandleSize } from "./phone-resize";
 import { revealAxis, workspace } from "./workspace-camera";
@@ -71,20 +73,29 @@ export function usePhoneWorkspace(
 export function useCreationReveal(
   editor: Editor,
   sheet: HTMLElement | null,
-  node: SceneNode | undefined,
+  target: Id | undefined,
+  phone: PhoneInteraction,
 ): void {
   useLayoutEffect(() => {
     const board = sheet?.closest<HTMLElement>("[data-blanco-board]");
-    if (!sheet || !node || !board) return;
+    if (!sheet || !target || !board) return;
     const vp = window.visualViewport;
+    let measuredHeight: number | undefined;
     let previousArea: Area | undefined;
     const measure = (): void => {
+      if (phoneKeyboardVisible() || phone.read().createdTarget !== target) return;
+      if (measuredHeight !== undefined && sheet.offsetHeight !== measuredHeight) {
+        phone.update({ createdTarget: null, preserveCamera: true });
+        return;
+      }
       const workspaceBehindSheet = workspace(sheet, false, sheet);
       const area = visibleArea(workspaceBehindSheet);
       if (!workspaceBehindSheet || !area) return;
       const { camera, selection } = editor.view();
-      if (!selection.includes(node.id)) return;
+      if (!selection.includes(target)) return;
       const nodes = editor.session.snapshot().scene.nodes;
+      const node = nodes.find((item) => item.id === target);
+      if (!node) return;
       const parent = nodeTransform(nodes, node.parentId);
       const corners = poseCorners(node.pose).map((p) =>
         worldToScreen(camera, applyTransform(parent, p)),
@@ -108,6 +119,7 @@ export function useCreationReveal(
       const cap = `${String(limit)}px`;
       if (sheet.style.getPropertyValue("--phone-creation-sheet-limit") !== cap)
         sheet.style.setProperty("--phone-creation-sheet-limit", cap);
+      measuredHeight = sheet.offsetHeight;
       const bottom = Math.min(area.y + area.height, sheet.getBoundingClientRect().top - stageTop);
       const height = bottom - area.y;
       if (
@@ -132,5 +144,5 @@ export function useCreationReveal(
       vp?.removeEventListener("scroll", measure);
       sheet.style.removeProperty("--phone-creation-sheet-limit");
     };
-  }, [editor, sheet, node]);
+  }, [editor, sheet, target, phone]);
 }
