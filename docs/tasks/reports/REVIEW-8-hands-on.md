@@ -68,19 +68,69 @@ The desktop dots sitting off-centre is not a finding. Each dot is placed ¾ of t
 - Real Safari and Chrome frame times with a GPU.
 - Cursor lag on the owner's Mac (R4-0).
 
-## Part 2: owner (pending)
+## Part 2: the owner's Mac and the iOS Simulator (2026-12-17)
 
-1. R4-0: a screen recording on the Mac of drag, pen and Space-drag pan, on a blank board and on an example board.
-2. iPhone retest:
-   - drag without selecting first;
-   - double-tap to edit;
-   - corner handles;
-   - Link and Size;
-   - the pen row and Pen style;
-   - Export;
-   - F3, F4 and F5 above.
-3. Optional: drag and resize a sticky in Safari on the Mac, to confirm or rule out F2.
+The owner asked the coordinator to run these checks. Both ran on the owner's Mac against main at `7098e35`, after all of round 5 phase 1 (#40–#43).
+
+### Mac, Chrome 158 with GPU (R4-0)
+
+**Setup:**
+
+- MacBook Pro (Mac16,8, M4 Pro), 2× display, viewport 1908 × 943, on AC power.
+- The coordinator drove the owner's Chrome through the Chrome extension.
+- Pointer and wheel events were dispatched by a script in the page. Canvas pixels were read every frame to see when each change was drawn.
+- This measures the app's own delay. It does not include hardware or OS cursor latency.
+
+**Results:**
+
+| Measure                                                     | Result                                                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Frame rate, idle                                            | 30 fps (33.3 ms). A plain example.com page in the same Chrome runs at the same rate. |
+| Drag a sticky, selected or not                              | 0 frames behind: the new position is drawn before the next frame (42 frames each).   |
+| Pen stroke                                                  | Ink under the pointer appears on the next frame.                                     |
+| Wheel pan, blank board and the Software architecture canvas | Visible on the next frame.                                                           |
+
+**Conclusion:**
+
+- On Chrome, Blanco adds at most one frame.
+- The owner's "slow overall" (D1) and "trails the cursor" (D2) are most likely Chrome or macOS capping every page at 30 fps, for example Energy Saver or Low Power Mode. At 120 Hz one frame would be 8 ms instead of 33 ms.
+- So B02 (pointer path one frame earlier) is not needed for Chrome.
+
+**Found along the way (F9):**
+
+- The owner's Chrome was still serving an older build from the offline cache.
+- The new service worker stayed waiting, and the only sign was the "Update available" status text.
+- A tester can easily judge an old build without knowing it.
+
+### iOS Simulator, iPhone 17 Pro, iOS 26.1 Safari
+
+**Setup:**
+
+- The Simulator had no window to click, so the coordinator served the build from the Mac with a small test script added.
+- The script drove each step with touch-type pointer events and paused for a `simctl io` screenshot.
+- Safari's visible area was 402 × 714 CSS px.
+
+**Results:**
+
+| Check                        | Result                                                                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Add a sticky                 | The sticky sits at y 80–236, clear of the header (bottom at 56), with its top handles visible. The sheet starts at y 166, so the top half shows. |
+| Drag without selecting first | Moves 150 px and ends selected.                                                                                                                  |
+| Double-tap to edit           | The editor opens on the canvas with a caret, no sheet opens, and the text saves.                                                                 |
+| Corner resize                | 158 × 156 → 208 × 206                                                                                                                            |
+| Add dots                     | Each dot is on its own side. "Above" is hidden near the header, where it has no room.                                                            |
+| Link                         | Opens, with focus in the URL field.                                                                                                              |
+| Size                         | Focus lands on the X field (F5 confirmed). Without a hardware keyboard this would raise the keyboard straight away.                              |
+| Pen style                    | Thin, Medium and Thick share one row.                                                                                                            |
+| Export                       | The dialog spans y 52–663. Close, Copy and Download sit at y 603–647, inside the 714 px view.                                                    |
+| Safari's floating toolbar    | Sits below Blanco's phone bar (bar bottom 706 of 714). No overlap.                                                                               |
+
+### Still not verified
+
+- Real finger input and the on-screen keyboard on a physical iPhone.
+- Safari on the Mac (F2). Driving it needs Safari's "Allow Remote Automation", which the owner has not turned on.
+- The hardware-cursor path on the Mac.
 
 ## Round 5
 
-The draft plan is `docs/tasks/POLISH-ROUND-5.md`.
+Phase 1 is merged (#40–#43). Phase 2 is planned in `docs/tasks/POLISH-ROUND-5.md`.
