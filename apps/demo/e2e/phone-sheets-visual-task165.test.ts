@@ -186,7 +186,7 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
       .tap();
 
     await page.locator("[data-blanco-stage]").focus();
-    await page.keyboard.press("ControlOrMeta+f");
+    await page.keyboard.press("/");
     const searchDialog = page.getByRole("dialog", { name: "Search board" });
     await searchDialog.getByRole("combobox", { name: "Search board" }).fill("Find me");
     await searchDialog
