@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { launchSharedServer } from "./shared-server-process.test";
 import type {} from "../src/index";
 
 test("D-03: waits for precache completion before showing Ready offline", async ({
@@ -134,6 +135,47 @@ test("R5-G: preparation is informational while the board waits for its offline c
   await expect(page.getByRole("menuitem", { name: "Ready offline", exact: true })).toBeDisabled();
 });
 
+async function expectBoardOffline(page: Page, root: Locator): Promise<void> {
+  const live = page.getByRole("status", { name: "Offline availability" });
+  await expect(live).toHaveText("Ready offline");
+  await expect(live).toHaveAttribute("aria-live", "polite");
+  expect(await live.evaluate((el) => el.closest(".blanco-root") === null)).toBe(true);
+  await expect
+    .poll(() => root.evaluate((el) => Math.abs(el.getBoundingClientRect().height - innerHeight)))
+    .toBeLessThanOrEqual(1);
+  await root.getByRole("button", { name: "Board actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Ready offline", exact: true })).toBeDisabled();
+}
+
+test("R5-G: shared board provides offline availability in the production preview", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Missing production preview URL");
+  const service = await launchSharedServer({ previewOrigin: new URL(baseURL).origin });
+  try {
+    await page.goto("/?server=" + encodeURIComponent(service.server));
+    await page.getByLabel("Board title").fill("Shared offline verification");
+    await page.getByRole("button", { name: "Create shared board" }).click();
+    await expect(page.getByRole("heading", { name: "Shared offline verification" })).toBeVisible();
+    await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await expectBoardOffline(page, page.locator(".blanco-root"));
+  } finally {
+    await service.close();
+  }
+});
+
+test("R5-G: the right pane of a split board has its own offline menu entry", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
+  await expectBoardOffline(
+    page,
+    page.getByRole("region", { name: "Right view" }).locator(".blanco-root"),
+  );
+});
+
 for (const phone of [true, false]) {
   test.describe(phone ? "Phone board" : "Desktop Kanban", () => {
     test.use({
@@ -152,9 +194,30 @@ for (const phone of [true, false]) {
       await expect(menu).toBeVisible();
       await page.screenshot({ path: info.outputPath("board.png") });
       const stage = page.locator("[data-blanco-stage]");
+      expect
+        .soft(
+          await (phone ? stage : page.locator("main.demo-diagram")).evaluate((el) => {
+            const canvas = el.getBoundingClientRect();
+            return Array.from(
+              document.querySelectorAll('[aria-label="Offline availability"]'),
+            ).some((status) => {
+              const box = status.getBoundingClientRect();
+              return (
+                box.width > 0 &&
+                box.height > 0 &&
+                box.left < canvas.right &&
+                box.right > canvas.left &&
+                box.top < canvas.bottom &&
+                box.bottom > canvas.top
+              );
+            });
+          }),
+          "offline status intersects the canvas",
+        )
+        .toBe(false);
       if (phone) {
         for (const el of [page.locator(".blanco-root"), stage]) {
-          await expect
+          await expect.soft
             .poll(() =>
               el.evaluate((e) => Math.abs(e.getBoundingClientRect().height - innerHeight)),
             )
