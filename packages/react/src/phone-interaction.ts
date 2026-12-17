@@ -60,8 +60,8 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly createdTarget: Id | null;
-  /** Retire both creation and ordinary reveals once the user takes over this view. */
-  readonly preserveCamera: boolean;
+  /** A pan can hold the camera for the creation selection even after its sheet closes. */
+  readonly creationCamera: "eligible" | "held" | null;
   readonly pluginLabel: string;
   readonly linePreset: LinePreset | undefined;
   readonly placeType: PlaceableType | null;
@@ -133,7 +133,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     createdTarget: null,
-    preserveCamera: false,
+    creationCamera: null,
     pluginLabel: "",
     linePreset: undefined,
     placeType: null,
@@ -170,9 +170,10 @@ export function createPhoneInteraction(
       next.createdTarget = null;
     }
     if (next.target !== state.target || next.mode !== state.mode) {
-      next.preserveCamera = false;
+      next.creationCamera = null;
       if (!patch.createdTarget) next.createdTarget = null;
     }
+    if (patch.createdTarget) next.creationCamera = "eligible";
     if (
       newAutoText &&
       state.target === newAutoText &&
@@ -186,8 +187,8 @@ export function createPhoneInteraction(
     for (const listener of listeners) listener();
   };
   const preserveCameraOnPan = (): void => {
-    if (state.target !== null && !state.preserveCamera)
-      update({ createdTarget: null, preserveCamera: true });
+    if (state.creationCamera === "eligible")
+      update({ createdTarget: null, creationCamera: "held" });
   };
   const cancel = (): void => {
     if (resize) {

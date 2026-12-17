@@ -164,6 +164,49 @@ test("R5-I: changing the selection retires a pending creation before Edit", asyn
   expect(await cap(page)).toBe("");
 });
 
+test("R5-I: Edit reveals an existing sticky after a pan", async ({ page }) => {
+  await create(page, "Add a sticky");
+  const [id] = await selected(page);
+  await sheet(page).getByRole("button", { name: "Close inspector" }).tap();
+  await page.touchscreen.tap(18, 150);
+  await expect.poll(() => selected(page)).toEqual([]);
+  const box = await projectNode(page, id!);
+  await page.touchscreen.tap(box.centerX, box.centerY);
+  await expect.poll(() => selected(page)).toEqual([id]);
+  const before = await camera(page);
+  const dy = Math.round(610 - box.centerY);
+  await swipe(page, 18, 150, 0, dy);
+  await expect.poll(async () => (await camera(page)).offsetY).toBe(before.offsetY + dy);
+  await expect.poll(async () => (await projectNode(page, id!)).centerY).toBeGreaterThan(590);
+  await edit(page).tap();
+  await expect(sheet(page)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const sticky = await projectNode(page, id!);
+      return sticky.y + sticky.height - (await sheet(page).boundingBox())!.y;
+    })
+    .toBeLessThanOrEqual(1);
+});
+
+async function expectStableSheetHeight(page: Page) {
+  await expect
+    .poll(() =>
+      sheet(page).evaluate(async (el) => {
+        const height = el.getBoundingClientRect().height;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        return (
+          height === el.getBoundingClientRect().height &&
+          el
+            .getAnimations()
+            .every((animation) => animation.playState !== "running" && !animation.pending)
+        );
+      }),
+    )
+    .toBe(true);
+}
+
 async function expectTopVisible(page: Page) {
   const [id] = await selected(page);
   const box = await projectNode(page, id!);
@@ -209,8 +252,7 @@ test.describe("393 by 659", () => {
     await initialStyle.evaluate((el) => {
       el.parentNode!.removeChild(el);
     });
-    // Sample beyond the 240 ms max-height transition.
-    await page.waitForTimeout(400);
+    await expectStableSheetHeight(page);
     expect(parseFloat(await cap(page))).toBe(requestedCap);
     expect((await sheet(page).boundingBox())!.height).toBeLessThanOrEqual(requestedCap + 1);
     await expectTopVisible(page);
@@ -223,7 +265,7 @@ test.describe("393 by 659", () => {
     await create(page, "Add a sticky");
     await expect.poll(() => cap(page)).not.toBe("");
     const before = await camera(page);
-    await page.waitForTimeout(400);
+    await expectStableSheetHeight(page);
     await expectTopVisible(page);
     const beforeCap = await cap(page);
     expect(beforeCap).not.toBe("");

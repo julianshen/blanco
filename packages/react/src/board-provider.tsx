@@ -361,10 +361,10 @@ function createInstance(
     editor.setGrid(gridPreferences.read());
   });
   const stopPhoneView = editor.subscribeView(() => {
-    const { target, createdTarget, preserveCamera } = phone.read();
+    const { target, creationCamera } = phone.read();
     const { selection } = editor.view();
-    if ((createdTarget || preserveCamera) && (selection.length !== 1 || selection[0] !== target)) {
-      phone.update({ createdTarget: null, preserveCamera: false });
+    if (creationCamera && (selection.length !== 1 || selection[0] !== target)) {
+      phone.update({ createdTarget: null, creationCamera: null });
     }
     if (editor.view().tool !== placeToolId("core.sticky") && phone.read().mode !== "sticky") {
       keepPlacing.set(false);

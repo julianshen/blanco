@@ -62,7 +62,7 @@ export function PhoneSheet({
   const preview = useRef<HTMLTextAreaElement>(null);
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
-  const { sheet, focusText, editingSticky, createdTarget, preserveCamera } = phone.read();
+  const { sheet, focusText, editingSticky, createdTarget, creationCamera } = phone.read();
   const creating = createdTarget === target && !hidden && sheet !== "closed";
   useCreationReveal(editor, creating ? dialog : null, node?.id, phone);
   const [editingField, setEditingField] = useState(false);
@@ -91,10 +91,11 @@ export function PhoneSheet({
     } else if (!root.contains(document.activeElement)) {
       title.current?.focus({ preventScroll: true });
     }
-    if (!creating && !preserveCamera && !keyboard && target) revealWorkspace(editor, root, target);
+    if (!creating && creationCamera !== "held" && !keyboard && target)
+      revealWorkspace(editor, root, target);
   }, [
     creating,
-    preserveCamera,
+    creationCamera,
     dialog,
     editor,
     focusText,
