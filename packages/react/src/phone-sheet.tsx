@@ -62,9 +62,9 @@ export function PhoneSheet({
   const preview = useRef<HTMLTextAreaElement>(null);
   const start = useRef<number | null>(null);
   const swiped = useRef(false);
-  const { sheet, focusText, editingSticky, createdTarget } = phone.read();
+  const { sheet, focusText, editingSticky, createdTarget, creationCamera } = phone.read();
   const creating = createdTarget === target && !hidden && sheet !== "closed";
-  useCreationReveal(editor, creating ? dialog : null, node);
+  useCreationReveal(editor, creating ? dialog : null, node?.id, phone);
   const [editingField, setEditingField] = useState(false);
   const editing = sheet === "full" || (sheet === "half" && (keyboard || editingField));
   const shortEditor = editing && viewportHeight < size["sheet.shortHeight"];
@@ -91,8 +91,21 @@ export function PhoneSheet({
     } else if (!root.contains(document.activeElement)) {
       title.current?.focus({ preventScroll: true });
     }
-    if (!creating && !keyboard && target) revealWorkspace(editor, root, target);
-  }, [creating, dialog, editor, focusText, hidden, keyboard, phone, sectionTitle, sheet, target]);
+    if (!creating && creationCamera !== "held" && !keyboard && target)
+      revealWorkspace(editor, root, target);
+  }, [
+    creating,
+    creationCamera,
+    dialog,
+    editor,
+    focusText,
+    hidden,
+    keyboard,
+    phone,
+    sectionTitle,
+    sheet,
+    target,
+  ]);
   useLayoutEffect(() => {
     if (dialog && (keyboard || shortEditor)) scrollField(dialog);
   }, [dialog, keyboard, shortEditor, viewportHeight]);

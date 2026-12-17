@@ -67,7 +67,7 @@ import { MarkerOptions, PenPresets, PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
-import { usePhoneLayout, useVisualArea } from "./phone-layout";
+import { phoneKeyboardVisible, usePhoneLayout, useVisualArea } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
 import { useSections } from "./board-sections";
 import { PhoneGridView } from "./board-grid";
@@ -956,7 +956,7 @@ function PhoneTools({
   const penStylePanelId = useId();
   const latestHistory = useRef(0);
   const area = useVisualArea();
-  const keyboard = area.bottom > 0 && area.height < window.innerHeight;
+  const keyboard = phoneKeyboardVisible(area);
   const style = {
     "--phone-visual-height": `${String(area.height)}px`,
     "--phone-keyboard": `${String(area.bottom)}px`,

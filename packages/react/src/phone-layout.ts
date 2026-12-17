@@ -30,6 +30,10 @@ function measureViewport(): VisualArea {
   };
 }
 
+export function phoneKeyboardVisible(area = measureViewport()): boolean {
+  return area.bottom > 0 && area.height < window.innerHeight;
+}
+
 export function useVisualArea(): VisualArea {
   const [area, setArea] = useState(measureViewport);
   useEffect(() => {

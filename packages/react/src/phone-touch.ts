@@ -48,6 +48,13 @@ export function bindPhoneTouches(
     points.set(event.pointerId, local(event));
     const next = measure(points);
     if (!before || !next) return;
+    if (
+      before.centre.x === next.centre.x &&
+      before.centre.y === next.centre.y &&
+      before.span === next.span
+    )
+      return;
+    phone.preserveCameraOnPan();
     if (before.span > 0 && next.span > 0 && before.span !== next.span) {
       editor.execute(
         "core.view.zoom",

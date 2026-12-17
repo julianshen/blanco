@@ -60,6 +60,8 @@ interface PhoneState {
   readonly focusText: boolean;
   readonly editingSticky: boolean;
   readonly createdTarget: Id | null;
+  /** A pan can hold the camera for the creation selection even after its sheet closes. */
+  readonly creationCamera: "eligible" | "held" | null;
   readonly pluginLabel: string;
   readonly linePreset: LinePreset | undefined;
   readonly placeType: PlaceableType | null;
@@ -109,6 +111,7 @@ export interface PhoneInteraction {
   connectFrom(node: SceneNode): void;
   report(problem: Problem): void;
   create(type: string, viewport: HTMLElement | null | undefined, openSheet?: boolean): void;
+  preserveCameraOnPan(): void;
   setMulti(active: boolean): void;
   back(): boolean;
   reset(): void;
@@ -130,6 +133,7 @@ export function createPhoneInteraction(
     focusText: false,
     editingSticky: false,
     createdTarget: null,
+    creationCamera: null,
     pluginLabel: "",
     linePreset: undefined,
     placeType: null,
@@ -161,8 +165,15 @@ export function createPhoneInteraction(
 
   const update = (patch: Partial<PhoneState>): void => {
     const next = { ...state, ...patch };
-    if ((state.sheet !== "closed" && next.sheet === "closed") || next.target !== next.createdTarget)
+    const changedDetent = state.sheet !== "closed" && next.sheet !== state.sheet;
+    if (state.createdTarget && changedDetent && !patch.createdTarget) {
       next.createdTarget = null;
+    }
+    if (next.target !== state.target || next.mode !== state.mode) {
+      next.creationCamera = null;
+      if (!patch.createdTarget) next.createdTarget = null;
+    }
+    if (patch.createdTarget) next.creationCamera = "eligible";
     if (
       newAutoText &&
       state.target === newAutoText &&
@@ -174,6 +185,10 @@ export function createPhoneInteraction(
     }
     state = next;
     for (const listener of listeners) listener();
+  };
+  const preserveCameraOnPan = (): void => {
+    if (state.creationCamera === "eligible")
+      update({ createdTarget: null, creationCamera: "held" });
   };
   const cancel = (): void => {
     if (resize) {
@@ -240,7 +255,7 @@ export function createPhoneInteraction(
       target: id,
       focusText,
       editingSticky,
-      createdTarget: newlyCreated ? id : state.createdTarget,
+      ...(newlyCreated ? { createdTarget: id } : {}),
       menu: null,
     });
   };
@@ -439,6 +454,7 @@ export function createPhoneInteraction(
     active.moved = true;
     clearTimeout(active.longPress);
     if (active.pan) {
+      preserveCameraOnPan();
       context.setView({
         camera: {
           ...active.camera,
@@ -790,6 +806,7 @@ export function createPhoneInteraction(
         listeners.delete(listener);
       };
     },
+    preserveCameraOnPan,
     setMulti(active: boolean): void {
       multiTouch = active;
       if (active) {
