@@ -28,10 +28,15 @@ for (const size of [
           pose: { x: 40, y: 40, w: 180, h: 140, r: 0 },
           texts: { body: "Export test" },
         });
+        Object.defineProperty(navigator, "clipboard", {
+          value: { write: () => Promise.reject(new Error("clipboard blocked")) },
+          configurable: true,
+        });
       });
       await page.getByRole("button", { name: "Export", exact: true }).tap();
       const dialog = page.getByRole("dialog", { name: "Export", exact: true });
       await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "PNG", exact: true }).tap();
 
       const body = dialog.locator("[data-export-body]");
       await expect(body).toBeVisible();
@@ -57,6 +62,19 @@ for (const size of [
         expect(box).not.toBeNull();
         expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
       }
+
+      await dialog.getByRole("button", { name: "Copy", exact: true }).tap();
+      const alert = dialog.getByRole("alert");
+      await expect(alert).toBeVisible();
+      await body.evaluate((el) => {
+        el.lastElementChild?.scrollIntoView({ block: "end" });
+      });
+      const bodyBox = await body.boundingBox();
+      const alertBox = await alert.boundingBox();
+      expect(bodyBox).not.toBeNull();
+      expect(alertBox).not.toBeNull();
+      expect(alertBox!.y).toBeGreaterThanOrEqual(bodyBox!.y - 1);
+      expect(alertBox!.y + alertBox!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height + 1);
     });
   });
 }
@@ -123,6 +141,11 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
     const dialog = page.getByRole("dialog", { name: "Pen style options" });
     await expect(dialog).toBeVisible();
 
+    const panelBox = await dialog.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.x).toBeGreaterThanOrEqual(0);
+    expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(390);
+
     const thinButton = dialog.getByRole("button", { name: "Thin", exact: true });
     const thinBox = await thinButton.boundingBox();
     const medBox = await dialog.getByRole("button", { name: "Medium", exact: true }).boundingBox();
@@ -139,6 +162,60 @@ test.describe("F6, F8, #38 TASK-165 phone selection bar and Pen style", () => {
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
+  });
+
+  test("TASK-170: Esc closes phone Pen style panel before ending active search at 390x844", async ({
+    page,
+  }) => {
+    await blankBoard(page, true);
+    await page.evaluate(() => {
+      window.__blancoTest!.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 40, y: 40, w: 180, h: 140, r: 0 },
+        texts: { body: "Find me" },
+      });
+    });
+
+    await page.getByRole("button", { name: "More", exact: true }).tap();
+    await page
+      .getByRole("dialog", { name: "More" })
+      .getByRole("button", { name: "Search", exact: true })
+      .tap();
+    const searchDialog = page.getByRole("dialog", { name: "Search board" });
+    await searchDialog.getByRole("combobox", { name: "Search board" }).fill("Find me");
+    await searchDialog
+      .getByRole("listbox", { name: "Search results" })
+      .getByRole("option", { name: /Find me/ })
+      .tap();
+
+    const searchResult = page.getByRole("region", { name: "Search result" });
+    await expect(searchResult).toBeVisible();
+
+    await page
+      .getByRole("toolbar", { name: "Phone tools" })
+      .getByRole("button", { name: "More" })
+      .tap();
+    await page
+      .getByRole("dialog", { name: "More tools" })
+      .getByRole("button", { name: "Pen", exact: true })
+      .tap();
+
+    const trigger = page
+      .getByRole("toolbar", { name: "Pen tools" })
+      .getByRole("button", { name: "Pen style" });
+    await trigger.tap();
+    const penDialog = page.getByRole("dialog", { name: "Pen style options" });
+    await expect(penDialog).toBeVisible();
+    await trigger.focus();
+    await expect(trigger).toBeFocused();
+
+    await page.keyboard.press("Escape");
+    await expect(penDialog).toHaveCount(0);
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(searchResult).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(searchResult).toHaveCount(0);
   });
 });
 
