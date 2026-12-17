@@ -194,7 +194,11 @@ async function expectStableSheetHeight(page: Page) {
       sheet(page).evaluate(async (el) => {
         const height = el.getBoundingClientRect().height;
         await new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              resolve();
+            }),
+          ),
         );
         return (
           height === el.getBoundingClientRect().height &&
