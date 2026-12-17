@@ -80,12 +80,14 @@ export function useCreationReveal(
     const board = sheet?.closest<HTMLElement>("[data-blanco-board]");
     if (!sheet || !target || !board) return;
     const vp = window.visualViewport;
-    let measuredHeight: number | undefined;
+    // A layout resize changes the available workspace. The sheet also resizes itself
+    // while animating its creation cap, without the user changing its detent.
+    const layoutHeight = board.clientHeight;
     let previousArea: Area | undefined;
     const measure = (): void => {
       if (phoneKeyboardVisible() || phone.read().createdTarget !== target) return;
-      if (measuredHeight !== undefined && sheet.offsetHeight !== measuredHeight) {
-        phone.update({ createdTarget: null, preserveCamera: true });
+      if (board.clientHeight !== layoutHeight) {
+        phone.update({ createdTarget: null });
         return;
       }
       const workspaceBehindSheet = workspace(sheet, false, sheet);
@@ -119,7 +121,6 @@ export function useCreationReveal(
       const cap = `${String(limit)}px`;
       if (sheet.style.getPropertyValue("--phone-creation-sheet-limit") !== cap)
         sheet.style.setProperty("--phone-creation-sheet-limit", cap);
-      measuredHeight = sheet.offsetHeight;
       const bottom = Math.min(area.y + area.height, sheet.getBoundingClientRect().top - stageTop);
       const height = bottom - area.y;
       if (

@@ -111,6 +111,7 @@ export interface PhoneInteraction {
   connectFrom(node: SceneNode): void;
   report(problem: Problem): void;
   create(type: string, viewport: HTMLElement | null | undefined, openSheet?: boolean): void;
+  preserveCameraOnPan(): void;
   setMulti(active: boolean): void;
   back(): boolean;
   reset(): void;
@@ -167,7 +168,6 @@ export function createPhoneInteraction(
     const changedDetent = state.sheet !== "closed" && next.sheet !== state.sheet;
     if (state.createdTarget && changedDetent && !patch.createdTarget) {
       next.createdTarget = null;
-      next.preserveCamera = true;
     }
     if (next.target !== state.target || next.mode !== state.mode) {
       next.preserveCamera = false;
@@ -185,8 +185,9 @@ export function createPhoneInteraction(
     state = next;
     for (const listener of listeners) listener();
   };
-  const endCreationPan = (): void => {
-    if (state.createdTarget !== null) update({ createdTarget: null, preserveCamera: true });
+  const preserveCameraOnPan = (): void => {
+    if (state.target !== null && !state.preserveCamera)
+      update({ createdTarget: null, preserveCamera: true });
   };
   const cancel = (): void => {
     if (resize) {
@@ -452,7 +453,7 @@ export function createPhoneInteraction(
     active.moved = true;
     clearTimeout(active.longPress);
     if (active.pan) {
-      endCreationPan();
+      preserveCameraOnPan();
       context.setView({
         camera: {
           ...active.camera,
@@ -804,10 +805,10 @@ export function createPhoneInteraction(
         listeners.delete(listener);
       };
     },
+    preserveCameraOnPan,
     setMulti(active: boolean): void {
       multiTouch = active;
       if (active) {
-        endCreationPan();
         lastTap = undefined;
         cancel();
       }
