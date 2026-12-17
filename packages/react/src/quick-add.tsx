@@ -100,7 +100,7 @@ export function QuickAddHandles({
   const b = bounds(source.pose);
   const target = mobile ? size["target.min"] : size["selection.handleHit"];
   const radius = mobile ? handleMetrics.touchHit / 2 : handleMetrics.mouseHit;
-  const inset = target / 2 + radius;
+  const handleInset = target / 2 + radius;
   const visible = visibleHandleIds(source.type, source.pose, camera.zoom);
   const handles = transformHandles(source.pose, camera.zoom, handleMetrics)
     .filter((h) => visible.has(h.id))
@@ -111,7 +111,7 @@ export function QuickAddHandles({
         y: point.y * camera.zoom + camera.offsetY,
       };
     });
-  const verticalInset = mobile ? inset : size.space["2"] / 2;
+  const verticalInset = mobile ? handleInset : size.space["2"] / 2;
   const occupied: Area[] = mobile
     ? phoneCorners(nodes, source, camera).map((p) => ({
         x: p.x - phoneHandleSize / 2,
@@ -175,9 +175,9 @@ export function QuickAddHandles({
       {adjacentDirections.map((dir) => {
         let x =
           dir === "left"
-            ? b.left - inset
+            ? b.left - handleInset
             : dir === "right"
-              ? b.right + inset
+              ? b.right + handleInset
               : b.left + (b.right - b.left) * SIDE_FRACTION;
         let y =
           dir === "above"
@@ -194,10 +194,10 @@ export function QuickAddHandles({
             ) < radius,
         );
         if (needsClearance) {
-          if (dir === "above") y = Math.min(b.top, ...handles.map((h) => h.y)) - inset;
-          if (dir === "below") y = Math.max(b.bottom, ...handles.map((h) => h.y)) + inset;
-          if (dir === "left") x = Math.min(b.left, ...handles.map((h) => h.x)) - inset;
-          if (dir === "right") x = Math.max(b.right, ...handles.map((h) => h.x)) + inset;
+          if (dir === "above") y = Math.min(b.top, ...handles.map((h) => h.y)) - handleInset;
+          if (dir === "below") y = Math.max(b.bottom, ...handles.map((h) => h.y)) + handleInset;
+          if (dir === "left") x = Math.min(b.left, ...handles.map((h) => h.x)) - handleInset;
+          if (dir === "right") x = Math.max(b.right, ...handles.map((h) => h.x)) + handleInset;
         }
         if (mobile && area) {
           const preferred = { x: x - target / 2, y: y - target / 2, width: target, height: target };
