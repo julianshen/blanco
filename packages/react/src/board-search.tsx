@@ -159,8 +159,7 @@ export function isOverlayBlockingSearch(target: Element): boolean {
   if (controlsId) {
     const controlled = doc.getElementById(controlsId);
     if (
-      controlled &&
-      controlled.getAttribute("role") === "dialog" &&
+      controlled?.getAttribute("role") === "dialog" &&
       !controlled.classList.contains("blanco-search-panel") &&
       !controlled.hasAttribute("hidden") &&
       controlled.getAttribute("aria-hidden") !== "true" &&
