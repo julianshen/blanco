@@ -153,6 +153,7 @@ function sectionLabel(section: string | null): string {
 
 export function isOverlayBlockingSearch(target: Element): boolean {
   if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return true;
+  if (target.closest("[aria-haspopup='dialog'][aria-expanded='true']")) return true;
   const doc = target.ownerDocument;
   for (const modal of doc.querySelectorAll("[role='dialog'][aria-modal='true']")) {
     if (modal.hasAttribute("hidden") || modal.getAttribute("aria-hidden") === "true") continue;
