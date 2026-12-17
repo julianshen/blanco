@@ -153,8 +153,23 @@ function sectionLabel(section: string | null): string {
 
 export function isOverlayBlockingSearch(target: Element): boolean {
   if (target.closest("[role='dialog'], [role='menu'], [role='listbox']")) return true;
-  if (target.closest("[aria-haspopup='dialog'][aria-expanded='true']")) return true;
   const doc = target.ownerDocument;
+  const trigger = target.closest("[aria-haspopup='dialog'][aria-expanded='true']");
+  const controlsId = trigger?.getAttribute("aria-controls");
+  if (controlsId) {
+    const controlled = doc.getElementById(controlsId);
+    if (
+      controlled &&
+      controlled.getAttribute("role") === "dialog" &&
+      !controlled.classList.contains("blanco-search-panel") &&
+      !controlled.hasAttribute("hidden") &&
+      controlled.getAttribute("aria-hidden") !== "true" &&
+      !controlled.closest("[hidden], [aria-hidden='true']")
+    ) {
+      const style = doc.defaultView?.getComputedStyle(controlled);
+      if (!style || (style.display !== "none" && style.visibility !== "hidden")) return true;
+    }
+  }
   for (const modal of doc.querySelectorAll("[role='dialog'][aria-modal='true']")) {
     if (modal.hasAttribute("hidden") || modal.getAttribute("aria-hidden") === "true") continue;
     const style = doc.defaultView?.getComputedStyle(modal);
