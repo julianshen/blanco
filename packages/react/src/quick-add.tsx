@@ -21,7 +21,7 @@ import type { Pose, SceneNode } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { useBoardContext } from "./board-provider";
 import { EDIT_TEXT_ID, editableNode } from "./canvas-editing";
-import { freePlace, revealPoint, type Area } from "./floating-placement";
+import { freePlace, inset, revealPoint, type Area } from "./floating-placement";
 import { phoneCorners, phoneHandleSize, phoneLinkClearance } from "./phone-resize";
 import { nodeTransform } from "./phone-geometry";
 
@@ -30,7 +30,7 @@ import { usePhoneWorkspace } from "./phone-workspace";
 const SIDE_FRACTION = 0.75;
 
 /** Restrict the placement search to the part of the workspace on the named side. */
-function sideArea(
+export function sideArea(
   area: Area,
   bounds: { left: number; right: number; top: number; bottom: number },
   side: AdjacentDirection,
@@ -38,7 +38,6 @@ function sideArea(
   // freePlace applies the workspace inset on every edge of its search rectangle.
   // Only the real viewport edges need that inset. A button may touch the object
   // on its named side, with its centre anywhere along the length of that side.
-  const inset = size.space["3"];
   const reach = size["target.min"] / 2 + inset;
   let left = area.x,
     right = area.x + area.width;
