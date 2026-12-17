@@ -63,12 +63,12 @@ for (const size of [
         expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
       }
 
-      await dialog.getByRole("button", { name: "Copy", exact: true }).tap();
-      const alert = dialog.getByRole("alert");
-      await expect(alert).toBeVisible();
       await body.evaluate((el) => {
         el.lastElementChild?.scrollIntoView({ block: "end" });
       });
+      await dialog.getByRole("button", { name: "Copy", exact: true }).tap();
+      const alert = dialog.getByRole("alert");
+      await expect(alert).toBeVisible();
       const bodyBox = await body.boundingBox();
       const alertBox = await alert.boundingBox();
       expect(bodyBox).not.toBeNull();
@@ -235,4 +235,36 @@ test("F8 TASK-165: desktop Pen style Thin, Medium, Thick share one row at 1440x9
   expect(thickBox).not.toBeNull();
   expect(Math.abs(medBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(thickBox!.y - thinBox!.y)).toBeLessThanOrEqual(1);
+});
+
+test("TASK-170: Esc ends active desktop search when focus is on the header Search button at 1440x900", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await blankBoard(page);
+  await page.evaluate(() => {
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.sticky",
+      pose: { x: 40, y: 40, w: 180, h: 140, r: 0 },
+      texts: { body: "Desktop find" },
+    });
+  });
+
+  const searchButton = page.getByRole("button", { name: "Search", exact: true });
+  await searchButton.click();
+  const searchDialog = page.getByRole("dialog", { name: "Search board" });
+  await searchDialog.getByRole("combobox", { name: "Search board" }).fill("Desktop find");
+  await searchDialog
+    .getByRole("listbox", { name: "Search results" })
+    .getByRole("option", { name: /Desktop find/ })
+    .click();
+
+  const searchResult = page.getByRole("region", { name: "Search result" });
+  await expect(searchResult).toBeVisible();
+  await expect(searchButton).toHaveAttribute("aria-expanded", "true");
+  await searchButton.focus();
+  await expect(searchButton).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(searchResult).toHaveCount(0);
 });
