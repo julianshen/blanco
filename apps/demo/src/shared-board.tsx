@@ -1,6 +1,7 @@
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import { newId, type HttpBodies, type Problem } from "@blanco/model";
+import { useOfflineMenuEntries } from "./offline-status";
 import { BoardCamera } from "./board-camera";
 import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
@@ -335,6 +336,7 @@ function SharedHeader({
   readonly showLinks: boolean;
   readonly setShowLinks: (open: boolean) => void;
 }): ReactNode {
+  const offlineEntries = useOfflineMenuEntries();
   const exportPreferences = useExportPreferences();
   const discussion = useDiscussion();
   const activity = useHeaderActivity();
@@ -385,6 +387,7 @@ function SharedHeader({
           setShowPictures("selection");
         })}
         moreEntries={[
+          ...offlineEntries,
           { id: "versions", label: "Versions", onSelect: openVersions, onDismiss: dismissVersions },
           ...(canExportBoardPicture(session)
             ? [

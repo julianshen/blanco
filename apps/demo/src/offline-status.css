@@ -14,3 +14,13 @@
 .demo-board-header > header {
   flex: 1;
 }
+
+.demo-offline-announcement {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
