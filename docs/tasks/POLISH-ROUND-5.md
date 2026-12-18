@@ -1,6 +1,6 @@
 # Polish round 5: hands-on review 8
 
-Status: **phase 1 done, phase 2 planned** (2026-12-17). Phase 1 merged: R5-A TASK-163 (#40), R5-D TASK-166 (#41), R5-B TASK-164 (#42), and R5-C TASK-165 (#43). F7 was removed from R5-C at the owner's request, and F5 was waiting for a device check. Phase 2 comes from review 8 part 2 (`reports/REVIEW-8-hands-on.md`) and from the phase 1 follow-ups. It waits for the owner's approval.
+Status: **phase 1 and phase 2 done** (2026-12-18). Phase 1 merged: R5-A TASK-163 (#40), R5-D TASK-166 (#41), R5-B TASK-164 (#42), and R5-C TASK-165 (#43); F7 was removed from R5-C at the owner's request. Phase 2 merged: R5-G and R5-H TASK-168 (#45), R5-F TASK-167 (#46), R5-J TASK-170 (#47), and R5-I TASK-169 (#48). Next: R5-K (TASK-171, two flaky tests). R5-E stays low priority, and the phase 2 follow-ups are listed below.
 
 ## Tasks
 
@@ -18,6 +18,14 @@ Status: **phase 1 done, phase 2 planned** (2026-12-17). Phase 1 merged: R5-A TAS
 | R5-I  | Phone creation follow-ups from #42:<br>• clear `createdTarget` once the creation sheet changes or the user selects something else;<br>• depend on the node id, not the node object, so a colour change after a pan does not snap the camera back;<br>• skip the creation pan while the keyboard is up.                                                                                                                        | #42                             | S–M       | 2                                                                                                         |
 | R5-J  | Housekeeping 2:<br>• Esc while phone search is active (#43);<br>• a bounding-box test that the Pen style panel stays inside 390 px (#43);<br>• the Export test selects PNG and checks the last option and the alert (#43);<br>• `sideArea` uses `freePlace`'s exported inset, plus a flush-placement test (#40);<br>• `tokens.json` grouping and the README wording (#41).                                                    | #40, #41, #43                   | S         | 2                                                                                                         |
 | Later | Group and Ungroup on desktop (B06), line and arrow styling (B08), phone Undo and Redo always visible (B11), B02 unless R5-0 brings it forward. Also the remaining #36 and #37 follow-ups: fallback sheet distance, editor reveal when the textarea grows, `workspace()` null fallback.                                                                                                                                        | Review 7 ballot, #36, #37       |           |                                                                                                           |
+
+## Phase 2 follow-ups (from the PR bodies and CI)
+
+- **R5-K, TASK-171:** two flaky tests each turned a CI run red once, and each needed a rerun before merging: the 5 ms timing assertion in `packages/react/src/floating-placement.test.ts` (7.2 ms on #48) and X-14 in `apps/demo/e2e/palette-menu-task149.test.ts` (5 s timeout on main after #48).
+- Desktop Pen style button: add `aria-controls`, as on the phone (#47).
+- `.claude/feature-map.yaml`: an entry for the Export alert scrolling into view (#47).
+- Offline (#45): guard "Update" against a second request; offline entries in the command palette; move the shared-board offline test onto a fixture.
+- Phone creation (#48): the board height assertion is only a backstop; the creation layout height is read once, which needs a device check.
 
 Task numbers (TASK-163 onwards) are given when each brief is written. Agents are assigned when each phase starts, according to quota at that time.
 
