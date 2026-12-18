@@ -69,10 +69,12 @@ export function CanvasMenu({
       }}
       onCloseAutoFocus={(e) => {
         e.preventDefault();
+        // Deferred cleanup can run after another menu has taken focus.
+        const { activeElement, body } = stage.ownerDocument;
         if (
-          !document.activeElement ||
-          document.activeElement === document.body ||
-          document.activeElement.closest('[role="menu"]')
+          !activeElement ||
+          activeElement === body ||
+          (e.target instanceof Element && e.target.contains(activeElement))
         )
           stage.focus({ preventScroll: true });
       }}
