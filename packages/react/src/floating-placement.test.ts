@@ -19,7 +19,7 @@ if (!rules.ok) throw new Error(rules.problem.message);
 const shape = (type: string) => rules.value.shape(type);
 
 describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
-  it("places a chip among 2,000 objects using bounded spatial queries in under 5 ms", () => {
+  it("places a chip among 2,000 objects using bounded spatial queries and candidate hits", () => {
     const nodes = Array.from({ length: 2000 }, (_, i) =>
       makeNode(`n-${String(i)}`, {
         type: "core.rect",
@@ -31,7 +31,9 @@ describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
     const querySpy = vi.spyOn(index, "query");
 
     const boardBox = { x: 0, y: 0, width: 1440, height: 900 };
-    const start = performance.now();
+    const getSpy = vi.spyOn(index, "get");
+    const targets = new Set(["n-0"]);
+    const hitSpy = vi.spyOn(targets, "has");
     const placed = placeClearChip(
       boardBox,
       { width: 220, height: 48 },
@@ -40,13 +42,19 @@ describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
       index,
       { zoom: 1, offsetX: 0, offsetY: 0 },
       boardBox,
-      new Set(["n-0"]),
+      targets,
     );
-    const elapsed = performance.now() - start;
 
     expect(placed).toBeDefined();
-    expect(elapsed).toBeLessThan(5);
+    expect(getSpy.mock.calls.length).toBeLessThanOrEqual(targets.size);
+    expect(querySpy).toHaveBeenCalled();
     expect(querySpy.mock.calls.length).toBeLessThanOrEqual(12);
+    // On this 200-unit grid the padded chip spans at most two columns and one row.
+    for (const result of querySpy.mock.results) {
+      if (result.type !== "return") throw new Error("Expected a completed spatial query");
+      expect(result.value.length).toBeLessThanOrEqual(2);
+    }
+    expect(hitSpy.mock.calls.length).toBeLessThanOrEqual(2 * querySpy.mock.calls.length);
     index.dispose();
   });
 

@@ -473,6 +473,10 @@ test("X-14: Menu key opens the selection menu and a corner menu fits the viewpor
   await stage.press("ContextMenu");
   const menu = page.getByRole("menu", { name: "Canvas actions" });
   await expect(menu.getByRole("menuitem", { name: /Duplicate/ })).toBeVisible();
+  // Open the second menu before the dismissed menu's deferred focus restoration.
+  const now = new Date("2026-01-01T12:00:00Z");
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await page.keyboard.press("Escape");
   const bounds = await stage.boundingBox();
   if (!bounds) throw Error("Missing canvas");
@@ -480,6 +484,8 @@ test("X-14: Menu key opens the selection menu and a corner menu fits the viewpor
     button: "right",
   });
   await expect(menu.getByRole("menuitem", { name: /Fit board/ })).toBeVisible();
+  // Flush the old menu's zero-delay cleanup and allow the new menu to paint.
+  await page.clock.runFor(32);
   await expect
     .poll(async () => {
       const box = await menu.boundingBox();
