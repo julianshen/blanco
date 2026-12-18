@@ -71,12 +71,7 @@ export function CanvasMenu({
         e.preventDefault();
         // Deferred cleanup can run after another menu has taken focus.
         const { activeElement, body } = stage.ownerDocument;
-        if (
-          !activeElement ||
-          activeElement === body ||
-          (e.target instanceof Element && e.target.contains(activeElement))
-        )
-          stage.focus({ preventScroll: true });
+        if (!activeElement || activeElement === body) stage.focus({ preventScroll: true });
       }}
       trigger={
         <button

@@ -484,6 +484,7 @@ test("X-14: Menu key opens the selection menu and a corner menu fits the viewpor
     button: "right",
   });
   await expect(menu.getByRole("menuitem", { name: /Fit board/ })).toBeVisible();
+  // Flush the old menu's zero-delay cleanup and allow the new menu to paint.
   await page.clock.runFor(32);
   await expect
     .poll(async () => {

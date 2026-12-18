@@ -50,6 +50,10 @@ describe("TASK-139 fix4 (2 & 3): placeClearChip", () => {
     expect(querySpy).toHaveBeenCalled();
     expect(querySpy.mock.calls.length).toBeLessThanOrEqual(12);
     // On this 200-unit grid the padded chip spans at most two columns and one row.
+    for (const result of querySpy.mock.results) {
+      if (result.type !== "return") throw new Error("Expected a completed spatial query");
+      expect(result.value.length).toBeLessThanOrEqual(2);
+    }
     expect(hitSpy.mock.calls.length).toBeLessThanOrEqual(2 * querySpy.mock.calls.length);
     index.dispose();
   });
