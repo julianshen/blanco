@@ -19,3 +19,9 @@ Canvas menu cleanup now restores stage focus only when the document has no activ
 On Friday at `50b5075fd34d5e62bc737470082638fe7b8ad6b8`, `npm run check` passed formatting, lint, typechecking and 1,795 unit tests. Playwright passed 633 default, 37 shared and 11 offline cases. Each suite started after port 4173 was free and ran with zero retries.
 
 The SHA-tagged logs and screenshots are in `/tmp/blanco-task171-evidence/`. Compare `probe-base.png` and `probe-fixed.png` after the delayed cleanup. The corresponding logs contain the focus and geometry observations. `before.log`, `clock-red.log` and `after.log` record the repeated baseline, controlled failure and repeated fix. The CI error context was downloaded from the playwright-report artifact.
+
+## Verifier round 1
+
+The original lookup bound missed a full-index query that filtered the returned entries using their own bounds. That mutation passed all 11 placement tests on `fa4b63c` (`r1-survivor.log`). Each candidate query on this fixture must now return at most two raw entries, before any filtering. At `1da9e8c` the same mutation returned 2,000 and failed that assertion (`r1-mutation.log`). All 11 tests passed after restoration (`r1-placement.log`). The earlier lookup-based mutation remains in `mutation.log`.
+
+On Friday, `npm run check` passed at `1da9e8c330aca147559318e7c2ccbf6a6fa791cc`, including 1,795 unit tests. The X-14 corner-menu journey passed 50/50 consecutive runs and the default browser suite passed all 633 cases, both with zero retries. See `r1-check.log`, `r1-repeat.log` and `r1-default.log`.
