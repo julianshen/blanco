@@ -1,6 +1,6 @@
 # Polish round 5: hands-on review 8
 
-Status: **phase 1 and phase 2 done** (2026-12-18). Phase 1 merged: R5-A TASK-163 (#40), R5-D TASK-166 (#41), R5-B TASK-164 (#42), and R5-C TASK-165 (#43); F7 was removed from R5-C at the owner's request. Phase 2 merged: R5-G and R5-H TASK-168 (#45), R5-F TASK-167 (#46), R5-J TASK-170 (#47), and R5-I TASK-169 (#48). Next: R5-K (TASK-171, two flaky tests). R5-E stays low priority, and the phase 2 follow-ups are listed below.
+Status: **phase 1 and phase 2 done** (2026-12-18). Phase 1 merged: R5-A TASK-163 (#40), R5-D TASK-166 (#41), R5-B TASK-164 (#42), and R5-C TASK-165 (#43); F7 was removed from R5-C at the owner's request. Phase 2 merged: R5-G and R5-H TASK-168 (#45), R5-F TASK-167 (#46), R5-J TASK-170 (#47), and R5-I TASK-169 (#48). R5-K TASK-171 (#50) fixed the two flaky tests and a canvas menu that closed when reopened quickly. Next: R5-L (TASK-172), the minor follow-ups below and in PRs #45–#47. R5-E stays low priority, and the phase 2 follow-ups are listed below.
 
 ## Tasks
 
