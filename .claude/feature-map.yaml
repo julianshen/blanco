@@ -70,7 +70,7 @@ features:
     name: Export
     aliases: ["download", "save as PNG", "save as SVG", "save editable file"]
     route: /
-    expect: PNG or SVG of selection, section or board, and a .blanco native file. (product p6)
+    expect: PNG or SVG of selection, section or board, and a .blanco native file. Export alerts scroll into view within the dialog. (product p6)
 
   - id: board.import
     name: Import native file

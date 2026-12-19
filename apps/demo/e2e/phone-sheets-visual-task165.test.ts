@@ -268,3 +268,33 @@ test("TASK-170: Esc ends active desktop search when focus is on the header Searc
   await page.keyboard.press("Escape");
   await expect(searchResult).toHaveCount(0);
 });
+
+test("R5-L: desktop Escape closes Pen style before ending search", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await blankBoard(page);
+  await page.evaluate(() =>
+    window.__blancoTest!.execute("core.node.create", {
+      type: "core.sticky",
+      texts: { body: "Desktop pen" },
+    }),
+  );
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const search = page.getByRole("dialog", { name: "Search board" });
+  await search.getByRole("combobox").fill("Desktop pen");
+  await search.getByRole("option", { name: /Desktop pen/ }).click();
+  const result = page.getByRole("region", { name: "Search result" });
+  await expect(result).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Pen style", exact: true });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: "Pen style options" });
+  await expect(panel).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await page.screenshot({ path: info.outputPath("desktop-pen-search.png") });
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await expect(result).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(result).toHaveCount(0);
+});

@@ -139,7 +139,7 @@ function RightCanvas({ solo, control, bind, example, selectTool }: RightCanvasPr
               </a>
             ) : undefined
           }
-          moreEntries={[control, ...offlineEntries]}
+          moreEntries={[...offlineEntries, control]}
         />
         <div className="demo-host-actions">
           <div className="demo-host-tools" role="toolbar" aria-label="Right view tools">

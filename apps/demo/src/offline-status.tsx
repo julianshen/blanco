@@ -43,6 +43,7 @@ export function OfflineProvider({
         registrationRef.current = registration;
         const observed = new WeakSet<ServiceWorker>();
         const sync = (): void => {
+          if (requested.current?.state === "redundant") requested.current = null;
           const { active, waiting, installing } = registration;
           for (const worker of [active, waiting, installing]) {
             if (worker && !observed.has(worker)) {
@@ -129,7 +130,11 @@ export function OfflineStatus(): ReactNode {
         {status}
       </output>
       {status === "Update available" && (
-        <button type="button" onClick={offline.applyUpdate}>
+        <button
+          type="button"
+          style={{ fontSize: typography.caption.size, marginInlineStart: size.space["2"] }}
+          onClick={offline.applyUpdate}
+        >
           Update
         </button>
       )}
