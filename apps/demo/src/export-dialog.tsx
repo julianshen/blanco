@@ -242,9 +242,7 @@ export function ExportDialog({
   const live = useRef(true);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (notice && typeof noticeRef.current?.scrollIntoView === "function") {
-      noticeRef.current.scrollIntoView({ block: "nearest" });
-    }
+    if (notice) noticeRef.current?.scrollIntoView({ block: "nearest" });
   }, [notice]);
   useEffect(() => {
     live.current = true;

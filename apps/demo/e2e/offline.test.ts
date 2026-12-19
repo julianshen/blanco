@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { launchSharedServer } from "./shared-server-process.test";
+import { launchSharedServer, type SharedServerFixture } from "./shared-server-process.test";
 import type {} from "../src/index";
 
 test("D-03: waits for precache completion before showing Ready offline", async ({
@@ -147,23 +147,29 @@ async function expectBoardOffline(page: Page, root: Locator): Promise<void> {
   await expect(page.getByRole("menuitem", { name: "Ready offline", exact: true })).toBeDisabled();
 }
 
-test("R5-G: shared board provides offline availability in the production preview", async ({
-  page,
-  baseURL,
-}) => {
-  if (!baseURL) throw new Error("Missing production preview URL");
-  const service = await launchSharedServer({ previewOrigin: new URL(baseURL).origin });
-  try {
+const sharedTest = test.extend<{ service: SharedServerFixture }>({
+  service: async ({ baseURL }, provide) => {
+    if (!baseURL) throw new Error("Missing production preview URL");
+    const service = await launchSharedServer({ previewOrigin: new URL(baseURL).origin });
+    try {
+      await provide(service);
+    } finally {
+      await service.close();
+    }
+  },
+});
+
+sharedTest(
+  "R5-G: shared board provides offline availability in the production preview",
+  async ({ page, service }) => {
     await page.goto("/?server=" + encodeURIComponent(service.server));
     await page.getByLabel("Board title").fill("Shared offline verification");
     await page.getByRole("button", { name: "Create shared board" }).click();
     await expect(page.getByRole("heading", { name: "Shared offline verification" })).toBeVisible();
     await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
     await expectBoardOffline(page, page.locator(".blanco-root"));
-  } finally {
-    await service.close();
-  }
-});
+  },
+);
 
 test("R5-G: the right pane of a split board has its own offline menu entry", async ({ page }) => {
   await page.goto("/");
@@ -174,6 +180,8 @@ test("R5-G: the right pane of a split board has its own offline menu entry", asy
     page,
     page.getByRole("region", { name: "Right view" }).locator(".blanco-root"),
   );
+  const labels = await page.getByRole("menuitem").allTextContents();
+  expect(labels.indexOf("Close right view")).toBeGreaterThan(labels.indexOf("Ready offline"));
 });
 
 for (const phone of [true, false]) {
@@ -216,6 +224,8 @@ for (const phone of [true, false]) {
         )
         .toBe(false);
       if (phone) {
+        // Collapse required WebKit, the iPhone profile and /blanco/. In Chromium
+        // the status/canvas overlap assertion above catches the original chip.
         for (const el of [page.locator(".blanco-root"), stage]) {
           await expect.soft
             .poll(() =>
@@ -288,6 +298,18 @@ for (const board of [false, true]) {
     });
     await expect(live).toHaveText("Update available");
     if (board) await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    if (!board) {
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+        const button = page.getByRole("button", { name: "Update", exact: true });
+        const textSize = await live.evaluate((el) => getComputedStyle(el).fontSize);
+        await expect(button).toHaveCSS("font-size", textSize);
+        const statusBox = await live.boundingBox();
+        const buttonBox = await button.boundingBox();
+        expect(buttonBox!.x).toBeGreaterThan(statusBox!.x + statusBox!.width);
+        await page.screenshot({ path: info.outputPath(`start-update-${String(width)}.png`) });
+      }
+    }
     await page.screenshot({ path: info.outputPath("waiting.png") });
     const action = board
       ? page.getByRole("menuitem", { name: "Update available", exact: true })

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isOverlayBlockingSearch } from "./board-search";
 
 describe("TASK-170 isOverlayBlockingSearch", () => {
-  it("does not block Esc when a search trigger or unlinked expanded trigger is focused", () => {
+  it("does not block Esc when the search trigger is focused", () => {
     const searchButton = document.createElement("button");
     searchButton.className = "blanco-search-trigger";
     searchButton.setAttribute("aria-haspopup", "dialog");
@@ -13,6 +13,19 @@ describe("TASK-170 isOverlayBlockingSearch", () => {
       expect(isOverlayBlockingSearch(searchButton)).toBe(false);
     } finally {
       searchButton.remove();
+    }
+  });
+
+  it("does not yield to an expanded dialog trigger without aria-controls", () => {
+    const button = document.createElement("button");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "true");
+    document.body.append(button);
+    try {
+      button.focus();
+      expect(isOverlayBlockingSearch(button)).toBe(false);
+    } finally {
+      button.remove();
     }
   });
 

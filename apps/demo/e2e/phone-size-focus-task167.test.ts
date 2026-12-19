@@ -11,7 +11,7 @@ async function blankBoard(page: Page) {
   await expect(saveState(page)).toHaveText("Saved locally");
 }
 
-test("R5-F TASK-167: phone Size opens without focusing an input; desktop still focuses X", async ({
+test("R5-F TASK-167: phone Size focuses the Position and size heading", async ({
   page,
 }, testInfo) => {
   await blankBoard(page);
@@ -34,7 +34,8 @@ test("R5-F TASK-167: phone Size opens without focusing an input; desktop still f
   });
   await bar.getByRole("button", { name: "Size", exact: true }).tap();
 
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Position and size", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Position and size" })).toBeFocused();
   await expect(dialog.getByRole("heading", { name: "Position and size" })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("phone-size-open.png"),
@@ -84,17 +85,12 @@ test("R5-F TASK-167: desktop Position and size still focuses X", async ({ page }
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");
 
-  await page
-    .getByRole("toolbar", { name: "Selection style" })
-    .getByRole("button", { name: "Details" })
-    .click();
-  const toggle = page.getByRole("button", { name: "Position and size" });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-
   await page.getByRole("button", { name: "Selection actions" }).click();
   await page.getByRole("menuitem", { name: "Position and size…" }).click();
 
-  const xInput = page.getByRole("spinbutton", { name: "X", exact: true });
+  const xInput = page
+    .getByRole("dialog", { name: "Position and size", exact: true })
+    .getByRole("spinbutton", { name: "X", exact: true });
   await expect(xInput).toBeVisible();
   await expect(xInput).toBeFocused();
 });

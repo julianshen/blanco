@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Scene } from "@blanco/model";
 import type { Session, SessionStatus } from "@blanco/session";
 import { BoardProvider } from "@blanco/react";
 import { ExportDialog } from "./export-dialog";
 
+const scrollIntoView = vi.fn();
+beforeAll(() => {
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  });
+});
+afterAll(() => {
+  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+});
 afterEach(() => {
+  scrollIntoView.mockClear();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -79,6 +90,7 @@ describe("P23: ExportDialog PNG size, warning, and refuse states", () => {
       </BoardProvider>,
     );
     await screen.findByText("Export scope is empty");
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
     fireEvent.click(screen.getByRole("switch", { name: "Include grid" }));
     await screen.findByText("Export scope is empty");
     expect(onProblem).not.toHaveBeenCalled();

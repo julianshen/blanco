@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -177,6 +178,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
     useCallback((listener) => preferences.subscribe(listener), [preferences]),
     preferences.read,
   );
+  const panelId = useId();
   const [expanded, setExpanded] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -217,6 +219,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
         aria-label="Pen style"
         aria-haspopup="dialog"
         aria-expanded={expanded}
+        aria-controls={expanded ? panelId : undefined}
         title={`${widthName(style.width)} · ${colour.name}`}
         onClick={() => {
           setExpanded(!expanded);
@@ -231,7 +234,7 @@ export function PenPanel({ preferences }: { readonly preferences: PenPreferences
         <ChevronDown aria-hidden="true" size={size.space["3"]} strokeWidth={size["icon.stroke"]} />
       </Button>
       {expanded && (
-        <div className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
+        <div id={panelId} className="blanco-pen-panel" role="dialog" aria-label="Pen style options">
           <PenWidthControl value={style.width} onChange={preferences.setWidth} />
           <ColorPicker
             kind="pen"
