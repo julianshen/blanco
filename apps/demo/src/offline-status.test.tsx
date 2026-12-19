@@ -15,9 +15,12 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
     Object.assign(new EventTarget(), { state: "installed", postMessage: vi.fn() });
   const first = worker();
   const next = worker();
+  let waiting: typeof first | null = first;
   const registration = Object.assign(new EventTarget(), {
     active: Object.assign(new EventTarget(), { state: "activated" }),
-    waiting: first as typeof first | null,
+    get waiting() {
+      return waiting;
+    },
   });
   vi.stubGlobal("navigator", {
     serviceWorker: Object.assign(new EventTarget(), {
@@ -35,12 +38,12 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
   expect(first.postMessage).toHaveBeenCalledTimes(1);
   act(() => {
     first.state = "redundant";
-    registration.waiting = null;
+    waiting = null;
     first.dispatchEvent(new Event("statechange"));
   });
   expect(screen.getByRole("status").textContent).toBe("Ready offline");
   act(() => {
-    registration.waiting = next;
+    waiting = next;
     registration.dispatchEvent(new Event("updatefound"));
   });
   fireEvent.click(screen.getByRole("button", { name: "Update" }));

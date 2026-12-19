@@ -272,12 +272,12 @@ test("TASK-170: Esc ends active desktop search when focus is on the header Searc
 test("R5-L: desktop Escape closes Pen style before ending search", async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await blankBoard(page);
-  await page.evaluate(() =>
+  await page.evaluate(() => {
     window.__blancoTest!.execute("core.node.create", {
       type: "core.sticky",
       texts: { body: "Desktop pen" },
-    }),
-  );
+    });
+  });
   await page.getByRole("button", { name: "Pen", exact: true }).click();
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("dialog", { name: "Search board" });

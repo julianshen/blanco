@@ -148,11 +148,11 @@ async function expectBoardOffline(page: Page, root: Locator): Promise<void> {
 }
 
 const sharedTest = test.extend<{ service: SharedServerFixture }>({
-  service: async ({ baseURL }, use) => {
+  service: async ({ baseURL }, provide) => {
     if (!baseURL) throw new Error("Missing production preview URL");
     const service = await launchSharedServer({ previewOrigin: new URL(baseURL).origin });
     try {
-      await use(service);
+      await provide(service);
     } finally {
       await service.close();
     }
