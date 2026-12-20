@@ -1,21 +1,12 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Scene } from "@blanco/model";
 import type { Session, SessionStatus } from "@blanco/session";
 import { BoardProvider } from "@blanco/react";
 import { ExportDialog } from "./export-dialog";
+import { scrollIntoView } from "./vitest-setup.config";
 
-const scrollIntoView = vi.fn();
-beforeAll(() => {
-  Object.defineProperty(Element.prototype, "scrollIntoView", {
-    configurable: true,
-    value: scrollIntoView,
-  });
-});
-afterAll(() => {
-  Reflect.deleteProperty(Element.prototype, "scrollIntoView");
-});
 afterEach(() => {
   scrollIntoView.mockClear();
   cleanup();
