@@ -11,6 +11,19 @@ eleven. This file specifies the rest. Sections are keyed by the feature IDs in
 - Layout, and any string not listed in the Copy table of `design-system.md`, is proposed. Proposed
   strings are in _italics_.
 
+## Figma
+
+[Blanco screens](https://www.figma.com/design/ANZDjg7sGnoExi3Juw4u3n) redraws the shipped static
+demo as editable screens, captured from `main` at b32eb0f on 2026-12-20. It has one page each for
+Start, Board (desktop and phone), Dialogs and panels, Collaboration, Plugins and the eleven
+states below. Frames are named `<feature-id> / <state> / <desktop|phone>`.
+
+- The shared-board screens on the Collaboration page are drawn from this file, because the static
+  demo has no server. They are labelled "From spec — not in the shipped static site".
+- Names, comments and other content are example data.
+- The file is a snapshot, not a source of truth. Where it differs from this file, this file
+  governs.
+
 ## State coverage
 
 Every state from product p25 and where it is specified.

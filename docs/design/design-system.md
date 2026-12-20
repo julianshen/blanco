@@ -16,6 +16,13 @@ implementer can follow. Each rule is marked:
 Machine-readable values are in [`tokens.json`](tokens.json). `tools/design/contrast.test.js` checks
 them on every `npm test`.
 
+The Figma file [Blanco screens](https://www.figma.com/design/ANZDjg7sGnoExi3Juw4u3n) holds an
+editable copy of this design system: `tokens.json` as variables, the type ramp and shadows as
+styles, the Lucide icons and the app chrome as components. It also redraws the shipped demo's
+screens on desktop and phone (see [`screens.md`](screens.md#figma)). It was built from `main` at
+b32eb0f on 2026-12-20 and is not kept in sync. Where it differs from this file or `tokens.json`,
+these files govern.
+
 ## Principles
 
 | Principle                                                           | Basis                                 |
