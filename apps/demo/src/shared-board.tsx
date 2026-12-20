@@ -1,3 +1,4 @@
+import { galleryVars } from "./gallery-theme";
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import { newId, type HttpBodies, type Problem } from "@blanco/model";
@@ -111,34 +112,40 @@ function Launch({
     }
   }
   return (
-    <main className="demo-shared-launch">
-      <h1>Shared board</h1>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy && title.trim()) void create();
-        }}
-      >
-        <IdentityChooser identity={identity} disabled={busy} onChange={setIdentity} />
-        <label>
-          Board title
-          <Input
-            value={title}
-            required
-            maxLength={200}
-            disabled={busy}
-            onChange={(event) => {
-              setTitle(event.currentTarget.value);
-            }}
-          />
-        </label>
-        <button type="submit" disabled={busy || !title.trim()}>
-          Create shared board
-        </button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <a href={url.pathname}>Your boards</a>
-    </main>
+    <div className="gallery" style={galleryVars}>
+      <main className="gallery-main gallery-launch">
+        <h1>Shared board</h1>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && title.trim()) void create();
+          }}
+        >
+          <IdentityChooser identity={identity} disabled={busy} onChange={setIdentity} />
+          <label>
+            Board title
+            <Input
+              value={title}
+              required
+              maxLength={200}
+              disabled={busy}
+              onChange={(event) => {
+                setTitle(event.currentTarget.value);
+              }}
+            />
+          </label>
+          <button className="gallery-primary" type="submit" disabled={busy || !title.trim()}>
+            Create shared board
+          </button>
+        </form>
+        {error && (
+          <p className="gallery-alert" role="alert">
+            {error}
+          </p>
+        )}
+        <a href={url.pathname}>Your boards</a>
+      </main>
+    </div>
   );
 }
 

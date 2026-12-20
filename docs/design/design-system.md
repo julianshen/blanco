@@ -137,6 +137,7 @@ Type roles are proposed at 100% zoom. The existing roles remain available.
 | `label`       | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a).                                |
 | `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                                                           |
 | `body`        | 14 px · 400                 | Existing default UI text.                                                                      |
+| `display`     | 28 px · 600 · 36 px line    | Start and shared-board page titles [draft].                                                    |
 | `bodyStrong`  | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).                                         |
 | `heading`     | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).                                   |
 | `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                                                  |

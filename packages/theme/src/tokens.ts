@@ -233,6 +233,12 @@ export const type = {
     weight: 400,
     lineHeight: 1.3333333333333333,
   },
+  display: {
+    size: 28,
+    weight: 600,
+    lineHeight: 1.2857142857142858,
+    source: "proposed",
+  },
   heading: {
     size: 20,
     weight: 600,
