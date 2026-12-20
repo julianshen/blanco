@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     testTimeout: 15_000,
     projects: [
+      "./apps/demo/vitest.config.mjs",
       {
         extends: true,
         test: {
@@ -16,7 +17,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "workspace",
-          exclude: [...configDefaults.exclude, "apps/server/**"],
+          exclude: [...configDefaults.exclude, "apps/demo/**", "apps/server/**"],
           include: [
             "{packages,plugins,apps}/*/src/**/*.test.{ts,tsx}",
             "tools/**/*.test.js",

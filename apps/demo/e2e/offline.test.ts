@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { size } from "@blanco/theme";
 import { launchSharedServer, type SharedServerFixture } from "./shared-server-process.test";
 import type {} from "../src/index";
 
@@ -273,10 +274,10 @@ for (const phone of [true, false]) {
   });
 }
 for (const board of [false, true]) {
-  test(`R5-H: apply a waiting update from the ${board ? "board menu" : "start page"}`, async ({
-    page,
-    context,
-  }, info) => {
+  test(`R5-H: apply a waiting update from the ${
+    board ? "board menu" : "start page at 390 × 844"
+  }`, async ({ page, context }, info) => {
+    if (!board) await page.setViewportSize({ width: 390, height: 844 });
     await context.addInitScript(() => {
       sessionStorage.setItem("loads", String(Number(sessionStorage.getItem("loads")) + 1));
     });
@@ -306,7 +307,7 @@ for (const board of [false, true]) {
         await expect(button).toHaveCSS("font-size", textSize);
         const statusBox = await live.boundingBox();
         const buttonBox = await button.boundingBox();
-        expect(buttonBox!.x).toBeGreaterThan(statusBox!.x + statusBox!.width);
+        expect(buttonBox!.x - (statusBox!.x + statusBox!.width)).toBe(size.space["2"]);
         await page.screenshot({ path: info.outputPath(`start-update-${String(width)}.png`) });
       }
     }
