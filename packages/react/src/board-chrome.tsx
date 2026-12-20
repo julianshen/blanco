@@ -3,6 +3,7 @@ import { linePresets, lineToolId, type LinePreset } from "./connector-gesture";
 import { shapeIcons } from "./shape-icons";
 import { isShapeType, shapes, type ShapeType } from "./shape-choices";
 import { MinimapControls, MinimapSwitch } from "./minimap";
+import { groupAction } from "./group-action";
 import { CanvasMenu, canvasTarget, menuAnchor } from "./canvas-menu";
 import { CommandPalette, PaletteContext, PaletteCommands, PaletteSources } from "./command-palette";
 import { selectionCommands } from "./palette-commands";
@@ -523,6 +524,23 @@ export function BoardRoot({
       });
     return rows;
   };
+  const groupEntries = (): PaletteEntry[] => {
+    const action = !phoneLayout && groupAction(editor, writable);
+    return action
+      ? [
+          {
+            id: action.id,
+            label: action.label,
+            available: true,
+            shortcut: BOARD_KEYMAP.find((k) => k.id === action.id)?.key,
+            run: () => {
+              const result = editor.execute(action.id, action.input, "menu");
+              if (!result.ok) reportFailure(result.problem);
+            },
+          },
+        ]
+      : [];
+  };
   const paletteEntries = (): PaletteEntry[] => [
     ...(!phoneLayout ? [boardAction("Minimap", "minimap", true, toggleMinimap)] : []),
     ...Array.from(sources.values()).flat(),
@@ -616,6 +634,7 @@ export function BoardRoot({
       },
     })),
     ...linkCommands(),
+    ...groupEntries(),
     ...selectionCommands(editor, writable, reportFailure),
     boardAction("Copy", "copy", editor.view().selection.length > 0, () => {
       void copySelectionToClipboard(editor, clipboardFallback);
@@ -716,6 +735,8 @@ export function BoardRoot({
             "Export selection…",
             "Link…",
             "Open link",
+            "Group",
+            "Ungroup",
             "Bring to front",
             "Bring forward",
             "Send backward",
@@ -961,6 +982,16 @@ export function BoardRoot({
             }
           }
           const boardKey = matchBoardKey(event, phoneLayout);
+          if (boardKey?.id === "core.group.create" || boardKey?.id === "core.group.dissolve") {
+            if (isOverlayBlockingSearch(target)) return;
+            const action = groupAction(editor, writable);
+            if (action?.id === boardKey.id) {
+              event.preventDefault();
+              const result = editor.execute(action.id, action.input, "keyboard");
+              if (!result.ok) reportFailure(result.problem);
+            }
+            return;
+          }
           if (
             boardKey &&
             keyboardStage(target) &&

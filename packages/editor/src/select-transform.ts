@@ -28,6 +28,7 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import type { ToolContext, ToolDefinition, ToolPointer } from "./contracts";
+import { groupTarget } from "./group-target";
 import { movedPoses, nearbyGuides } from "./alignment";
 import { box } from "./object-command-data";
 import { type GuideLine, type GuideAnchors, snapGridPoint } from "@blanco/geometry";
@@ -397,6 +398,7 @@ type Gesture =
 export function createSelectTransformTool(options: {
   readonly id: string;
   readonly metrics: TransformMetrics;
+  readonly selectGroups?: boolean;
   readonly observe?: ObservePointer | undefined;
 }): ToolDefinition {
   let lastPointer: ToolPointer | null = null;
@@ -620,7 +622,11 @@ export function createSelectTransformTool(options: {
           return;
         }
       }
-      const id = pointer.targets[0];
+      const hit = pointer.targets[0];
+      const id =
+        hit && options.selectGroups !== false
+          ? groupTarget(scene.nodes, hit, context.view.groupPath)
+          : hit;
       const node = id === undefined ? undefined : scene.nodes.find((item) => item.id === id);
       // Shift+click toggles the object in the selection without starting a gesture. [N2]
       if (pointer.modifiers.shift) {

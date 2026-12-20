@@ -1,3 +1,4 @@
+import { enterPath, groupTarget } from "./group-target";
 import { coreShapes, coreRules } from "@blanco/rules";
 import { createObjectCommands } from "./object-commands";
 import { moveToFrameCommand } from "./frame-placement";
@@ -282,7 +283,8 @@ export const coreSelectTool: ToolDefinition = {
   onPointerDown(context, pointer) {
     const scene = context.session.snapshot().scene;
     const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
-    const target = pointer.targets.find((id) => known.has(id));
+    const hit = pointer.targets.find((id) => known.has(id));
+    const target = hit && groupTarget(scene.nodes, hit, context.view.groupPath);
     const selection = context.view.selection;
     context.setView({
       selection:
@@ -587,9 +589,9 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input) || typeof input["id"] !== "string" || input["id"].length === 0) {
           return { available: false, reason: "Invalid group id" };
         }
-        const target = context.session.snapshot().scene.nodes.find((n) => n.id === input["id"]);
-        const currentParent = context.view.groupPath[context.view.groupPath.length - 1] ?? null;
-        if (target?.parentId !== currentParent) {
+        if (
+          !enterPath(context.session.snapshot().scene.nodes, input["id"], context.view.groupPath)
+        ) {
           return { available: false, reason: "Group is not a child of the current group" };
         }
         return { available: true };
@@ -598,7 +600,13 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input) || typeof input["id"] !== "string" || input["id"].length === 0) {
           return validationError("core.group.enter requires { id: string }");
         }
-        context.setView({ groupPath: [...context.view.groupPath, input["id"]] });
+        const groupPath = enterPath(
+          context.session.snapshot().scene.nodes,
+          input["id"],
+          context.view.groupPath,
+        );
+        if (!groupPath) return validationError("Group is not a child of the current group");
+        context.setView({ groupPath });
         return { ok: true, value: { affected: [] } };
       },
     },

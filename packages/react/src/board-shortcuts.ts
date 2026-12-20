@@ -102,6 +102,17 @@ export const BOARD_KEYMAP: readonly KeymapEntry[] = [
     desktopOnly: true,
     matches: (e) => noModifiers(e) && e.shiftKey && e.key.toLowerCase() === "m",
   },
+  ...(["Group", "Ungroup"] as const).map((label): KeymapEntry => ({
+    id: label === "Group" ? "core.group.create" : "core.group.dissolve",
+    label,
+    desktopOnly: true,
+    key: label === "Group" ? "Ctrl/Cmd+G" : "Ctrl/Cmd+Shift+G",
+    matches: (e) =>
+      e.ctrlKey !== e.metaKey &&
+      !e.altKey &&
+      e.shiftKey === (label === "Ungroup") &&
+      e.key.toLowerCase() === "g",
+  })),
   ...selectionKeys.map(([id, label, symbol, shift, code]): KeymapEntry => ({
     id,
     label,

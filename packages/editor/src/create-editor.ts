@@ -115,6 +115,7 @@ export const createEditor: CreateEditor = (
   let currentPreview: Preview | null = null;
   let previousCamera: Camera | null = null;
   const duplicateCameras = new Map<string, Camera>();
+  const groupSelections = new Map<string, { before: readonly Id[]; after: readonly Id[] }>();
   let disposed = false;
   let toolGeneration = 0;
 
@@ -560,6 +561,8 @@ export const createEditor: CreateEditor = (
       }
       const before = viewState.camera;
       const undoTarget = commandId === "core.history.undo" ? session.history?.undoTarget() : null;
+      const redoTarget = commandId === "core.history.redo" ? session.history?.redoTarget() : null;
+      const selectionBefore = viewState.selection;
       const result = def.run(commandContext(), input);
       const receipt = result.ok && result.value.receipt;
       if (receipt && commandId === "core.node.duplicate" && before !== viewState.camera) {
@@ -567,6 +570,31 @@ export const createEditor: CreateEditor = (
         const oldest = duplicateCameras.keys().next();
         if (duplicateCameras.size > HISTORY_STACK_LIMIT && !oldest.done)
           duplicateCameras.delete(oldest.value);
+      }
+      if (receipt && (commandId === "core.group.create" || commandId === "core.group.dissolve")) {
+        const selection = { before: selectionBefore, after: viewState.selection };
+        groupSelections.set(receipt.txnId, selection);
+        const oldest = groupSelections.keys().next();
+        if (groupSelections.size > HISTORY_STACK_LIMIT && !oldest.done)
+          groupSelections.delete(oldest.value);
+      }
+      const historyTarget = undoTarget ?? redoTarget;
+      const savedSelection = historyTarget && groupSelections.get(historyTarget);
+      if (receipt && savedSelection) {
+        const atSubmit = viewState.selection;
+        const restore = undoTarget ? savedSelection.before : savedSelection.after;
+        void receipt.settled.then((settlement) => {
+          if (disposed || !settlement.ok || settlement.value.outcome !== "applied") return;
+          const scene = session.snapshot().scene;
+          const live = new Set([...scene.nodes, ...scene.edges].map((n) => n.id));
+          if (
+            sameIds(
+              viewState.selection,
+              atSubmit.filter((id) => live.has(id)),
+            )
+          )
+            setView({ selection: restore.filter((id) => live.has(id)) });
+        });
       }
       const previous = undoTarget && duplicateCameras.get(undoTarget);
       if (receipt && previous) {

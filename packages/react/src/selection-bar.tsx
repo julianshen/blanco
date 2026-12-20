@@ -1,3 +1,4 @@
+import { groupAction } from "./group-action";
 import { Link as LinkIcon, ExternalLink } from "lucide-react";
 import { isLinkableType } from "@blanco/model";
 import { linkDestination, nodeLink, openObjectLink } from "./object-links";
@@ -356,6 +357,7 @@ export function SelectionBar(): ReactNode {
     editor.session.status().kind !== "read-only" &&
     editor.session.status().kind !== "opening" &&
     editor.session.status().kind !== "closed";
+  const grouping = actionMenu === "actions" ? groupAction(editor, writable) : undefined;
   const specs = nodes.map((node) => fillSpec(editor, node));
   const fillable =
     nodes.length > 0 &&
@@ -773,6 +775,12 @@ export function SelectionBar(): ReactNode {
               },
               duplicate.available ? undefined : duplicate.reason,
             )}
+          {grouping &&
+            menuItem(grouping.id, grouping.label, false, () => {
+              returnToStage.current = true;
+              const result = editor.execute(grouping.id, grouping.input, "menu");
+              if (!result.ok) onProblem?.(result.problem);
+            })}
           {target && sections.length > 0 && actionMenu === "actions" && (
             <MenuItem
               onSelect={(e) => {
