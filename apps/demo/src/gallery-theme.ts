@@ -2,7 +2,8 @@ import { color, size, type as typography } from "@blanco/theme";
 import type { CSSProperties } from "react";
 import "./start.css";
 
-export const galleryVars = {
+export const galleryVars: CSSProperties & Record<`--${string}`, string> = {
+  "--share-width": `${String(size["inspector.width"] + size.space["6"] * 4)}px`,
   "--gallery-bg": color["surface.canvas"],
   "--gallery-panel": color["surface.panel"],
   "--gallery-text": color["text.primary"],
@@ -43,4 +44,4 @@ export const galleryVars = {
   "--gallery-title-weight": String(typography.title.weight),
   "--gallery-emphasis": String(typography.bodyStrong.weight),
   "--gallery-title": `${String(typography.title.size)}px`,
-} as CSSProperties;
+};

@@ -271,6 +271,10 @@ test("X-09: Enter edits a keyboard-focused linked sticky without opening a new p
   const url = page.getByRole("textbox", { name: "URL", exact: true });
   const href = new URL("/edit-reference", page.url()).href;
   await url.fill(href);
+  // Let the user enter the sticky before the dismissed link dialog restores focus.
+  const now = new Date("2026-01-01T12:00:00Z");
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await url.press("Enter");
   await expect.poll(() => getLink(page, id)).toEqual({ kind: "url", href });
   await page.mouse.click(750, 560);
@@ -283,6 +287,9 @@ test("X-09: Enter edits a keyboard-focused linked sticky without opening a new p
   const pages = context.pages();
   await page.keyboard.press("Enter");
   const editor = page.getByRole("textbox", { name: "Edit text" });
+  await expect(editor).toBeFocused();
+  // Run the deferred dialog cleanup with the text editor already focused.
+  await page.clock.runFor(32);
   await expect(editor).toBeFocused();
   await editor.fill("Still editing");
   await editor.press("Escape");

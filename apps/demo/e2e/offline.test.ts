@@ -275,9 +275,8 @@ for (const phone of [true, false]) {
 }
 for (const board of [false, true]) {
   test(`R5-H: apply a waiting update from the ${
-    board ? "board menu" : "start page at 390 × 844"
+    board ? "board menu" : "start page at 1440 and 390 px"
   }`, async ({ page, context }, info) => {
-    if (!board) await page.setViewportSize({ width: 390, height: 844 });
     await context.addInitScript(() => {
       sessionStorage.setItem("loads", String(Number(sessionStorage.getItem("loads")) + 1));
     });

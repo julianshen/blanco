@@ -124,6 +124,7 @@ test("D-01, hard rule 8: storage refusal allows temporary boards without a durab
     .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
     .toBe(1);
   await page.getByRole("link", { name: "Your boards" }).click();
+  await expect(page.getByRole("heading", { name: "Start a board" })).toBeVisible();
   await expect(page.getByRole("status")).toContainText("This tab only");
   await page.getByRole("link", { name: "Untitled board" }).click();
   await expect(page.getByRole("status", { name: "Save state" })).toHaveText("This tab only");

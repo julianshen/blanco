@@ -8,7 +8,6 @@ import { ExportDialog } from "./export-dialog";
 import { scrollIntoView } from "./vitest-setup.config";
 
 afterEach(() => {
-  scrollIntoView.mockClear();
   cleanup();
   vi.restoreAllMocks();
 });

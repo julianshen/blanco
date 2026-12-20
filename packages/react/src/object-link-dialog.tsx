@@ -133,9 +133,11 @@ function LinkEditor({
       }}
       onCloseAutoFocus={(e) => {
         e.preventDefault();
-        root.current
-          ?.querySelector<HTMLElement>("[data-blanco-stage]")
-          ?.focus({ preventScroll: true });
+        const stage = root.current?.querySelector<HTMLElement>("[data-blanco-stage]");
+        if (!stage) return;
+        const { activeElement, body } = stage.ownerDocument;
+        // A newer interaction may have taken focus before the dialog cleanup runs.
+        if (!activeElement || activeElement === body) stage.focus({ preventScroll: true });
       }}
     >
       <div className="blanco-object-link">
