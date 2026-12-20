@@ -41,7 +41,9 @@
 }
 .gallery-main h1 {
   margin: 0 0 var(--gallery-s4);
-  font-size: calc(var(--gallery-heading) * 1.4);
+  font-size: var(--gallery-display);
+  font-weight: var(--gallery-display-weight);
+  line-height: var(--gallery-display-line);
 }
 .gallery h2 {
   margin: 0 0 var(--gallery-s3);
@@ -270,7 +272,42 @@
   background: var(--gallery-warning-bg);
   color: var(--gallery-warning);
 }
+.gallery-launch form,
+.gallery-launch label {
+  display: grid;
+}
+.gallery-launch form {
+  gap: var(--gallery-s4);
+  margin-bottom: var(--gallery-s4);
+  max-width: var(--share-width);
+}
+.gallery-launch label {
+  gap: var(--gallery-s1);
+  font-weight: var(--gallery-emphasis);
+}
+.gallery-launch :is(select, input) {
+  width: 100%;
+  height: var(--gallery-control-height);
+  padding-inline: var(--gallery-s3);
+  border: thin solid var(--gallery-control-border);
+  border-radius: var(--gallery-control-radius);
+  background: var(--gallery-panel);
+  color: var(--gallery-text);
+  font: inherit;
+  font-weight: normal;
+}
+.gallery-launch button {
+  justify-self: start;
+}
+.gallery-launch select:focus-visible {
+  outline: 2px solid var(--gallery-focus);
+  outline-offset: 2px;
+}
 @media (max-width: 767px) {
+  .gallery-launch :is(select, input) {
+    height: var(--gallery-target);
+    font-size: var(--gallery-phone-input);
+  }
   .examples-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

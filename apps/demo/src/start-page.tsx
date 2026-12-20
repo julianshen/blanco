@@ -1,12 +1,11 @@
 import { Input } from "@blanco/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { color, size, type as typography } from "@blanco/theme";
+import { galleryVars } from "./gallery-theme";
 import type { BoardRecord } from "@blanco/local";
 import type { Id, Result } from "@blanco/model";
 import { examples, type Example } from "./examples";
 import { boardLink } from "./board-route";
 import { OfflineStatus } from "./offline-status";
-import "./start.css";
 
 interface StartPageProps {
   readonly list: () => Promise<{ boards: BoardRecord[]; unavailable: boolean }>;
@@ -17,42 +16,6 @@ interface StartPageProps {
   readonly exportBoard: (id: Id) => Promise<Result<void>>;
   readonly message?: string;
 }
-
-const galleryVars = {
-  "--gallery-bg": color["surface.canvas"],
-  "--gallery-panel": color["surface.panel"],
-  "--gallery-text": color["text.primary"],
-  "--gallery-muted": color["text.secondary"],
-  "--gallery-border": color["border.default"],
-  "--gallery-link": color["text.link"],
-  "--gallery-action": color["action.primary"],
-  "--gallery-hover": color["action.primaryHover"],
-  "--gallery-on-action": color["text.onPrimary"],
-  "--gallery-focus": color["focus.ring"],
-  "--gallery-warning": color["text.danger"],
-  "--gallery-warning-bg": color["surface.dangerSubtle"],
-  "--gallery-purple": color["accent.purple"],
-  "--gallery-blue": color["accent.blue"],
-  "--gallery-green": color["accent.green"],
-  "--gallery-yellow": color["sticky.yellow"],
-  "--gallery-violet": color["surface.primarySubtle"],
-  "--gallery-inset": color["surface.sunken"],
-  "--gallery-s1": `${String(size.space["1"])}px`,
-  "--gallery-s2": `${String(size.space["2"])}px`,
-  "--gallery-s3": `${String(size.space["3"])}px`,
-  "--gallery-s4": `${String(size.space["4"])}px`,
-  "--gallery-s5": `${String(size.space["5"])}px`,
-  "--gallery-s6": `${String(size.space["6"])}px`,
-  "--gallery-target": `${String(size["target.min"])}px`,
-  "--gallery-header": `${String(size["header.height"])}px`,
-  "--gallery-radius": `${String(size.radius.lg)}px`,
-  "--gallery-small-radius": `${String(size.radius.sm)}px`,
-  "--gallery-body": `${String(typography.body.size)}px`,
-  "--gallery-heading": `${String(typography.heading.size)}px`,
-  "--gallery-title-weight": String(typography.title.weight),
-  "--gallery-emphasis": String(typography.bodyStrong.weight),
-  "--gallery-title": `${String(typography.title.size)}px`,
-} as React.CSSProperties;
 
 function ExampleCard({
   example,
