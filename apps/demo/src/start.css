@@ -310,7 +310,7 @@
   .gallery .gallery-launch button {
     min-height: var(--gallery-target);
   }
-  .gallery-launch :is(select, input, button) {
+  .gallery .gallery-launch :is(select, input, button) {
     height: var(--gallery-target);
     font-size: var(--gallery-phone-input);
   }
