@@ -60,7 +60,7 @@ const layout = {
   "--share-control-border": color["border.strong"],
   "--share-input-size": `${String(typography["input.phone"].size)}px`,
   "--share-radius": `${String(size.radius.lg)}px`,
-  "--share-width": `${String(size["inspector.width"] + size.space["6"] * 4)}px`,
+  "--share-width": galleryVars["--share-width"],
   "--share-desktop-target": `${String(size["target.desktop"])}px`,
   "--share-button-pad": `${String(size.space["3"])}px`,
   "--share-button-size": `${String(typography.button.size)}px`,

@@ -4,7 +4,14 @@ export default defineConfig({
   test: {
     testTimeout: 15_000,
     projects: [
-      "./apps/demo/vitest.config.mjs",
+      {
+        extends: true,
+        test: {
+          name: "demo",
+          include: ["apps/demo/src/**/*.test.{ts,tsx}"],
+          setupFiles: ["./apps/demo/src/vitest-setup.config.ts"],
+        },
+      },
       {
         extends: true,
         test: {

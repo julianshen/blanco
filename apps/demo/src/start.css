@@ -73,7 +73,7 @@
   opacity: 0.65;
   cursor: default;
 }
-.gallery :is(a, button, input):focus-visible,
+.gallery :is(a, button, input, select):focus-visible,
 .gallery-import:focus-within {
   outline: 2px solid var(--gallery-focus);
   outline-offset: 2px;
@@ -86,7 +86,7 @@
   color: var(--gallery-on-action);
   border-color: var(--gallery-action);
 }
-.gallery .gallery-primary:hover {
+.gallery .gallery-primary:hover:not(:disabled) {
   background: var(--gallery-hover);
 }
 .gallery .gallery-danger {
@@ -296,12 +296,9 @@
   font: inherit;
   font-weight: normal;
 }
-.gallery-launch button {
+.gallery .gallery-launch button {
+  min-height: var(--gallery-control-height);
   justify-self: start;
-}
-.gallery-launch select:focus-visible {
-  outline: 2px solid var(--gallery-focus);
-  outline-offset: 2px;
 }
 @media (max-width: 767px) {
   .gallery-launch > a {
@@ -310,7 +307,10 @@
     min-height: var(--gallery-target);
     min-width: var(--gallery-target);
   }
-  .gallery-launch :is(select, input) {
+  .gallery .gallery-launch button {
+    min-height: var(--gallery-target);
+  }
+  .gallery-launch :is(select, input, button) {
     height: var(--gallery-target);
     font-size: var(--gallery-phone-input);
   }
