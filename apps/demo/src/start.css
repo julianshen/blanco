@@ -304,6 +304,12 @@
   outline-offset: 2px;
 }
 @media (max-width: 767px) {
+  .gallery-launch > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--gallery-target);
+    min-width: var(--gallery-target);
+  }
   .gallery-launch :is(select, input) {
     height: var(--gallery-target);
     font-size: var(--gallery-phone-input);
