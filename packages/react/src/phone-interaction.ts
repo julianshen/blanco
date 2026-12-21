@@ -152,7 +152,11 @@ export function createPhoneInteraction(
     readonly flatPoints: number[];
     readonly style: PenStyle;
   } | null = null;
-  const transform = createSelectTransformTool({ id: PHONE_TOOL, metrics: handleMetrics });
+  const transform = createSelectTransformTool({
+    id: PHONE_TOOL,
+    metrics: handleMetrics,
+    selectGroups: false,
+  });
   let resize:
     | { context: ToolContext; offset: Point; start: Point; moved: boolean; target: Id | undefined }
     | undefined;

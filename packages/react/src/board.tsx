@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ComponentProps, CSSProperties, ReactNode, RefObject } from "react";
-import type { Editor } from "@blanco/editor";
+import { groupTarget, type Editor } from "@blanco/editor";
 import { clientToWorld, worldTransformOf, isOutlineShape, shapeLabelBox } from "@blanco/geometry";
 import {
   closedFill,
@@ -645,7 +645,7 @@ function Canvas({
           presence?.cursor(undefined);
         }}
         onDoubleClick={(event) => {
-          if (!writable || phoneLayout) return;
+          if (phoneLayout) return;
           const rect = event.currentTarget.getBoundingClientRect();
           const camera = editor.view().camera;
           const world = clientToWorld(
@@ -668,6 +668,15 @@ function Canvas({
               zoom: camera.zoom,
             })[0];
             if (id === undefined) return;
+            const target = groupTarget(scene.nodes, id, editor.view().groupPath);
+            if (target !== id) {
+              if (editor.execute("core.group.enter", { id: target }, "host").ok) {
+                const member = groupTarget(scene.nodes, id, editor.view().groupPath);
+                editor.execute("core.select.set", { ids: [member] }, "host");
+              }
+              return;
+            }
+            if (!writable) return;
             if (scene.edges.some((edge) => edge.id === id)) {
               editor.execute("core.select.set", { ids: [id] }, "host");
             } else open(id);

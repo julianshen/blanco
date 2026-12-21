@@ -1,4 +1,4 @@
-import { searchTargetCenter, type Editor } from "@blanco/editor";
+import { groupTarget, searchTargetCenter, type Editor } from "@blanco/editor";
 import { clientToWorld } from "@blanco/geometry";
 import { createSceneIndex, hitTest } from "@blanco/konva";
 import { color, size } from "@blanco/theme";
@@ -22,7 +22,7 @@ export function canvasTarget(
   try {
     const scene = editor.session.snapshot().scene;
     index.update(scene);
-    return hitTest({
+    const hit = hitTest({
       scene,
       index,
       lookup,
@@ -31,6 +31,7 @@ export function canvasTarget(
       selection: editor.view().selection,
       toleranceCss: size["hitTolerance.mouse"],
     })[0];
+    return hit && groupTarget(scene.nodes, hit, editor.view().groupPath);
   } finally {
     index.dispose();
   }

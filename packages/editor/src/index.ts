@@ -1,4 +1,5 @@
 export * from "./contracts";
+export { groupTarget } from "./group-target";
 export * from "./create-editor";
 export {
   createSelectTransformTool,
