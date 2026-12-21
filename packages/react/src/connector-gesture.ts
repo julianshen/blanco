@@ -115,7 +115,7 @@ export function connectorAim(
     edges: [],
     connector: {
       kind: "path",
-      ...(preset && { route: lineProps[preset].route, endArrow: lineProps[preset].endArrow }),
+      ...(preset && lineProps[preset]),
       a: pointOf(a, snap),
       b: pointOf(b, snap),
       ...(b.kind === "bound" ? { receivingNode: b.target } : {}),

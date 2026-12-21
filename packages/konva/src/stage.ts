@@ -10,13 +10,7 @@ import {
   type ToolPointer,
   type TransformMetrics,
 } from "@blanco/editor";
-import {
-  applyTransform,
-  clientToWorld,
-  connectorPath,
-  invertTransform,
-  poseCorners,
-} from "@blanco/geometry";
+import { applyTransform, clientToWorld, invertTransform, poseCorners } from "@blanco/geometry";
 import {
   sectionDisplayTitle,
   type Id,
@@ -28,7 +22,7 @@ import { color, font, motion, size, type as typography } from "@blanco/theme";
 import { createRenderCache } from "./render-cache";
 import type { DetailLevel, RenderModel } from "./render-plan";
 import { hitTest } from "./hit-test";
-import { nodePaint, edgePaint, paintItemToPaint } from "./painters";
+import { connectorPaint, nodePaint, edgePaint, paintItemToPaint } from "./painters";
 import type { Paint } from "./painters";
 import { createFrameLoop } from "./frame-loop";
 import { drawPresence, type StagePresence } from "./presence-overlay";
@@ -1078,24 +1072,7 @@ export function createStage(
       }
     }
     if (connector?.kind === "path") {
-      const path = connectorPath(connector.a, connector.b, connector.route === "elbow");
-      const attrs = {
-        points: path.flatMap(({ x, y }) => [x, y]),
-        dash: [6, 4],
-        stroke: color["focus.ring"],
-        strokeWidth: size.space["1"] / 2,
-        listening: false,
-      };
-      overlay.add(
-        connector.endArrow === "arrow"
-          ? new Konva.Arrow({
-              ...attrs,
-              fill: color["focus.ring"],
-              pointerLength: size.space["2"],
-              pointerWidth: size.space["2"],
-            })
-          : new Konva.Line(attrs),
-      );
+      paint(overlay, connectorPaint(connector, connector.a, connector.b));
       if (connector.receivingNode)
         overlay.add(
           new Konva.Circle({

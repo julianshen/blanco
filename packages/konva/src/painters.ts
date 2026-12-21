@@ -1,7 +1,7 @@
 import type { PaintItem } from "@blanco/editor";
 import { connectorPath, isOutlineShape, shapeLabelBox, shapeOutline } from "@blanco/geometry";
 import { stickyLayout, type Point, type SceneNode, type SceneEdge } from "@blanco/model";
-import { color, font, shadow, size, type as typography } from "@blanco/theme";
+import { connectorInk, color, font, shadow, size, type as typography } from "@blanco/theme";
 import type { ColorToken, TypeToken } from "@blanco/theme";
 import type { DetailLevel } from "./render-plan";
 import {
@@ -421,26 +421,27 @@ function coreNodePaint(node: SceneNode, detail: DetailLevel): readonly Paint[] {
     text(node.type, w, h, false),
   ];
 }
-/** Edges are painted in world coordinates after nodes, with canonical core arrow props. [E-04; draft] */
-export function edgePaint(
-  edge: SceneEdge,
+/** Shared path and open arrowheads for committed edges and drag previews. */
+export function connectorPaint(
+  props: Readonly<Record<string, unknown>>,
   a: Point,
   b: Point,
-  detail: DetailLevel,
-): readonly Paint[] {
-  const arrowStart = edge.props["startArrow"] === "arrow",
-    arrowEnd = edge.props["endArrow"] === "arrow";
-  const path = connectorPath(a, b, edge.props["route"] === "elbow");
+  core = true,
+): Paint[] {
+  const arrowStart = props["startArrow"] === "arrow",
+    arrowEnd = props["endArrow"] === "arrow";
+  const path = connectorPath(a, b, props["route"] === "elbow");
   const points = path.flatMap(({ x, y }) => [x, y]);
-  const core = edge.type === "core.connector";
+  const ink = connectorInk(core ? props : {});
   const paints: Paint[] = [
     {
       kind: !core && (arrowStart || arrowEnd) ? "Arrow" : "Line",
       attrs: {
         points,
-        stroke: color["border.strong"],
-        fill: color["border.strong"],
-        strokeWidth: size.space["1"] / 2,
+        stroke: ink.stroke,
+        fill: ink.stroke,
+        strokeWidth: ink.width,
+        ...(ink.dash.length > 0 && { dash: ink.dash }),
         pointerAtBeginning: arrowStart,
         pointerAtEnding: arrowEnd,
         pointerLength: size.space["2"],
@@ -453,7 +454,7 @@ export function edgePaint(
       const next = neighbours.find((point) => point.x !== tip.x || point.y !== tip.y);
       if (!next) return;
       const angle = Math.atan2(next.y - tip.y, next.x - tip.x);
-      const length = size.space["3"];
+      const length = ink.arrowLength;
       const wings = [angle - Math.PI / 6, angle + Math.PI / 6].map((direction) => [
         tip.x + length * Math.cos(direction),
         tip.y + length * Math.sin(direction),
@@ -462,8 +463,8 @@ export function edgePaint(
         kind: "Line",
         attrs: {
           points: [...(wings[0] ?? []), tip.x, tip.y, ...(wings[1] ?? [])],
-          stroke: color["border.strong"],
-          strokeWidth: size.space["1"] / 2,
+          stroke: ink.stroke,
+          strokeWidth: ink.width,
           lineCap: "round",
           lineJoin: "round",
         },
@@ -472,6 +473,16 @@ export function edgePaint(
     if (arrowStart) marker(a, path);
     if (arrowEnd) marker(b, [...path].reverse());
   }
+  return paints;
+}
+/** Edges are painted in world coordinates after nodes, with canonical core arrow props. [E-04; draft] */
+export function edgePaint(
+  edge: SceneEdge,
+  a: Point,
+  b: Point,
+  detail: DetailLevel,
+): readonly Paint[] {
+  const paints = connectorPaint(edge.props, a, b, edge.type === "core.connector");
   const label = edge.texts["label"];
   if (detail === "full" && label)
     paints.push({

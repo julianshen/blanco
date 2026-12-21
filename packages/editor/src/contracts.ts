@@ -155,6 +155,7 @@ export interface Preview {
         readonly b: Point;
         readonly receivingNode?: Id;
         readonly route?: "straight" | "elbow";
+        readonly startArrow?: "none" | "arrow";
         readonly endArrow?: "none" | "arrow";
       };
   /** Selection rectangle in world coordinates. */

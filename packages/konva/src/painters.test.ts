@@ -273,3 +273,41 @@ it("TASK-137 fix2 (5): renderCache prepare + plan + nodePaint on 2000-move previ
     cache.dispose();
   }
 });
+it.each([
+  ["thin", "solid", undefined],
+  ["medium", "dotted", [2, 4]],
+  ["thick", "dashed", [12, 8]],
+] as const)("B08: paint %s %s and scale both arrowheads", (width, dash, pattern) => {
+  const paints = edgePaint(
+    {
+      id: "line",
+      v: 1,
+      type: "core.connector",
+      order: "h",
+      a: { kind: "point", x: 0, y: 0 },
+      b: { kind: "point", x: 80, y: 0 },
+      props: {
+        stroke: "accent.blue",
+        strokeWidth: width,
+        dash,
+        startArrow: "arrow",
+        endArrow: "arrow",
+      },
+      texts: {},
+    },
+    { x: 0, y: 0 },
+    { x: 80, y: 0 },
+    "full",
+  );
+  expect(paints).toHaveLength(3);
+  for (const part of paints)
+    expect(part.attrs).toMatchObject({
+      stroke: color["accent.blue"],
+      strokeWidth: size[`pen.width.${width}`],
+    });
+  expect(paints[0]?.attrs["dash"]).toEqual(pattern);
+  const wing = paints[1]?.attrs["points"];
+  expect(Array.isArray(wing) && Math.hypot(Number(wing[0]), Number(wing[1]))).toBeCloseTo(
+    (size.space["3"] * size[`pen.width.${width}`]) / size["pen.width.medium"],
+  );
+});
