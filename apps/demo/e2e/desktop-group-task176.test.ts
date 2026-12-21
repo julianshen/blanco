@@ -89,6 +89,15 @@ test("B06 E-02: shortcuts group atomically, preserve selection through undo and 
   await expect.poll(() => selection(page)).toEqual([id]);
   await key("Control+Shift+z");
   await expect.poll(() => selection(page)).toEqual(ids.slice(0, 2).sort());
+  // Focus a text input outside any dialog while two stickies remain selected so only isTextInput blocks Ctrl+G.
+  await page.locator(".blanco-header-title button").click();
+  const titleInput = page.getByRole("textbox", { name: "Board title" });
+  await expect(titleInput).toBeFocused();
+  await titleInput.press("Control+g");
+  await expect(titleInput).toBeFocused();
+  await expect.poll(async () => (await groups(page)).length).toBe(0);
+  await titleInput.press("Escape");
+
   await key("Control+k");
   const box = page.getByRole("combobox", { name: "Command palette" });
   await box.press("Control+g");
@@ -127,4 +136,163 @@ test("B06 E-02: click selects the group, each double-click enters one level, the
   await expect(edit).toBeFocused();
   await edit.press("Escape");
   await expect.poll(async () => (await groups(page)).length).toBe(2);
+});
+
+test("B06 E-02: shortcuts sheet, defaultPrevented, locked object, and phone Arrange Group", async ({
+  page,
+  browser,
+}) => {
+  const ids = await seed(page);
+  await stage(page).press("?");
+  const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(shortcuts).toBeVisible();
+  await expect(shortcuts.getByText("Group", { exact: true })).toBeVisible();
+  await expect(shortcuts.getByText("Ungroup", { exact: true })).toBeVisible();
+  await expect(shortcuts.getByText("Ctrl/Cmd+G", { exact: true })).toBeVisible();
+  await expect(shortcuts.getByText("Ctrl/Cmd+Shift+G", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(shortcuts).toHaveCount(0);
+
+  await selectPair(page, ids);
+  const groupDefaultPrevented = await page.evaluate(() => {
+    const stageEl = document.querySelector<HTMLElement>("[data-blanco-stage]")!;
+    stageEl.focus();
+    const ev = new KeyboardEvent("keydown", {
+      key: "g",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    stageEl.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(groupDefaultPrevented).toBe(true);
+  await expect.poll(async () => (await groups(page)).length).toBe(1);
+
+  const ungroupDefaultPrevented = await page.evaluate(() => {
+    const stageEl = document.querySelector<HTMLElement>("[data-blanco-stage]")!;
+    stageEl.focus();
+    const ev = new KeyboardEvent("keydown", {
+      key: "G",
+      ctrlKey: true,
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    stageEl.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(ungroupDefaultPrevented).toBe(true);
+  await expect.poll(async () => (await groups(page)).length).toBe(0);
+
+  // Locking a selected sticky leaves Ctrl+G unhandled.
+  await page.evaluate((id) => {
+    window.__blancoTest!.execute("core.node.setLock", { id, locked: true });
+  }, ids[0]!);
+  const lockedDefaultPrevented = await page.evaluate(() => {
+    const stageEl = document.querySelector<HTMLElement>("[data-blanco-stage]")!;
+    stageEl.focus();
+    const ev = new KeyboardEvent("keydown", {
+      key: "g",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    stageEl.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  expect(lockedDefaultPrevented).toBe(false);
+  await expect.poll(async () => (await groups(page)).length).toBe(0);
+
+  // Phone 390x844: Select multiple -> Arrange -> Group creates one group.
+  const phoneContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const phone = await phoneContext.newPage();
+    const pIds = await seed(phone);
+    await phone
+      .getByRole("toolbar", { name: "Phone tools" })
+      .getByRole("button", { name: "More" })
+      .tap();
+    await phone
+      .getByRole("dialog", { name: "More tools" })
+      .getByRole("button", { name: "Select multiple", exact: true })
+      .tap();
+    const p0 = await at(phone, pIds[0]!);
+    const p1 = await at(phone, pIds[1]!);
+    await phone.touchscreen.tap(p0.x, p0.y);
+    await phone.touchscreen.tap(p1.x, p1.y);
+    await expect.poll(() => selection(phone)).toEqual(pIds.slice(0, 2).sort());
+    await phone.getByRole("button", { name: "More selection actions" }).tap();
+    await phone
+      .getByRole("dialog", { name: "Selection actions" })
+      .getByRole("button", { name: "Arrange" })
+      .tap();
+    await phone
+      .getByRole("dialog", { name: "Arrange" })
+      .getByRole("button", { name: "Group", exact: true })
+      .tap();
+    await expect.poll(async () => (await groups(phone)).length).toBe(1);
+  } finally {
+    await phoneContext.close();
+  }
+});
+
+test("TASK-178: clicking empty canvas leaves an entered group so a sibling click selects the sibling", async ({
+  page,
+}) => {
+  const ids = await seed(page);
+  const outer = await page.evaluate((ids) => {
+    const t = window.__blancoTest!;
+    t.execute("core.group.create", { ids: ids.slice(0, 2) });
+    return t.selection()[0]!;
+  }, ids);
+
+  const memberPt = await at(page, ids[0]!);
+  await page.mouse.dblclick(memberPt.x, memberPt.y);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath))
+    .toEqual([outer]);
+  await expect.poll(() => selection(page)).toEqual([ids[0]!]);
+
+  // Click empty canvas to exit the entered group.
+  await page.mouse.click(120, 120);
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath)).toEqual([]);
+  await expect.poll(() => selection(page)).toEqual([]);
+
+  // Click a sibling outside the group and confirm it is selected.
+  const outsidePt = await at(page, ids[2]!);
+  await page.mouse.click(outsidePt.x, outsidePt.y);
+  await expect.poll(() => selection(page)).toEqual([ids[2]!]);
+});
+
+test("TASK-178: one Escape leaves a group inside a section", async ({ page }) => {
+  const ids = await seed(page);
+  const [sec, grp] = await page.evaluate((ids) => {
+    const t = window.__blancoTest!;
+    t.execute("core.node.create", {
+      type: "core.section",
+      exact: true,
+      pose: { x: 240, y: 260, w: 480, h: 240, r: 0 },
+    });
+    const sec = t.selection()[0]!;
+    t.execute("core.node.reparent", { id: ids[0]!, parentId: sec });
+    t.execute("core.node.reparent", { id: ids[1]!, parentId: sec });
+    t.execute("core.group.create", { ids: ids.slice(0, 2) });
+    const grp = t.selection()[0]!;
+    t.execute("core.select.set", { ids: [] });
+    return [sec, grp] as const;
+  }, ids);
+
+  const memberPt = await at(page, ids[0]!);
+  await page.mouse.dblclick(memberPt.x, memberPt.y);
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath))
+    .toEqual([sec, grp]);
+
+  await stage(page).press("Escape");
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath)).toEqual([]);
 });
