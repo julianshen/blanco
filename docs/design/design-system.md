@@ -206,11 +206,11 @@ placement (spec, E-03) via a repeat action or mode.
 
 ### Breakpoints
 
-| Width           | Proposed layout (guide pp7–9)                                                                                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ≥ 1024 CSS px   | Dock at bottom centre, separate history and zoom groups, right inspector and a side panel for threads.                                                                                                       |
-| 600–1023 CSS px | Replace the avatar stack with a People button. Allow one panel at a time. Use 44 × 44 CSS px controls.                                                                                                       |
-| < 600 CSS px    | Header shows Board outline, title and Share where available. Use the Select, Sticky, Comment and More dock. Keep Fit above the dock. Properties and threads open in sheets. Adapt to short landscape height. |
+| Width           | Proposed layout (guide pp7–9)                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ≥ 1024 CSS px   | Dock at bottom centre, separate history and zoom groups, right inspector and a side panel for threads.                                                                                                                                                                                                  |
+| 600–1023 CSS px | Replace the avatar stack with a People button. Allow one panel at a time. Use 44 × 44 CSS px controls.                                                                                                                                                                                                  |
+| < 600 CSS px    | Header shows Board outline, title and Share where available. Use the Select, Sticky, Comment, More, Undo and Redo dock (Comment on signed-in shared boards; icon-only Undo and Redo below 360 CSS px). Keep Fit above the dock. Properties and threads open in sheets. Adapt to short landscape height. |
 
 Keep 44 × 44 CSS px targets on phone (spec, Q-02 and hard rule 12) and coarse-pointer layouts
 (proposed, guide p5). Verify 360, 390, 768 and 1440 CSS px (spec, product p25). Add 320 and

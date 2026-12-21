@@ -148,9 +148,10 @@ while panning.
 - **Desktop (proposed, guide pp1, 7):** creation dock at bottom centre in Select, Sticky, Text,
   Shape, Pen, Connector, Comment, More order. Hand lives in More. Undo and Redo float at
   bottom left, and −, %, + and Fit float at bottom right.
-- **Phone (proposed, guide pp8–9):** Select, Sticky, Comment and More occupy fixed positions.
-  Fit sits above the dock. More opens one labelled “More tools” sheet with tools and View
-  settings. Pen closes the sheet and exposes Done. Keep dock actions and sheets inside safe
+- **Phone (proposed, guide pp8–9):** Select, Sticky, Comment, More, Undo and Redo occupy fixed
+  dock positions (Comment appears on signed-in shared boards; Undo and Redo show icons only below
+  360 CSS px). Fit sits above the dock. More opens one labelled “More tools” sheet with tools and
+  View settings. Pen closes the sheet and exposes Done. Keep dock actions and sheets inside safe
   areas and preserve the draft when the keyboard or orientation changes.
 - **Selection (proposed, guide pp1, 5, 13):** anchor Fill, Type, Align and More to the selection.
   Flip below an object at the top edge. More offers Duplicate, Move to frame and Connect to…
