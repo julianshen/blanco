@@ -562,7 +562,7 @@ it.each(["editing", "preview"] as const)("B09: hidden corners cannot resize whil
   });
 });
 
-it("C-04: a late Duplicate success cannot replace a newer phone confirmation", async () => {
+async function pendingPhoneSelection() {
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: () => undefined,
@@ -574,16 +574,38 @@ it("C-04: a late Duplicate success cannot replace a newer phone confirmation", a
       makeNode("b", { type: "core.sticky", order: "a1" }),
     ]),
   });
-  const releases: (() => void)[] = [];
+  let undoTarget: string | null = null;
+  const releases: ((reject?: boolean) => void)[] = [];
   const session: typeof base = {
     ...base,
+    history: {
+      undoTarget: () => undoTarget,
+      redoTarget: () => null,
+      subscribe: () => () => undefined,
+    },
     submit(ops, options) {
       const result = base.submit(ops, options);
       if (!result.ok) return result;
-      const gate = new Promise<void>((resolve) => releases.push(resolve));
+      undoTarget = result.value.txnId;
+      const gate = new Promise<boolean | undefined>((resolve) => releases.push(resolve));
       return {
         ok: true,
-        value: { ...result.value, settled: gate.then(() => result.value.settled) },
+        value: {
+          ...result.value,
+          settled: gate.then(async (reject) =>
+            reject
+              ? {
+                  ok: false as const,
+                  problem: {
+                    code: "RULE_VIOLATION" as const,
+                    message: "Server rejected the change",
+                    requestId: "test",
+                    retryable: false,
+                  },
+                }
+              : await result.value.settled,
+          ),
+        },
       };
     },
   };
@@ -608,6 +630,11 @@ it("C-04: a late Duplicate success cannot replace a newer phone confirmation", a
   await waitFor(() => {
     expect(bar.getByRole("button", { name: "Duplicate" }).hasAttribute("disabled")).toBe(false);
   });
+  return { editor, bar, releases, select };
+}
+
+it("C-04: a late Duplicate success cannot replace a newer phone confirmation", async () => {
+  const { bar, releases, select } = await pendingPhoneSelection();
   fireEvent.click(bar.getByRole("button", { name: "Duplicate" }));
   act(select);
   await waitFor(() => {
@@ -626,4 +653,48 @@ it("C-04: a late Duplicate success cannot replace a newer phone confirmation", a
   });
   expect(screen.queryByText(/^Duplicated /)).toBeNull();
   expect(screen.getByText("Deleted 2 objects")).toBeTruthy();
+});
+
+it.each(["confirmation", "rejection"] as const)(
+  "C-04: pending Delete %s survives a later Zoom in",
+  async (outcome) => {
+    const { editor, bar, releases } = await pendingPhoneSelection();
+    fireEvent.click(bar.getByRole("button", { name: "Delete" }));
+    expect(releases).toHaveLength(1);
+    fireEvent.click(bar.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const before = editor.view().camera.zoom;
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(editor.view().camera.zoom).toBeGreaterThan(before);
+    await act(async () => {
+      releases[0]!(outcome === "rejection");
+      await Promise.resolve();
+    });
+    if (outcome === "rejection") {
+      expect(await screen.findByText("Server rejected the change")).toBeTruthy();
+    } else {
+      const notice = await screen.findByText("Deleted 2 objects");
+      expect(within(notice.parentElement!).getByRole("button", { name: "Undo" })).toBeTruthy();
+    }
+  },
+);
+
+it("C-04: an earlier rejected Duplicate is reported after a newer Delete", async () => {
+  const { bar, select, releases } = await pendingPhoneSelection();
+  fireEvent.click(bar.getByRole("button", { name: "Duplicate" }));
+  act(select);
+  await waitFor(() => {
+    expect(bar.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(false);
+  });
+  fireEvent.click(bar.getByRole("button", { name: "Delete" }));
+  await act(async () => {
+    releases[1]!();
+    await Promise.resolve();
+  });
+  expect(await screen.findByText("Deleted 2 objects")).toBeTruthy();
+  await act(async () => {
+    releases[0]!(true);
+    await Promise.resolve();
+  });
+  expect(await screen.findByText("Server rejected the change")).toBeTruthy();
 });
