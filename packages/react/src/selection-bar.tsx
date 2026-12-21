@@ -1,3 +1,4 @@
+import { ConnectorStyleControls } from "./connector-style-controls";
 import { groupAction } from "./group-action";
 import { Link as LinkIcon, ExternalLink } from "lucide-react";
 import { isLinkableType } from "@blanco/model";
@@ -97,6 +98,8 @@ const selectionBarCss = `
   color: ${color["text.primary"]};
   font: inherit;
 }
+[data-blanco-board] .blanco-selection-bar .blanco-ui-button.blanco-line-style { width:auto; padding-inline:${String(size.space["2"])}px; display:block;white-space:nowrap; }
+.blanco-line-style small {display:block;color:${color["text.secondary"]};}
 .blanco-selection-bar button { min-height: ${String(size["target.desktop"])}px; }
 [data-blanco-board] .blanco-selection-bar .blanco-ui-button { padding:0; display:grid;place-items:center;width:${String(size["target.desktop"])}px; }
 .blanco-selection-swatch {
@@ -219,8 +222,13 @@ export function SelectionBar(): ReactNode {
   const nodes = view.selection
     .map((id) => scene.nodes.find((node) => node.id === id))
     .filter((node): node is SceneNode => node !== undefined);
+  const connectors = scene.edges.filter(
+    (item) => view.selection.includes(item.id) && item.type === "core.connector" && item.v === 1,
+  );
+  const onlyConnectors = connectors.length > 0 && connectors.length === view.selection.length;
   const edge =
-    view.selection.length === 1 && scene.edges.some(({ id }) => id === view.selection[0]);
+    onlyConnectors ||
+    (view.selection.length === 1 && scene.edges.some(({ id }) => id === view.selection[0]));
   const ids = edge ? [...view.selection] : nodes.map((node) => node.id);
   const selectionKey = JSON.stringify(ids);
   useLayoutEffect(() => {
@@ -280,10 +288,18 @@ export function SelectionBar(): ReactNode {
     const selected = new Set(view.selection);
     const records = view.selection.flatMap((id) => index?.get(id) ?? []);
     const record = records[0];
-    const bounds =
-      record?.kind === "edge" && records.length === 1
-        ? { minX: record.b.x, maxX: record.b.x, minY: record.b.y, maxY: record.b.y }
-        : unionBounds(records.map((r) => r.worldBounds));
+    const freeEnd =
+      record?.kind === "edge" && record.edge.b.kind === "point" && records.length === 1;
+    const occupiedBounds = records.flatMap((item) => {
+      if (item.kind !== "edge") return [item.worldBounds];
+      const endpoints = [item.edge.a, item.edge.b].flatMap((end) =>
+        end.kind === "bound" ? (index?.get(end.target)?.worldBounds ?? []) : [],
+      );
+      return [item.worldBounds, ...endpoints];
+    });
+    const bounds = freeEnd
+      ? { minX: record.b.x, maxX: record.b.x, minY: record.b.y, maxY: record.b.y }
+      : unionBounds(occupiedBounds);
     const screen = (b: Bounds): Area => ({
       x: b.minX * zoom + offsetX,
       y: b.minY * zoom + offsetY,
@@ -302,7 +318,9 @@ export function SelectionBar(): ReactNode {
       anchor.height += anchor.y - titleTop;
       anchor.y = titleTop;
     }
-    const obstacles: Area[] = [];
+    const obstacles: Area[] = records
+      .filter((r) => r.kind === "edge")
+      .map((r) => screen(r.worldBounds));
     if (index && bounds) {
       const margin = size["inspector.width"] / zoom;
       for (const item of index.query({
@@ -923,6 +941,12 @@ export function SelectionBar(): ReactNode {
           </section>
         </Dialog>
       )}
+      {onlyConnectors && writable && <ConnectorStyleControls edges={connectors} />}
+      {inspector && (
+        <Button variant="ghost" aria-label="Details" onClick={inspector.show}>
+          <Icon icon={PanelRightOpen} />
+        </Button>
+      )}
       {edge && (
         <Button
           variant="ghost"
@@ -934,11 +958,6 @@ export function SelectionBar(): ReactNode {
           }}
         >
           <Icon icon={Trash2} />
-        </Button>
-      )}
-      {inspector && (
-        <Button variant="ghost" aria-label="Details" onClick={inspector.show}>
-          <Icon icon={PanelRightOpen} />
         </Button>
       )}
       {target?.v === 1 && isLinkableType(target.type) && writable && (

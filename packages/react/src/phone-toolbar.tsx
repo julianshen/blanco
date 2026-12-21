@@ -1,3 +1,4 @@
+import { ConnectorStyleControls } from "./connector-style-controls";
 import { isLinkableType } from "@blanco/model";
 import { nodeLink, openObjectLink } from "./object-links";
 import { shapes } from "./shape-choices";
@@ -1335,6 +1336,9 @@ function PhoneTools({
           )}
           {selection && selectionBar && (
             <div className="blanco-phone-selection" role="toolbar" aria-label="Object actions">
+              {selectedEdge && edge?.type === "core.connector" && edge.v === 1 && writable && (
+                <ConnectorStyleControls edges={[edge]} phoneRoot={root} />
+              )}
               <PhoneActionButton
                 reason={
                   details

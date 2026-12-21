@@ -1,3 +1,4 @@
+import { applyConnectorStyle, commonConnectorValue } from "./connector-style";
 import { editableNode, EDIT_TEXT_ID } from "./canvas-editing";
 import type { Editor } from "@blanco/editor";
 import type { JsonValue, Problem } from "@blanco/model";
@@ -63,6 +64,31 @@ export function selectionCommands(
   if (target) {
     if (editableNode(nodes, target.id))
       add("Edit text", EDIT_TEXT_ID, () => selection()[0] ?? "", "edit-object");
+  }
+  const connectors = editor.session
+    .snapshot()
+    .scene.edges.filter(
+      (edge) => ids.includes(edge.id) && edge.type === "core.connector" && edge.v === 1,
+    );
+  if (writable && connectors.length > 0 && connectors.length === ids.length) {
+    for (const [field, label] of [
+      ["startArrow", "Toggle start arrow"],
+      ["endArrow", "Toggle end arrow"],
+    ] as const) {
+      rows.push({
+        id: "connector." + field,
+        label,
+        available: true,
+        run: () =>
+          applyConnectorStyle(
+            editor,
+            connectors,
+            field,
+            commonConnectorValue(connectors, field) === "arrow" ? "none" : "arrow",
+            fail,
+          ),
+      });
+    }
   }
   return rows;
 }
