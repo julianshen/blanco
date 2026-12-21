@@ -449,9 +449,16 @@ export function useMenuPlacement(
           placement === "pointer"
             ? freePlace(v, { x: a.x, y: a.y, width, height }, walls)
             : undefined;
+        // A long selection menu can scroll above or below its trigger before falling
+        // back beside the entire selection (which may span most of the canvas).
+        const vertical =
+          placement === "header" && active.length > 0
+            ? anchoredPlace(v, around, width, height, walls, ["bottom", "top"], true)
+            : undefined;
         const result = pointPlacement
           ? { ...pointPlacement, height }
-          : anchoredPlace(
+          : (vertical ??
+            anchoredPlace(
               v,
               around,
               width,
@@ -460,7 +467,7 @@ export function useMenuPlacement(
               orders[placement === "header" ? "bottom" : placement === "dock" ? "top" : "right"],
               true,
               { x, y: around.y, width: right - x, height: around.height },
-            );
+            ));
         const parentBox = element.offsetParent?.getBoundingClientRect() ?? v;
         const style: CSSProperties = {
           position: "absolute",

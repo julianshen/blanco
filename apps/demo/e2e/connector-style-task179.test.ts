@@ -128,45 +128,45 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
           await expectTouchTarget(choice);
           await choice.selectOption({ label: value });
         } else {
-          await surface.getByRole("button", { name: new RegExp("^" + label + ":") }).press("Enter");
+          const trigger = surface.getByRole("button", { name: new RegExp("^" + label + ":") });
+          await trigger.press("Enter");
           const option = page.getByRole("menuitem", { name: value, exact: true });
           await expect(option).toBeVisible();
-          if (label === "Start arrow") {
-            const trigger = surface.getByRole("button", { name: /^Start arrow:/ });
-            const menu = page.getByRole("menu", { name: label, exact: true });
-            await expect
-              .poll(
-                async () => {
-                  const box = await menu.boundingBox(),
-                    anchor = await trigger.boundingBox();
-                  if (!box || !anchor) return false;
-                  const center = anchor.x + anchor.width / 2;
-                  const verticalGap = Math.max(
-                    anchor.y - box.y - box.height,
-                    box.y - anchor.y - anchor.height,
-                  );
-                  return (
-                    box.x <= center && center <= box.x + box.width && verticalGap <= size.space["4"]
-                  );
-                },
-                { message: "menu opens next to its own trigger" },
-              )
-              .toBe(true);
-            const box = await menu.boundingBox();
-            if (!box) throw Error("Missing connector menu");
-            // The endpoint stickies enclose the stroke and both arrowheads in this fixture.
-            const left = Math.min(a.x, b.x),
-              top = Math.min(a.y, b.y);
-            const right = Math.max(a.x + a.width, b.x + b.width),
-              bottom = Math.max(a.y + a.height, b.y + b.height);
-            expect(
-              box.y + box.height <= top ||
-                box.y >= bottom ||
-                box.x + box.width <= left ||
-                box.x >= right,
-            ).toBe(true);
+
+          const menu = page.getByRole("menu", { name: label, exact: true });
+          await expect
+            .poll(
+              async () => {
+                const box = await menu.boundingBox(),
+                  anchor = await trigger.boundingBox();
+                if (!box || !anchor) return false;
+                const center = anchor.x + anchor.width / 2;
+                const verticalGap = Math.max(
+                  anchor.y - box.y - box.height,
+                  box.y - anchor.y - anchor.height,
+                );
+                return (
+                  box.x <= center && center <= box.x + box.width && verticalGap <= size.space["4"]
+                );
+              },
+              { message: label + " menu opens next to its own trigger" },
+            )
+            .toBe(true);
+          const box = await menu.boundingBox();
+          if (!box) throw Error("Missing connector menu");
+          // The endpoint stickies enclose the stroke and both arrowheads in this fixture.
+          const left = Math.min(a.x, b.x),
+            top = Math.min(a.y, b.y);
+          const right = Math.max(a.x + a.width, b.x + b.width),
+            bottom = Math.max(a.y + a.height, b.y + b.height);
+          expect(
+            box.y + box.height <= top ||
+              box.y >= bottom ||
+              box.x + box.width <= left ||
+              box.x >= right,
+          ).toBe(true);
+          if (label === "Start arrow")
             await page.screenshot({ path: info.outputPath(layout + "-bar-open.png") });
-          }
           await option.click();
         }
       }
