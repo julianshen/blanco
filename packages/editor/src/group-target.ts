@@ -69,5 +69,8 @@ export function exitPath(
 /** Leave one entered group level; sections crossed by `enterPath` do not count as levels. */
 export function exitGroupPath(nodes: readonly SceneNode[], entered: readonly Id[]): readonly Id[] {
   if (entered.length === 0) return entered;
-  return trimTrailingSections(nodes, entered.slice(0, -1));
+  const parent = entered.slice(0, -1);
+  return nodes.find((node) => node.id === entered.at(-1))?.type === "core.group"
+    ? trimTrailingSections(nodes, parent)
+    : parent;
 }

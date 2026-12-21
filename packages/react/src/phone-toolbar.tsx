@@ -996,7 +996,12 @@ function PhoneTools({
     }
     if (id === "core.node.duplicate")
       message = `Duplicated ${objectCount(result.value.affected.length)}`;
-    if (message) void notifyAfterCommand(editor, notify, result.value, message);
+    if (message) {
+      const notifyCurrent: typeof notify = (text, options) => {
+        if (invocation === latestRun.current) notify(text, options);
+      };
+      void notifyAfterCommand(editor, notifyCurrent, result.value, message);
+    }
     void result.value.receipt?.settled.then((settled) => {
       if (invocation !== latestRun.current) return;
       if (!settled.ok) phone.report(settled.problem);

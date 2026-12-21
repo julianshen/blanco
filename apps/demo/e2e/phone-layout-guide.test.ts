@@ -1,6 +1,6 @@
 import { breakpoint, size } from "@blanco/theme";
 import { stationaryTouchEnd } from "./touch-drag";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import type {} from "../src/index";
 import type { HttpBodies } from "@blanco/model";
 import { launchSharedServer } from "./shared-server-process.test";
@@ -125,16 +125,46 @@ test("R-28 G-31: Pen exits More tools and Done restores Select", async ({
   );
 });
 
+async function withSharedPhone(
+  browser: Browser,
+  role: "ian" | "viewer",
+  check: (page: Page) => Promise<void>,
+) {
+  const service = await launchSharedServer();
+  try {
+    const { token } = await identity(service.server, "ian");
+    const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+      token,
+      key: "phone-layout-dock",
+      body: { title: "Shared board" },
+    });
+    await service.stop();
+    await service.provisionMembers(boardId);
+    await service.start();
+    const member = await browser.newPage({
+      viewport: { width: breakpoint.phone.verifyAt[2], height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await member.goto(
+        `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=${role}`,
+      );
+      await check(member);
+    } finally {
+      await member.close();
+    }
+  } finally {
+    await service.close();
+  }
+}
+
 test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", async ({
   page,
   browser,
 }) => {
   const target = size["target.min"];
-  const widths = [
-    size["inspector.width"],
-    ...breakpoint.phone.verifyAt,
-    ...breakpoint.tablet.verifyAt,
-  ];
+  const widths = [...breakpoint.phone.verifyAt, ...breakpoint.tablet.verifyAt];
   const phoneHeight = 844;
   const dockOf = (p: Page, width: number) =>
     width <= breakpoint.phone.max ? tools(p) : p.locator(".blanco-dock");
@@ -161,27 +191,8 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
 
   await page.setViewportSize({ width: widths[1]!, height: phoneHeight });
   await blank(page);
-  const service = await launchSharedServer();
-  try {
-    const { token } = await identity(service.server, "ian");
-    const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
-      token,
-      key: "phone-layout-dock",
-      body: { title: "Shared board" },
-    });
-    await service.stop();
-    await service.provisionMembers(boardId);
-    await service.start();
-    const member = await browser.newPage({
-      viewport: { width: widths[1]!, height: phoneHeight },
-      hasTouch: true,
-      isMobile: true,
-    });
-    await member.goto(
-      `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=ian`,
-    );
+  await withSharedPhone(browser, "ian", async (member) => {
     await expect(member.getByRole("status", { name: "Save state" })).toHaveText("Synced");
-
     for (const width of widths) {
       await page.setViewportSize({ width, height: phoneHeight });
       await member.setViewportSize({ width, height: phoneHeight });
@@ -196,13 +207,28 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
           .evaluateAll((els) =>
             els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
           );
+        for (const label of ["Undo", "Redo"]) {
+          const historyLabel = memberDock
+            .getByRole("button", { name: label, exact: true })
+            .locator(".blanco-phone-dock-label");
+          if (width < breakpoint.phone.compactBelow) await expect(historyLabel).toBeHidden();
+          else {
+            await expect(historyLabel).toBeVisible();
+            await expect(historyLabel).toHaveCSS(
+              "font-size",
+              await memberDock
+                .getByRole("button", { name: "More", exact: true })
+                .evaluate((b) => getComputedStyle(b).fontSize),
+            );
+          }
+        }
         expect(names).toEqual(["Select", "Sticky", "Comment", "More", "Undo", "Redo"]);
       }
       await assertDockFits(localDock);
       await assertDockFits(memberDock);
     }
 
-    const verifyPhoneWidth = breakpoint.phone.verifyAt[1];
+    const verifyPhoneWidth = breakpoint.phone.verifyAt[2];
     await page.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
     await member.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
     const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
@@ -220,10 +246,14 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     );
     const localMore = await rect(tools(page).getByRole("button", { name: "More", exact: true }));
     expect(localMore.x - (localSticky.x + localSticky.width)).toBeLessThan(localSticky.width / 2);
+  });
+});
 
-    await member.goto(
-      `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=viewer`,
-    );
+test("N19: viewer history availability and reasons agree in the phone dock and More", async ({
+  browser,
+}) => {
+  await withSharedPhone(browser, "viewer", async (member) => {
+    const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
     await expect(member.getByText("View only", { exact: true })).toBeVisible();
     await expect(comment).toHaveCount(0);
     const sticky = tools(member).getByRole("button", { name: "Sticky", exact: true });
@@ -236,22 +266,22 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     // Viewer read-only Undo and Redo in dock match More sheet availability.
     const dockUndo = tools(member).getByRole("button", { name: "Undo", exact: true });
     const dockRedo = tools(member).getByRole("button", { name: "Redo", exact: true });
-    await expect(dockUndo).toHaveAttribute("aria-disabled", "true");
-    await expect(dockRedo).toHaveAttribute("aria-disabled", "true");
+    await expect(dockUndo).toBeDisabled();
+    await expect(dockRedo).toBeDisabled();
     const dockUndoTitle = await dockUndo.getAttribute("title");
     const dockRedoTitle = await dockRedo.getAttribute("title");
+    expect(dockUndoTitle).toBe("Session is read-only");
+    expect(dockRedoTitle).toBe(dockUndoTitle);
     await tools(member).getByRole("button", { name: "More", exact: true }).tap();
     const moreDialog = member.getByRole("dialog", { name: "More tools", exact: true });
-    const sheetUndo = moreDialog.getByRole("button", { name: "Undo", exact: true });
-    const sheetRedo = moreDialog.getByRole("button", { name: "Redo", exact: true });
-    await expect(sheetUndo).toHaveAttribute("aria-disabled", "true");
-    await expect(sheetRedo).toHaveAttribute("aria-disabled", "true");
+    const history = moreDialog.getByRole("group", { name: "History" });
+    const sheetUndo = history.getByRole("button").filter({ hasText: "Undo" });
+    const sheetRedo = history.getByRole("button").filter({ hasText: "Redo" });
+    await expect(sheetUndo).toBeDisabled();
+    await expect(sheetRedo).toBeDisabled();
     expect(await sheetUndo.getAttribute("title")).toBe(dockUndoTitle);
     expect(await sheetRedo.getAttribute("title")).toBe(dockRedoTitle);
-    await member.close();
-  } finally {
-    await service.close();
-  }
+  });
 });
 
 test("R-28 G-32 Q-05 product p8 hard rule 7: Sticky placement keeps active IME and selects on Done", async ({

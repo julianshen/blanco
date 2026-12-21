@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Editor, ToolPointer } from "@blanco/editor";
@@ -560,4 +560,70 @@ it.each(["editing", "preview"] as const)("B09: hidden corners cannot resize whil
     expect(editor.preview()?.nodes[0]?.pose).toEqual({ ...node.pose, x: 20, y: 20 });
     editor.pointer("cancel", point(166));
   });
+});
+
+it("C-04: a late Duplicate success cannot replace a newer phone confirmation", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const { session: base } = createFakeSession({
+    scene: makeScene([
+      makeNode("a", { type: "core.sticky", order: "a0" }),
+      makeNode("b", { type: "core.sticky", order: "a1" }),
+    ]),
+  });
+  const releases: (() => void)[] = [];
+  const session: typeof base = {
+    ...base,
+    submit(ops, options) {
+      const result = base.submit(ops, options);
+      if (!result.ok) return result;
+      const gate = new Promise<void>((resolve) => releases.push(resolve));
+      return {
+        ok: true,
+        value: { ...result.value, settled: gate.then(() => result.value.settled) },
+      };
+    },
+  };
+  let editor!: Editor;
+  function Capture() {
+    editor = useBoardContext().editor;
+    return null;
+  }
+  render(
+    <BoardProvider session={session} plugins={[]}>
+      <Board.Toolbar />
+      <Capture />
+    </BoardProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(screen.getByRole("button", { name: "Select multiple" }));
+  const select = () => {
+    editor.execute("core.select.set", { ids: ["a", "b"] }, "host");
+  };
+  act(select);
+  const bar = within(screen.getByRole("toolbar", { name: "Selection tools" }));
+  await waitFor(() =>
+    expect(bar.getByRole("button", { name: "Duplicate" }).hasAttribute("disabled")).toBe(false),
+  );
+  fireEvent.click(bar.getByRole("button", { name: "Duplicate" }));
+  act(select);
+  await waitFor(() =>
+    expect(bar.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(false),
+  );
+  fireEvent.click(bar.getByRole("button", { name: "Delete" }));
+  expect(releases).toHaveLength(2);
+  await act(async () => {
+    releases[1]!();
+    await Promise.resolve();
+  });
+  expect(await screen.findByText("Deleted 2 objects")).toBeTruthy();
+  await act(async () => {
+    releases[0]!();
+    await Promise.resolve();
+  });
+  expect(screen.queryByText(/^Duplicated /)).toBeNull();
+  expect(screen.getByText("Deleted 2 objects")).toBeTruthy();
 });

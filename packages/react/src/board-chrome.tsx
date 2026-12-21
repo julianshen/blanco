@@ -424,6 +424,9 @@ export function BoardRoot({
       editor.execute("core.tool.set", { tool: selectTool }, source);
     }
     const result = editor.execute(id, input, source);
+    if (result.ok && action === "escape" && id === "core.group.exit") {
+      editor.execute("core.select.clear", {}, source);
+    }
     if (id === "core.node.create" && result.ok && result.value.affected[0])
       revealWorkspace(editor, root.current, result.value.affected[0]);
     const fail = (failure: Problem): void => {

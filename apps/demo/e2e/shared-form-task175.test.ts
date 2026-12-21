@@ -7,7 +7,7 @@ const focusColor =
   ")";
 
 for (const phone of [false, true]) {
-  const width = phone ? breakpoint.phone.verifyAt[1] : breakpoint.desktop.verifyAt[0];
+  const width = phone ? breakpoint.phone.verifyAt[2] : breakpoint.desktop.verifyAt[0];
   test(`R5-M Q-02: shared form controls at ${String(width)} px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: phone ? 844 : 900 });
     await page.goto("/?shared=1");
