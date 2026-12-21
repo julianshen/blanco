@@ -53,8 +53,14 @@ export function ConnectorStyleControls({
         trigger={<Button>Line style</Button>}
       >
         <section
-          className="blanco-pose-dialog"
-          style={{ display: "grid", gap: size.space["2"], maxHeight: "100%", overflow: "auto" }}
+          className="blanco-phone-sheet blanco-line-style-sheet"
+          data-height="full"
+          style={{
+            display: "grid",
+            gap: size.space["2"],
+            padding: size.space["3"],
+            overflow: "auto",
+          }}
         >
           <DialogTitle>
             <h2>Line style</h2>
