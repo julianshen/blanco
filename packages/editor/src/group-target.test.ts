@@ -17,7 +17,7 @@ function makeNode(
     texts: {},
     locked,
     v: 1,
-    order: 0,
+    order: "a0",
     assetIds: [],
   };
 }
