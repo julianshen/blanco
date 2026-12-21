@@ -187,15 +187,6 @@ export const chromeCss = `
   z-index: 3;
 }
 .blanco-phone-presence:empty { display: none; }
-.blanco-phone-history {
-  display: inline-flex;
-  align-items: center;
-  gap: ${String(size.space["1"])}px;
-}
-[data-blanco-phone] .blanco-phone-history .blanco-ui-button {
-  min-block-size: ${String(size["target.min"])}px;
-  min-inline-size: ${String(size["target.min"])}px;
-}
 [data-blanco-phone] .blanco-header :is(.blanco-brand, .blanco-document-kind, .blanco-role) {
   position: absolute;
   clip-path: inset(50%);

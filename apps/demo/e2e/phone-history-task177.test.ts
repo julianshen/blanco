@@ -1,90 +1,71 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { size } from "@blanco/theme";
+import { expect, test, type Locator } from "@playwright/test";
+import { breakpoint, size } from "@blanco/theme";
+import { phoneViewport, saveState } from "./demo-example.config";
+import { projectNode } from "./camera-projection.config";
 
-test.use({ viewport: { width: 390, height: 844 } });
-
-async function blank(page: Page): Promise<void> {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Blank board" }).click();
-  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Saved locally");
+test.use(phoneViewport);
+async function bounds(control: Locator) {
+  const box = await control.boundingBox();
+  if (!box) throw new Error("Missing visible control: " + control.toString());
+  return box;
 }
 
-async function placeSticky(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Sticky", exact: true }).tap();
-  await page.locator("[data-blanco-stage]").tap({ position: { x: 180, y: 260 } });
-  const id = (await page.evaluate(() => window.__blancoTest?.selection()[0])) ?? "";
-  expect(id).not.toBe("");
-  return id;
-}
-
-function history(page: Page): Locator {
-  return page.getByRole("group", { name: "History", exact: true });
-}
-
-test("R6-B: phone header shows Undo/Redo and they work", async ({ page }) => {
-  await blank(page);
-  const undo = history(page).getByRole("button", { name: "Undo" });
-  const redo = history(page).getByRole("button", { name: "Redo" });
-  await expect(undo).toBeVisible();
-  await expect(redo).toBeVisible();
-  await expect(undo).toBeDisabled();
-  await expect(redo).toBeDisabled();
-
-  const undoBox = await undo.boundingBox();
-  const redoBox = await redo.boundingBox();
-  expect(undoBox?.width).toBeGreaterThanOrEqual(size["target.min"]);
-  expect(undoBox?.height).toBeGreaterThanOrEqual(size["target.min"]);
-  expect(redoBox?.width).toBeGreaterThanOrEqual(size["target.min"]);
-  expect(redoBox?.height).toBeGreaterThanOrEqual(size["target.min"]);
-
-  await placeSticky(page);
-  await expect(undo).toBeEnabled();
-  await undo.click();
-  await expect
-    .poll(() => page.evaluate(() => window.__blancoTest?.selection() ?? null))
-    .toEqual([]);
-  await expect(redo).toBeEnabled();
-  await redo.click();
-  await expect
-    .poll(() => page.evaluate(() => window.__blancoTest?.selection().length ?? 0))
-    .toBe(1);
-
-  // Board title and selection bar remain uncovered.
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("button", { name: "Select multiple" }).click();
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.locator("[data-blanco-stage]").tap({ position: { x: 180, y: 260 } });
-  const title = page.locator(".blanco-header-title");
-  const selectionBar = page.getByRole("toolbar", { name: "Object actions" });
-  await expect(title).toBeVisible();
-  await expect(selectionBar).toBeVisible();
-  const [titleBox, barBox, uBox, rBox] = await Promise.all([
-    title.boundingBox(),
-    selectionBar.boundingBox(),
-    undo.boundingBox(),
-    redo.boundingBox(),
-  ]);
-  for (const control of [uBox!, rBox!]) {
-    for (const other of [titleBox!, barBox!]) {
-      const separated =
-        control.x + control.width <= other.x + 1 ||
-        other.x + other.width <= control.x + 1 ||
-        control.y + control.height <= other.y + 1 ||
-        other.y + other.height <= control.y + 1;
-      expect(separated).toBe(true);
+for (const width of breakpoint.phone.verifyAt) {
+  test(`R6-B: dock history restores the same sticky and clears the selection bar at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    const dock = page.getByRole("toolbar", { name: "Phone tools" });
+    const undo = dock.getByRole("button", { name: "Undo", exact: true }),
+      redo = dock.getByRole("button", { name: "Redo", exact: true });
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeDisabled();
+    await expect(undo).toHaveAccessibleDescription(/nothing to undo/i);
+    await expect(redo).toHaveAccessibleDescription(/nothing to redo/i);
+    const d = await bounds(dock);
+    let right = d.x;
+    for (const entry of await dock.getByRole("button").all()) {
+      const b = await bounds(entry);
+      expect(b.width).toBeGreaterThanOrEqual(size["target.min"]);
+      expect(b.height).toBeGreaterThanOrEqual(size["target.min"]);
+      expect(b.x).toBeGreaterThanOrEqual(right);
+      right = b.x + b.width;
+      expect(right).toBeLessThanOrEqual(d.x + d.width);
     }
-  }
-});
-
-test("R6-B: phone More sheet keeps History and header also shows it", async ({ page }) => {
-  await blank(page);
-  await page.getByRole("button", { name: "More" }).click();
-  const dialog = page.getByRole("dialog", { name: "More" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Undo" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Redo" })).toBeVisible();
-  // Header history remains visible outside the sheet.
-  await expect(
-    page.locator(".blanco-phone-history").getByRole("button", { name: "Undo" }),
-  ).toBeVisible();
-});
+    const ids = () => page.evaluate(() => window.__blancoTest!.snapshot().nodes.map((n) => n.id));
+    await dock.getByRole("button", { name: "Sticky", exact: true }).tap();
+    await page.locator("[data-blanco-stage]").tap({ position: { x: 180, y: 260 } });
+    await expect.poll(ids).toHaveLength(1);
+    const [id] = await ids();
+    await undo.tap();
+    await expect.poll(ids).toEqual([]);
+    await redo.tap();
+    await expect.poll(ids).toEqual([id]);
+    const pt = await projectNode(page, id!);
+    await page.touchscreen.tap(pt.centerX, pt.centerY);
+    const bar = page.getByRole("toolbar", { name: "Object actions" });
+    await expect(bar).toBeVisible();
+    const b = await bounds(bar),
+      title = await bounds(page.locator(".blanco-header-title"));
+    expect(b.y + b.height).toBeLessThanOrEqual(d.y);
+    expect(title.y + title.height).toBeLessThanOrEqual(b.y);
+    await dock.getByRole("button", { name: "More", exact: true }).tap();
+    const dialog = page.getByRole("dialog", { name: "More tools" });
+    for (const name of ["Undo", "Redo"])
+      await expect(
+        dialog
+          .getByRole("group", { name: "History" })
+          .getByRole("button", { name: new RegExp("^" + name) }),
+      ).toBeVisible();
+    const sheet = await bounds(dialog);
+    const visibleDock = page.locator(".blanco-phone-dock");
+    for (const name of ["Undo", "Redo"]) {
+      const entry = visibleDock.locator("button").filter({ hasText: new RegExp("^" + name + "$") });
+      await expect(entry).toBeVisible();
+      expect((await bounds(entry)).y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
+    }
+  });
+}

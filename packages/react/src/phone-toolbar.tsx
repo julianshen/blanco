@@ -115,16 +115,22 @@ function readPhoneAvailability(editor: Editor) {
   };
 }
 
-function readMoreAvailability(editor: Editor, canvasTools: boolean) {
+const historyActions = [
+  { id: BOARD_SHORTCUT_IDS.undo, action: "undo", label: "Undo", icon: Undo2 },
+  { id: BOARD_SHORTCUT_IDS.redo, action: "redo", label: "Redo", icon: Redo2 },
+] as const;
+
+function readHistoryAvailability(editor: Editor) {
   return {
     undo: editor.availability("core.history.undo", {}),
     redo: editor.availability("core.history.redo", {}),
-    fit: canvasTools ? editor.availability("core.view.fit", { target: "board" }) : undefined,
   };
 }
 
 type PhoneAvailability = ReturnType<typeof readPhoneAvailability>;
-type MoreAvailability = ReturnType<typeof readMoreAvailability>;
+type MoreAvailability = Partial<ReturnType<typeof readHistoryAvailability>> & {
+  fit: Availability | undefined;
+};
 
 function PhoneActionButton({
   reason,
@@ -349,7 +355,7 @@ function PhoneMenuSheet({
   readonly ids: Id[];
   readonly writeReason: string | undefined;
   readonly availability: PhoneAvailability | undefined;
-  readonly moreAvailability: MoreAvailability | undefined;
+  readonly moreAvailability: MoreAvailability;
   readonly canvasTools: boolean;
   readonly run: (id: string, input: JsonValue, message?: string) => boolean;
   readonly focusBoard: () => void;
@@ -392,21 +398,17 @@ function PhoneMenuSheet({
     case "more": {
       const history = (
         <div className="blanco-phone-tool-grid" role="group" aria-label="History">
-          {(["Undo", "Redo"] as const).map((label) => {
-            const id = label === "Undo" ? "core.history.undo" : "core.history.redo";
-            const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
-            return (
-              <PhoneToolButton
-                key={id}
-                icon={label === "Undo" ? Undo2 : Redo2}
-                label={label}
-                reason={reasonFor(status)}
-                onClick={() => {
-                  if (run(id, {})) phone.update({ menu: null });
-                }}
-              />
-            );
-          })}
+          {historyActions.map(({ id, action, label, icon }) => (
+            <PhoneToolButton
+              key={id}
+              icon={icon}
+              label={label}
+              reason={reasonFor(moreAvailability[action])}
+              onClick={() => {
+                if (run(id, {})) phone.update({ menu: null });
+              }}
+            />
+          ))}
         </div>
       );
       entries = (
@@ -587,7 +589,7 @@ function PhoneMenuSheet({
               <PhoneToolButton
                 icon={Maximize}
                 label="Fit board"
-                reason={reasonFor(moreAvailability?.fit)}
+                reason={reasonFor(moreAvailability.fit)}
                 onClick={() => {
                   // Measure the usable canvas after the More sheet stops occupying it.
                   flushSync(() => {
@@ -942,13 +944,23 @@ function PhoneTools({
   const canvasTools = !followSelection;
   const readAvailability = useCallback(() => readPhoneAvailability(editor), [editor]);
   const availability = useAvailabilitySnapshot(editor, readAvailability);
-  const readMore = useCallback(
-    () => readMoreAvailability(editor, canvasTools),
-    [editor, canvasTools],
-  );
-  const moreAvailability = useAvailabilitySnapshot(
+  const dockVisible =
+    state.mode !== "pen" &&
+    state.mode !== "plugin" &&
+    state.mode !== "connect" &&
+    state.mode !== "multiple";
+  const readHistory = useCallback(() => readHistoryAvailability(editor), [editor]);
+  const history = useAvailabilitySnapshot(
     editor,
-    state.menu === "more" ? readMore : undefined,
+    dockVisible || state.menu === "more" ? readHistory : undefined,
+  );
+  const readFit = useCallback(
+    () => editor.availability("core.view.fit", { target: "board" }),
+    [editor],
+  );
+  const fit = useAvailabilitySnapshot(
+    editor,
+    canvasTools && state.menu === "more" ? readFit : undefined,
   );
   const writeReason = reasonFor(availability?.sticky);
   const writable = writeReason === undefined;
@@ -1277,6 +1289,17 @@ function PhoneTools({
                 <Icon icon={MessageCircle} /> Comment
               </button>
             )}
+            {historyActions.map(({ id, action, label, icon }) => (
+              <PhoneActionButton
+                key={id}
+                reason={reasonFor(history?.[action])}
+                onClick={() => {
+                  run(id, {});
+                }}
+              >
+                <Icon icon={icon} /> {label}
+              </PhoneActionButton>
+            ))}
             <button
               className="blanco-phone-more"
               type="button"
@@ -1445,7 +1468,7 @@ function PhoneTools({
           ids={ids}
           writeReason={writeReason}
           availability={availability}
-          moreAvailability={moreAvailability}
+          moreAvailability={{ ...history, fit }}
           canvasTools={canvasTools}
           run={run}
           focusBoard={focusBoard}

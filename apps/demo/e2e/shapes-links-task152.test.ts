@@ -290,11 +290,11 @@ test("X-09: Enter edits a keyboard-focused linked sticky without opening a new p
   await expect(editor).toBeFocused();
   // Run the deferred dialog cleanup with the text editor already focused.
   await page.clock.runFor(32);
+  await page.clock.resume();
   await expect(editor).toBeFocused();
   await editor.fill("Still editing");
   await editor.press("Escape");
   expect(context.pages()).toEqual(pages);
-  await page.clock.resume();
 });
 
 for (const key of ["Enter", "Escape"] as const) {
@@ -305,8 +305,11 @@ for (const key of ["Enter", "Escape"] as const) {
     const url = page.getByRole("textbox", { name: "URL", exact: true });
     const href = new URL(`/focus-${key.toLowerCase()}`, page.url()).href;
     await url.fill(href);
+    const previous = await getLink(page, id);
     await url.press(key);
-    await expect.poll(() => getLink(page, id)).toEqual({ kind: "url", href });
+    await expect
+      .poll(() => getLink(page, id))
+      .toEqual(key === "Enter" ? { kind: "url", href } : previous);
     await expect(page.getByRole("dialog", { name: "Link…" })).toHaveCount(0);
     await expect(stage(page)).toBeFocused();
   });

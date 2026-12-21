@@ -121,7 +121,7 @@ features:
     expect: >-
       Undo and Redo follow the server's per-person history across reloads and tabs. Another
       person's newer change is kept and the skip is explained. A restore clears history. On phone
-      (390 × 844) Undo and Redo stay visible in the header and remain available in More. (arch p15,
+      (390 × 844) Undo and Redo stay visible in the bottom dock and remain available in More. (arch p15,
       TR-46 T4, R-25, R6-B)
 
   - id: plugin.org

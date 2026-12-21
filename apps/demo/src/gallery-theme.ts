@@ -13,6 +13,7 @@ export const galleryVars: CSSProperties & Record<`--${string}`, string> = {
   "--gallery-action": color["action.primary"],
   "--gallery-hover": color["action.primaryHover"],
   "--gallery-on-action": color["text.onPrimary"],
+  "--gallery-focus-width": `${String(size["selection.outline"])}px`,
   "--gallery-focus": color["focus.ring"],
   "--gallery-warning": color["text.danger"],
   "--gallery-warning-bg": color["surface.dangerSubtle"],

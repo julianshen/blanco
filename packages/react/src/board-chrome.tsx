@@ -1633,36 +1633,6 @@ export function Header({
       <span>{label}</span>
     </output>
   );
-  const historyAvailability = useAvailabilitySnapshot(
-    editor,
-    useCallback(
-      () => ({
-        undo: editor.availability(BOARD_SHORTCUT_IDS.undo, {}),
-        redo: editor.availability(BOARD_SHORTCUT_IDS.redo, {}),
-      }),
-      [editor],
-    ),
-  );
-  const historyButtons = phone ? (
-    <div className="blanco-phone-history" role="group" aria-label="History">
-      {(["undo", "redo"] as const).map((action) => {
-        const availability = historyAvailability?.[action];
-        const reason = availability?.available ? undefined : availability?.reason;
-        const label = action === "undo" ? "Undo" : "Redo";
-        return (
-          <IconButton
-            key={action}
-            name={label}
-            icon={action === "undo" ? Undo2 : Redo2}
-            reason={reason}
-            onClick={() => {
-              editor.execute(BOARD_SHORTCUT_IDS[action], {}, "toolbar");
-            }}
-          />
-        );
-      })}
-    </div>
-  ) : null;
   const primary = dismissPrimaryPanel ? (
     <div
       onClickCapture={() => {
@@ -1781,7 +1751,6 @@ export function Header({
           )}
           {!phone && actions}
           {primary}
-          {historyButtons}
         </div>
       </header>
       {phone && (

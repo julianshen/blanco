@@ -45,7 +45,7 @@ for (const [width, height] of [
     expect(fit.y + fit.height).toBeLessThanOrEqual(dock.y);
     expect(dock.y + dock.height).toBeLessThan(height);
     const buttons = tools(page).getByRole("button");
-    await expect(buttons).toHaveText(["Select", "Sticky", "More"]);
+    await expect(buttons).toHaveText(["Select", "Sticky", "Undo", "Redo", "More"]);
     const entries = await Promise.all((await buttons.all()).map(rect));
     const headerButtons = await header.getByRole("button").all();
     const headerEntries = await Promise.all(headerButtons.map(rect));
