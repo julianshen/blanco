@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { color, size } from "@blanco/theme";
 import { projectNode } from "./camera-projection.config";
 
-for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
+for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as const) {
   const phone = layout === "phone";
   test.describe(layout, () => {
     test.use({
@@ -33,7 +33,7 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
                 ]
               : [
                   [330, 340],
-                  [1020, layout === "diagonal" ? 590 : 340],
+                  [1020, layout === "diagonal" || layout === "elbow" ? 590 : 340],
                 ];
         for (const [x = 0, y = 0] of coords)
           api.execute("core.node.create", {
@@ -63,7 +63,7 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
         await page.touchscreen.tap(ax, ay);
         await page.touchscreen.tap(bx, by);
       } else {
-        if (layout === "diagonal") {
+        if (layout === "elbow") {
           await page.getByRole("button", { name: "Shapes", exact: true }).click();
           await page.getByText("Elbow arrow", { exact: true }).last().click();
         } else await stage.press("c");
@@ -77,15 +77,16 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
         a: { kind: "bound", target: ids[0] },
         b: { kind: "bound", target: ids[1] },
       });
-      if (!phone && layout === "diagonal") await stage.press("Escape");
-      const e = await edge();
-      if (!e) throw Error("Missing edge");
-      // Re-select by ID after exiting the repeated line-placement tool.
-      await page.evaluate((id) => {
-        window.__blancoTest!.execute("core.select.set", { ids: [id] });
-      }, e.id);
+      if (layout === "elbow") {
+        await stage.press("Escape");
+        await page.mouse.click(ax + (bx - ax) / 4, ay);
+      }
       const bar = page.getByRole("toolbar", { name: phone ? "Object actions" : "Selection style" });
-      if (phone) await bar.getByRole("button", { name: "Line style", exact: true }).tap();
+      if (phone) {
+        const trigger = bar.getByRole("button", { name: "Line style", exact: true });
+        await expect(trigger).toBeVisible();
+        await trigger.tap();
+      } else await expect(bar.getByRole("button", { name: /^Colour:/ })).toBeVisible();
       const surface = phone ? page.getByRole("dialog", { name: "Line style" }) : bar;
       const choices = [
         ["Colour", "Accent blue"],
@@ -199,7 +200,9 @@ test("B08: mixed connector width changes atomically and palette toggles both sta
     api.execute("core.select.set", { ids: api.snapshot().edges.map((edge) => edge.id) });
   });
   const view = () => page.evaluate(() => window.__blancoTest!.snapshot().edges.map((e) => e.props));
-  await page.getByRole("button", { name: "Width: Mixed", exact: true }).press("Enter");
+  const mixedWidth = page.getByRole("button", { name: "Width: Mixed", exact: true });
+  await expect(mixedWidth).toBeVisible();
+  await mixedWidth.press("Enter");
   await page.getByRole("menuitem", { name: "Thick", exact: true }).press("Enter");
   await expect.poll(view).toMatchObject([{ strokeWidth: "thick" }, { strokeWidth: "thick" }]);
   const stage = page.locator("[data-blanco-stage]");
