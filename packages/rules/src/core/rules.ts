@@ -1,8 +1,13 @@
+import { connectorStyles, type ConnectorStyleField } from "@blanco/model";
 import type { DomainRules, FieldIssue } from "../contracts";
 
 const CONNECTOR_ROUTES = new Set<string>(["straight", "elbow"]);
-const CONNECTOR_ARROWS = new Set<string>(["none", "arrow"]);
-const CONNECTOR_KEYS = new Set<string>(["route", "startArrow", "endArrow", "autoStart", "autoEnd"]);
+const CONNECTOR_KEYS = new Set<string>([
+  "route",
+  ...Object.keys(connectorStyles),
+  "autoStart",
+  "autoEnd",
+]);
 
 /** Built-in `core` domain rules owning `core.connector` and empty-group checks. [arch p9; E-04; draft] */
 export const coreRules: DomainRules = {
@@ -68,12 +73,13 @@ export const coreRules: DomainRules = {
           });
         }
       }
-      for (const arrowKey of ["startArrow", "endArrow"] as const) {
-        const arrow = edge.props[arrowKey];
-        if (arrow !== undefined && (typeof arrow !== "string" || !CONNECTOR_ARROWS.has(arrow))) {
+      for (const field of Object.keys(connectorStyles) as ConnectorStyleField[]) {
+        const value = edge.props[field];
+        const choices: readonly string[] = connectorStyles[field];
+        if (value !== undefined && (typeof value !== "string" || !choices.includes(value))) {
           issues.push({
-            path: ["edges", edge.id, "props", arrowKey],
-            message: `${arrowKey} must be none or arrow`,
+            path: ["edges", edge.id, "props", field],
+            message: `${field} must be one of ${choices.join(", ")}`,
           });
         }
       }

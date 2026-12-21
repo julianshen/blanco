@@ -345,9 +345,20 @@
                 "additionalProperties": false,
                 "required": ["points", "width"],
                 "properties": {
-                  "points": { "type": "array", "minItems": 2, "items": { "type": "number" } },
-                  "width": { "type": "number", "exclusiveMinimum": 0 },
-                  "stroke": { "type": ["string", "null"] },
+                  "points": {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  "width": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "stroke": {
+                    "type": ["string", "null"]
+                  },
                   "highlighter": {
                     "type": "boolean",
                     "description": "Translucent highlighter stroke. Absent or false for ordinary ink."
@@ -458,7 +469,26 @@
       },
       "required": ["a", "b", "id", "order", "props", "texts", "type", "v"],
       "additionalProperties": false,
-      "description": "[arch p5, product p6]"
+      "description": "[arch p5, product p6]",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "core.connector"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/connectorProps"
+              }
+            }
+          }
+        }
+      ]
     },
     "asset": {
       "type": "object",
@@ -861,7 +891,26 @@
           },
           "required": ["op", "a", "b", "id", "order", "props", "type", "v"],
           "additionalProperties": false,
-          "description": "[arch p9] texts is initial label text, applied only when the edge is new. [draft]"
+          "description": "[arch p9] texts is initial label text, applied only when the edge is new. [draft]",
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "core.connector"
+                  }
+                },
+                "required": ["type"]
+              },
+              "then": {
+                "properties": {
+                  "props": {
+                    "$ref": "#/$defs/connectorProps"
+                  }
+                }
+              }
+            }
+          ]
         },
         {
           "type": "object",
@@ -1265,6 +1314,53 @@
         },
         "height": {
           "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "connectorProps": {
+      "type": "object",
+      "properties": {
+        "stroke": {
+          "enum": [
+            "border.strong",
+            "sticky.yellow",
+            "sticky.purple",
+            "sticky.green",
+            "sticky.orange",
+            "sticky.pink",
+            "sticky.coral",
+            "sticky.blue",
+            "sticky.teal",
+            "sticky.lime",
+            "sticky.violet",
+            "sticky.grey",
+            "surface.panel",
+            "accent.purple",
+            "accent.blue",
+            "accent.green"
+          ]
+        },
+        "strokeWidth": {
+          "enum": ["thin", "medium", "thick"]
+        },
+        "dash": {
+          "enum": ["solid", "dashed", "dotted"]
+        },
+        "startArrow": {
+          "enum": ["none", "arrow"]
+        },
+        "endArrow": {
+          "enum": ["none", "arrow"]
+        },
+        "route": {
+          "enum": ["straight", "elbow"]
+        },
+        "autoStart": {
+          "type": "boolean"
+        },
+        "autoEnd": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

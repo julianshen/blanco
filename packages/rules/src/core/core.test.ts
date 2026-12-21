@@ -362,6 +362,23 @@ describe("core rules connector pipeline (RV8-03)", () => {
       startArrow: "arrow",
       endArrow: "none",
     });
+    for (const [field, valid, invalid] of [
+      ["stroke", "accent.blue", "url(other)"],
+      ["strokeWidth", "thick", 5],
+      ["dash", "dotted", "dots"],
+    ] as const) {
+      for (const [value, ok] of [
+        [valid, true],
+        [invalid, false],
+      ] as const) {
+        const result = runTransaction(rs.value, {
+          context: ctx(created.value.applied.scene),
+          ops: [{ op: "field.set", target: "edge", id: conn.id, path: [field], value }],
+          env: { requestId: "B08" },
+        });
+        expect(result.ok, field).toBe(ok);
+      }
+    }
     const removed = runTransaction(rs.value, {
       context: ctx(changed.value.applied.scene),
       ops: [{ op: "edge.remove", id: "e1" }],

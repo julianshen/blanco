@@ -904,7 +904,7 @@ describe("one typed sample of every operation and frame validates", () => {
       a: { kind: "bound", target: "TR-41", portId: "right", fallback: { x: 10, y: 10 } },
       b: { kind: "point", x: 300, y: 120 },
       order: "h",
-      props: { routing: "elbow" },
+      props: { route: "elbow", stroke: "accent.blue", strokeWidth: "thick", dash: "dashed" },
     },
     { op: "edge.remove", id: "e1" },
     { op: "asset.attach", assetId: "asset-1" },
