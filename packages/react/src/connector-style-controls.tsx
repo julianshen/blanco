@@ -1,14 +1,37 @@
 import { useState, type ReactNode, type RefObject } from "react";
-import { connectorStyles, type SceneEdge, type ConnectorStyleField } from "@blanco/model";
+import {
+  connectorDefaults,
+  connectorStyles,
+  type SceneEdge,
+  type ConnectorStyleField,
+} from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { Button } from "./ui/button";
 import { Select } from "./ui/fields";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import type { Area } from "./floating-placement";
 import { Menu, MenuItem } from "./ui/menu";
-import { colorChoice } from "./color-picker";
+
 import { useBoardContext } from "./board-provider";
 import { applyConnectorStyle, commonConnectorValue } from "./connector-style";
+
+type Stroke = (typeof connectorStyles.stroke)[number];
+const strokeNames: Record<Stroke, string> = {
+  "border.strong": "Outline grey",
+  "text.primary": "Ink",
+  "action.primary": "Purple",
+  "status.success": "Teal",
+  "status.danger": "Red",
+  "status.warning": "Amber",
+  "presence.3": "Rust",
+  "presence.4": "Blue",
+  "presence.5": "Plum",
+  "presence.6": "Olive",
+};
+
+function strokeToken(value: string): Stroke {
+  return connectorStyles.stroke.find((token) => token === value) ?? connectorDefaults.stroke;
+}
 
 const fields = [
   ["stroke", "Colour"],
@@ -19,7 +42,7 @@ const fields = [
 ] as const;
 function name(field: ConnectorStyleField, value: string | undefined): string {
   if (value === undefined) return "Mixed";
-  if (field === "stroke") return colorChoice(value).name;
+  if (field === "stroke") return strokeNames[strokeToken(value)];
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 function Swatch({ value }: { readonly value: string }): ReactNode {
@@ -31,7 +54,7 @@ function Swatch({ value }: { readonly value: string }): ReactNode {
         width: size.space["3"],
         height: size.space["3"],
         borderRadius: size.radius.pill,
-        background: colorChoice(value).sample,
+        background: color[strokeToken(value)],
         border: `${String(size["selection.outlineMember"])}px solid ${color["border.strong"]}`,
       }}
     />

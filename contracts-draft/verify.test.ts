@@ -6,6 +6,7 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 import {
   ASSET_MEDIA_TYPES,
+  connectorStyles,
   CAPABILITIES,
   CLIENT_FRAME_TYPES,
   ENGINES,
@@ -904,7 +905,7 @@ describe("one typed sample of every operation and frame validates", () => {
       a: { kind: "bound", target: "TR-41", portId: "right", fallback: { x: 10, y: 10 } },
       b: { kind: "point", x: 300, y: 120 },
       order: "h",
-      props: { route: "elbow", stroke: "accent.blue", strokeWidth: "thick", dash: "dashed" },
+      props: { route: "elbow", stroke: "presence.4", strokeWidth: "thick", dash: "dashed" },
     },
     { op: "edge.remove", id: "e1" },
     { op: "asset.attach", assetId: "asset-1" },
@@ -1188,4 +1189,17 @@ it("X-04: stored freehand v1 strokes load with known keys only", () => {
   const validate = validator("model.schema.json#/$defs/node");
   expect(validate(node)).toBe(true);
   expect(validate({ ...node, props: { ...props, unknownBrush: true } })).toBe(false);
+});
+
+it("B08: interchange and transaction validation share the connector stroke palette", () => {
+  expect(
+    at(
+      readJson("schemas/model.schema.json"),
+      "$defs",
+      "connectorProps",
+      "properties",
+      "stroke",
+      "enum",
+    ),
+  ).toEqual(connectorStyles.stroke);
 });

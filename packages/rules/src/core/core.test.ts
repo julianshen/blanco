@@ -363,7 +363,10 @@ describe("core rules connector pipeline (RV8-03)", () => {
       endArrow: "none",
     });
     for (const [field, valid, invalid] of [
-      ["stroke", "accent.blue", "url(other)"],
+      ["stroke", "presence.4", "url(other)"],
+      ["stroke", "status.success", "surface.panel"],
+      ["stroke", "action.primary", "accent.blue"],
+      ["stroke", "text.primary", "sticky.purple"],
       ["strokeWidth", "thick", 5],
       ["dash", "dotted", "dots"],
     ] as const) {

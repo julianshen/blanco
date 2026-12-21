@@ -1,4 +1,4 @@
-import { connectorStyles, type ConnectorStyleField } from "@blanco/model";
+import { connectorStyles } from "@blanco/model";
 import type { DomainRules, FieldIssue } from "../contracts";
 
 const CONNECTOR_ROUTES = new Set<string>(["straight", "elbow"]);
@@ -73,9 +73,9 @@ export const coreRules: DomainRules = {
           });
         }
       }
-      for (const field of Object.keys(connectorStyles) as ConnectorStyleField[]) {
+      for (const [field, allowed] of Object.entries(connectorStyles)) {
         const value = edge.props[field];
-        const choices: readonly string[] = connectorStyles[field];
+        const choices: readonly string[] = allowed;
         if (value !== undefined && (typeof value !== "string" || !choices.includes(value))) {
           issues.push({
             path: ["edges", edge.id, "props", field],

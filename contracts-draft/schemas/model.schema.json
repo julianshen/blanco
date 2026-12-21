@@ -1324,21 +1324,15 @@
         "stroke": {
           "enum": [
             "border.strong",
-            "sticky.yellow",
-            "sticky.purple",
-            "sticky.green",
-            "sticky.orange",
-            "sticky.pink",
-            "sticky.coral",
-            "sticky.blue",
-            "sticky.teal",
-            "sticky.lime",
-            "sticky.violet",
-            "sticky.grey",
-            "surface.panel",
-            "accent.purple",
-            "accent.blue",
-            "accent.green"
+            "text.primary",
+            "action.primary",
+            "status.success",
+            "status.danger",
+            "status.warning",
+            "presence.3",
+            "presence.4",
+            "presence.5",
+            "presence.6"
           ]
         },
         "strokeWidth": {

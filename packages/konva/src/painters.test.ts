@@ -287,7 +287,7 @@ it.each([
       a: { kind: "point", x: 0, y: 0 },
       b: { kind: "point", x: 80, y: 0 },
       props: {
-        stroke: "accent.blue",
+        stroke: "presence.4",
         strokeWidth: width,
         dash,
         startArrow: "arrow",
@@ -302,7 +302,7 @@ it.each([
   expect(paints).toHaveLength(3);
   for (const part of paints)
     expect(part.attrs).toMatchObject({
-      stroke: color["accent.blue"],
+      stroke: color["presence.4"],
       strokeWidth: size[`pen.width.${width}`],
     });
   expect(paints[0]?.attrs["dash"]).toEqual(pattern);

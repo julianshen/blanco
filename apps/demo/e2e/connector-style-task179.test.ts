@@ -115,7 +115,7 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
         expect(await doneHits(done)).toEqual(Array<string>(5).fill("Done"));
       }
       const choices = [
-        ["Colour", "Accent blue"],
+        ["Colour", "Blue"],
         ["Width", "Thick"],
         ["Dash", "Dashed"],
         ["Start arrow", "Arrow"],
@@ -216,7 +216,7 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
       }
       await expect.poll(edge).toMatchObject({
         props: {
-          stroke: "accent.blue",
+          stroke: "presence.4",
           strokeWidth: "thick",
           dash: "dashed",
           startArrow: "arrow",
@@ -238,7 +238,7 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
         if (format === "PNG") await file.saveAs(info.outputPath("styled-arrow.png"));
         else {
           const svg = await readFile(await file.path(), "utf8");
-          expect(svg).toContain('stroke="' + color["accent.blue"] + '"');
+          expect(svg).toContain('stroke="' + color["presence.4"] + '"');
           expect(svg).toContain(
             'stroke-width="' + String(size["pen.width.thick"]) + '" stroke-dasharray="12 8"',
           );

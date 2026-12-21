@@ -480,7 +480,7 @@ describe("exportSvg (TASK-14)", () => {
           {
             ...makeEdge("styled", "arrow", "arrow"),
             props: {
-              stroke: "accent.blue",
+              stroke: "presence.4",
               strokeWidth: "thick",
               dash: "dotted",
               startArrow: "arrow",
