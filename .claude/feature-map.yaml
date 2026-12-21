@@ -212,7 +212,7 @@ features:
     name: Group and Ungroup
     aliases: ["group selection", "Ctrl+G", "Cmd+G"]
     route: /
-    expect: E-02 B06. Group siblings, enter one level at a time, and undo grouping with selection restored.
+    expect: E-02 B06. Group siblings, enter one level at a time, leave on outside click or Escape, and undo grouping with selection restored.
 
   - id: canvas.spatial-keys
     name: Directional keyboard selection
