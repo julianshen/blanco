@@ -16,6 +16,9 @@ function makeNode(
     props: {},
     texts: {},
     locked,
+    v: 1,
+    order: 0,
+    assetIds: [],
   };
 }
 
