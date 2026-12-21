@@ -16,7 +16,6 @@ function makeNode(
     props: {},
     texts: {},
     locked,
-    pluginVersion: 1,
   };
 }
 
