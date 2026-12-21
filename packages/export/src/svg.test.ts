@@ -473,6 +473,34 @@ describe("exportSvg (TASK-14)", () => {
       b: { kind: "point", x: 50, y: 0 },
     });
 
+    const styled = exportSvg({
+      scene: makeScene(
+        [],
+        [
+          {
+            ...makeEdge("styled", "arrow", "arrow"),
+            props: {
+              stroke: "presence.4",
+              strokeWidth: "thick",
+              dash: "dotted",
+              startArrow: "arrow",
+              endArrow: "arrow",
+            },
+          },
+        ],
+      ),
+      shape: lookup,
+      scope: { kind: "board" },
+      fallback: "placeholder",
+    });
+    expect(styled.ok).toBe(true);
+    if (styled.ok) {
+      expect(styled.value.svg).toContain('stroke-dasharray="4 8"');
+      expect(styled.value.svg.match(/stroke-width="4"/gu)).toHaveLength(2);
+      expect(styled.value.svg).toContain('markerWidth="24"');
+      expect(styled.value.svg).toContain('marker-start="url(#blanco-arrow-');
+      expect(styled.value.svg).toContain('marker-end="url(#blanco-arrow-');
+    }
     const startOnly = exportSvg({
       scene: makeScene([], [makeEdge("e-s", "arrow", "none")]),
       shape: lookup,

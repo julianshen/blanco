@@ -52,7 +52,7 @@ features:
     name: Connectors
     aliases: ["arrows", "edges", "lines", "tap to connect"]
     route: /
-    expect: Endpoints bind to objects, ports or world points and survive moves. (E-04)
+    expect: Endpoints bind to objects, ports or world points and survive moves. Select a connector to change its colour, width, dash and arrowheads. Phone selection offers Line style. (E-04, B08)
 
   - id: board.sections
     name: Sections and object list

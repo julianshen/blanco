@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { connectorStyles } from "@blanco/model";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -24,6 +25,12 @@ function value(name) {
 }
 
 describe("design tokens", () => {
+  it.each(connectorStyles.stroke)("B08: %s has 3:1 line contrast on canvas and panel", (stroke) => {
+    for (const background of ["surface.canvas", "surface.panel"]) {
+      expect.soft(ratio(value(stroke), value(background)), background).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("every colour is a six-digit hex with a declared source", () => {
     for (const [name, token] of Object.entries(tokens.color)) {
       expect(token.value, name).toMatch(/^#[0-9a-f]{6}$/);

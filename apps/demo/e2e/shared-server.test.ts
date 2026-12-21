@@ -2025,3 +2025,47 @@ test("B09: dragging a sticky on a viewer phone never starts an object move", asy
     await page.close();
   }
 });
+
+test("B08: a viewer can select a connector without getting line style commands", async ({
+  page,
+  service,
+}) => {
+  const room = await membersFixture(service);
+  const { token } = await identity(service.server, "ian");
+  const frames = await rawSubmit(service.server, token, room, "seed-viewer-connector", [
+    {
+      op: "edge.put",
+      id: "viewer-edge",
+      type: "core.connector",
+      v: 1,
+      a: { kind: "point", x: 0, y: 0 },
+      b: { kind: "point", x: 100, y: 0 },
+      order: "h",
+      props: {},
+      texts: {},
+    },
+  ]);
+  expect(frames).toContainEqual(expect.objectContaining({ t: "ack", outcome: "applied" }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await join(page, service, room, "viewer");
+  const toggle = page.getByRole("button", { name: "Show canvas", exact: true });
+  if (await toggle.isVisible()) await toggle.click();
+  const stage = page.getByRole("region", { name: "Whiteboard" });
+  await stage.press("Control+a");
+  const bar = page.getByRole("toolbar", { name: "Selection style" });
+  await expect(bar.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
+  await expect.soft(bar.getByRole("button", { name: /^Colour:/ })).toHaveCount(0);
+  await expect.soft(bar.getByRole("button", { name: /^Width:/ })).toHaveCount(0);
+  await stage.press("Control+k");
+  const palette = page.getByRole("combobox", { name: "Command palette" });
+  await palette.fill("Toggle start arrow");
+  await expect
+    .soft(page.locator('[role="option"][data-command-id="connector.startArrow"]'))
+    .toHaveCount(0);
+  await palette.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stage.press("Control+a");
+  const phoneBar = page.getByRole("toolbar", { name: "Object actions" });
+  await expect(phoneBar).toBeVisible();
+  await expect(phoneBar.getByRole("button", { name: "Line style", exact: true })).toHaveCount(0);
+});
