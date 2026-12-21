@@ -63,7 +63,7 @@ for (const width of breakpoint.phone.verifyAt) {
     const sheet = await bounds(dialog);
     const visibleDock = page.locator(".blanco-phone-dock");
     for (const name of ["Undo", "Redo"]) {
-      const entry = visibleDock.locator("button").filter({ hasText: new RegExp("^" + name + "$") });
+      const entry = visibleDock.locator(`button[aria-label="${name}"]`);
       await expect(entry).toBeVisible();
       expect((await bounds(entry)).y).toBeGreaterThanOrEqual(sheet.y + sheet.height);
     }

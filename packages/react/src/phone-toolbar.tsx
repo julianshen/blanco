@@ -1292,6 +1292,7 @@ function PhoneTools({
             {historyActions.map(({ id, action, label, icon }) => (
               <PhoneActionButton
                 key={id}
+                aria-label={label}
                 reason={reasonFor(history?.[action])}
                 onClick={() => {
                   run(id, {});
