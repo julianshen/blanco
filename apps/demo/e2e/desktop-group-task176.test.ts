@@ -253,25 +253,25 @@ test("TASK-178: clicking empty canvas leaves an entered group so a sibling click
 
   const memberPt = await at(page, ids[0]!);
   await page.mouse.dblclick(memberPt.x, memberPt.y);
-  await expect
-    .poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath))
-    .toEqual([outer]);
   await expect.poll(() => selection(page)).toEqual([ids[0]!]);
 
   // Click empty canvas to exit the entered group.
   await page.mouse.click(120, 120);
-  await expect.poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath)).toEqual([]);
   await expect.poll(() => selection(page)).toEqual([]);
 
   // Click a sibling outside the group and confirm it is selected.
   const outsidePt = await at(page, ids[2]!);
   await page.mouse.click(outsidePt.x, outsidePt.y);
   await expect.poll(() => selection(page)).toEqual([ids[2]!]);
+
+  // Clicking the member again selects the closed outer group (proving root groupPath).
+  await page.mouse.click(memberPt.x, memberPt.y);
+  await expect.poll(() => selection(page)).toEqual([outer]);
 });
 
 test("TASK-178: one Escape leaves a group inside a section", async ({ page }) => {
   const ids = await seed(page);
-  const [sec, grp] = await page.evaluate((ids) => {
+  const [, grp] = await page.evaluate((ids) => {
     const t = window.__blancoTest!;
     t.execute("core.node.create", {
       type: "core.section",
@@ -289,10 +289,10 @@ test("TASK-178: one Escape leaves a group inside a section", async ({ page }) =>
 
   const memberPt = await at(page, ids[0]!);
   await page.mouse.dblclick(memberPt.x, memberPt.y);
-  await expect
-    .poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath))
-    .toEqual([sec, grp]);
+  await expect.poll(() => selection(page)).toEqual([ids[0]!]);
 
+  // One Escape leaves both the group and its enclosing section.
   await stage(page).press("Escape");
-  await expect.poll(() => page.evaluate(() => window.__blancoTest!.view().groupPath)).toEqual([]);
+  await page.mouse.click(memberPt.x, memberPt.y);
+  await expect.poll(() => selection(page)).toEqual([grp]);
 });

@@ -194,7 +194,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
         const names = await memberDock
           .getByRole("button")
           .evaluateAll((els) =>
-            els.map((el) => el.getAttribute("aria-label") || el.textContent?.trim() || ""),
+            els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
           );
         expect(names).toEqual(["Select", "Sticky", "Comment", "More", "Undo", "Redo"]);
       }
@@ -202,7 +202,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
       await assertDockFits(memberDock);
     }
 
-    const verifyPhoneWidth = breakpoint.phone.verifyAt[1]!;
+    const verifyPhoneWidth = breakpoint.phone.verifyAt[1];
     await page.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
     await member.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
     const comment = tools(member).getByRole("button", { name: "Comment", exact: true });

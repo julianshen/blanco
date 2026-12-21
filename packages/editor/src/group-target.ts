@@ -58,7 +58,9 @@ export function exitPath(
     node = nodes.find((n) => n.id === parentId);
   }
   let end = 0;
-  while (end < entered.length && ancestors.has(entered[end]!)) {
+  while (end < entered.length) {
+    const entry = entered[end];
+    if (entry === undefined || !ancestors.has(entry)) break;
     end++;
   }
   return end === entered.length ? entered : trimTrailingSections(nodes, entered.slice(0, end));
