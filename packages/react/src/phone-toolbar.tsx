@@ -968,7 +968,7 @@ function PhoneTools({
   const writable = writeReason === undefined;
   const root = useRef<HTMLDivElement>(null);
   const penStylePanelId = useId();
-  const latestHistory = useRef(0);
+  const latestRun = useRef(0);
   const area = useVisualArea();
   const keyboard = phoneKeyboardVisible(area);
   const style = {
@@ -984,7 +984,7 @@ function PhoneTools({
   const run = (id: string, input: JsonValue, message?: string): boolean => {
     const action =
       id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
-    const invocation = action === undefined ? undefined : ++latestHistory.current;
+    const invocation = ++latestRun.current;
     if (action !== undefined) phone.update({ message: "" });
     const result =
       id === "core.view.fit"
@@ -998,7 +998,7 @@ function PhoneTools({
       message = `Duplicated ${objectCount(result.value.affected.length)}`;
     if (message) void notifyAfterCommand(editor, notify, result.value, message);
     void result.value.receipt?.settled.then((settled) => {
-      if (invocation !== undefined && invocation !== latestHistory.current) return;
+      if (invocation !== latestRun.current) return;
       if (!settled.ok) phone.report(settled.problem);
       else if (action !== undefined)
         phone.update({ message: historyFeedback(action, settled.value) });
@@ -1311,13 +1311,14 @@ function PhoneTools({
             {historyActions.map(({ id, action, label, icon }) => (
               <PhoneActionButton
                 key={id}
+                className="blanco-phone-history"
                 aria-label={label}
                 reason={reasonFor(history?.[action])}
                 onClick={() => {
                   run(id, {});
                 }}
               >
-                <Icon icon={icon} /> {label}
+                <Icon icon={icon} /> <span className="blanco-phone-dock-label">{label}</span>
               </PhoneActionButton>
             ))}
           </div>

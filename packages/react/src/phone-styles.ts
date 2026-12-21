@@ -91,6 +91,15 @@ export const phoneCss = `
   padding-block: 0;
   padding-inline: 2px;
 }
+@media (max-width: 359px) {
+  .blanco-phone .blanco-phone-dock {
+    padding-inline: ${String(size.space["1"])}px;
+    gap: ${String(size.space["1"] / 2)}px;
+  }
+  .blanco-phone .blanco-phone-dock .blanco-phone-dock-label {
+    display: none;
+  }
+}
 .blanco-phone-fit, .blanco-phone-selection, .blanco-phone-tool-hint {
   position: absolute;
   inset-block-end: var(--phone-bar-height);
