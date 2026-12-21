@@ -341,7 +341,7 @@ export function SelectionBar(): ReactNode {
           obstacles.push(screen(item));
       }
     }
-    return { anchor, obstacles, selected: records.map((record) => screen(record.worldBounds)) };
+    return { anchor, obstacles, selected: occupiedBounds.map(screen) };
   }, [index, view.selection, zoom, offsetX, offsetY]);
   const bounds = geometry.anchor;
   const centre = { x: bounds ? bounds.x + bounds.width / 2 : 0 };
@@ -943,7 +943,9 @@ export function SelectionBar(): ReactNode {
           </section>
         </Dialog>
       )}
-      {onlyConnectors && writable && <ConnectorStyleControls edges={connectors} />}
+      {onlyConnectors && writable && (
+        <ConnectorStyleControls edges={connectors} selectionBounds={geometry.selected} />
+      )}
       {inspector && (
         <Button variant="ghost" aria-label="Details" onClick={inspector.show}>
           <Icon icon={PanelRightOpen} />
@@ -956,7 +958,10 @@ export function SelectionBar(): ReactNode {
           disabled={!writable || !remove.available}
           title={remove.available ? "Delete connector" : remove.reason}
           onClick={() => {
-            announce("Deleted connector", editor.execute("core.node.delete", { ids }, "menu"));
+            announce(
+              ids.length === 1 ? "Deleted connector" : `Deleted ${String(ids.length)} connectors`,
+              editor.execute("core.node.delete", { ids }, "menu"),
+            );
           }}
         >
           <Icon icon={Trash2} />

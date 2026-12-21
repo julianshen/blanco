@@ -4,6 +4,7 @@ import { color, size } from "@blanco/theme";
 import { Button } from "./ui/button";
 import { Select } from "./ui/fields";
 import { Dialog, DialogTitle } from "./ui/dialog";
+import type { Area } from "./floating-placement";
 import { Menu, MenuItem } from "./ui/menu";
 import { colorChoice } from "./color-picker";
 import { useBoardContext } from "./board-provider";
@@ -39,8 +40,10 @@ function Swatch({ value }: { readonly value: string }): ReactNode {
 export function ConnectorStyleControls({
   edges,
   phoneRoot,
+  selectionBounds = [],
 }: {
   readonly edges: readonly SceneEdge[];
+  readonly selectionBounds?: readonly Area[];
   readonly phoneRoot?: RefObject<HTMLElement | null>;
 }): ReactNode {
   const { editor, onProblem } = useBoardContext();
@@ -109,6 +112,8 @@ export function ConnectorStyleControls({
       <Menu
         key={field}
         label={label}
+        placement="header"
+        selectionBounds={selectionBounds}
         onCloseAutoFocus={(event) => {
           const doc = event.target instanceof HTMLElement ? event.target.ownerDocument : undefined;
           if (doc?.activeElement && doc.activeElement !== doc.body) event.preventDefault();

@@ -1,7 +1,27 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+import { PNG } from "pngjs";
 import { color, size } from "@blanco/theme";
 import { projectNode } from "./camera-projection.config";
+
+async function expectTouchTarget(control: Locator): Promise<void> {
+  const rect = await control.boundingBox();
+  expect(rect?.width).toBeGreaterThanOrEqual(size["target.min"]);
+  expect(rect?.height).toBeGreaterThanOrEqual(size["target.min"]);
+}
+
+function doneHits(done: Locator): Promise<string[]> {
+  return done.evaluate((button) => {
+    const r = button.getBoundingClientRect();
+    return [0.05, 0.25, 0.5, 0.75, 0.95].map(
+      (x) =>
+        document
+          .elementFromPoint(r.left + r.width * x, r.top + r.height / 2)
+          ?.closest("button")
+          ?.textContent?.trim() ?? "no button",
+    );
+  });
+}
 
 for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as const) {
   const phone = layout === "phone";
@@ -85,9 +105,15 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
       if (phone) {
         const trigger = bar.getByRole("button", { name: "Line style", exact: true });
         await expect(trigger).toBeVisible();
+        await expectTouchTarget(trigger);
         await trigger.tap();
       } else await expect(bar.getByRole("button", { name: /^Colour:/ })).toBeVisible();
       const surface = phone ? page.getByRole("dialog", { name: "Line style" }) : bar;
+      const done = surface.getByRole("button", { name: "Done", exact: true });
+      if (phone) {
+        await expectTouchTarget(done);
+        expect(await doneHits(done)).toEqual(Array<string>(5).fill("Done"));
+      }
       const choices = [
         ["Colour", "Accent blue"],
         ["Width", "Thick"],
@@ -99,22 +125,69 @@ for (const layout of ["horizontal", "vertical", "diagonal", "elbow", "phone"] as
       for (const [label, value] of choices) {
         if (phone) {
           const choice = surface.getByLabel(label, { exact: true });
-          const rect = await choice.boundingBox();
-          expect(rect?.width).toBeGreaterThanOrEqual(size["target.min"]);
-          expect(rect?.height).toBeGreaterThanOrEqual(size["target.min"]);
+          await expectTouchTarget(choice);
           await choice.selectOption({ label: value });
         } else {
           await surface.getByRole("button", { name: new RegExp("^" + label + ":") }).press("Enter");
           const option = page.getByRole("menuitem", { name: value, exact: true });
           await expect(option).toBeVisible();
-          if (label === "Start arrow")
+          if (label === "Start arrow") {
+            const trigger = surface.getByRole("button", { name: /^Start arrow:/ });
+            const menu = page.getByRole("menu", { name: label, exact: true });
+            await expect
+              .poll(
+                async () => {
+                  const box = await menu.boundingBox(),
+                    anchor = await trigger.boundingBox();
+                  if (!box || !anchor) return false;
+                  const center = anchor.x + anchor.width / 2;
+                  const verticalGap = Math.max(
+                    anchor.y - box.y - box.height,
+                    box.y - anchor.y - anchor.height,
+                  );
+                  return (
+                    box.x <= center && center <= box.x + box.width && verticalGap <= size.space["4"]
+                  );
+                },
+                { message: "menu opens next to its own trigger" },
+              )
+              .toBe(true);
+            const box = await menu.boundingBox();
+            if (!box) throw Error("Missing connector menu");
+            // The endpoint stickies enclose the stroke and both arrowheads in this fixture.
+            const left = Math.min(a.x, b.x),
+              top = Math.min(a.y, b.y);
+            const right = Math.max(a.x + a.width, b.x + b.width),
+              bottom = Math.max(a.y + a.height, b.y + b.height);
+            expect(
+              box.y + box.height <= top ||
+                box.y >= bottom ||
+                box.x + box.width <= left ||
+                box.x >= right,
+            ).toBe(true);
             await page.screenshot({ path: info.outputPath(layout + "-bar-open.png") });
+          }
           await option.click();
         }
       }
       if (phone) {
+        // The native tap highlight fades independently of DOM animation and hit testing.
+        await expect
+          .poll(async () => {
+            const image = PNG.sync.read(await done.screenshot());
+            const sample = (fraction: number) => {
+              const offset =
+                4 *
+                (Math.floor(image.height / 2) * image.width + Math.floor(image.width * fraction));
+              return image.data.readUInt32BE(offset);
+            };
+            return sample(0.2) === sample(0.8);
+          })
+          .toBe(true);
         await page.screenshot({ path: info.outputPath("phone-sheet.png") });
-        await surface.getByRole("button", { name: "Done" }).tap();
+        await expect.poll(() => doneHits(done)).toEqual(Array<string>(5).fill("Done"));
+        await done.tap({ position: { x: size.space["4"], y: size.space["4"] } });
+        await expect(surface).toBeHidden();
       } else {
         const box = await bar.boundingBox();
         if (!box) throw Error("Missing bar");
@@ -212,4 +285,7 @@ test("B08: mixed connector width changes atomically and palette toggles both sta
   await page.getByRole("combobox", { name: "Command palette" }).fill("Toggle start arrow");
   await page.getByRole("combobox", { name: "Command palette" }).press("Enter");
   await expect.poll(view).toMatchObject([{ startArrow: "arrow" }, { startArrow: "arrow" }]);
+  const bar = page.getByLabel("Selection style", { exact: true });
+  await bar.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("Deleted 2 connectors", { exact: true })).toBeVisible();
 });
