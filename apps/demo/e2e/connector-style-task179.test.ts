@@ -18,7 +18,7 @@ function doneHits(done: Locator): Promise<string[]> {
         document
           .elementFromPoint(r.left + r.width * x, r.top + r.height / 2)
           ?.closest("button")
-          ?.textContent?.trim() ?? "no button",
+          ?.textContent.trim() ?? "no button",
     );
   });
 }
