@@ -605,14 +605,14 @@ it("C-04: a late Duplicate success cannot replace a newer phone confirmation", a
   };
   act(select);
   const bar = within(screen.getByRole("toolbar", { name: "Selection tools" }));
-  await waitFor(() =>
-    expect(bar.getByRole("button", { name: "Duplicate" }).hasAttribute("disabled")).toBe(false),
-  );
+  await waitFor(() => {
+    expect(bar.getByRole("button", { name: "Duplicate" }).hasAttribute("disabled")).toBe(false);
+  });
   fireEvent.click(bar.getByRole("button", { name: "Duplicate" }));
   act(select);
-  await waitFor(() =>
-    expect(bar.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(false),
-  );
+  await waitFor(() => {
+    expect(bar.getByRole("button", { name: "Delete" }).hasAttribute("disabled")).toBe(false);
+  });
   fireEvent.click(bar.getByRole("button", { name: "Delete" }));
   expect(releases).toHaveLength(2);
   await act(async () => {
