@@ -75,7 +75,7 @@
 }
 .gallery :is(a, button, input, select):focus-visible,
 .gallery-import:focus-within {
-  outline: 2px solid var(--gallery-focus);
+  outline: var(--gallery-focus-width) solid var(--gallery-focus);
   outline-offset: 2px;
 }
 .gallery :is(.gallery-primary, .gallery-danger) {

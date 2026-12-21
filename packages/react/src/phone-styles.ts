@@ -81,6 +81,9 @@ export const phoneCss = `
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 }
+.blanco-phone .blanco-phone-dock:has(.blanco-phone-comment) {
+  grid-auto-columns: minmax(max-content, 1fr);
+}
 .blanco-phone .blanco-phone-dock > button {
   position: relative;
   block-size: ${String(size["dock.heightTouch"])}px;

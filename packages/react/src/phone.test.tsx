@@ -40,67 +40,102 @@ it("hard rule 7: phone Enter placement leaves text focus exclusively to the shee
   expect(execute.mock.calls.map(([id]) => id)).not.toContain("blanco.react.editText");
 });
 
-it("C-04: phone Undo and Redo announce skipped fields from More", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: true,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  }));
-  const { session: base } = createFakeSession({ scene: makeScene([makeNode("candidate")]) });
-  let outcome: Settlement["outcome"] = "noop";
-  const session: typeof base = {
-    ...base,
-    history: {
-      undoTarget: () => "vote",
-      redoTarget: () => "undo",
-      subscribe: () => () => undefined,
-    },
-    submit(ops) {
-      const submitted = base.submit(ops);
-      if (!submitted.ok) return submitted;
-      return {
-        ok: true,
-        value: {
-          ...submitted.value,
-          settled: Promise.resolve({
-            ok: true,
-            value: {
-              seq: 2,
-              epoch: 1,
-              outcome,
-              skipped:
-                outcome === "applied"
-                  ? []
-                  : [{ id: "candidate", field: "Vote", reason: "Voting round is closed" }],
-            },
-          }),
-        },
-      };
-    },
-  };
-  render(
-    <BoardProvider session={session} plugins={[]}>
-      <Board.Toolbar />
-    </BoardProvider>,
-  );
-  const fromMore = (action: "Undo" | "Redo") => {
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.click(screen.getByRole("button", { name: action }));
-  };
-  fromMore("Undo");
-  expect((await screen.findByRole("status", { name: "Phone board feedback" })).textContent).toBe(
-    "Nothing was undone. Vote · Voting round is closed",
-  );
-  outcome = "partial";
-  fromMore("Redo");
-  await screen.findByText("Part of the change was redone. Vote · Voting round is closed");
-  outcome = "applied";
-  fromMore("Undo");
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(screen.queryByRole("status", { name: "Phone board feedback" })).toBeNull();
-});
+it.each(["dock", "More"] as const)(
+  "C-04: phone Undo and Redo announce skipped fields from %s",
+  async (surface) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { session: base } = createFakeSession({ scene: makeScene([makeNode("candidate")]) });
+    let outcome: Settlement["outcome"] = "noop";
+    let failure: "immediate" | "settled" | undefined;
+    const rejected = {
+      ok: false,
+      problem: {
+        code: "RULE_VIOLATION",
+        message: "History change rejected",
+        requestId: "test",
+        retryable: false,
+      },
+    } as const;
+    const session: typeof base = {
+      ...base,
+      history: {
+        undoTarget: () => "vote",
+        redoTarget: () => "undo",
+        subscribe: () => () => undefined,
+      },
+      submit(ops) {
+        if (failure === "immediate") return rejected;
+        const submitted = base.submit(ops);
+        if (!submitted.ok) return submitted;
+        return {
+          ok: true,
+          value: {
+            ...submitted.value,
+            settled: Promise.resolve(
+              failure === "settled"
+                ? rejected
+                : {
+                    ok: true,
+                    value: {
+                      seq: 2,
+                      epoch: 1,
+                      outcome,
+                      skipped:
+                        outcome === "applied"
+                          ? []
+                          : [{ id: "candidate", field: "Vote", reason: "Voting round is closed" }],
+                    },
+                  },
+            ),
+          },
+        };
+      },
+    };
+    render(
+      <BoardProvider session={session} plugins={[]}>
+        <Board.Toolbar />
+      </BoardProvider>,
+    );
+    const invokeHistory = (action: "Undo" | "Redo") => {
+      if (surface === "More") fireEvent.click(screen.getByRole("button", { name: "More" }));
+      const controls =
+        surface === "More"
+          ? screen.getByRole("dialog")
+          : screen.getByRole("toolbar", { name: "Phone tools" });
+      fireEvent.click(within(controls).getByRole("button", { name: action }));
+    };
+    invokeHistory("Undo");
+    expect((await screen.findByRole("status", { name: "Phone board feedback" })).textContent).toBe(
+      "Nothing was undone. Vote · Voting round is closed",
+    );
+    outcome = "partial";
+    invokeHistory("Redo");
+    await screen.findByText("Part of the change was redone. Vote · Voting round is closed");
+    outcome = "applied";
+    invokeHistory("Undo");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("status", { name: "Phone board feedback" })).toBeNull();
+    for (const timing of ["settled", "immediate"] as const) {
+      failure = timing;
+      invokeHistory("Undo");
+      await screen.findByText("History change rejected");
+      if (timing === "settled") {
+        failure = undefined;
+        invokeHistory("Redo");
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(screen.queryByText("History change rejected")).toBeNull();
+      }
+    }
+  },
+);
 
 it("product p8: phone toggle, object sheet, one-level swipe and Back", () => {
   vi.stubGlobal("matchMedia", () => ({
