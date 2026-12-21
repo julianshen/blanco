@@ -294,7 +294,23 @@ test("X-09: Enter edits a keyboard-focused linked sticky without opening a new p
   await editor.fill("Still editing");
   await editor.press("Escape");
   expect(context.pages()).toEqual(pages);
+  await page.clock.resume();
 });
+
+for (const key of ["Enter", "Escape"] as const) {
+  test(`X-09: closing Link dialog with ${key} restores stage focus`, async ({ page }) => {
+    await blank(page);
+    const id = await placeSticky(page);
+    await editLink(page);
+    const url = page.getByRole("textbox", { name: "URL", exact: true });
+    const href = new URL(`/focus-${key.toLowerCase()}`, page.url()).href;
+    await url.fill(href);
+    await url.press(key);
+    await expect.poll(() => getLink(page, id)).toEqual({ kind: "url", href });
+    await expect(page.getByRole("dialog", { name: "Link…" })).toHaveCount(0);
+    await expect(stage(page)).toBeFocused();
+  });
+}
 test("X-09: clicking a small linked rectangle selects it without opening its URL", async ({
   page,
   context,

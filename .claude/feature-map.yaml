@@ -116,12 +116,13 @@ features:
 
   - id: collab.undo
     name: Shared undo and redo
-    aliases: ["personal undo", "undo after reload", "undo in another tab"]
+    aliases: ["personal undo", "undo after reload", "undo in another tab", "phone undo"]
     route: /
     expect: >-
       Undo and Redo follow the server's per-person history across reloads and tabs. Another
-      person's newer change is kept and the skip is explained. A restore clears history. (arch p15,
-      TR-46 T4, R-25)
+      person's newer change is kept and the skip is explained. A restore clears history. On phone
+      (390 × 844) Undo and Redo stay visible in the header and remain available in More. (arch p15,
+      TR-46 T4, R-25, R6-B)
 
   - id: plugin.org
     name: Organization chart

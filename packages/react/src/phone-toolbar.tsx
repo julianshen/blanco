@@ -393,7 +393,7 @@ function PhoneMenuSheet({
       const history = (
         <div className="blanco-phone-tool-grid" role="group" aria-label="History">
           {(["Undo", "Redo"] as const).map((label) => {
-            const id = `core.history.${label.toLowerCase()}`;
+            const id = label === "Undo" ? "core.history.undo" : "core.history.redo";
             const status = label === "Undo" ? moreAvailability?.undo : moreAvailability?.redo;
             return (
               <PhoneToolButton
