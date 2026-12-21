@@ -35,3 +35,29 @@ PARTIAL (code + tests written, `npm run check` passed; browser suites not run in
 ## Notes / risk
 
 - I could not execute the new/updated Playwright tests locally because Chromium cannot launch in this shell. The tests are written to follow existing patterns and theme tokens; coordinator should run browser suites on a Mac/browser-capable shell.
+
+## Fix round (Codex)
+
+The original handoff above describes the reviewed header implementation at `121e384`. The fix round moved Undo and Redo to the end of the phone dock. Select, Sticky, the optional Comment action, and More retain their order. Undo and Redo each have a visible label, the matching accessible name, and a disabled reason when unavailable. The phone header uses the same implementation and styles as `91046c4`.
+
+The dock and the More sheet’s History group use the same command handler. Both report immediate problems and the eventual skipped, partial or rejected outcome. The regular dock and More subscribe to history availability while mounted. The desktop header and the replacement Pen dock need no history subscription.
+
+The phone journey uses touch input at both verification widths, checks the restored object IDs, and measures the dock targets directly while More owns the accessibility tree. The Link tests check the saved URL after Enter and the original URL after Escape. The X-09 editor journey resumes the browser clock before editing. The shared-form tests compare computed colours with theme colours in RGB, move the pointer away before sampling, and check focus width against the theme token used by the gallery.
+
+At 360 px a signed-in board has six dock entries. Equal-width columns gave Comment a 51 px cell with 57 px of content. The shared dock now reserves the intrinsic width of each label before distributing the remaining space. The N19 browser test checks all six target widths, every label's scroll width, and the last button's right edge against the 360 px viewport. Its existing checks still cover the local board and the viewer role.
+
+### Evidence
+
+Logs and screenshots are in `/tmp/blanco-task177-fix-evidence/`. The first line of each test log identifies the product revision. The base uses `91046c4` with the fix-round tests copied over. Both phone history journeys failed on base because the dock had no Undo button. The other six browser cases passed on base: they verify existing Link and form behaviour. The mutations below establish which regressions those assertions catch.
+
+| Mutation                                                   | Observed failure                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Enable Undo or Redo regardless of availability, separately | The touch journey found the corresponding button enabled on an empty board.                        |
+| Bypass the shared handler in the dock                      | The dock feedback test missed the skipped-field message. The More sheet control case still passed. |
+| Remove Link's stage-focus restoration                      | Both the Enter and Escape cases found the stage inactive.                                          |
+| Reduce shared-form control or link height                  | The phone test measured 32 px or 24 px respectively against a 44 px minimum.                       |
+| Remove the enabled primary hover colour                    | The enabled button retained its original RGB value.                                                |
+
+The gate ran on `16c84a59b1c8269c099647e34a16b6846d412672`. `npm run check` passed, including 1,798 tests across 199 files. The default, shared and offline browser suites passed 646, 37 and 11 tests respectively, with zero retries. All eight focused cases passed. The SHA-stamped logs are `check-final.log`, `default-final.log`, `shared.log`, `offline.log`, and `focused-final.log`.
+
+Paired screenshots and geometry measurements are under `captures/before/` and `captures/after/` for the empty board, selected sticky and open More sheet. At 390 × 844 the blank title used 109 px on both revisions. The 533 px long title had 208 px available on both. Each dock button measured 68 × 52 px. The selection bar and More sheet each ended 8 px above the dock in their respective captures. The three 1440 × 900 screenshot pairs were byte-identical.
