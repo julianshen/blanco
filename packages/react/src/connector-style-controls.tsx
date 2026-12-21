@@ -2,6 +2,7 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { connectorStyles, type SceneEdge, type ConnectorStyleField } from "@blanco/model";
 import { color, size } from "@blanco/theme";
 import { Button } from "./ui/button";
+import { Select } from "./ui/fields";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { Menu, MenuItem } from "./ui/menu";
 import { colorChoice } from "./color-picker";
@@ -70,7 +71,7 @@ export function ConnectorStyleControls({
             return (
               <label key={field} style={{ display: "grid", gap: size.space["1"] }}>
                 {label}
-                <select
+                <Select
                   aria-label={label}
                   value={value ?? ""}
                   onChange={(event) => {
@@ -87,7 +88,7 @@ export function ConnectorStyleControls({
                       {name(field, choice)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             );
           })}
