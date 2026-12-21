@@ -1,3 +1,4 @@
+import { selectedConnectors } from "./connector-style";
 import { ConnectorStyleControls } from "./connector-style-controls";
 import { groupAction } from "./group-action";
 import { Link as LinkIcon, ExternalLink } from "lucide-react";
@@ -222,10 +223,11 @@ export function SelectionBar(): ReactNode {
   const nodes = view.selection
     .map((id) => scene.nodes.find((node) => node.id === id))
     .filter((node): node is SceneNode => node !== undefined);
-  const connectors = scene.edges.filter(
-    (item) => view.selection.includes(item.id) && item.type === "core.connector" && item.v === 1,
+  const connectors = useMemo(
+    () => selectedConnectors(scene.edges, view.selection),
+    [scene.edges, view.selection],
   );
-  const onlyConnectors = connectors.length > 0 && connectors.length === view.selection.length;
+  const onlyConnectors = connectors.length > 0;
   const edge =
     onlyConnectors ||
     (view.selection.length === 1 && scene.edges.some(({ id }) => id === view.selection[0]));

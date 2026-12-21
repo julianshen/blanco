@@ -81,10 +81,9 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
       const e = await edge();
       if (!e) throw Error("Missing edge");
       // Re-select by ID after exiting the repeated line-placement tool.
-      await page.evaluate(
-        (id) => window.__blancoTest!.execute("core.select.set", { ids: [id] }),
-        e.id,
-      );
+      await page.evaluate((id) => {
+        window.__blancoTest!.execute("core.select.set", { ids: [id] });
+      }, e.id);
       const bar = page.getByRole("toolbar", { name: phone ? "Object actions" : "Selection style" });
       if (phone) await bar.getByRole("button", { name: "Line style", exact: true }).tap();
       const surface = phone ? page.getByRole("dialog", { name: "Line style" }) : bar;
@@ -105,7 +104,11 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
           await choice.selectOption({ label: value });
         } else {
           await surface.getByRole("button", { name: new RegExp("^" + label + ":") }).press("Enter");
-          await page.getByRole("menuitem", { name: value, exact: true }).click();
+          const option = page.getByRole("menuitem", { name: value, exact: true });
+          await expect(option).toBeVisible();
+          if (label === "Start arrow")
+            await page.screenshot({ path: info.outputPath(layout + "-bar-open.png") });
+          await option.click();
         }
       }
       if (phone) {
@@ -160,9 +163,12 @@ for (const layout of ["horizontal", "vertical", "diagonal", "phone"] as const) {
         ]);
         if (format === "PNG") await file.saveAs(info.outputPath("styled-arrow.png"));
         else {
-          const svg = await readFile((await file.path())!, "utf8");
+          const svg = await readFile(await file.path(), "utf8");
           expect(svg).toContain('stroke="' + color["accent.blue"] + '"');
-          expect(svg).toContain("stroke-dasharray=");
+          expect(svg).toContain(
+            'stroke-width="' + String(size["pen.width.thick"]) + '" stroke-dasharray="12 8"',
+          );
+          expect(svg).toContain('marker-end="url(#blanco-arrow-');
           expect(svg).toContain("marker-start=");
         }
       }

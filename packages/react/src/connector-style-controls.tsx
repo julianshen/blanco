@@ -30,7 +30,7 @@ function Swatch({ value }: { readonly value: string }): ReactNode {
         height: size.space["3"],
         borderRadius: size.radius.pill,
         background: colorChoice(value).sample,
-        border: `1px solid ${color["border.strong"]}`,
+        border: `${String(size["selection.outlineMember"])}px solid ${color["border.strong"]}`,
       }}
     />
   );
@@ -67,9 +67,9 @@ export function ConnectorStyleControls({
                 <select
                   aria-label={label}
                   value={value ?? ""}
-                  onChange={(event) =>
-                    applyConnectorStyle(editor, edges, field, event.target.value, onProblem)
-                  }
+                  onChange={(event) => {
+                    applyConnectorStyle(editor, edges, field, event.target.value, onProblem);
+                  }}
                 >
                   {value === undefined && (
                     <option disabled value="">
@@ -85,7 +85,13 @@ export function ConnectorStyleControls({
               </label>
             );
           })}
-          <Button onClick={() => setOpen(false)}>Done</Button>
+          <Button
+            onClick={() => {
+              setOpen(false);
+            }}
+          >
+            Done
+          </Button>
         </section>
       </Dialog>
     );
@@ -96,6 +102,10 @@ export function ConnectorStyleControls({
       <Menu
         key={field}
         label={label}
+        onCloseAutoFocus={(event) => {
+          const doc = event.target instanceof HTMLElement ? event.target.ownerDocument : undefined;
+          if (doc?.activeElement && doc.activeElement !== doc.body) event.preventDefault();
+        }}
         trigger={
           <Button
             variant="ghost"
@@ -111,7 +121,9 @@ export function ConnectorStyleControls({
         {connectorStyles[field].map((choice) => (
           <MenuItem
             key={choice}
-            onSelect={() => applyConnectorStyle(editor, edges, field, choice, onProblem)}
+            onSelect={() => {
+              applyConnectorStyle(editor, edges, field, choice, onProblem);
+            }}
           >
             <Button variant="ghost" aria-label={name(field, choice)}>
               {field === "stroke" && <Swatch value={choice} />} {name(field, choice)}

@@ -1,3 +1,4 @@
+import { selectedConnectors } from "./connector-style";
 import { ConnectorStyleControls } from "./connector-style-controls";
 import { isLinkableType } from "@blanco/model";
 import { nodeLink, openObjectLink } from "./object-links";
@@ -1022,10 +1023,14 @@ function PhoneTools({
     selectionIds.length === 1
       ? scene.nodes.find((candidate) => candidate.id === selection)
       : undefined;
+  const connectors = useMemo(
+    () => selectedConnectors(scene.edges, selectionIds),
+    [scene.edges, selectionIds],
+  );
   const selectedEdge = selectionIds.length === 1 && scene.edges.some(({ id }) => id === selection);
   const details = selectedEdge || (selected && !selected.type.startsWith("core."));
   const selectionBar =
-    (!!selected || selectedEdge) &&
+    (!!selected || selectedEdge || connectors.length > 0) &&
     state.mode === "select" &&
     !state.editingSticky &&
     state.sheet !== "full";
@@ -1195,7 +1200,10 @@ function PhoneTools({
           >
             Done
           </button>
-          {writable && (
+          {writable && connectors.length > 0 && (
+            <ConnectorStyleControls edges={connectors} phoneRoot={root} />
+          )}
+          {writable && connectors.length === 0 && (
             <>
               <PhoneActionButton
                 reason={ids.length < 2 ? "Select at least two objects" : undefined}
@@ -1336,8 +1344,8 @@ function PhoneTools({
           )}
           {selection && selectionBar && (
             <div className="blanco-phone-selection" role="toolbar" aria-label="Object actions">
-              {selectedEdge && edge?.type === "core.connector" && edge.v === 1 && writable && (
-                <ConnectorStyleControls edges={[edge]} phoneRoot={root} />
+              {connectors.length > 0 && writable && (
+                <ConnectorStyleControls edges={connectors} phoneRoot={root} />
               )}
               <PhoneActionButton
                 reason={
