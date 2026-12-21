@@ -1,4 +1,4 @@
-import { enterPath, groupTarget } from "./group-target";
+import { enterPath, exitGroupPath, exitPath, groupTarget } from "./group-target";
 import { coreShapes, coreRules } from "@blanco/rules";
 import { createObjectCommands } from "./object-commands";
 import { moveToFrameCommand } from "./frame-placement";
@@ -284,9 +284,11 @@ export const coreSelectTool: ToolDefinition = {
     const scene = context.session.snapshot().scene;
     const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
     const hit = pointer.targets.find((id) => known.has(id));
-    const target = hit && groupTarget(scene.nodes, hit, context.view.groupPath);
+    const groupPath = exitPath(scene.nodes, hit, context.view.groupPath);
+    const target = hit && groupTarget(scene.nodes, hit, groupPath);
     const selection = context.view.selection;
     context.setView({
+      groupPath,
       selection:
         target === undefined
           ? pointer.modifiers.shift
@@ -621,7 +623,9 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input)) {
           return validationError("core.group.exit requires an object input");
         }
-        context.setView({ groupPath: context.view.groupPath.slice(0, -1) });
+        context.setView({
+          groupPath: exitGroupPath(context.session.snapshot().scene.nodes, context.view.groupPath),
+        });
         return { ok: true, value: { affected: [] } };
       },
     },

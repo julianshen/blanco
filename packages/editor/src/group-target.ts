@@ -33,3 +33,39 @@ export function enterPath(
   }
   return path.reverse();
 }
+
+function trimTrailingSections(nodes: readonly SceneNode[], path: readonly Id[]): readonly Id[] {
+  let end = path.length;
+  while (end > 0 && nodes.find((n) => n.id === path[end - 1])?.type === "core.section") {
+    end--;
+  }
+  return end === path.length ? path : path.slice(0, end);
+}
+
+/** Return to the deepest entered container enclosing `hit` (empty canvas returns root `[]`). */
+export function exitPath(
+  nodes: readonly SceneNode[],
+  hit: Id | undefined,
+  entered: readonly Id[],
+): readonly Id[] {
+  if (entered.length === 0) return entered;
+  if (hit === undefined) return [];
+  const ancestors = new Set<Id>();
+  let node = nodes.find((n) => n.id === hit);
+  while (node?.parentId) {
+    ancestors.add(node.parentId);
+    const parentId = node.parentId;
+    node = nodes.find((n) => n.id === parentId);
+  }
+  let end = 0;
+  while (end < entered.length && ancestors.has(entered[end]!)) {
+    end++;
+  }
+  return end === entered.length ? entered : trimTrailingSections(nodes, entered.slice(0, end));
+}
+
+/** Leave one entered group level; sections crossed by `enterPath` do not count as levels. */
+export function exitGroupPath(nodes: readonly SceneNode[], entered: readonly Id[]): readonly Id[] {
+  if (entered.length === 0) return entered;
+  return trimTrailingSections(nodes, entered.slice(0, -1));
+}
