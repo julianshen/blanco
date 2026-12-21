@@ -1,3 +1,4 @@
+import { breakpoint, size } from "@blanco/theme";
 import { stationaryTouchEnd } from "./touch-drag";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type {} from "../src/index";
@@ -128,7 +129,37 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
   page,
   browser,
 }) => {
-  await page.setViewportSize({ width: 360, height: 844 });
+  const target = size["target.min"];
+  const widths = [
+    size["inspector.width"],
+    ...breakpoint.phone.verifyAt,
+    ...breakpoint.tablet.verifyAt,
+  ];
+  const phoneHeight = 844;
+  const dockOf = (p: Page, width: number) =>
+    width <= breakpoint.phone.max ? tools(p) : p.locator(".blanco-dock");
+  const assertDockFits = async (dock: Locator) => {
+    const inner = await dock.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        left: r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft),
+        right: r.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight),
+      };
+    });
+    let lastRight = inner.left;
+    for (const button of await dock.getByRole("button").all()) {
+      const box = await rect(button);
+      expect(box.width).toBeGreaterThanOrEqual(target);
+      expect(box.height).toBeGreaterThanOrEqual(target);
+      expect(box.x).toBeGreaterThanOrEqual(lastRight - 0.5);
+      lastRight = box.x + box.width;
+      expect(lastRight).toBeLessThanOrEqual(inner.right + 0.5);
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  };
+
+  await page.setViewportSize({ width: widths[1]!, height: phoneHeight });
   await blank(page);
   const service = await launchSharedServer();
   try {
@@ -142,7 +173,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     await service.provisionMembers(boardId);
     await service.start();
     const member = await browser.newPage({
-      viewport: { width: 360, height: 844 },
+      viewport: { width: widths[1]!, height: phoneHeight },
       hasTouch: true,
       isMobile: true,
     });
@@ -150,27 +181,39 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
       `${service.origin}/?shared=1&room=${encodeURIComponent(boardId)}&identity=ian`,
     );
     await expect(member.getByRole("status", { name: "Save state" })).toHaveText("Synced");
-    const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
-    await expect(comment).toBeVisible();
-    const memberDock = tools(member).getByRole("button");
-    await expect(memberDock).toHaveText(["Select", "Sticky", "Comment", "More", "Undo", "Redo"]);
-    let lastRight = 0;
-    for (const button of await memberDock.all()) {
-      const box = await rect(button);
-      expect(box.width).toBeGreaterThanOrEqual(44);
-      expect(box.x).toBeGreaterThanOrEqual(lastRight);
-      lastRight = box.x + box.width;
-      expect(lastRight).toBeLessThanOrEqual(360);
-      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: phoneHeight });
+      await member.setViewportSize({ width, height: phoneHeight });
+      const localDock = dockOf(page, width);
+      const memberDock = dockOf(member, width);
+      await expect(localDock).toBeVisible();
+      await expect(memberDock).toBeVisible();
+      await expect(memberDock.getByRole("button", { name: "Comment", exact: true })).toBeVisible();
+      if (width <= breakpoint.phone.max) {
+        const names = await memberDock
+          .getByRole("button")
+          .evaluateAll((els) =>
+            els.map((el) => el.getAttribute("aria-label") || el.textContent?.trim() || ""),
+          );
+        expect(names).toEqual(["Select", "Sticky", "Comment", "More", "Undo", "Redo"]);
+      }
+      await assertDockFits(localDock);
+      await assertDockFits(memberDock);
     }
-    expect((await rect(comment)).height).toBeGreaterThanOrEqual(44);
+
+    const verifyPhoneWidth = breakpoint.phone.verifyAt[1]!;
+    await page.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
+    await member.setViewportSize({ width: verifyPhoneWidth, height: phoneHeight });
+    const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
+    expect((await rect(comment)).height).toBeGreaterThanOrEqual(target);
     for (const name of ["Select", "Sticky", "More"]) {
       expect(
         (await rect(tools(page).getByRole("button", { name, exact: true }))).height,
-      ).toBeGreaterThanOrEqual(44);
+      ).toBeGreaterThanOrEqual(target);
       expect(
         (await rect(tools(member).getByRole("button", { name, exact: true }))).height,
-      ).toBeGreaterThanOrEqual(44);
+      ).toBeGreaterThanOrEqual(target);
     }
     const localSticky = await rect(
       tools(page).getByRole("button", { name: "Sticky", exact: true }),
@@ -190,6 +233,21 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     expect(viewerMore.x - (viewerSticky.x + viewerSticky.width)).toBeLessThan(
       viewerSticky.width / 2,
     );
+    // Viewer read-only Undo and Redo in dock match More sheet availability.
+    const dockUndo = tools(member).getByRole("button", { name: "Undo", exact: true });
+    const dockRedo = tools(member).getByRole("button", { name: "Redo", exact: true });
+    await expect(dockUndo).toHaveAttribute("aria-disabled", "true");
+    await expect(dockRedo).toHaveAttribute("aria-disabled", "true");
+    const dockUndoTitle = await dockUndo.getAttribute("title");
+    const dockRedoTitle = await dockRedo.getAttribute("title");
+    await tools(member).getByRole("button", { name: "More", exact: true }).tap();
+    const moreDialog = member.getByRole("dialog", { name: "More tools", exact: true });
+    const sheetUndo = moreDialog.getByRole("button", { name: "Undo", exact: true });
+    const sheetRedo = moreDialog.getByRole("button", { name: "Redo", exact: true });
+    await expect(sheetUndo).toHaveAttribute("aria-disabled", "true");
+    await expect(sheetRedo).toHaveAttribute("aria-disabled", "true");
+    expect(await sheetUndo.getAttribute("title")).toBe(dockUndoTitle);
+    expect(await sheetRedo.getAttribute("title")).toBe(dockRedoTitle);
     await member.close();
   } finally {
     await service.close();
