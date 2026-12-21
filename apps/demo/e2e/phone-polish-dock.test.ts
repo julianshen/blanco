@@ -62,7 +62,7 @@ for (const width of [320, 390, 430]) {
       size["dock.heightPhone"],
     ]);
     const controls = dock(page).getByRole("button");
-    await expect(controls).toHaveText(["Select", "Sticky", "Undo", "Redo", "More"]);
+    await expect(controls).toHaveText(["Select", "Sticky", "More", "Undo", "Redo"]);
     for (const cell of await controls.all()) {
       const box = await bounds(cell);
       expect(box.width).toBeGreaterThanOrEqual(size["target.min"]);

@@ -1289,6 +1289,16 @@ function PhoneTools({
                 <Icon icon={MessageCircle} /> Comment
               </button>
             )}
+            <button
+              className="blanco-phone-more"
+              type="button"
+              data-blanco-phone-more=""
+              aria-pressed={state.mode === "place"}
+              aria-expanded={state.menu === "more"}
+              onClick={openMore}
+            >
+              <Icon icon={Ellipsis} /> More
+            </button>
             {historyActions.map(({ id, action, label, icon }) => (
               <PhoneActionButton
                 key={id}
@@ -1301,16 +1311,6 @@ function PhoneTools({
                 <Icon icon={icon} /> {label}
               </PhoneActionButton>
             ))}
-            <button
-              className="blanco-phone-more"
-              type="button"
-              data-blanco-phone-more=""
-              aria-pressed={state.mode === "place"}
-              aria-expanded={state.menu === "more"}
-              onClick={openMore}
-            >
-              <Icon icon={Ellipsis} /> More
-            </button>
           </div>
           {(state.mode === "sticky" || (state.mode === "place" && state.placeType)) && (
             <div className="blanco-phone-tool-hint" role="region" aria-label="Placement options">
