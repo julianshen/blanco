@@ -128,7 +128,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
   page,
   browser,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 844 });
   await blank(page);
   const service = await launchSharedServer();
   try {
@@ -142,7 +142,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     await service.provisionMembers(boardId);
     await service.start();
     const member = await browser.newPage({
-      viewport: { width: 390, height: 844 },
+      viewport: { width: 360, height: 844 },
       hasTouch: true,
       isMobile: true,
     });
@@ -152,6 +152,17 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
     await expect(member.getByRole("status", { name: "Save state" })).toHaveText("Synced");
     const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
     await expect(comment).toBeVisible();
+    const memberDock = tools(member).getByRole("button");
+    await expect(memberDock).toHaveText(["Select", "Sticky", "Comment", "More", "Undo", "Redo"]);
+    let lastRight = 0;
+    for (const button of await memberDock.all()) {
+      const box = await rect(button);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.x).toBeGreaterThanOrEqual(lastRight);
+      lastRight = box.x + box.width;
+      expect(lastRight).toBeLessThanOrEqual(360);
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
     expect((await rect(comment)).height).toBeGreaterThanOrEqual(44);
     for (const name of ["Select", "Sticky", "More"]) {
       expect(
