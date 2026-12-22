@@ -968,7 +968,7 @@ function PhoneTools({
   const writable = writeReason === undefined;
   const root = useRef<HTMLDivElement>(null);
   const penStylePanelId = useId();
-  const latestHistory = useRef(0);
+  const latestRun = useRef(0);
   const area = useVisualArea();
   const keyboard = phoneKeyboardVisible(area);
   const style = {
@@ -984,23 +984,28 @@ function PhoneTools({
   const run = (id: string, input: JsonValue, message?: string): boolean => {
     const action =
       id === BOARD_SHORTCUT_IDS.undo ? "undo" : id === BOARD_SHORTCUT_IDS.redo ? "redo" : undefined;
-    const invocation = action === undefined ? undefined : ++latestHistory.current;
     if (action !== undefined) phone.update({ message: "" });
     const result =
       id === "core.view.fit"
         ? fitWorkspace(editor, root.current, "board", "touch")
         : editor.execute(id, input, "touch");
     if (!result.ok) {
+      latestRun.current++;
       phone.report(result.problem);
       return false;
     }
     if (id === "core.node.duplicate")
       message = `Duplicated ${objectCount(result.value.affected.length)}`;
-    if (message) void notifyAfterCommand(editor, notify, result.value, message);
+    const invocation = action !== undefined || message ? ++latestRun.current : undefined;
+    if (message) {
+      const notifyCurrent: typeof notify = (text, options) => {
+        if (invocation === latestRun.current) notify(text, options);
+      };
+      void notifyAfterCommand(editor, notifyCurrent, result.value, message);
+    }
     void result.value.receipt?.settled.then((settled) => {
-      if (invocation !== undefined && invocation !== latestHistory.current) return;
       if (!settled.ok) phone.report(settled.problem);
-      else if (action !== undefined)
+      else if (action !== undefined && invocation === latestRun.current)
         phone.update({ message: historyFeedback(action, settled.value) });
     });
     return true;
@@ -1311,13 +1316,14 @@ function PhoneTools({
             {historyActions.map(({ id, action, label, icon }) => (
               <PhoneActionButton
                 key={id}
+                className="blanco-phone-history"
                 aria-label={label}
                 reason={reasonFor(history?.[action])}
                 onClick={() => {
                   run(id, {});
                 }}
               >
-                <Icon icon={icon} /> {label}
+                <Icon icon={icon} /> <span className="blanco-phone-dock-label">{label}</span>
               </PhoneActionButton>
             ))}
           </div>

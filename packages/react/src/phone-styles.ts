@@ -1,4 +1,4 @@
-import { color, motion, shadow, size, type } from "@blanco/theme";
+import { breakpoint, color, motion, shadow, size, type } from "@blanco/theme";
 
 export const phoneCss = `
 [data-blanco-phone] {
@@ -90,6 +90,16 @@ export const phoneCss = `
   display: grid;
   padding-block: 0;
   padding-inline: 2px;
+}
+.blanco-phone .blanco-phone-dock .blanco-phone-dock-label { font-size: inherit; }
+@media (width < ${String(breakpoint.phone.compactBelow)}px) {
+  .blanco-phone .blanco-phone-dock {
+    padding-inline: ${String(size.space["1"])}px;
+    gap: ${String(size.space["1"] / 2)}px;
+  }
+  .blanco-phone .blanco-phone-dock .blanco-phone-dock-label {
+    display: none;
+  }
 }
 .blanco-phone-fit, .blanco-phone-selection, .blanco-phone-tool-hint {
   position: absolute;

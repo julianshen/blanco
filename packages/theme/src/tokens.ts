@@ -318,7 +318,8 @@ export const breakpoint = {
   phone: {
     max: 599,
     layout: "sheet",
-    verifyAt: [360, 390],
+    compactBelow: 360,
+    verifyAt: [320, 360, 390],
   },
   tablet: {
     min: 600,

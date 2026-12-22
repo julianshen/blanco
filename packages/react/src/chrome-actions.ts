@@ -96,10 +96,9 @@ export function actionCommand(
       if (view.focus !== null)
         return { id: "core.select.set", input: { ids: [...view.selection] } };
       if (view.tool !== selectTool) return { id: "core.tool.set", input: { tool: selectTool } };
+      if (view.groupPath.length > 0) return { id: "core.group.exit", input: {} };
       if (view.selection.length > 0) return { id: "core.select.set", input: { ids: [] } };
-      return view.groupPath.length
-        ? { id: "core.group.exit", input: {} }
-        : { id: "core.tool.set", input: { tool: selectTool } };
+      return { id: "core.tool.set", input: { tool: selectTool } };
     }
     case "undo":
     case "redo":

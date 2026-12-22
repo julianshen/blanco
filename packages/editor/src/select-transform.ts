@@ -28,7 +28,7 @@ import {
   type SceneNode,
 } from "@blanco/model";
 import type { ToolContext, ToolDefinition, ToolPointer } from "./contracts";
-import { groupTarget } from "./group-target";
+import { exitPath, groupTarget } from "./group-target";
 import { movedPoses, nearbyGuides } from "./alignment";
 import { box } from "./object-command-data";
 import { type GuideLine, type GuideAnchors, snapGridPoint } from "@blanco/geometry";
@@ -623,21 +623,27 @@ export function createSelectTransformTool(options: {
         }
       }
       const hit = pointer.targets[0];
+      const nextGroupPath =
+        options.selectGroups !== false
+          ? exitPath(scene.nodes, hit, context.view.groupPath)
+          : context.view.groupPath;
       const id =
-        hit && options.selectGroups !== false
-          ? groupTarget(scene.nodes, hit, context.view.groupPath)
-          : hit;
+        hit && options.selectGroups !== false ? groupTarget(scene.nodes, hit, nextGroupPath) : hit;
       const node = id === undefined ? undefined : scene.nodes.find((item) => item.id === id);
       // Shift+click toggles the object in the selection without starting a gesture. [N2]
       if (pointer.modifiers.shift) {
         if (node) {
           const selection = context.view.selection;
           context.setView({
+            groupPath: nextGroupPath,
             selection: selection.includes(node.id)
               ? selection.filter((selected) => selected !== node.id)
               : [...selection, node.id],
           });
           return;
+        }
+        if (nextGroupPath !== context.view.groupPath) {
+          context.setView({ groupPath: nextGroupPath });
         }
         // Shift on empty canvas extends the current selection with the marquee.
         gesture = {
@@ -655,7 +661,7 @@ export function createSelectTransformTool(options: {
           base: [],
           original: [...context.view.selection],
         };
-        context.setView({ selection: [] });
+        context.setView({ selection: [], groupPath: nextGroupPath });
         return;
       }
       // Clicking an object inside the multi-selection keeps it and moves the selection;
@@ -667,6 +673,7 @@ export function createSelectTransformTool(options: {
               .filter((item): item is SceneNode => item !== undefined && !lockedNode(scene, item))
           : [node];
       context.setView({
+        groupPath: nextGroupPath,
         selection: moving.length > 0 ? moving.map((item) => item.id) : [node.id],
       });
       if (moving.length > 0)

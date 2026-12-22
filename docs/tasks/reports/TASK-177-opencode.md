@@ -2,7 +2,7 @@
 
 ## Status
 
-PARTIAL (code + tests written, `npm run check` passed; browser suites not run in this shell).
+DONE (merged in PR #61 at `9a847a4`; browser suites verified before merge).
 
 ## Part A: phone Undo and Redo
 

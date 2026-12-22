@@ -76,6 +76,7 @@ test("R-29 §5: a short record editor scrolls its fields independently of Done",
   const sheet = page.getByRole("dialog", { name: /Walking time/ });
   await sheet.getByRole("button", { name: "Expand sheet" }).tap();
   await visualArea(page, 300);
+  await expect.poll(async () => (await sheet.boundingBox())?.height).toBe(300);
   const body = sheet.locator(".blanco-phone-body");
   const done = sheet.getByRole("button", { name: "Done", exact: true });
   const before = await done.boundingBox();

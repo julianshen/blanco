@@ -1,4 +1,4 @@
-import { enterPath, groupTarget } from "./group-target";
+import { enterPath, exitGroupPath, exitPath, groupTarget } from "./group-target";
 import { coreShapes, coreRules } from "@blanco/rules";
 import { createObjectCommands } from "./object-commands";
 import { moveToFrameCommand } from "./frame-placement";
@@ -284,9 +284,11 @@ export const coreSelectTool: ToolDefinition = {
     const scene = context.session.snapshot().scene;
     const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
     const hit = pointer.targets.find((id) => known.has(id));
-    const target = hit && groupTarget(scene.nodes, hit, context.view.groupPath);
+    const groupPath = exitPath(scene.nodes, hit, context.view.groupPath);
+    const target = hit && groupTarget(scene.nodes, hit, groupPath);
     const selection = context.view.selection;
     context.setView({
+      groupPath,
       selection:
         target === undefined
           ? pointer.modifiers.shift
@@ -349,6 +351,9 @@ function createHistoryCommand(action: "undo" | "redo"): CommandDefinition {
 
 /** Creates the built-in `core` plugin registering `core.select` and the built-in commands. [draft] */
 export function createCorePlugin(host: CoreCommandHost): Plugin {
+  // A pointer can enter a group through several implicit sections in one step.
+  // Retain the starting depth of each active entry so exit reverses that step.
+  const entryDepth = new Map<Id, number>();
   const commands: CommandDefinition[] = [
     {
       id: "core.view.pan",
@@ -606,6 +611,11 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
           context.view.groupPath,
         );
         if (!groupPath) return validationError("Group is not a child of the current group");
+        const previous = context.view.groupPath;
+        for (const id of entryDepth.keys()) {
+          if (!previous.includes(id)) entryDepth.delete(id);
+        }
+        entryDepth.set(input["id"], previous.length);
         context.setView({ groupPath });
         return { ok: true, value: { affected: [] } };
       },
@@ -621,7 +631,15 @@ export function createCorePlugin(host: CoreCommandHost): Plugin {
         if (!isRecord(input)) {
           return validationError("core.group.exit requires an object input");
         }
-        context.setView({ groupPath: context.view.groupPath.slice(0, -1) });
+        const path = context.view.groupPath;
+        const current = path.at(-1);
+        const depth = current === undefined ? undefined : entryDepth.get(current);
+        context.setView({
+          groupPath:
+            depth === undefined
+              ? exitGroupPath(context.session.snapshot().scene.nodes, path)
+              : path.slice(0, depth),
+        });
         return { ok: true, value: { affected: [] } };
       },
     },
