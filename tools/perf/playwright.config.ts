@@ -5,6 +5,7 @@ const demoDirectory = fileURLToPath(new URL("../../apps/demo", import.meta.url))
 const baseURL = "http://127.0.0.1:4273";
 
 const config = defineConfig({
+  globalSetup: "../../apps/demo/e2e/shared-server-postgres-setup.test.ts",
   testDir: ".",
   testMatch: "**/*.perf.ts",
   fullyParallel: false,

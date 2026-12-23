@@ -1,4 +1,5 @@
 export default {
+  globalSetup: "./shared-server-postgres-setup.test.ts",
   testDir: ".",
   testMatch: [
     "shared-server.test.ts",

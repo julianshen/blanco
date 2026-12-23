@@ -1,4 +1,5 @@
 export default {
+  globalSetup: "./e2e/shared-server-postgres-setup.test.ts",
   testDir: "./e2e",
   testIgnore: [
     "**/offline.test.ts",

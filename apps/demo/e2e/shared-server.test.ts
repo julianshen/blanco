@@ -1,7 +1,5 @@
 import { size } from "@blanco/theme";
 import AxeBuilder from "@axe-core/playwright";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
@@ -21,7 +19,12 @@ import { expect, test as base, type Page, type Response } from "@playwright/test
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { createServer } from "vite";
-import { launchSharedServer } from "./shared-server-process.test";
+import {
+  copyEmptyDatabase,
+  createFixtureDirectory,
+  launchSharedServer,
+  startFixtureProcess,
+} from "./shared-server-process.test";
 import { identity, rawSubmit, request, seedKanban, watchRoom } from "./shared-server-wire.test";
 
 const test = base.extend<{ service: Awaited<ReturnType<typeof launchSharedServer>> }>({
@@ -1510,8 +1513,10 @@ async function expectSharedImage(page: Page): Promise<void> {
 }
 
 async function assetStoreServer(origin: string, marker: string, assetDir: string) {
-  const child = spawn(
-    process.execPath,
+  const database = joinPath(assetDir, "..", "db");
+  await copyEmptyDatabase(database);
+  const child = startFixtureProcess(
+    "backend",
     [
       "--import",
       "tsx",
@@ -1526,14 +1531,14 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
           return super.createBoard({ ...input, exportPolicy: { ...input.exportPolicy, native: "owner" } });
         }
       }
-      const [origin, marker, assetDir] = process.argv.slice(1);
+      const [origin, marker, assetDir, database] = process.argv.slice(1);
       const store = createFileAssetStore(assetDir);
       const service = await startServer({
         config: {
-          port: 0, allowedOrigins: [origin], databaseUrl: "memory://",
+          port: 0, allowedOrigins: [origin], databaseUrl: database,
           demoIdentityEnabled: true, inviteSecretKey: "asset-store-browser-fixture",
         },
-        storage: new RestrictedNativeStorage("memory://"),
+        storage: new RestrictedNativeStorage(database),
         assetStore: {
           ...store,
           async put(key, bytes) {
@@ -1549,37 +1554,13 @@ async function assetStoreServer(origin: string, marker: string, assetDir: string
       origin,
       marker,
       assetDir,
+      database,
     ],
-    {
-      cwd: fileURLToPath(new URL("../../server/", import.meta.url)),
-      stdio: ["ignore", "pipe", "pipe"],
-    },
+    fileURLToPath(new URL("../../server/", import.meta.url)),
+    {},
+    /http:\/\/127\.0\.0\.1:\d+(?=\n)/,
   );
-  const exited = once(child, "exit");
-  let stderr = "";
-  child.stderr.on("data", (chunk: Buffer) => {
-    stderr += chunk.toString();
-  });
-  const stop = async (): Promise<void> => {
-    child.kill("SIGTERM");
-    await exited;
-  };
-  try {
-    const server = await Promise.race([
-      new Promise<string>((resolve) => {
-        child.stdout.once("data", (data: Buffer) => {
-          resolve(data.toString().trim());
-        });
-      }),
-      exited.then(() => {
-        throw new Error(`Asset store fixture exited: ${stderr}`);
-      }),
-    ]);
-    return { server, stop };
-  } catch (error) {
-    await stop();
-    throw error;
-  }
+  return { server: await child.started, stop: child.stop };
 }
 
 test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and original native policy", async ({
@@ -1587,7 +1568,7 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
   page,
   service,
 }, testInfo) => {
-  const dir = await mkdtemp(joinPath(tmpdir(), "blanco-asset-store-e2e-"));
+  const dir = await createFixtureDirectory();
   const marker = joinPath(dir, "unavailable");
   const guest = await browser.newPage();
   const phone = await browser.newPage({
@@ -2069,3 +2050,25 @@ test("B08: a viewer can select a connector without getting line style commands",
   await expect(phoneBar).toBeVisible();
   await expect(phoneBar.getByRole("button", { name: "Line style", exact: true })).toHaveCount(0);
 });
+
+base(
+  "a backend that never becomes ready reports its deadline and output and is stopped",
+  async () => {
+    const child = startFixtureProcess(
+      "backend",
+      ["-e", "process.stderr.write('waiting for database')"],
+      process.cwd(),
+      {},
+      /listening/,
+      1500,
+    );
+    try {
+      await expect(child.started).rejects.toThrow(
+        "backend startup timed out after 1500 ms: waiting for database",
+      );
+      expect(() => process.kill(child.pid!, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
+    } finally {
+      await child.stop();
+    }
+  },
+);
