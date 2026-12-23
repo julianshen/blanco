@@ -9,3 +9,9 @@ At 320, 360 and 390 × 844, Chromium measured the action text, touch targets, la
 ## Gate status
 
 The owner is reviewing Part C. A shared edit can appear in the projected scene before its outbox write becomes durable. The full gate is on hold pending that decision.
+
+## B · Update in a board palette
+
+The host already supplies the waiting worker's `applyUpdate` callback through the board menu. The palette now observes changes to those menu entries while it is open. On local, shared and split boards, searching for “update” showed one command when the worker began waiting. Activating it reloaded the requesting tab with the next worker in control. Disabled offline statuses remain absent from command results. The shared session and offline reload handler are unchanged.
+
+On base, all three open palettes still had zero Update options after Board actions received the waiting state. See `base-b.log` and `green-b.log` in the evidence directory, with before and after palette screenshots under `base-b/` and `green-b/`.

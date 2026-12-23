@@ -134,7 +134,7 @@ interface SelectionPictureActions {
 interface Chrome {
   readonly pictureActions: { current: SelectionPictureActions | undefined };
   readonly openPalette: (from?: "header" | "phone") => void;
-  readonly menuCommands: { current: readonly HeaderMenuEntry[] };
+  readonly setMenuCommands: (entries: readonly HeaderMenuEntry[]) => void;
   readonly openShortcuts: () => void;
   readonly editor: Editor;
   readonly status: SessionStatus;
@@ -244,7 +244,7 @@ export function BoardRoot({
     object: boolean;
   } | null>(null);
   const [sources] = useState(() => new Map<symbol, readonly PaletteEntry[]>());
-  const menuCommands = useRef<readonly HeaderMenuEntry[]>([]);
+  const [menuCommands, setMenuCommands] = useState<readonly HeaderMenuEntry[]>(emptyMenuEntries);
   const openPalette = (from?: "header" | "phone"): void => {
     const active = root.current?.ownerDocument.activeElement;
     const trigger = from
@@ -690,7 +690,7 @@ export function BoardRoot({
       ),
     ),
 
-    ...menuCommands.current.map((entry) => ({
+    ...menuCommands.map((entry) => ({
       id: entry.id,
       label: entry.label,
       available: !entry.disabled,
@@ -805,7 +805,7 @@ export function BoardRoot({
         armLine,
         openShortcuts,
         openPalette,
-        menuCommands,
+        setMenuCommands,
         pictureActions,
         editor,
         status,
@@ -1459,6 +1459,8 @@ function saveLabel(
   }
 }
 
+const emptyMenuEntries: readonly HeaderMenuEntry[] = [];
+
 interface HeaderMenuEntry {
   readonly id: string;
   readonly label: string;
@@ -1586,7 +1588,7 @@ export function Header({
   onRename,
   actions,
   comments,
-  moreEntries = [],
+  moreEntries = emptyMenuEntries,
   selectionPicture,
   moreTriggerRef,
   primaryAction,
@@ -1595,7 +1597,7 @@ export function Header({
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
-  const { openShortcuts, openPalette, menuCommands, pictureActions } = useChrome();
+  const { openShortcuts, openPalette, setMenuCommands, pictureActions } = useChrome();
   useEffect(() => {
     pictureActions.current = selectionPicture;
     return () => {
@@ -1603,11 +1605,11 @@ export function Header({
     };
   }, [pictureActions, selectionPicture]);
   useEffect(() => {
-    menuCommands.current = moreEntries;
+    setMenuCommands(moreEntries);
     return () => {
-      menuCommands.current = [];
+      setMenuCommands(emptyMenuEntries);
     };
-  }, [moreEntries, menuCommands]);
+  }, [moreEntries, setMenuCommands]);
   const phone = usePhoneLayout();
   const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
   const session = editor.session;

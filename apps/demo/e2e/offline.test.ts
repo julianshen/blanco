@@ -343,3 +343,53 @@ for (const board of [false, true]) {
     expect(await other.evaluate(() => sessionStorage.getItem("loads"))).toBe("1");
   });
 }
+
+for (const route of ["local", "split", "shared"]) {
+  sharedTest(
+    "R7-B: waiting update becomes actionable in the open " + route + " palette",
+    async ({ page, service }, info) => {
+      await page.goto(route === "shared" ? "/?server=" + encodeURIComponent(service.server) : "/");
+      if (route === "shared") {
+        await page.getByLabel("Board title").fill("Palette update");
+        await page.getByRole("button", { name: "Create shared board" }).click();
+      } else await page.getByRole("button", { name: "Blank board" }).click();
+      if (route === "split") {
+        await page.getByRole("button", { name: "Board actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
+      }
+      const root =
+        route === "split"
+          ? page.getByRole("region", { name: "Right view" })
+          : page.locator(".blanco-root");
+      await expect(page.getByRole("status", { name: "Offline availability" }).first()).toHaveText(
+        "Ready offline",
+      );
+      await root.getByRole("button", { name: "Board actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Command palette…" }).click();
+      const input = page.getByRole("combobox", { name: "Command palette" });
+      await input.fill("offline");
+      await expect(
+        page.getByRole("option", { name: /^(Ready offline|Preparing offline use)/ }),
+      ).toHaveCount(0);
+      await input.fill("update");
+      const entry = page.getByRole("option", { name: "Update available", exact: true });
+      await expect(entry).toHaveCount(0);
+      const next = await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const url = new URL(reg.active!.scriptURL);
+        url.searchParams.set("version", "palette");
+        await navigator.serviceWorker.register(url, { scope: reg.scope });
+        return url.href;
+      });
+      await expect(page.locator(".demo-offline-announcement").first()).toHaveText(
+        "Update available",
+      );
+      await page.screenshot({ path: info.outputPath("update-palette.png") });
+      await expect(entry).toHaveCount(1);
+      await Promise.all([page.waitForEvent("load"), entry.click()]);
+      await expect
+        .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+        .toBe(next);
+    },
+  );
+}
