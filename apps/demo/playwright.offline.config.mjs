@@ -1,4 +1,5 @@
 export default {
+  globalSetup: "./e2e/postgres-setup.config.ts",
   testDir: "./e2e",
   testMatch: ["**/offline.test.ts", "**/ui-font-offline.test.ts"],
   use: { baseURL: "http://127.0.0.1:4174" },

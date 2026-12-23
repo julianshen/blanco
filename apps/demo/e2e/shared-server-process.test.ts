@@ -1,9 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -26,51 +26,76 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-function child(args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, ready: RegExp) {
-  const processHandle = spawn(process.execPath, args, {
+export function startFixtureProcess(
+  name: "backend" | "demo",
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  ready: RegExp,
+  timeoutMs = 20_000,
+): { pid: number | undefined; started: Promise<string>; stop: () => Promise<void> } {
+  const watchdog = new URL("./fixture-parent.mjs", import.meta.url).href;
+  const child = spawn(process.execPath, ["--import", watchdog, ...args], {
     cwd,
     env: { ...process.env, ...env },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
-  const closed = new Promise<void>((resolve) => {
-    processHandle.once("close", () => {
-      resolve();
-    });
-  });
-  const started = new Promise<void>((resolve, reject) => {
-    let output = "";
+  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
+  async function stop(): Promise<void> {
+    child.kill("SIGTERM");
+    const timer = setTimeout(() => child.kill("SIGKILL"), 5_000);
+    try {
+      await closed;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  let output = "";
+  const started = new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`Process startup timed out: ${output}`));
-    }, 20_000);
+      reject(
+        new Error(
+          `${name} startup timed out after ${String(timeoutMs)} ms: ${output || "(no output)"}`,
+        ),
+      );
+    }, timeoutMs);
     function record(chunk: Buffer): void {
       output = (output + chunk.toString()).slice(-4000);
-      if (ready.test(output)) {
+      const match = ready.exec(output);
+      if (match) {
         clearTimeout(timer);
-        resolve();
+        resolve(match[0]);
       }
     }
-    processHandle.stdout.on("data", record);
-    processHandle.stderr.on("data", record);
-    processHandle.once("error", reject);
+    child.stdout?.on("data", record);
+    child.stderr?.on("data", record);
+    child.once("error", reject);
     void closed.then(() => {
       clearTimeout(timer);
-      reject(new Error(`Process exited during startup: ${output}`));
+      reject(new Error(`${name} exited during startup: ${output}`));
     });
+  }).catch(async (error: unknown) => {
+    await stop();
+    throw error;
   });
-  return {
-    started,
-    async stop() {
-      processHandle.kill("SIGTERM");
-      const timer = setTimeout(() => {
-        processHandle.kill("SIGKILL");
-      }, 5_000);
-      try {
-        await closed;
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-  };
+  return { pid: child.pid, started, stop };
+}
+
+function suiteDirectory(): string {
+  const dir = process.env["BLANCO_E2E_POSTGRES_DIR"];
+  if (!dir) throw new Error("Missing browser suite PostgreSQL setup");
+  return dir;
+}
+
+export function createFixtureDirectory(): Promise<string> {
+  return mkdtemp(join(suiteDirectory(), "fixture-"));
+}
+
+export async function copyEmptyDatabase(destination: string): Promise<void> {
+  await cp(join(suiteDirectory(), "empty"), destination, {
+    recursive: true,
+    mode: constants.COPYFILE_FICLONE,
+  });
 }
 
 export interface SharedServerFixture {
@@ -90,13 +115,20 @@ export async function launchSharedServer({
   readonly previewOrigin?: string;
 } = {}): Promise<SharedServerFixture> {
   const [serverPort, demoPort] = await Promise.all([freePort(), freePort()]);
-  const dir = await mkdtemp(join(tmpdir(), "blanco-shared-e2e-"));
+  const dir = await createFixtureDirectory();
   const database = join(dir, "db");
+  try {
+    await copyEmptyDatabase(database);
+  } catch (error) {
+    await rm(dir, { force: true, recursive: true });
+    throw error;
+  }
   const inviteSecretKey = randomBytes(32).toString("hex");
   const server = `http://127.0.0.1:${String(serverPort)}`;
   const origin = previewOrigin ?? `http://127.0.0.1:${String(demoPort)}`;
   const boot = () =>
-    child(
+    startFixtureProcess(
+      "backend",
       ["--import", "tsx", "src/index.ts"],
       serverDir,
       {
@@ -113,7 +145,8 @@ export async function launchSharedServer({
   let backend = boot();
   const frontend = previewOrigin
     ? undefined
-    : child(
+    : startFixtureProcess(
+        "demo",
         [
           "--input-type=module",
           "-e",
