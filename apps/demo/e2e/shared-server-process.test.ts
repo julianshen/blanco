@@ -34,14 +34,16 @@ export function startFixtureProcess(
   ready: RegExp,
   timeoutMs = 20_000,
 ): { pid: number | undefined; started: Promise<string>; stop: () => Promise<void> } {
-  const watchdog = new URL("./fixture-parent.mjs", import.meta.url).href;
+  const watchdog = new URL("./shared-server-parent.test.ts", import.meta.url).href;
   const child = spawn(process.execPath, ["--import", watchdog, ...args], {
     cwd,
     env: { ...process.env, ...env },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   const closed = new Promise<void>((resolve) => {
-    child.once("close", () => resolve());
+    child.once("close", () => {
+      resolve();
+    });
   });
   async function stop(): Promise<void> {
     child.kill("SIGTERM");
