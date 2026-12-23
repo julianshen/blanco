@@ -15,3 +15,9 @@ The owner is reviewing Part C. A shared edit can appear in the projected scene b
 The host already supplies the waiting worker's `applyUpdate` callback through the board menu. The palette now observes changes to those menu entries while it is open. On local, shared and split boards, searching for “update” showed one command when the worker began waiting. Activating it reloaded the requesting tab with the next worker in control. Disabled offline statuses remain absent from command results. The shared session and offline reload handler are unchanged.
 
 On base, all three open palettes still had zero Update options after Board actions received the waiting state. See `base-b.log` and `green-b.log` in the evidence directory, with before and after palette screenshots under `base-b/` and `green-b/`.
+
+## D · Disabled phone tool names
+
+Commit `42ad58b5` introduced the blank label with the intention of exposing the visible unavailability reason. On base, Chromium computed “Text Session is read-only” as the first disabled creation tool's name. The label now supplies the exact name and the visible reason remains associated through `aria-describedby`. Disabled tools retain their activation guard.
+
+The shared viewer case checks the names and descriptions of disabled tiles and locates Undo and Redo by exact name. Unit coverage includes read-only creation tools, unavailable host tools, History, Fit and both zoom limits. The initial unit fixture treated the unknown plugin tool as available. The corrected fixture supplies the unavailable result explicitly. See `units.log`, `units2.log`, and the disabled-tools screenshots in the base and changed browser outputs.

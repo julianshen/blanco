@@ -199,7 +199,7 @@ function PhoneToolButton({
     <button
       type="button"
       className={["blanco-phone-tool", className].filter(Boolean).join(" ")}
-      aria-label={reason === undefined ? label : ` `}
+      aria-label={label}
       aria-disabled={reason === undefined ? undefined : true}
       aria-pressed={active}
       aria-describedby={reason === undefined ? undefined : reasonId}

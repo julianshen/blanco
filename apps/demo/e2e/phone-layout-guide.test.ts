@@ -251,7 +251,7 @@ test("R-28 Q-02 N19: hiding Comment closes the gap between Sticky and More", asy
 
 test("N19: viewer history availability and reasons agree in the phone dock and More", async ({
   browser,
-}) => {
+}, info) => {
   await withSharedPhone(browser, "viewer", async (member) => {
     const comment = tools(member).getByRole("button", { name: "Comment", exact: true });
     await expect(member.getByText("View only", { exact: true })).toBeVisible();
@@ -275,8 +275,17 @@ test("N19: viewer history availability and reasons agree in the phone dock and M
     await tools(member).getByRole("button", { name: "More", exact: true }).tap();
     const moreDialog = member.getByRole("dialog", { name: "More tools", exact: true });
     const history = moreDialog.getByRole("group", { name: "History" });
-    const sheetUndo = history.getByRole("button").filter({ hasText: "Undo" });
-    const sheetRedo = history.getByRole("button").filter({ hasText: "Redo" });
+    await member.screenshot({ path: info.outputPath("disabled-tools.png") });
+    for (const tool of await moreDialog.locator('.blanco-phone-tool[aria-disabled="true"]').all()) {
+      await expect(tool).toHaveAccessibleName(
+        await tool.locator(".blanco-phone-tool-label").innerText(),
+      );
+      await expect(tool).toHaveAccessibleDescription(
+        await tool.locator(".blanco-phone-tool-reason").innerText(),
+      );
+    }
+    const sheetUndo = history.getByRole("button", { name: "Undo", exact: true });
+    const sheetRedo = history.getByRole("button", { name: "Redo", exact: true });
     await expect(sheetUndo).toBeDisabled();
     await expect(sheetRedo).toBeDisabled();
     expect(await sheetUndo.getAttribute("title")).toBe(dockUndoTitle);
