@@ -362,3 +362,28 @@ test("X-05: keyboard exit from explicitly entered sections returns to the outer 
   await expect.poll(() => selection(page)).toEqual([inner]);
   expect(await insertAndReadParent(page)).toBe(outer);
 });
+
+test("R7-B: clicking a connector between entered group members keeps the group open", async ({
+  page,
+}, info) => {
+  const ids = await seed(page);
+  const edgeId = await page.evaluate(([a, b]) => {
+    const api = window.__blancoTest!;
+    api.execute("core.edge.connect", {
+      a: { kind: "bound", target: a!, portId: "e", fallback: { x: 430, y: 380 } },
+      b: { kind: "bound", target: b!, portId: "w", fallback: { x: 540, y: 380 } },
+    });
+    api.execute("core.group.create", { ids: [a!, b!] });
+    return api.snapshot().edges[0]!.id;
+  }, ids);
+  const first = await at(page, ids[0]!);
+  await page.mouse.dblclick(first.x, first.y);
+  await expect.poll(() => selection(page)).toEqual([ids[0]]);
+  const left = await projectNode(page, ids[0]!);
+  const right = await projectNode(page, ids[1]!);
+  await page.mouse.click((left.x + left.width + right.x) / 2, left.y + left.height / 2);
+  await expect.poll(() => selection(page)).toEqual([edgeId]);
+  await page.screenshot({ path: info.outputPath("internal-connector.png") });
+  await page.mouse.click(first.x, first.y);
+  await expect.poll(() => selection(page)).toEqual([ids[0]]);
+});

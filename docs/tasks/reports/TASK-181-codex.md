@@ -21,3 +21,9 @@ On base, all three open palettes still had zero Update options after Board actio
 Commit `42ad58b5` introduced the blank label with the intention of exposing the visible unavailability reason. On base, Chromium computed “Text Session is read-only” as the first disabled creation tool's name. The label now supplies the exact name and the visible reason remains associated through `aria-describedby`. Disabled tools retain their activation guard.
 
 The shared viewer case checks the names and descriptions of disabled tiles and locates Undo and Redo by exact name. Unit coverage includes read-only creation tools, unavailable host tools, History, Fit and both zoom limits. The initial unit fixture treated the unknown plugin tool as available. The corrected fixture supplies the unavailable result explicitly. See `units.log`, `units2.log`, and the disabled-tools screenshots in the base and changed browser outputs.
+
+## E · Connector selection inside a group
+
+Pointer selection and the selection command use both bound endpoints to determine the deepest common entered container. A free or missing endpoint returns to the root. Five unit cases exercise two internal members, an external endpoint, a free endpoint, nested groups and a deleted endpoint. The desktop browser case clicks the painted line at 1440 × 900 and then clicks a member. Base selected the enclosing group on the second click. The changed version selected the member. Both screenshots show the intermediate connector selection.
+
+The base browser run recorded five expected failures across A, D and E in `base-ade.log`. The corresponding five tests passed in `green-ade.log`. Changed-file lint initially flagged an optional-chain expression in the group helper. The final implementation uses the optional chain.

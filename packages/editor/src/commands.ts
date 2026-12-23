@@ -284,7 +284,7 @@ export const coreSelectTool: ToolDefinition = {
     const scene = context.session.snapshot().scene;
     const known = new Set([...scene.nodes, ...scene.edges].map((object) => object.id));
     const hit = pointer.targets.find((id) => known.has(id));
-    const groupPath = exitPath(scene.nodes, hit, context.view.groupPath);
+    const groupPath = exitPath(scene.nodes, scene.edges, hit, context.view.groupPath);
     const target = hit && groupTarget(scene.nodes, hit, groupPath);
     const selection = context.view.selection;
     context.setView({
