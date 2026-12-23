@@ -218,6 +218,11 @@ export const type = {
     weight: 500,
     lineHeight: 1.5,
   },
+  "button.phone": {
+    size: 16,
+    weight: 500,
+    lineHeight: 1.5,
+  },
   button: {
     size: 14,
     weight: 500,

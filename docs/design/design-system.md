@@ -127,20 +127,21 @@ mockups draw selection only. The rest is proposed.
 
 Type roles are proposed at 100% zoom. The existing roles remain available.
 
-| Role          | Size / line height · weight | Use and basis                                                                                  |
-| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `title`       | 18 / 24 · 600               | Panel titles (proposed, guide p3).                                                             |
-| `boardName`   | 16 / 24 · 500               | Board name in the floating identity (TASK-124a).                                               |
-| `button`      | 14 / 20 · 500               | Button labels (proposed, guide p3. TASK-124a).                                                 |
-| `note`        | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6).                                   |
-| `metadata`    | 12 / 16 · 400               | Creator footers on stickies use `text.primary`; timestamps on panels can use `text.secondary`. |
-| `label`       | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a).                                |
-| `caption`     | 12 px · 400                 | Existing sub-labels and attribution.                                                           |
-| `body`        | 14 px · 400                 | Existing default UI text.                                                                      |
-| `bodyStrong`  | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).                                         |
-| `heading`     | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).                                   |
-| `display`     | 28 / 36 · 600               | Start and shared-board page titles (TASK-173, accepted with #55).                              |
-| `input.phone` | 16 px · 400                 | Phone text inputs (proposed).                                                                  |
+| Role           | Size / line height · weight | Use and basis                                                                                                     |
+| -------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `title`        | 18 / 24 · 600               | Panel titles (proposed, guide p3).                                                                                |
+| `boardName`    | 16 / 24 · 500               | Board name in the floating identity (TASK-124a).                                                                  |
+| `button`       | 14 / 20 · 500               | Button labels (proposed, guide p3. TASK-124a).                                                                    |
+| `note`         | 16 / 24 · 400               | Sticky and initial text block text (proposed, guide pp3, 6).                                                      |
+| `metadata`     | 12 / 16 · 400               | Creator footers on stickies use `text.primary`; timestamps on panels can use `text.secondary`.                    |
+| `label`        | 11 px · 500, uppercase      | Inspector field labels (measured style, product p7. TASK-124a).                                                   |
+| `caption`      | 12 px · 400                 | Existing sub-labels and attribution.                                                                              |
+| `body`         | 14 px · 400                 | Existing default UI text.                                                                                         |
+| `bodyStrong`   | 14 px · 500                 | Existing card titles and inspector values (TASK-124a).                                                            |
+| `heading`      | 20 px · 600                 | Existing canvas section names and dialog titles (TASK-124a).                                                      |
+| `display`      | 28 / 36 · 600               | Start and shared-board page titles (TASK-173, accepted with #55).                                                 |
+| `button.phone` | 16 px · 500                 | Phone text actions in sheets, dialogs and forms. Dock, toolbar, selection and tile labels retain their own roles. |
+| `input.phone`  | 16 px · 400                 | Phone text inputs (proposed).                                                                                     |
 
 | R-29 type role                                  | Size / line height · weight              | Use                                          |
 | ----------------------------------------------- | ---------------------------------------- | -------------------------------------------- |

@@ -599,4 +599,10 @@ export const phoneCss = `
   inset-block-end: var(--phone-keyboard);
   padding-block-end: env(safe-area-inset-bottom, 0px);
 }
+[data-blanco-phone] :is([role="dialog"], [role="alertdialog"], .blanco-ui-menu, .blanco-phone-sheet, dialog, form)
+  button:not(.blanco-ui-icon-button, .blanco-phone-handle, .blanco-phone-tool, .blanco-phone-insert-action > button) {
+  font-size: ${String(type["button.phone"].size)}px;
+  min-inline-size: var(--phone-target);
+  min-block-size: var(--phone-target);
+}
 `;
