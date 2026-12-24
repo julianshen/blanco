@@ -301,3 +301,21 @@ it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async
   expect(discard).toHaveBeenCalledExactlyOnceWith("photo");
   expect(document.querySelector('[data-blanco-upload="photo-failed"]')).toBeNull();
 });
+
+it("R7-D: a confirmed rotation leaves the unapplied X field available to apply", () => {
+  const { editor, session } = openFabFixture();
+  render(<FabInspector editor={editor} selection={["eq-l07-b"]} surface="sidebar" />);
+  const field = screen.getByLabelText<HTMLInputElement>("X (mm)");
+  const before = Number(field.value);
+  const next = before + 10;
+  fireEvent.change(field, { target: { value: String(next) } });
+  fireEvent.click(screen.getByRole("button", { name: "Rotate 90°" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm placement" }));
+  const pose = () => session.snapshot().scene.nodes.find((n) => n.id === "eq-l07-b")?.pose;
+  expect(pose()).toMatchObject({ x: before, r: Math.PI / 2 });
+  expect(field.value).toBe(String(next));
+  fireEvent.click(screen.getByRole("button", { name: "Apply placement" }));
+  const confirm = screen.queryByRole("button", { name: "Confirm placement" });
+  if (confirm) fireEvent.click(confirm);
+  expect(pose()).toMatchObject({ x: next, r: Math.PI / 2 });
+});
