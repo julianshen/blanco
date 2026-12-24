@@ -148,35 +148,42 @@ it.each(["success", "failure", "timeout"] as const)(
   },
 );
 
-it("D-03: an unfinished field or active IME composition keeps Update in this page", async () => {
-  vi.stubEnv("PROD", true);
-  const pending = worker("next");
-  const post = vi.spyOn(pending, "postMessage");
-  const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
-  vi.stubGlobal("navigator", {
-    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
-  });
-  const view = (field: boolean) => (
-    <OfflineProvider board={false}>
-      <OfflineStatus />
-      {field && <textarea aria-label="Draft" />}
-    </OfflineProvider>
-  );
-  const host = render(view(true));
-  const update = await screen.findByRole("button", { name: "Update" });
-  const input = screen.getByLabelText("Draft");
-  fireEvent.compositionStart(input);
-  fireEvent.click(update);
-  expect(screen.getByRole("alert").textContent).toContain("Finish editing");
-  expect(post).not.toHaveBeenCalled();
-  fireEvent.compositionEnd(input);
-  fireEvent.input(input, { target: { value: "draft" } });
-  fireEvent.click(update);
-  expect(post).not.toHaveBeenCalled();
-  host.rerender(view(false));
-  fireEvent.click(update);
-  await act(async () => {
-    await Promise.resolve();
-  });
-  expect(post).toHaveBeenCalledTimes(1);
-});
+it.each(["cleared", "removed"] as const)(
+  "D-03: unfinished text and IME block Update until the field is %s",
+  async (finish) => {
+    vi.stubEnv("PROD", true);
+    const pending = worker("next");
+    const post = vi.spyOn(pending, "postMessage");
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    const view = (field: boolean) => (
+      <OfflineProvider board={false}>
+        <OfflineStatus />
+        {field && <textarea aria-label="Draft" />}
+      </OfflineProvider>
+    );
+    const host = render(view(true));
+    const update = await screen.findByRole("button", { name: "Update" });
+    const input = screen.getByLabelText("Draft");
+    input.focus();
+    fireEvent.compositionStart(input);
+    fireEvent.click(update);
+    expect(screen.getByRole("alert").textContent).toContain("Finish editing");
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(input);
+    fireEvent.input(input, { target: { value: "draft" } });
+    fireEvent.click(update);
+    expect(post).not.toHaveBeenCalled();
+    if (finish === "cleared") {
+      fireEvent.input(input, { target: { value: "" } });
+      expect(input.isConnected).toBe(true);
+    } else host.rerender(view(false));
+    fireEvent.click(update);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+  },
+);

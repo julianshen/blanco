@@ -8,7 +8,7 @@ export interface ReloadState {
 }
 
 const saveError =
-  "Could not confirm your changes were saved. Keep this tab open and check available browser storage.";
+  "Could not confirm your changes were saved. Keep this tab open. Copy or export work before closing.";
 const timeoutError = "Still waiting to reload. Keep this tab open and try again.";
 
 /** One coordinator per mounted page. Aborting an attempt releases its submission fence. */

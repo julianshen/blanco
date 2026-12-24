@@ -820,6 +820,8 @@ function ScalarPropField({
           style={fieldStyle}
           defaultValue={source}
           onChange={() => {
+            if (input.current)
+              input.current.dataset.blancoPendingText = String(input.current.value !== source);
             if (error) setError(null);
           }}
           onBlur={(e) => {
@@ -844,6 +846,7 @@ function ScalarPropField({
               next = raw;
             }
             if (Object.is(next, value)) {
+              e.currentTarget.dataset.blancoPendingText = "false";
               setError(null);
               return;
             }
@@ -856,6 +859,7 @@ function ScalarPropField({
               setError(problemMessage(result.problem));
               return;
             }
+            e.currentTarget.dataset.blancoPendingText = "false";
             const receipt = result.value.receipt;
             if (receipt) {
               void receipt.settled.then((settled) => {

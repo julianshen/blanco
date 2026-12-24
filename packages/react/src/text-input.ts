@@ -111,6 +111,8 @@ export function bindTextInput(
     baseline: base,
   });
   const saveCaret = (): void => {
+    const pending = String(draft !== null || composing !== null);
+    if (input.dataset.blancoPendingText !== pending) input.dataset.blancoPendingText = pending;
     if (composing) return;
     const position = (index: number): Position => {
       if (draft) {
@@ -388,6 +390,7 @@ export function bindTextInput(
   for (const event of ["select", "keyup", "pointerup"]) input.addEventListener(event, saveCaret);
   return () => {
     clearTimeout(timer);
+    delete input.dataset.blancoPendingText;
     unsubscribe();
     removeMarker?.();
     clearPresence();

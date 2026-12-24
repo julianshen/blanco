@@ -47,19 +47,36 @@ export function OfflineProvider({
     const workers = navigator.serviceWorker;
     const lifetime = new AbortController();
     const { signal } = lifetime;
-    let composing = false;
-    const drafts = new Set<Element>();
+    let composing: EventTarget | null = null;
+    // Bound editors and persistent composers expose their live draft state. For
+    // ordinary form controls, remember the value before typing (including undo).
+    const textField = 'textarea,input:not([type]),input[type="text"],[contenteditable="true"]';
+    const original = new WeakMap<HTMLElement, string>();
+    const changed = new Set<HTMLElement>();
+    const value = (field: HTMLElement): string =>
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field.value
+        : field.textContent;
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        const field = event.target;
+        if (field instanceof HTMLElement && field.matches(textField) && !changed.has(field))
+          original.set(field, value(field));
+      },
+      { capture: true, signal },
+    );
     document.addEventListener(
       "compositionstart",
-      () => {
-        composing = true;
+      (event) => {
+        composing = event.target;
       },
       { capture: true, signal },
     );
     document.addEventListener(
       "compositionend",
       () => {
-        composing = false;
+        composing = null;
       },
       { capture: true, signal },
     );
@@ -69,11 +86,11 @@ export function OfflineProvider({
         const field = event.target;
         if (
           field instanceof HTMLElement &&
-          field.matches('textarea,input:not([type]),input[type="text"],[contenteditable="true"]') &&
+          field.matches(textField) &&
           !field.closest('[role="combobox"],[role="search"]')
         ) {
-          for (const previous of drafts) if (!previous.isConnected) drafts.delete(previous);
-          drafts.add(field);
+          for (const previous of changed) if (!previous.isConnected) changed.delete(previous);
+          if (field.dataset.blancoPendingText === undefined) changed.add(field);
         }
       },
       { capture: true, signal },
@@ -98,7 +115,22 @@ export function OfflineProvider({
           if (!result?.ok) throw new Error("Shared outbox unavailable");
         }
       },
-      () => composing || Array.from(drafts).some((field) => field.isConnected),
+      () => {
+        if (composing instanceof Element && composing.isConnected) return true;
+        if (document.querySelector('[data-blanco-pending-text="true"]')) return true;
+        for (const field of changed) {
+          const current = value(field);
+          if (
+            field.isConnected &&
+            field.dataset.blancoPendingText === undefined &&
+            current !== "" &&
+            current !== original.get(field)
+          )
+            return true;
+          changed.delete(field);
+        }
+        return false;
+      },
       () => {
         window.location.reload();
       },

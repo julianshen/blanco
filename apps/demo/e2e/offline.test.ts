@@ -563,3 +563,71 @@ for (const route of ["start", "local", "shared", "shared-write-error"] as const)
     },
   );
 }
+
+for (const field of ["inspector", "posted reply", "emptied reply"] as const) {
+  sharedTest("R7-B: Update after a committed " + field, async ({ page, service }) => {
+    const local = field === "inspector";
+    await page.goto(local ? "/" : "/?server=" + encodeURIComponent(service.server));
+    if (local) {
+      await page.getByRole("button", { name: "Blank board" }).click();
+      await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+      await page.keyboard.press("Enter");
+      await page.getByRole("textbox", { name: "Edit text" }).press("Escape");
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+    } else {
+      await page.getByLabel("Board title").fill("Comment drafts");
+      await page.getByRole("button", { name: "Create shared board" }).click();
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      await page
+        .getByRole("toolbar", { name: "Board tools" })
+        .getByRole("button", { name: "Comment", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Place comment on canvas", exact: true })
+        .press("Enter");
+      await page.getByRole("textbox", { name: "Comment", exact: true }).fill("First comment");
+      await page.getByRole("button", { name: "Post comment", exact: true }).click();
+      await expect(page.getByText("First comment", { exact: true })).toBeVisible();
+    }
+    const live = page.getByRole("status", { name: "Offline availability" });
+    await expect(live).toHaveText("Ready offline");
+    const next = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const url = new URL(reg.active!.scriptURL);
+      url.searchParams.set("version", "committed");
+      await navigator.serviceWorker.register(url, { scope: reg.scope });
+      return url.href;
+    });
+    await expect(live).toHaveText("Update available");
+    const update = async () => {
+      await page.getByRole("button", { name: "Board actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+    };
+    if (local) {
+      const body = page.locator('textarea[data-blanco-inspector-field="text:body"]');
+      await body.fill("Committed inspector value");
+      await body.press("Tab");
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes[0]?.texts["body"]))
+        .toBe("Committed inspector value");
+      await expect(body).toBeVisible();
+    } else {
+      const reply = page.getByRole("textbox", { name: "Reply", exact: true });
+      await reply.fill("Draft reply");
+      await update();
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Finish editing your text" }),
+      ).toBeVisible();
+      await expect(reply).toHaveValue("Draft reply");
+      if (field === "posted reply") {
+        await page.getByRole("button", { name: "Post reply", exact: true }).click();
+        await expect(page.getByText("Draft reply", { exact: true })).toBeVisible();
+      } else await reply.fill("");
+      await expect(reply).toHaveValue("");
+    }
+    await Promise.all([page.waitForEvent("load"), update()]);
+    await expect
+      .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+      .toBe(next);
+  });
+}
