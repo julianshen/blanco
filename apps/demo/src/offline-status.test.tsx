@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { offlineReload, type ReloadState } from "./offline-reload";
 import { OfflineProvider, OfflineStatus } from "./offline-status";
 
 afterEach(() => {
@@ -33,6 +34,9 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
   const update = await screen.findByRole("button", { name: "Update" });
   fireEvent.click(update);
   fireEvent.click(update);
+  await act(async () => {
+    await Promise.resolve();
+  });
   expect(first.postMessage).toHaveBeenCalledTimes(1);
   act(() => {
     first.state = "redundant";
@@ -45,5 +49,134 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
     registration.dispatchEvent(new Event("updatefound"));
   });
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  await act(async () => {
+    await Promise.resolve();
+  });
   expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+});
+
+it("D-03: a first claim is quiet; replacing another tab's worker offers Reload until navigation", async () => {
+  const statuses: ReloadState[] = [];
+  const old = worker("old"),
+    next = worker("next"),
+    newer = worker("newer");
+  const save = vi.fn(() => Promise.resolve());
+  const reload = vi.fn();
+  const flow = offlineReload(
+    null,
+    (s) => statuses.push(s),
+    save,
+    () => false,
+    reload,
+  );
+  flow.changed(old);
+  flow.sync(registration(old));
+  expect(statuses.at(-1)?.status).toBe("Ready offline");
+  flow.changed(next);
+  flow.sync(registration(next));
+  expect(statuses.at(-1)?.status).toBe("Updated in another tab");
+  expect(reload).not.toHaveBeenCalled();
+  flow.sync(registration(next, newer));
+  expect(statuses.at(-1)?.status).toBe("Updated in another tab");
+  await flow.apply();
+  expect(vi.spyOn(newer, "postMessage").mock.calls).toHaveLength(1);
+  flow.changed(newer);
+  expect(reload).toHaveBeenCalledTimes(1);
+  flow.dispose();
+});
+
+function worker(id: string): ServiceWorker {
+  return Object.assign(new EventTarget(), {
+    state: "activated",
+    scriptURL: id,
+    postMessage: vi.fn(),
+  }) as unknown as ServiceWorker;
+}
+function registration(
+  active: ServiceWorker,
+  waiting: ServiceWorker | null = null,
+): ServiceWorkerRegistration {
+  return { active, waiting, installing: null } as ServiceWorkerRegistration;
+}
+it.each(["success", "failure", "timeout"] as const)(
+  "D-03: Reload waits for one save: %s",
+  async (outcome) => {
+    vi.useFakeTimers();
+    try {
+      let resolve!: () => void, reject!: (error: Error) => void;
+      const pending = new Promise<void>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      });
+      const save = vi.fn((_signal: AbortSignal) => pending);
+      const reload = vi.fn();
+      const states: ReloadState[] = [];
+      let editing = true;
+      const flow = offlineReload(
+        worker("old"),
+        (s) => states.push(s),
+        save,
+        () => editing,
+        reload,
+      );
+      const next = worker("next");
+      flow.changed(next);
+      flow.sync(registration(next));
+      await flow.apply();
+      expect(states.at(-1)?.message).toContain("Finish editing");
+      expect(save).not.toHaveBeenCalled();
+      editing = false;
+      const applying = flow.apply();
+      await flow.apply();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+      if (outcome === "failure") reject(new Error("disk full"));
+      else {
+        if (outcome === "timeout") vi.runAllTimers();
+        resolve();
+      }
+      await applying;
+      expect(reload).toHaveBeenCalledTimes(outcome === "success" ? 1 : 0);
+      if (outcome !== "success") {
+        expect(save.mock.calls[0]?.[0].aborted).toBe(true);
+        expect(states.at(-1)?.message).toContain("Keep this tab open");
+      }
+      flow.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("D-03: an unfinished field or active IME composition keeps Update in this page", async () => {
+  vi.stubEnv("PROD", true);
+  const pending = worker("next");
+  const post = vi.spyOn(pending, "postMessage");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (field: boolean) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      {field && <textarea aria-label="Draft" />}
+    </OfflineProvider>
+  );
+  const host = render(view(true));
+  const update = await screen.findByRole("button", { name: "Update" });
+  const input = screen.getByLabelText("Draft");
+  fireEvent.compositionStart(input);
+  fireEvent.click(update);
+  expect(screen.getByRole("alert").textContent).toContain("Finish editing");
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.compositionEnd(input);
+  fireEvent.input(input, { target: { value: "draft" } });
+  fireEvent.click(update);
+  expect(post).not.toHaveBeenCalled();
+  host.rerender(view(false));
+  fireEvent.click(update);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(post).toHaveBeenCalledTimes(1);
 });

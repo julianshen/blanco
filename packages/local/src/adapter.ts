@@ -189,6 +189,8 @@ function makeSession(
   let readOnlyReason: "lease" | "version" | undefined = claim === undefined ? "lease" : undefined,
     closing = false,
     closed = false;
+  let reloadFence: AbortSignal | undefined;
+  let writeFailure: Problem | undefined;
   let worker: Promise<void> | undefined, closePromise: Promise<void> | undefined;
   let stopRenewal: Cleanup = () => undefined;
   const status = (): SessionStatus =>
@@ -317,6 +319,7 @@ function makeSession(
   const rollback = (failure: Result<never>): void => {
     const before = scene,
       affected = new Set<Id>();
+    if (!failure.ok) writeFailure = failure.problem;
     const abandoned = pending.splice(0);
     for (const item of [...abandoned].reverse()) {
       const inverse = applyOps(scene, item.write.journal.undo, {
@@ -393,6 +396,8 @@ function makeSession(
     settings: SubmitOptions = {},
     range?: TextRange,
   ): Result<Receipt> {
+    if (reloadFence && !reloadFence.aborted)
+      return problem("UNAVAILABLE", boardId, "Saving before reload");
     if (closing || closed)
       return problem("UNAVAILABLE", settings.txnId ?? boardId, "Session is closed");
     if (readOnlyReason === "version")
@@ -622,6 +627,12 @@ function makeSession(
     text: (at) => bindings.bind(at),
     history: historyPort,
     assets: localAssets.port,
+    async prepareReload(signal) {
+      reloadFence = signal;
+      if (tabOnly) return problem("UNAVAILABLE", boardId, "This board is only stored in this tab");
+      while (worker) await worker;
+      return writeFailure ? { ok: false, problem: writeFailure } : { ok: true, value: undefined };
+    },
     close: () => {
       if (closePromise) return closePromise;
       closing = true;

@@ -170,7 +170,8 @@ class SharedSession implements SharedClientSession {
   private readonly personalHistory = new SharedHistory();
   private readonly scope: PendingScope;
   private storage = Promise.resolve();
-  private storageFailed = false;
+  private storageFailure?: Problem;
+  private reloadFence?: AbortSignal;
   private readonly finalizing = new Set<Pending>();
   private readonly pending = new Map<string, Pending>();
   private readonly pendingTransactionLimit: number;
@@ -475,6 +476,15 @@ class SharedSession implements SharedClientSession {
     return problem && (this.closed || !problem.retryable) ? err(problem) : ok(this);
   }
 
+  async prepareReload(signal: AbortSignal): Promise<Result<void>> {
+    this.reloadFence = signal;
+    await this.storage;
+    if (this.storageFailure) return err(this.storageFailure);
+    if (!this.options.pendingStore && this.pending.size)
+      return err(this.problem("UNAVAILABLE", "Pending work has no durable store"));
+    return ok(undefined);
+  }
+
   close(): Promise<void> {
     this.finish();
     return this.storage;
@@ -509,6 +519,8 @@ class SharedSession implements SharedClientSession {
     const id = options.txnId ?? this.options.newId();
     const reject = (code: Problem["code"], message: string): Result<never> =>
       err(this.problem(code, message, id));
+    if (this.reloadFence && !this.reloadFence.aborted)
+      return reject("UNAVAILABLE", "Saving before reload");
     if (this.closed) return reject("UNAVAILABLE", "The session is closed");
     if (ops.length > LIMITS.opsPerTransaction) return reject("TOO_LARGE", "Too many operations");
     const dependsOn = options.dependsOn?.length ? options.dependsOn : undefined;
@@ -675,7 +687,7 @@ class SharedSession implements SharedClientSession {
       return;
     }
     this.storage = this.storage.then(async () => {
-      if (this.storageFailed) return;
+      if (this.storageFailure) return;
       let result: Result<void>;
       try {
         result = await write(store);
@@ -683,7 +695,7 @@ class SharedSession implements SharedClientSession {
         result = err(this.problem("UNAVAILABLE", "Could not write pending work"));
       }
       if (!result.ok) {
-        this.storageFailed = true;
+        this.storageFailure = result.problem;
         this.finish(result.problem);
         return;
       }

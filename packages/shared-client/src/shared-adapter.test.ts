@@ -2320,3 +2320,44 @@ it("R-25 T-03: reload resends an unresolved history request with its original wi
   expect(reopened.frames.find(({ t }) => t === "submit")).toEqual(initial);
   await reopened.a.close();
 });
+
+it.each(["saved", "failed"] as const)(
+  "D-03: reload fences submissions until the offline outbox is %s",
+  async (outcome) => {
+    const h = setup(),
+      store = createMemoryPendingStore();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const adapter = createSharedAdapter({
+      ...h.options("a"),
+      pendingStore: {
+        ...store,
+        async queue(scope, entry) {
+          await gate;
+          if (outcome === "failed") throw new Error("disk full");
+          return store.queue(scope, entry);
+        },
+      },
+    });
+    const a = must(await adapter.open({ boardId: "room" }));
+    await h.flush();
+    h.disconnect("a");
+    must(a.submit([add("retained")]));
+    const controller = new AbortController();
+    const saving = a.prepareReload!(controller.signal);
+    expect(a.submit([add("late")]).ok).toBe(false);
+    expect(must(await store.load({ boardId: "room", actorId: "a" })).pending).toHaveLength(0);
+    release();
+    expect((await saving).ok).toBe(outcome === "saved");
+    expect(h.sent).toHaveLength(0);
+    await a.close();
+    if (outcome === "saved") {
+      const restored = must(await adapter.open({ boardId: "room" }));
+      await h.flush();
+      expect(has(restored, "retained")).toBe(true);
+      await restored.close();
+    }
+  },
+);

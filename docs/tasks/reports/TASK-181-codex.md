@@ -6,13 +6,9 @@ Phone text buttons in board sheets, menus, dialogs and forms use the new `button
 
 At 320, 360 and 390 × 844, Chromium measured the action text, touch targets, label wrapping and horizontal overflow. Base `3541729` measured 14 px on Export and Board actions. All three cases passed with the change. Screenshots of Export, Board actions and the shared form at each width are in the matching test directories under `/tmp/blanco-task181-evidence/base-ade/` and `green-ade/`. Physical phones and screen readers: not verified.
 
-## Gate status
-
-The owner is reviewing Part C. A shared edit can appear in the projected scene before its outbox write becomes durable. The full gate is on hold pending that decision.
-
 ## B · Update in a board palette
 
-The host already supplies the waiting worker's `applyUpdate` callback through the board menu. The palette now observes changes to those menu entries while it is open. On local, shared and split boards, searching for “update” showed one command when the worker began waiting. Activating it reloaded the requesting tab with the next worker in control. Disabled offline statuses remain absent from command results. The shared session and offline reload handler are unchanged.
+The host already supplies the waiting worker's `applyUpdate` callback through the board menu. The palette now observes changes to those menu entries while it is open. On local, shared and split boards, searching for “update” showed one command when the worker began waiting. Activating it reloaded the requesting tab with the next worker in control. Disabled offline statuses remain absent from command results. Part C routes this action through the same durable-save check as Reload.
 
 On base, all three open palettes still had zero Update options after Board actions received the waiting state. See `base-b.log` and `green-b.log` in the evidence directory, with before and after palette screenshots under `base-b/` and `green-b/`.
 
@@ -27,3 +23,28 @@ The shared viewer case checks the names and descriptions of disabled tiles and l
 Pointer selection and the selection command use both bound endpoints to determine the deepest common entered container. A free or missing endpoint returns to the root. Five unit cases exercise two internal members, an external endpoint, a free endpoint, nested groups and a deleted endpoint. The desktop browser case clicks the painted line at 1440 × 900 and then clicks a member. Base selected the enclosing group on the second click. The changed version selected the member. Both screenshots show the intermediate connector selection.
 
 The base browser run recorded five expected failures across A, D and E in `base-ade.log`. The corresponding five tests passed in `green-ade.log`. Changed-file lint initially flagged an optional-chain expression in the group helper. The final implementation uses the optional chain.
+
+## C · Reload after a durable save
+
+The 2026-12-24 owner decision applies to both Update and Reload. The tab stops accepting submissions before waiting. Local boards drain the write queue and ordered board metadata writes. A tab-only board cannot confirm persistence. A shared board waits for its IndexedDB outbox writes and propagates storage failure to the caller. It can finish while disconnected. Closing a session retains its previous contract.
+
+| Event                                                                           | Visible state and action                                                                                               |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| First install and first controller claim                                        | Preparing offline use… becomes Ready offline. The tab stays open.                                                      |
+| New worker waiting                                                              | Update in the start page, board menu or palette starts one save attempt.                                               |
+| New controller installed by another tab                                         | Updated in another tab and Reload. The notice persists through further worker state changes.                           |
+| A newer worker starts waiting while the notice is visible                       | Reload saves once, asks the latest waiting worker to activate, and navigates when that worker takes control.           |
+| Update or Reload with text still being edited, including active IME composition | The page asks the user to finish editing and remains open.                                                             |
+| Saving                                                                          | The workspace is inert. The session refuses new submissions. Repeat activation joins no new work.                      |
+| Save succeeds                                                                   | The tab reloads. Another open tab continues running until its user chooses Reload.                                     |
+| Requested worker becomes redundant                                              | The pending request is released. A later waiting worker can be applied.                                                |
+| Storage fails or cannot be confirmed                                            | The page stays open with a storage error and next step. A previous unsuccessful board write prevents a success result. |
+| Save or activation still pending after 15 seconds                               | The user sees a retry message, input is released, and a late completion cannot reload the tab.                         |
+
+The production-preview cases use two tabs. They check that a controller change alone leaves the first tab running, that a local sticky survives a delayed write, and that a shared sticky survives the outbox delay. The shared test blocks outgoing messages from the original socket before the edit. After navigation, the new socket can sync the saved edit. Another case aborts the actual IndexedDB insertion and checks the page stays open. Unit tests cover an offline outbox, unfinished text and composition, duplicate activation, replacement, failure and timeout.
+
+On base all three notice cases failed. Removing the shared adapter's durability wait made navigation occur before the test released the outbox. See `c-base.log` and `c-no-wait.log`. Before and after notice screenshots at both sizes are under `c-base/` and `c-focused4/`. The first focused run exposed a newer waiting worker masking the notice. A later run used the wrong Outline locator and an ambiguous alert locator. The corrected checks read the sticky's accessible button name and the specific storage alert. Initial type and lint runs also caught an unreachable test branch, unsafe method extraction and a redundant selection check.
+
+**Known limits.** A plain browser refresh or tab close can still interrupt an outstanding write. The save barrier covers the explicit application actions. Physical phones and screen readers were not verified.
+
+**Full gate.** In `/tmp/blanco-task181-evidence/`, `check.log`, `default.log`, `shared.log` and `offline.log` identify the tested commit on line one. The four commands run serially, with each browser suite using its default zero retries.

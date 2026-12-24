@@ -1,86 +1,169 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { offlineReload, type ReloadState } from "./offline-reload";
+import type { Session } from "@blanco/session";
 import "./offline-status.css";
 
-type Status = "Preparing offline use…" | "Ready offline" | "Update available";
-
-interface OfflineState {
-  readonly status: Status | null;
+interface OfflineState extends ReloadState {
   readonly applyUpdate: () => void;
 }
 
 const OfflineContext = createContext<OfflineState | null>(null);
 
+const ReloadSession = createContext<{ current: Session | undefined } | null>(null);
+
+export function useOfflineSession(session: Session | undefined): void {
+  const slot = useContext(ReloadSession);
+  useEffect(() => {
+    if (!slot) return;
+    slot.current = session;
+    return () => {
+      slot.current = undefined;
+    };
+  }, [slot, session]);
+}
+
 export function OfflineProvider({
   board,
   children,
+  save,
 }: {
   readonly board: boolean;
   readonly children: ReactNode;
+  readonly save?: (signal: AbortSignal) => Promise<void>;
 }): ReactNode {
-  const [status, setStatus] = useState<Status | null>(null);
-  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const requested = useRef<ServiceWorker | null>(null);
+  const [state, setState] = useState<ReloadState>({ status: null, busy: false, message: null });
+  const session = useRef<Session | undefined>(undefined);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const action = useRef<(() => Promise<void>) | null>(null);
   const applyUpdate = (): void => {
-    const waiting = registrationRef.current?.waiting;
-    if (!waiting || requested.current) return;
-    requested.current = waiting;
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    void action.current?.();
   };
+  const { status, busy, message } = state;
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-
     const workers = navigator.serviceWorker;
     const lifetime = new AbortController();
     const { signal } = lifetime;
+    let composing = false;
+    const drafts = new Set<Element>();
+    document.addEventListener(
+      "compositionstart",
+      () => {
+        composing = true;
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "compositionend",
+      () => {
+        composing = false;
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "input",
+      (event) => {
+        const field = event.target;
+        if (
+          field instanceof HTMLElement &&
+          field.matches('textarea,input:not([type]),input[type="text"],[contenteditable="true"]') &&
+          !field.closest('[role="combobox"],[role="search"]')
+        ) {
+          for (const previous of drafts) if (!previous.isConnected) drafts.delete(previous);
+          drafts.add(field);
+        }
+      },
+      { capture: true, signal },
+    );
+    let frozen: HTMLElement[] = [];
+    const thaw = (): void => {
+      for (const el of frozen) el.inert = false;
+      frozen = [];
+    };
+    const flow = offlineReload(
+      workers.controller,
+      setState,
+      async (attempt) => {
+        frozen = Array.from(document.querySelectorAll<HTMLElement>(".blanco-root,.gallery")).filter(
+          (el) => !el.inert,
+        );
+        for (const el of frozen) el.inert = true;
+        attempt.addEventListener("abort", thaw, { once: true });
+        if (saveRef.current) await saveRef.current(attempt);
+        else if (session.current) {
+          const result = await session.current.prepareReload?.(attempt);
+          if (!result?.ok) throw new Error("Shared outbox unavailable");
+        }
+      },
+      () => composing || Array.from(drafts).some((field) => field.isConnected),
+      () => {
+        window.location.reload();
+      },
+    );
+    action.current = () => flow.apply();
+    setState({ status: "Preparing offline use…", busy: false, message: null });
+    workers.addEventListener(
+      "controllerchange",
+      () => {
+        flow.changed(workers.controller);
+      },
+      {
+        signal,
+      },
+    );
     const script = new URL(`${import.meta.env.BASE_URL}sw.js`, location.href);
-    setStatus("Preparing offline use…");
     void workers
       .register(script, { updateViaCache: "none" })
       .then((registration) => {
         if (signal.aborted) return;
-        registrationRef.current = registration;
         const observed = new WeakSet<ServiceWorker>();
         const sync = (): void => {
-          if (requested.current?.state === "redundant") requested.current = null;
-          const { active, waiting, installing } = registration;
-          for (const worker of [active, waiting, installing]) {
+          for (const worker of [
+            registration.active,
+            registration.waiting,
+            registration.installing,
+          ]) {
             if (worker && !observed.has(worker)) {
               observed.add(worker);
               worker.addEventListener("statechange", sync, { signal });
             }
           }
-          if (waiting && active) setStatus("Update available");
-          else if (active?.state === "activated") setStatus("Ready offline");
-          else if (installing || active) setStatus("Preparing offline use…");
-          else setStatus(null);
+          flow.sync(registration);
         };
         registration.addEventListener("updatefound", sync, { signal });
-        workers.addEventListener(
-          "controllerchange",
-          () => {
-            if (requested.current && workers.controller === requested.current) {
-              requested.current = null;
-              window.location.reload();
-            } else sync();
-          },
-          { signal },
-        );
         sync();
       })
       .catch(() => {
-        if (!signal.aborted) setStatus(null);
+        if (!signal.aborted) setState({ status: null, busy: false, message: null });
       });
     return () => {
       lifetime.abort();
-      registrationRef.current = null;
+      flow.dispose();
     };
   }, []);
-
   return (
-    <OfflineContext.Provider value={{ status, applyUpdate }}>
-      {children}
+    <OfflineContext.Provider value={{ ...state, applyUpdate }}>
+      <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
+      {(busy || message) && (
+        <div
+          className="demo-reload-message"
+          role="alert"
+          style={{
+            zIndex: size["palette.layer"],
+            insetInline: size.space["4"],
+            insetBlockStart: size.space["4"],
+            padding: size.space["3"],
+            background: color["surface.panel"],
+            color: color["text.primary"],
+            borderColor: color["border.strong"],
+          }}
+        >
+          {message ?? "Saving before reload…"}
+        </div>
+      )}
       {board && import.meta.env.PROD && (
         <output
           className="demo-offline-announcement"
@@ -96,23 +179,36 @@ export function OfflineProvider({
 
 export function useOfflineMenuEntries(): readonly {
   id: string;
-  label: Status;
+  label: string;
   disabled: boolean;
   onSelect: () => void;
 }[] {
   const offline = useContext(OfflineContext);
   if (!offline?.status) return [];
+  const reload = offline.status === "Updated in another tab";
   return [
     {
       id: "offline-availability",
       label: offline.status,
-      disabled: offline.status !== "Update available",
+      disabled: offline.busy || offline.status !== "Update available",
       onSelect: offline.applyUpdate,
     },
+    ...(reload
+      ? [
+          {
+            id: "offline-reload",
+            label: "Reload",
+            disabled: offline.busy,
+            onSelect: offline.applyUpdate,
+          },
+        ]
+      : []),
   ];
 }
 
-export function OfflineStatus(): ReactNode {
+export function OfflineStatus({
+  disabled = false,
+}: { readonly disabled?: boolean } = {}): ReactNode {
   const offline = useContext(OfflineContext);
   const status = offline?.status;
   return status ? (
@@ -129,13 +225,14 @@ export function OfflineStatus(): ReactNode {
       >
         {status}
       </output>
-      {status === "Update available" && (
+      {(status === "Update available" || status === "Updated in another tab") && (
         <button
           type="button"
           style={{ fontSize: typography.caption.size, marginInlineStart: size.space["2"] }}
+          disabled={disabled || offline.busy}
           onClick={offline.applyUpdate}
         >
-          Update
+          {status === "Update available" ? "Update" : "Reload"}
         </button>
       )}
     </>

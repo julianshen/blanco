@@ -393,3 +393,173 @@ for (const route of ["local", "split", "shared"]) {
     },
   );
 }
+
+for (const route of ["start", "local", "shared", "shared-write-error"] as const) {
+  sharedTest(
+    "R7-B: " + route + " tab reloads only after its own action and durable save",
+    async ({ page, context, service }, info) => {
+      let holdFirstSocket = false;
+      if (route === "shared") {
+        let first = true;
+        await page.routeWebSocket("**/*", (socket) => {
+          const original = first;
+          first = false;
+          const upstream = socket.connectToServer();
+          socket.onMessage((message) => {
+            if (!original || !holdFirstSocket) upstream.send(message);
+          });
+        });
+      }
+      await context.addInitScript(() => {
+        sessionStorage.setItem("loads", String(Number(sessionStorage.getItem("loads")) + 1));
+      });
+      await page.goto("/");
+      const live = page.getByRole("status", { name: "Offline availability" });
+      await expect(live).toHaveText("Ready offline");
+      if (route === "local") await page.getByRole("button", { name: "Blank board" }).click();
+      if (route.startsWith("shared")) {
+        await page.goto("/?server=" + encodeURIComponent(service.server));
+        await page.getByLabel("Board title").fill("Saved before reload");
+        await page.getByRole("button", { name: "Create shared board" }).click();
+        await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      }
+      const loads = await page.evaluate(() => sessionStorage.getItem("loads"));
+      const updater = await context.newPage();
+      await updater.goto("/");
+      await expect(updater.getByRole("status", { name: "Offline availability" })).toHaveText(
+        "Ready offline",
+      );
+      await updater.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const url = new URL(reg.active!.scriptURL);
+        url.searchParams.set("version", "r7");
+        await navigator.serviceWorker.register(url, { scope: reg.scope });
+      });
+      await expect(live).toHaveText("Update available");
+      await Promise.all([
+        updater.waitForEvent("load"),
+        updater.getByRole("button", { name: "Update", exact: true }).click(),
+      ]);
+      await expect(live).toHaveText("Updated in another tab");
+      expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+      const menu = page.getByRole("button", { name: "Board actions", exact: true });
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+        if (route !== "start") await menu.click();
+        await page.screenshot({ path: info.outputPath("notice-" + String(width) + ".png") });
+        if (route !== "start") await page.keyboard.press("Escape");
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (route === "start") {
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("button", { name: "Reload", exact: true }).click(),
+        ]);
+      } else {
+        holdFirstSocket = true;
+        if (route === "local")
+          await page.evaluate(() => {
+            window.__blancoTest!.delayWrites();
+          });
+        else {
+          // Keep the real queue transaction behind an IndexedDB writer until the test releases it.
+          await page.evaluate(async () => {
+            const dbName = (await indexedDB.databases()).find((db) =>
+              db.name?.startsWith("blanco-shared:"),
+            )?.name;
+            if (!dbName) throw new Error("No shared outbox");
+            await new Promise<void>((resolve, reject) => {
+              const open = indexedDB.open(dbName);
+              open.onerror = () => {
+                reject(new Error(open.error?.message ?? "Could not open outbox"));
+              };
+              open.onsuccess = () => {
+                const db = open.result,
+                  tx = db.transaction("outbox", "readwrite");
+                let hold = true;
+                window.addEventListener(
+                  "release-outbox",
+                  () => {
+                    hold = false;
+                  },
+                  { once: true },
+                );
+                tx.oncomplete = () => {
+                  db.close();
+                };
+                const keep = (): void => {
+                  const req = tx.objectStore("outbox").count();
+                  req.onsuccess = () => {
+                    resolve();
+                    if (hold) keep();
+                  };
+                };
+                keep();
+              };
+            });
+          });
+        }
+        await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+        await page.keyboard.press("Enter");
+        const text = page.getByRole("textbox", { name: "Edit text" });
+        await text.fill("Kept across reload");
+        await text.press("Escape");
+        await menu.click();
+        await page.getByRole("menuitem", { name: "Command palette…" }).click();
+        await page.getByRole("combobox", { name: "Command palette" }).fill("reload");
+        await page.getByRole("option", { name: "Reload", exact: true }).click();
+        await expect(page.getByRole("alert")).toHaveText("Saving before reload…");
+        expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+        if (route === "shared-write-error") {
+          await page.evaluate(() => {
+            const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "add");
+            if (!descriptor) throw new Error("Missing outbox insertion method");
+            const add = descriptor.value as typeof IDBObjectStore.prototype.add;
+            IDBObjectStore.prototype.add = function (...args) {
+              const request = add.apply(this, args);
+              if (this.name === "outbox") {
+                IDBObjectStore.prototype.add = add;
+                this.transaction.abort();
+              }
+              return request;
+            };
+            window.dispatchEvent(new Event("release-outbox"));
+          });
+          await expect(
+            page
+              .getByRole("alert")
+              .filter({ hasText: "Could not confirm your changes were saved" }),
+          ).toBeVisible();
+          expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+          return;
+        }
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.evaluate(() => {
+            window.__blancoTest?.releaseWrites();
+            window.dispatchEvent(new Event("release-outbox"));
+          }),
+        ]);
+        if (route === "local")
+          await expect
+            .poll(() =>
+              page.evaluate(() =>
+                window.__blancoTest?.snapshot().nodes.map((n) => n.texts["body"]),
+              ),
+            )
+            .toEqual(["Kept across reload"]);
+        else {
+          await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+          await page.getByRole("button", { name: "Board outline", exact: true }).click();
+          await expect(
+            page.getByRole("button", { name: "Sticky note: Kept across reload", exact: true }),
+          ).toBeVisible();
+        }
+      }
+      expect(await page.evaluate(() => Number(sessionStorage.getItem("loads")))).toBe(
+        Number(loads) + 1,
+      );
+      await expect(live).toHaveText(/Ready offline|Update available/);
+    },
+  );
+}

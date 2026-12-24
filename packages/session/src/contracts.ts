@@ -222,6 +222,8 @@ export interface Session {
   readonly resources?: ResourcePort;
   /** Absent when the adapter never isolates work (the local adapter has one writer). */
   readonly drafts?: DraftPort;
+  /** [draft, D-03] Fence submissions until abort and await local durability, independently of server acknowledgement. */
+  prepareReload?(signal: AbortSignal): Promise<Result<void>>;
   /** Protects pending local state and closes the connection. Safe to repeat. [arch p4, p8] */
   close(): Promise<void>;
 }

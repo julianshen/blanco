@@ -284,4 +284,4 @@ features:
   - id: offline-update
     name: Offline availability and Update
     route: /
-    expect: The start page and Board actions offer to activate a waiting update and reload the initiating tab.
+    expect: The start page, Board actions and command palette offer Update or Reload. Other tabs announce the replacement and stay open. Requested reloads fence edits and await durable storage.

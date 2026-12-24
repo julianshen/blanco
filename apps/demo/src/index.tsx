@@ -361,11 +361,16 @@ async function mount(): Promise<void> {
     let boardTitle = entry.value.record.title;
     let claim: LeaseClaim | undefined;
     let writing = Promise.resolve();
+    let writeFailed = false;
     const writeInOrder = (operation: () => Promise<Result<void>>): Promise<Result<void>> => {
       const result = writing.then(operation);
       writing = result.then(
-        () => undefined,
-        () => undefined,
+        (saved) => {
+          if (!saved.ok) writeFailed = true;
+        },
+        () => {
+          writeFailed = true;
+        },
       );
       return result;
     };
@@ -456,7 +461,15 @@ async function mount(): Promise<void> {
     const example = exampleView(source.snapshot().scene);
     root.render(
       <StrictMode>
-        <OfflineProvider board>
+        <OfflineProvider
+          board
+          save={async (signal) => {
+            if (tabOnly) throw new Error("Tab-only board");
+            const result = await local.prepareReload?.(signal);
+            await writing;
+            if (!result?.ok || writeFailed) throw new Error("Local save unavailable");
+          }}
+        >
           <BoardViews
             boardId={id}
             key={id}
