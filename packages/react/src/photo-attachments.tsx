@@ -1,4 +1,12 @@
-import { createContext, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Editor } from "@blanco/editor";
 import type { Id } from "@blanco/model";
 import { color, shadow, size } from "@blanco/theme";
@@ -6,6 +14,7 @@ import { Button } from "./ui/button";
 
 interface Photo {
   readonly key: number;
+  readonly origin: Editor;
   readonly target: Id;
   readonly command: string;
   readonly file: File;
@@ -16,6 +25,11 @@ interface Photo {
 
 function usePhotoQueue(assets: Editor["session"]["assets"]) {
   const [photos, setPhotos] = useState<readonly Photo[]>([]);
+  const [panes, setPanes] = useState<readonly Editor[]>([]);
+  const register = useCallback((editor: Editor) => {
+    setPanes((current) => [...current, editor]);
+    return () => setPanes((current) => current.filter((pane) => pane !== editor));
+  }, []);
   const sequence = useRef(0);
   const remove = (key: number) => {
     setPhotos((prior) => prior.filter((p) => p.key !== key));
@@ -85,6 +99,8 @@ function usePhotoQueue(assets: Editor["session"]["assets"]) {
 
   return {
     photos,
+    panes,
+    register,
     assets,
     pick(
       editor: Editor,
@@ -93,7 +109,14 @@ function usePhotoQueue(assets: Editor["session"]["assets"]) {
       file: File,
       report: (message: string) => void,
     ) {
-      const photo: Photo = { key: ++sequence.current, target, command, file, phase: "staging" };
+      const photo: Photo = {
+        key: ++sequence.current,
+        origin: editor,
+        target,
+        command,
+        file,
+        phase: "staging",
+      };
       setPhotos((prior) => [...prior, photo]);
       report("");
       void attach(editor, photo);
@@ -111,6 +134,7 @@ function usePhotoQueue(assets: Editor["session"]["assets"]) {
 type Queue = ReturnType<typeof usePhotoQueue>;
 const PhotoContext = createContext<Queue | null>(null);
 
+/** [draft] Shares pending photo operations across views of the same asset port. */
 export function PhotoAttachmentScope({
   assets,
   children,
@@ -134,12 +158,16 @@ function Feedback({
   readonly editor: Editor;
   readonly queue: Queue;
 }): ReactNode {
-  const failed = queue.photos.filter(
-    (photo) => photo.phase !== "staging" && photo.phase !== "submitted",
+  // If the originating pane was closed, hand recovery to one remaining pane.
+  const photos = queue.photos.filter(
+    (photo) =>
+      (queue.panes.includes(photo.origin) ? photo.origin : (queue.panes[0] ?? photo.origin)) ===
+      editor,
   );
+  const failed = photos.filter((photo) => photo.phase !== "staging" && photo.phase !== "submitted");
   return (
     <>
-      {queue.photos.some((photo) => photo.phase === "staging") && (
+      {photos.some((photo) => photo.phase === "staging") && (
         <span hidden data-blanco-upload="pending" />
       )}
       {failed.length > 0 && (
@@ -215,10 +243,12 @@ function Feedback({
 
 export function PhotoAttachmentFeedback({ editor }: { readonly editor: Editor }): ReactNode {
   const queue = useContext(PhotoContext);
+  const register = queue?.register;
+  useLayoutEffect(() => register?.(editor), [editor, register]);
   return queue && <Feedback editor={editor} queue={queue} />;
 }
 
-/** Standalone plugin inspectors also own a queue when mounted without BoardProvider. */
+/** [draft] Standalone plugin inspectors also own a queue when mounted without BoardProvider. */
 export function usePhotoAttachment(
   editor: Editor,
   target: Id,
