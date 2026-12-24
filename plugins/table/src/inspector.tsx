@@ -58,7 +58,7 @@ function FieldRow({
         <label style={stack}>
           Field name
           <Input
-            key={partId}
+            key={JSON.stringify([partId, field.name])}
             name="name"
             defaultValue={field.name}
             style={target}
@@ -116,6 +116,7 @@ export function TableInspector({ editor, selection, surface }: PanelProps): Reac
     useCallback((listener) => session.subscribeStatus(listener), [session]),
     useCallback(() => session.status().kind, [session]),
   );
+  const [primaryKey, setPrimaryKey] = useState(false);
   const [error, setError] = useState<{ readonly id: string; readonly message: string } | null>(
     null,
   );
@@ -163,8 +164,10 @@ export function TableInspector({ editor, selection, surface }: PanelProps): Reac
               type: formText(data, "type"),
               key: data.has("key"),
             })
-          )
+          ) {
             form.reset();
+            setPrimaryKey(false);
+          }
         }}
       >
         <label style={stack}>
@@ -176,7 +179,18 @@ export function TableInspector({ editor, selection, surface }: PanelProps): Reac
           <Input name="type" defaultValue="text" style={target} readOnly={!writable} required />
         </label>
         <label style={{ ...actions, alignItems: "center" }}>
-          <Input name="key" type="checkbox" style={target} disabled={!writable} /> Primary key
+          <Input
+            name="key"
+            type="checkbox"
+            checked={primaryKey}
+            onChange={(e) => {
+              setPrimaryKey(e.currentTarget.checked);
+            }}
+            data-blanco-pending-text={primaryKey}
+            style={target}
+            disabled={!writable}
+          />{" "}
+          Primary key
         </label>
         <button type="submit" style={target} disabled={!writable}>
           Add field

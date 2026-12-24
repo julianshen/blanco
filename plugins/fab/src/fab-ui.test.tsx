@@ -223,6 +223,9 @@ describe("TASK-34 U-08 Semiconductor fab layout UI", () => {
     // Switch to Plan B details and search equipment
     rerender(<FabInspector editor={editor} selection={["plan-b"]} surface="sidebar" />);
     expect(screen.getByLabelText<HTMLInputElement>("Plan").value).toBe("Plan B");
+    expect(screen.getByRole("searchbox", { name: "Find equipment" })).toBe(
+      screen.getByLabelText("Find equipment"),
+    );
     fireEvent.change(screen.getByLabelText("Find equipment"), { target: { value: "L07" } });
     expect(screen.getByRole("button", { name: /EQ-L07.*90°/ })).toBeTruthy();
   });

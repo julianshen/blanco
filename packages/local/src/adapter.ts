@@ -631,6 +631,12 @@ function makeSession(
       reloadFence = signal;
       if (tabOnly) return problem("UNAVAILABLE", boardId, "This board is only stored in this tab");
       while (worker) await worker;
+      if (localAssets.pending() && !writeFailure)
+        return problem(
+          "UNAVAILABLE",
+          boardId,
+          "Image insertion is incomplete. Keep this tab open and finish inserting the image.",
+        );
       return writeFailure ? { ok: false, problem: writeFailure } : { ok: true, value: undefined };
     },
     close: () => {

@@ -1,6 +1,12 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { offlineReload, type ReloadState } from "./offline-reload";
+import {
+  editWarning,
+  offlineReload,
+  ReloadRefusal,
+  saveError,
+  type ReloadState,
+} from "./offline-reload";
 import type { Session } from "@blanco/session";
 import "./offline-status.css";
 
@@ -21,6 +27,41 @@ export function useOfflineSession(session: Session | undefined): void {
       slot.current = undefined;
     };
   }, [slot, session]);
+}
+
+// Let the upload owner submit its attachment before fencing the session write queue.
+function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
+  const pending = '[data-blanco-upload="pending"]';
+  const failed = '[data-blanco-upload="failed"]';
+  const checkFailure = (): void => {
+    if (document.querySelector(failed))
+      throw new ReloadRefusal("An image upload failed. Keep this tab open and retry the upload.");
+  };
+  checkFailure();
+  if (!document.querySelector(pending)) return;
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(check);
+    function check(): void {
+      if (!signal.aborted && document.querySelector(pending) && !document.querySelector(failed))
+        return;
+      observer.disconnect();
+      signal.removeEventListener("abort", check);
+      try {
+        checkFailure();
+        resolve();
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error("Image upload failed"));
+      }
+    }
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-blanco-upload"],
+    });
+    signal.addEventListener("abort", check, { once: true });
+    check();
+  });
 }
 
 export function OfflineProvider({
@@ -50,7 +91,8 @@ export function OfflineProvider({
     let composing: EventTarget | null = null;
     // Bound editors and persistent composers expose their live draft state. For
     // ordinary form controls, remember the value before typing (including undo).
-    const textField = 'textarea,input:not([type]),input[type="text"],[contenteditable="true"]';
+    const textField =
+      'textarea,input:not([type]),input[type="text"],input[type="number"],input[type="url"],input[type="date"],input[type="datetime-local"],[contenteditable="true"]';
     const original = new WeakMap<HTMLElement, string>();
     const changed = new Set<HTMLElement>();
     const value = (field: HTMLElement): string =>
@@ -90,7 +132,7 @@ export function OfflineProvider({
           !field.closest('[role="combobox"],[role="search"]')
         ) {
           for (const previous of changed) if (!previous.isConnected) changed.delete(previous);
-          if (field.dataset["blancoPendingText"] === undefined) changed.add(field);
+          if (!field.closest("[data-blanco-pending-text]")) changed.add(field);
         }
       },
       { capture: true, signal },
@@ -100,19 +142,37 @@ export function OfflineProvider({
       for (const el of frozen) el.inert = false;
       frozen = [];
     };
+    const edits = new MutationObserver(() => {
+      flow.editsChanged();
+    });
     const flow = offlineReload(
       workers.controller,
-      setState,
+      (next) => {
+        if (next.message === editWarning)
+          edits.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ["data-blanco-pending-text"],
+          });
+        else edits.disconnect();
+        setState(next);
+      },
       async (attempt) => {
         frozen = Array.from(document.querySelectorAll<HTMLElement>(".blanco-root,.gallery")).filter(
           (el) => !el.inert,
         );
         for (const el of frozen) el.inert = true;
         attempt.addEventListener("abort", thaw, { once: true });
+        const insertion = waitForImageInsertion(attempt);
+        if (insertion) await insertion;
+        if (attempt.aborted) return;
         if (saveRef.current) await saveRef.current(attempt);
         else if (session.current) {
           const result = await session.current.prepareReload?.(attempt);
-          if (!result?.ok) throw new Error("Shared outbox unavailable");
+          if (result && !result.ok)
+            throw new ReloadRefusal(saveError + " " + result.problem.message);
+          if (!result) throw new Error("Shared outbox unavailable");
         }
       },
       () => {
@@ -122,8 +182,7 @@ export function OfflineProvider({
           const current = value(field);
           if (
             field.isConnected &&
-            field.dataset["blancoPendingText"] === undefined &&
-            current !== "" &&
+            !field.closest("[data-blanco-pending-text]") &&
             current !== original.get(field)
           )
             return true;
@@ -135,6 +194,13 @@ export function OfflineProvider({
         window.location.reload();
       },
     );
+    const checkEdits = (): void => {
+      queueMicrotask(() => {
+        if (!signal.aborted) flow.editsChanged();
+      });
+    };
+    for (const type of ["input", "change", "reset", "compositionend", "focusout"])
+      document.addEventListener(type, checkEdits, { signal });
     action.current = () => flow.apply();
     setState({ status: "Preparing offline use…", busy: false, message: null });
     workers.addEventListener(
@@ -172,6 +238,7 @@ export function OfflineProvider({
         if (!signal.aborted) setState({ status: null, busy: false, message: null });
       });
     return () => {
+      edits.disconnect();
       lifetime.abort();
       flow.dispose();
     };

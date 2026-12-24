@@ -180,10 +180,71 @@ it.each(["cleared", "removed"] as const)(
       fireEvent.input(input, { target: { value: "" } });
       expect(input.isConnected).toBe(true);
     } else host.rerender(view(false));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
     fireEvent.click(update);
     await act(async () => {
       await Promise.resolve();
     });
     expect(post).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  ["text", "Board title", "Title", ""],
+  ["number", "Start X", "10", "42"],
+] as const)("R7-B: a changed %s field stays on the page", async (type, label, initial, next) => {
+  vi.stubEnv("PROD", true);
+  const pending = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  render(
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      <input type={type} aria-label={label} defaultValue={initial} />
+    </OfflineProvider>,
+  );
+  const update = await screen.findByRole("button", { name: "Update" });
+  const input = screen.getByLabelText(label);
+  input.focus();
+  fireEvent.input(input, { target: { value: next } });
+  fireEvent.click(update);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/finish|apply/i);
+  expect(vi.spyOn(pending, "postMessage")).not.toHaveBeenCalled();
+});
+
+it.each(["ready", "failed"] as const)(
+  "R7-B: wait for the image owner to submit before fencing (%s)",
+  async (outcome) => {
+    vi.stubEnv("PROD", true);
+    const pending = worker("next");
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    const save = vi.fn(() => Promise.resolve());
+    const view = (upload?: string) => (
+      <OfflineProvider board={false} save={save}>
+        <OfflineStatus />
+        <input type="file" data-blanco-upload={upload} />
+      </OfflineProvider>
+    );
+    const host = render(view("pending"));
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect(save).not.toHaveBeenCalled();
+    host.rerender(view(outcome === "failed" ? "failed" : undefined));
+    if (outcome === "failed") {
+      await vi.waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toMatch(/upload failed/i);
+      });
+      expect(save).not.toHaveBeenCalled();
+      expect(vi.spyOn(pending, "postMessage")).not.toHaveBeenCalled();
+    } else
+      await vi.waitFor(() => {
+        expect(vi.spyOn(pending, "postMessage")).toHaveBeenCalledOnce();
+      });
   },
 );

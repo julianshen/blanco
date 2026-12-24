@@ -631,3 +631,31 @@ for (const field of ["inspector", "posted reply", "emptied reply"] as const) {
       .toBe(next);
   });
 }
+
+test("R7-B: start page Update preserves every This tab only board", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(IDBFactory.prototype, "open", {
+      value: () => {
+        throw new DOMException("Storage refused", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  const live = page.getByRole("status", { name: "Offline availability" });
+  await expect(live).toHaveText("Ready offline");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("This tab only");
+  await page.getByRole("link", { name: "Your boards" }).click();
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const url = new URL(reg.active!.scriptURL);
+    url.searchParams.set("version", "temporary");
+    await navigator.serviceWorker.register(url, { scope: reg.scope });
+  });
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Export" })).toContainText(
+    "This tab only",
+  );
+  await page.getByRole("link", { name: "Untitled board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("This tab only");
+});

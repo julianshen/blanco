@@ -112,6 +112,7 @@ export function ColourField({
       className="blanco-custom-colour"
       role={menu ? "dialog" : undefined}
       aria-label="Custom colour"
+      data-blanco-pending-text={draft !== initial}
       onSubmit={(event) => {
         event.preventDefault();
         const value = draft.trim().toLowerCase();

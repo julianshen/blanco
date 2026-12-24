@@ -172,6 +172,7 @@ function PhotosAndAnnotations({
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState<"pending" | "failed">();
 
   const photos =
     node.props["photos"] &&
@@ -188,11 +189,13 @@ function PhotosAndAnnotations({
 
   const attachPhoto = (file: File): void => {
     setBusy(true);
+    setUpload("pending");
     report("");
     editor.session.assets
       .stage(file, file.name)
       .then((staged) => {
         if (!staged.ok) {
+          setUpload("failed");
           report(staged.problem.message);
           return;
         }
@@ -201,6 +204,7 @@ function PhotosAndAnnotations({
           { id: node.id, value: staged.value.assetId },
           "toolbar",
         );
+        setUpload(res.ok ? undefined : "failed");
         if (!res.ok) report(res.problem.message);
         else
           return res.value.receipt?.settled.then((settled) => {
@@ -208,6 +212,7 @@ function PhotosAndAnnotations({
           });
       })
       .catch((err: unknown) => {
+        setUpload("failed");
         report(err instanceof Error ? err.message : "Could not stage photo");
       })
       .finally(() => {
@@ -278,6 +283,7 @@ function PhotosAndAnnotations({
           </button>
           <Input
             ref={fileRef}
+            data-blanco-upload={upload}
             type="file"
             aria-label="Photo file"
             accept="image/png,image/jpeg,image/webp"
@@ -305,6 +311,7 @@ function PhotosAndAnnotations({
             aria-label="New annotation"
             placeholder="Add annotation..."
             value={note}
+            data-blanco-pending-text={note !== ""}
             readOnly={!writable}
             onChange={(e) => {
               setNote(e.currentTarget.value);
@@ -356,6 +363,8 @@ function RackDetails({
       ? ""
       : (resolveBoundTarget(scene, equipId, (n) => n.type === EQUIPMENT)?.id ?? "");
 
+  const parameters = JSON.stringify([equipId, startU, heightU, mountFace, depthGroup]);
+  const [submitted, setSubmitted] = useState(parameters);
   const executeMount = (
     targetEquipId: Id,
     targetStartU: number,
@@ -381,6 +390,7 @@ function RackDetails({
       report(res.problem.message);
       return;
     }
+    setSubmitted(parameters);
     report("");
     void res.value.receipt?.settled.then((settled) => {
       if (!settled.ok) report(settled.problem.message);
@@ -584,6 +594,7 @@ function RackDetails({
 
       <div
         aria-label="Mount equipment"
+        data-blanco-pending-text={submitted !== parameters}
         role="group"
         style={{
           display: "grid",
@@ -722,6 +733,8 @@ function EquipmentDetails({
 
   const chosenRack = resolveBoundTarget(scene, targetRackId, (n) => n.type === RACK)?.id ?? "";
 
+  const parameters = JSON.stringify([targetRackId, startU, heightU, face, depthGroup]);
+  const [submitted, setSubmitted] = useState(parameters);
   const handleMount = (): void => {
     const liveRack = resolveBoundTarget(
       editor.session.snapshot().scene,
@@ -744,7 +757,10 @@ function EquipmentDetails({
       "toolbar",
     );
     if (!res.ok) report(res.problem.message);
-    else report("");
+    else {
+      setSubmitted(parameters);
+      report("");
+    }
   };
 
   return (
@@ -768,6 +784,7 @@ function EquipmentDetails({
         <span>Rack</span>
         <Select
           value={chosenRack}
+          data-blanco-pending-text={submitted !== parameters}
           disabled={!mountable}
           onChange={(e) => {
             setTargetRackId(e.currentTarget.value);
@@ -788,6 +805,7 @@ function EquipmentDetails({
           <Input
             type="text"
             value={startU}
+            data-blanco-pending-text={submitted !== parameters}
             readOnly={!mountable}
             onChange={(e) => {
               setStartU(e.currentTarget.value);
@@ -799,6 +817,7 @@ function EquipmentDetails({
           <Input
             type="text"
             value={heightU}
+            data-blanco-pending-text={submitted !== parameters}
             readOnly={!mountable}
             onChange={(e) => {
               setHeightU(e.currentTarget.value);
@@ -812,6 +831,7 @@ function EquipmentDetails({
           <span>Face</span>
           <Select
             value={face}
+            data-blanco-pending-text={submitted !== parameters}
             disabled={!mountable}
             onChange={(e) => {
               setFace(e.currentTarget.value as Face);
@@ -827,6 +847,7 @@ function EquipmentDetails({
           <Input
             type="text"
             value={depthGroup}
+            data-blanco-pending-text={submitted !== parameters}
             readOnly={!mountable}
             onChange={(e) => {
               setDepthGroup(e.currentTarget.value);
@@ -927,7 +948,7 @@ function RoomDetails({
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Find rack</span>
         <Input
-          type="text"
+          type="search"
           placeholder="Search racks..."
           value={query}
           onChange={(e) => {

@@ -198,7 +198,7 @@ function MoveTo({
       </button>
       {confirmation.problem && <p role="alert">{confirmation.problem}</p>}
       {open && (
-        <div role="group" aria-label="Move to">
+        <div role="group" aria-label="Move to" data-blanco-pending-text={columnId !== ""}>
           <label>
             Column
             <Select

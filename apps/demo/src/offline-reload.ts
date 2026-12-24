@@ -7,9 +7,12 @@ export interface ReloadState {
   message: string | null;
 }
 
-const saveError =
+export class ReloadRefusal extends Error {}
+
+export const saveError =
   "Could not confirm your changes were saved. Keep this tab open. Copy or export work before closing.";
-const timeoutError = "Still waiting to reload. Keep this tab open and try again.";
+export const editWarning = "Finish editing your text or apply pending choices, then try again.";
+const timeoutError = "Still waiting for a save or image upload. Keep this tab open and try again.";
 
 /** One coordinator per mounted page. Aborting an attempt releases its submission fence. */
 export function offlineReload(
@@ -22,6 +25,7 @@ export function offlineReload(
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
   apply(): Promise<void>;
+  editsChanged(): void;
   dispose(): void;
 } {
   let controller = initial;
@@ -59,7 +63,14 @@ export function offlineReload(
     clearTimeout(timer);
     reload();
   }
+
   return {
+    editsChanged() {
+      if (message === editWarning && !editing()) {
+        message = null;
+        update();
+      }
+    },
     sync(next: ServiceWorkerRegistration) {
       registration = next;
       if (requested?.state === "redundant") release();
@@ -75,7 +86,7 @@ export function offlineReload(
     async apply() {
       if (attempt || (!registration?.waiting && !replaced)) return;
       if (editing()) {
-        message = "Finish editing your text, then try again.";
+        message = editWarning;
         update();
         return;
       }
@@ -95,8 +106,9 @@ export function offlineReload(
           waiting.postMessage({ type: "SKIP_WAITING" });
         } else if (replaced) finish();
         else fail(timeoutError);
-      } catch {
-        if (!current.signal.aborted) fail(saveError);
+      } catch (error) {
+        if (!current.signal.aborted)
+          fail(error instanceof ReloadRefusal ? error.message : saveError);
       }
     },
     dispose: release,

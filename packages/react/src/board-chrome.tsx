@@ -1554,6 +1554,7 @@ function HeaderTitle({
         <Input
           autoFocus
           aria-label="Board title"
+          data-blanco-pending-text={draft !== title}
           aria-invalid={issue ? true : undefined}
           title={issue || undefined}
           maxLength={200}

@@ -159,6 +159,7 @@ function SitePhotoAndComment({
   const fileRef = useRef<HTMLInputElement>(null);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState<"pending" | "failed">();
 
   const photos =
     node.props["photos"] &&
@@ -175,11 +176,13 @@ function SitePhotoAndComment({
 
   const stagePhoto = (file: File): void => {
     setBusy(true);
+    setUpload("pending");
     report("");
     editor.session.assets
       .stage(file, file.name)
       .then((staged) => {
         if (!staged.ok) {
+          setUpload("failed");
           report(staged.problem.message);
           return;
         }
@@ -188,6 +191,7 @@ function SitePhotoAndComment({
           { id: node.id, value: staged.value.assetId },
           "toolbar",
         );
+        setUpload(res.ok ? undefined : "failed");
         if (!res.ok) report(res.problem.message);
         else
           return res.value.receipt?.settled.then((settled) => {
@@ -195,6 +199,7 @@ function SitePhotoAndComment({
           });
       })
       .catch((err: unknown) => {
+        setUpload("failed");
         report(err instanceof Error ? err.message : "Could not stage site photo");
       })
       .finally(() => {
@@ -261,6 +266,7 @@ function SitePhotoAndComment({
           </button>
           <Input
             ref={fileRef}
+            data-blanco-upload={upload}
             type="file"
             aria-label="Site photo file"
             accept="image/png,image/jpeg,image/webp"
@@ -288,6 +294,7 @@ function SitePhotoAndComment({
             aria-label="Location comment"
             placeholder="Comment at coordinates..."
             value={comment}
+            data-blanco-pending-text={comment !== ""}
             readOnly={!writable}
             onChange={(e) => {
               setComment(e.currentTarget.value);
@@ -615,7 +622,7 @@ function PlanDetails({
       <label style={{ display: "grid", gap: size.space["1"] }}>
         <span>Find equipment</span>
         <Input
-          type="text"
+          type="search"
           placeholder="Search equipment..."
           value={query}
           onChange={(e) => {

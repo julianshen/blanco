@@ -64,6 +64,12 @@ describe("TASK-30 local assets", () => {
     if (!staged1.ok) return;
     expect(session.assets.status(staged1.value.assetId)).toBe("ready");
 
+    const attempt = new AbortController();
+    const result = await session.prepareReload!(attempt.signal);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.problem.message).toContain("Image insertion");
+    attempt.abort();
+
     // Identical bytes deduplicate to the same assetId
     const stagedDup = await session.assets.stage(makePng(), "copy.png");
     expect(stagedDup.ok).toBe(true);

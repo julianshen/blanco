@@ -489,3 +489,43 @@ it("arch p12: reopen derives receipt affected ids and tombstones from standard j
   if (!resurrect.ok) expect(resurrect.problem.code).toBe("DELETED");
   await session.close();
 });
+
+it.each(["saved", "failed"] as const)(
+  "R7-B: local reload waits for the write (%s), fences, and releases on abort",
+  async (outcome) => {
+    const memory = createMemoryBackend({
+      fail: (group) =>
+        held && group === "applyTransaction" && outcome === "failed" ? "QUOTA" : null,
+    });
+    const gate = deferred<undefined>();
+    let held = false;
+    const session = await open({
+      ...memory,
+      async applyTransaction(write, lease) {
+        if (held) await gate.promise;
+        return memory.applyTransaction(write, lease);
+      },
+    });
+    await initialize(session);
+    held = true;
+    const receipt = value(session.submit(set(5)));
+    const controller = new AbortController();
+    let finished = false;
+    const saving = session.prepareReload!(controller.signal).then((r) => {
+      finished = true;
+      return r;
+    });
+    await flush();
+    expect(finished).toBe(false);
+    expect(session.submit(set(6)).ok).toBe(false);
+    gate.resolve(undefined);
+    expect((await receipt.settled).ok).toBe(outcome === "saved");
+    expect((await saving).ok).toBe(outcome === "saved");
+    controller.abort();
+    held = false;
+    value(await value(session.submit(set(7))).settled);
+    if (outcome === "failed")
+      expect((await session.prepareReload!(new AbortController().signal)).ok).toBe(false);
+    await session.close();
+  },
+);

@@ -109,6 +109,13 @@ export function InsertImage({
       {allowed && (
         <Input
           ref={inputRef}
+          data-blanco-upload={
+            unreserved || uploads.some((row) => row.problem) || error
+              ? "failed"
+              : busy || uploads.length
+                ? "pending"
+                : undefined
+          }
           type="file"
           aria-label="Insert image file"
           aria-hidden="true"

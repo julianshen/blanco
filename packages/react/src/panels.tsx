@@ -446,6 +446,7 @@ export function PoseEditor({
 
   return (
     <form
+      data-blanco-pending-text={dirty}
       aria-label="Object pose"
       noValidate
       onSubmit={(event) => {

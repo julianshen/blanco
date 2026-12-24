@@ -190,6 +190,7 @@ export function createLocalAssets(options: {
   readonly getSceneAssets: () => readonly SceneAsset[];
   readonly initialRecords?: readonly AssetRecord[];
 }): {
+  readonly pending: () => boolean;
   readonly port: AssetPort;
   readonly assetInfo: (assetId: Id) => SceneAsset | undefined;
   readonly pendingRecords: (assetIds: readonly Id[]) => readonly AssetRecord[];
@@ -233,92 +234,101 @@ export function createLocalAssets(options: {
     return `${base}-${String(index)}`;
   };
 
+  let reading = 0;
+  async function stage(file: Blob, name: string): Promise<Result<{ readonly assetId: Id }>> {
+    if (options.isClosed()) {
+      return problem("UNAVAILABLE", options.boardId, "Session is closed");
+    }
+    if (file.size > LIMITS.assetBytes) {
+      return problem(
+        "TOO_LARGE",
+        options.boardId,
+        `Asset exceeds ${String(LIMITS.assetBytes)} byte limit`,
+      );
+    }
+    if (!isSupportedMediaType(file.type)) {
+      return problem(
+        "VALIDATION",
+        options.boardId,
+        `Unsupported asset media type ${file.type || "unknown"}`,
+      );
+    }
+    let bytes: Uint8Array<ArrayBuffer>;
+    let sha256: Sha256;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.byteLength > LIMITS.assetBytes) {
+        return problem(
+          "TOO_LARGE",
+          options.boardId,
+          `Asset exceeds ${String(LIMITS.assetBytes)} byte limit`,
+        );
+      }
+      if (bytes.byteLength !== file.size) {
+        return problem("VALIDATION", options.boardId, "Asset size does not match file bytes");
+      }
+      sha256 = await sha256Hex(bytes);
+    } catch {
+      return problem("UNAVAILABLE", options.boardId, "Could not read asset bytes");
+    }
+
+    const dimensions = readImageDimensions(bytes, file.type);
+    const invalidImage = (): Result<never> =>
+      problem("VALIDATION", options.boardId, `Asset bytes are not a valid ${file.type} image`);
+    if (!dimensions) {
+      return invalidImage();
+    }
+    if (typeof createImageBitmap !== "function" && typeof Image !== "function") {
+      return problem("UNAVAILABLE", options.boardId, "Image decoding is unavailable");
+    }
+    const blob = new Blob([bytes], { type: file.type });
+    try {
+      await decodeImage(blob);
+    } catch {
+      return invalidImage();
+    }
+    if (options.isClosed()) {
+      return problem("UNAVAILABLE", options.boardId, "Session is closed");
+    }
+
+    const existingId = findBySha(sha256);
+    if (existingId !== undefined && (persisted.has(existingId) || staged.has(existingId))) {
+      return { ok: true, value: { assetId: existingId } };
+    }
+
+    const assetId = existingId ?? allocateAssetId(sha256);
+    const { width, height } = dimensions;
+    const meta: SceneAsset = {
+      id: assetId,
+      sha256,
+      name: name || assetId,
+      mediaType: file.type,
+      size: bytes.byteLength,
+      width,
+      height,
+    };
+    const record: AssetRecord = {
+      boardId: options.boardId,
+      assetId,
+      sha256,
+      blob,
+      upload: "ready",
+    };
+    staged.set(assetId, { meta, record });
+    shaToId.set(sha256, assetId);
+    return { ok: true, value: { assetId } };
+  }
   return {
+    pending: () => reading > 0 || staged.size > 0,
     port: {
-      async stage(file, name): Promise<Result<{ readonly assetId: Id }>> {
-        if (options.isClosed()) {
-          return problem("UNAVAILABLE", options.boardId, "Session is closed");
-        }
-        if (file.size > LIMITS.assetBytes) {
-          return problem(
-            "TOO_LARGE",
-            options.boardId,
-            `Asset exceeds ${String(LIMITS.assetBytes)} byte limit`,
-          );
-        }
-        if (!isSupportedMediaType(file.type)) {
-          return problem(
-            "VALIDATION",
-            options.boardId,
-            `Unsupported asset media type ${file.type || "unknown"}`,
-          );
-        }
-        let bytes: Uint8Array<ArrayBuffer>;
-        let sha256: Sha256;
+      async stage(file, name) {
+        reading++;
         try {
-          bytes = new Uint8Array(await file.arrayBuffer());
-          if (bytes.byteLength > LIMITS.assetBytes) {
-            return problem(
-              "TOO_LARGE",
-              options.boardId,
-              `Asset exceeds ${String(LIMITS.assetBytes)} byte limit`,
-            );
-          }
-          if (bytes.byteLength !== file.size) {
-            return problem("VALIDATION", options.boardId, "Asset size does not match file bytes");
-          }
-          sha256 = await sha256Hex(bytes);
-        } catch {
-          return problem("UNAVAILABLE", options.boardId, "Could not read asset bytes");
+          return await stage(file, name);
+        } finally {
+          reading--;
         }
-
-        const dimensions = readImageDimensions(bytes, file.type);
-        const invalidImage = (): Result<never> =>
-          problem("VALIDATION", options.boardId, `Asset bytes are not a valid ${file.type} image`);
-        if (!dimensions) {
-          return invalidImage();
-        }
-        if (typeof createImageBitmap !== "function" && typeof Image !== "function") {
-          return problem("UNAVAILABLE", options.boardId, "Image decoding is unavailable");
-        }
-        const blob = new Blob([bytes], { type: file.type });
-        try {
-          await decodeImage(blob);
-        } catch {
-          return invalidImage();
-        }
-        if (options.isClosed()) {
-          return problem("UNAVAILABLE", options.boardId, "Session is closed");
-        }
-
-        const existingId = findBySha(sha256);
-        if (existingId !== undefined && (persisted.has(existingId) || staged.has(existingId))) {
-          return { ok: true, value: { assetId: existingId } };
-        }
-
-        const assetId = existingId ?? allocateAssetId(sha256);
-        const { width, height } = dimensions;
-        const meta: SceneAsset = {
-          id: assetId,
-          sha256,
-          name: name || assetId,
-          mediaType: file.type,
-          size: bytes.byteLength,
-          width,
-          height,
-        };
-        const record: AssetRecord = {
-          boardId: options.boardId,
-          assetId,
-          sha256,
-          blob,
-          upload: "ready",
-        };
-        staged.set(assetId, { meta, record });
-        shaToId.set(sha256, assetId);
-        return { ok: true, value: { assetId } };
       },
-
       status(assetId) {
         if (options.isClosed()) return "unavailable";
         if (staged.has(assetId) || persisted.has(assetId)) return "ready";

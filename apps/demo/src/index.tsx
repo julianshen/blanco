@@ -51,6 +51,7 @@ import {
 } from "./imported-boards";
 import { InsertImage } from "./insert-image";
 import { saveEditableFile, saveSessionEditableFile } from "./native-download";
+import { ReloadRefusal, saveError } from "./offline-reload";
 import { OfflineProvider, useOfflineMenuEntries } from "./offline-status";
 import { StartPage } from "./start-page";
 import "./fonts.css";
@@ -289,10 +290,22 @@ async function mount(): Promise<void> {
     }
     return saveEditableFile({ ...saved.value.scene, title: entry.value.record.title }, bytes);
   };
+  const protectTemporaryBoards = (): void => {
+    if (temporary.size)
+      throw new ReloadRefusal(
+        "Export your This tab only boards, then remove them from Your boards before updating.",
+      );
+  };
   const start = (message?: string): void => {
     root.render(
       <StrictMode>
-        <OfflineProvider board={false}>
+        <OfflineProvider
+          board={false}
+          save={() => {
+            protectTemporaryBoards();
+            return Promise.resolve();
+          }}
+        >
           <StartPage
             list={list}
             create={create}
@@ -464,10 +477,12 @@ async function mount(): Promise<void> {
         <OfflineProvider
           board
           save={async (signal) => {
-            if (tabOnly) throw new Error("Tab-only board");
+            protectTemporaryBoards();
             const result = await local.prepareReload?.(signal);
             await writing;
-            if (!result?.ok || writeFailed) throw new Error("Local save unavailable");
+            if (result && !result.ok)
+              throw new ReloadRefusal(saveError + " " + result.problem.message);
+            if (!result || writeFailed) throw new Error("Local save unavailable");
           }}
         >
           <BoardViews

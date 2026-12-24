@@ -263,6 +263,7 @@ function WorkshopVoting({
 
   return (
     <div
+      data-blanco-pending-text={pending !== null || undefined}
       style={{
         display: "grid",
         gap: size.space["2"],

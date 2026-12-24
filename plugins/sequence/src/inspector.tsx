@@ -305,6 +305,7 @@ export function SequenceInspector({ editor, selection }: PanelProps): ReactNode 
             <div
               role="group"
               aria-label="Confirm branch impact"
+              data-blanco-pending-text={true}
               style={{
                 display: "grid",
                 gap: size.space["2"],

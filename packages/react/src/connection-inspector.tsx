@@ -235,6 +235,7 @@ export function ConnectionInspector({
   return (
     <form
       className="blanco-connection-inspector"
+      data-blanco-pending-text={Boolean(start ?? end)}
       aria-label="Connection endpoints"
       noValidate
       style={{ display: "grid", gap: size.space["2"], padding: size.space["3"] }}

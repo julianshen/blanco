@@ -478,6 +478,10 @@ class SharedSession implements SharedClientSession {
 
   async prepareReload(signal: AbortSignal): Promise<Result<void>> {
     this.reloadFence = signal;
+    if (this.assets.pending) {
+      const uploads = await this.assets.waitForUploads(signal);
+      if (!uploads.ok) return uploads;
+    }
     await this.storage;
     if (this.storageFailure) return err(this.storageFailure);
     if (!this.options.pendingStore && this.pending.size)

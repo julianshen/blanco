@@ -140,7 +140,10 @@ function LinkEditor({
         if (!activeElement || activeElement === body) stage.focus({ preventScroll: true });
       }}
     >
-      <div className="blanco-object-link">
+      <div
+        className="blanco-object-link"
+        data-blanco-pending-text={url !== (existing?.kind === "url" ? existing.href : "")}
+      >
         <style>{styles}</style>
         <DialogTitle>
           <h2>Link…</h2>

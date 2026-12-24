@@ -389,6 +389,7 @@ export function VersionsPanel({
                 Version name
                 <Input
                   value={name}
+                  data-blanco-pending-text={name !== ""}
                   onChange={(event) => {
                     setName(event.currentTarget.value);
                   }}

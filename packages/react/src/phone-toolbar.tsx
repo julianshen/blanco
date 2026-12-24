@@ -277,6 +277,7 @@ function MoveBy({
   return (
     <form
       className="blanco-phone-menu"
+      data-blanco-pending-text={dx !== "0" || dy !== "0"}
       onSubmit={(event) => {
         event.preventDefault();
         if (!blocked && valid && (x !== 0 || y !== 0) && move(selection, x, y)) close();

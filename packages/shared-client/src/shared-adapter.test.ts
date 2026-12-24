@@ -933,6 +933,32 @@ describe("TASK-76 B-03 shared uploads", () => {
     };
   }
 
+  it.each(["saved", "failed", "aborted"] as const)(
+    "R7-B: reload during an image upload: %s",
+    async (outcome) => {
+      const { session, finish } = await setupUpload();
+      try {
+        must(await session.assets.stage(image(), "picture.png"));
+        const ctrl = new AbortController();
+        let done = false;
+        const saving = session.prepareReload!(ctrl.signal).then((r) => {
+          done = true;
+          return r;
+        });
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        expect(done).toBe(false);
+        if (outcome === "aborted") ctrl.abort();
+        else finish(outcome === "saved" ? { ok: true, value: undefined } : denied);
+        const result = await saving;
+        expect(result.ok).toBe(outcome === "saved");
+        if (!result.ok) expect(result.problem.message).toMatch(/upload/i);
+        if (outcome === "aborted") finish({ ok: true, value: undefined });
+      } finally {
+        await session.close();
+      }
+    },
+  );
+
   it("hashes and reserves before uploading, and keeps the session pending until ready", async () => {
     const { session, reserve, put, read, finish } = await setupUpload();
     try {
