@@ -280,10 +280,10 @@ test("N19: viewer history availability and reasons agree in the phone dock and M
       await expect(tool).toHaveAccessibleName(
         await tool.locator(".blanco-phone-tool-label").innerText(),
       );
+      const descriptionId = await tool.getAttribute("aria-describedby");
+      if (!descriptionId) throw new Error("Disabled tool has no description reference");
       await expect(tool).toHaveAccessibleDescription(
-        await moreDialog
-          .locator(`[id="${await tool.getAttribute("aria-describedby")}"]`)
-          .innerText(),
+        await moreDialog.locator(`[id="${descriptionId}"]`).innerText(),
       );
     }
     const sheetUndo = history.getByRole("button", { name: "Undo", exact: true });

@@ -54,3 +54,5 @@ On base all three notice cases failed. Removing the shared adapter's durability 
 A host that reads board panel state and passes an inline array reproduced the render loop. Publishing the array as BoardRoot state caused the host to render and publish another array. Header now publishes to a per-board store. Only the open palette subscribes. The regression test exercises the context consumer and the production-preview tests check that worker state still updates an already-open palette. See `inline-red.log` for the failing render-count guard.
 
 The first full default-suite run at `a38e6b5` found two label-content-name mismatches in the open More sheet. Although aria-describedby supplied the correct description, the visible explanation was still inside the button. Disabled tiles now put the explanation beside the button and reference it by ID. The run was interrupted after the finding. See `a11y-red.md` and `default-first.log`.
+
+The focused axe and tile checks passed after separating the explanation. The next check caught a nullable description ID in the viewer test (`d-description-lint.log`). The test now fails explicitly if that reference is absent.
