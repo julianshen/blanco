@@ -50,9 +50,11 @@ it("editing x in inspector submits one node.place; invalid input not submitted a
   const x = screen.getByLabelText<HTMLInputElement>("X");
   fireEvent.change(x, { target: { value: "42" } });
   fireEvent.blur(x);
+  expect(x.closest("form")?.getAttribute("data-blanco-pending-text")).toBe("true");
   expect(submitSpy).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   expect(submitSpy).toHaveBeenCalledTimes(1);
+  expect(x.closest("form")?.getAttribute("data-blanco-pending-text")).toBe("false");
   expect(submitSpy.mock.calls[0]?.[0]).toEqual([
     {
       op: "node.place",

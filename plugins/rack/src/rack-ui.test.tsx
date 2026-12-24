@@ -214,6 +214,11 @@ describe("TASK-34 U-07 Rack layout UI", () => {
       <RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />,
     );
 
+    rerender(<RackInspector editor={editor} selection={["room-1"]} surface="sheet" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find rack" }), {
+      target: { value: "R02" },
+    });
+    rerender(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
     // 42U rack with 19U used shows 45% and dual-face occupancy
     expect(screen.getByText("19 of 42U · 45%")).toBeTruthy();
     expect(screen.getByText("Dual-face occupancy present")).toBeTruthy();

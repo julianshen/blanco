@@ -38,6 +38,7 @@ function FieldRow({
   readonly run: (command: string, input: Record<string, JsonValue>) => boolean;
 }): ReactNode {
   const { partId } = field;
+  const [proposed, setProposed] = useState<string>();
   return (
     <fieldset style={stack}>
       <legend>{field.name}</legend>
@@ -49,16 +50,23 @@ function FieldRow({
         style={stack}
         onSubmit={(event) => {
           event.preventDefault();
-          run(TABLE_COMMANDS.rename, {
-            partId,
-            name: formText(new FormData(event.currentTarget), "name"),
-          });
+          if (
+            run(TABLE_COMMANDS.rename, {
+              partId,
+              name: formText(new FormData(event.currentTarget), "name"),
+            })
+          )
+            setProposed(undefined);
         }}
       >
         <label style={stack}>
           Field name
           <Input
-            key={JSON.stringify([partId, field.name])}
+            key={partId}
+            data-blanco-pending-text={proposed !== undefined && proposed !== field.name}
+            onChange={(event) => {
+              setProposed(event.currentTarget.value);
+            }}
             name="name"
             defaultValue={field.name}
             style={target}

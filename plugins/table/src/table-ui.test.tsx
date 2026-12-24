@@ -126,7 +126,9 @@ it.each(["sidebar", "sheet"] as const)(
     const row = within(screen.getByRole("group", { name: "customer_id" }));
     const input = row.getByRole("textbox", { name: "Field name" });
     fireEvent.change(input, { target: { value: "id" } });
+    expect(input.getAttribute("data-blanco-pending-text")).toBe("true");
     fireEvent.click(row.getByRole("button", { name: "Rename field" }));
+    expect(input.getAttribute("data-blanco-pending-text")).toBe("false");
     const renamed = within(screen.getByRole("group", { name: "id" }));
     expect(renamed.getByRole("textbox", { name: "Field name" })).toBe(input);
     fireEvent.click(renamed.getByRole("button", { name: "Move up" }));
