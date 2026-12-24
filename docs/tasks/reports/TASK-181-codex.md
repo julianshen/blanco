@@ -129,3 +129,5 @@ In `/tmp/blanco-task181-evidence/round3/`, `red.log` records the rejected-file, 
 Evidence correction for the preceding round: `final-review/focus-units.log`, `green-temporary.log` and `asset30.log` were run on an **uncommitted working tree** labelled `6bd49c8`. The committed 30-repeat result is `final-review/asset30-final.log` at `66480f5`.
 
 Follow-ups are unit tests for the remaining individual draft markers, a direct test of the board-side `protectTemporaryBoards` call, and coverage for the Rack/Fab photo marker unmounting when its object is deselected.
+
+The first full check at `535eaf5` caught invalid validation-code literals in the Rack and Fab test fixtures. The focused runtime assertions had passed because they used the retryable flag. Both fixtures now use the model’s `VALIDATION` code. The failed gate is preserved in `round3/check-type-red.log`.

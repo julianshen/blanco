@@ -298,7 +298,7 @@ it.each([false, true])(
     vi.spyOn(session.assets, "stage").mockResolvedValue({
       ok: false,
       problem: {
-        code: retryable ? "UNAVAILABLE" : "VALrack-r02ATION",
+        code: retryable ? "UNAVAILABLE" : "VALIDATION",
         retryable,
         requestId: "photo",
         message: "Photo refused",
