@@ -68,3 +68,5 @@ I compared 46 paired portrait screenshots in `sheet-comparison-1.jpg` through `s
 **Local write failure.** The failure flag intentionally stays set for that session. A later successful write cannot establish that the earlier failed edit was recovered. The error now asks the user to keep the tab open and copy or export work before closing. Copy any unsaved text separately, export the available board and check the backup before reopening and reapplying missing edits. Freeing storage alone does not clear the flag. Plain browser refresh remains outside the save barrier.
 
 The review gate logs in `/tmp/blanco-task181-evidence/` are `review-check.log`, `review-default.log`, `review-shared.log` and `review-offline.log`. Their first line identifies the tested commit.
+
+The first review gate caught direct property access on the DOM dataset index signature. The corrected access passed the demo typecheck. See `review-type-red.log`.

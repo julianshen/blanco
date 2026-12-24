@@ -90,7 +90,7 @@ export function OfflineProvider({
           !field.closest('[role="combobox"],[role="search"]')
         ) {
           for (const previous of changed) if (!previous.isConnected) changed.delete(previous);
-          if (field.dataset.blancoPendingText === undefined) changed.add(field);
+          if (field.dataset["blancoPendingText"] === undefined) changed.add(field);
         }
       },
       { capture: true, signal },
@@ -122,7 +122,7 @@ export function OfflineProvider({
           const current = value(field);
           if (
             field.isConnected &&
-            field.dataset.blancoPendingText === undefined &&
+            field.dataset["blancoPendingText"] === undefined &&
             current !== "" &&
             current !== original.get(field)
           )
