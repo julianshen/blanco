@@ -48,3 +48,7 @@ On base all three notice cases failed. Removing the shared adapter's durability 
 **Known limits.** A plain browser refresh or tab close can still interrupt an outstanding write. The save barrier covers the explicit application actions. Physical phones and screen readers were not verified.
 
 **Full gate.** In `/tmp/blanco-task181-evidence/`, `check.log`, `default.log`, `shared.log` and `offline.log` identify the tested commit on line one. The four commands run serially, with each browser suite using its default zero retries.
+
+## B · Inline host menu regression
+
+A host that reads board panel state and passes an inline array reproduced the render loop. Publishing the array as BoardRoot state caused the host to render and publish another array. Header now publishes to a per-board store. Only the open palette subscribes. The regression test exercises the context consumer and the production-preview tests check that worker state still updates an already-open palette. See `inline-red.log` for the failing render-count guard.

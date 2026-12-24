@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useBoardPanel } from "./board-chrome";
 import { EDIT_TEXT_ID } from "./canvas-editing";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -471,3 +472,22 @@ it.each(["TOO_LARGE", "UNAVAILABLE", "PERMISSION_DENIED"] as const)(
     });
   },
 );
+
+it("D-03: an inline menu array from a board context consumer does not render the host repeatedly", () => {
+  let renders = 0;
+  function Host() {
+    useBoardPanel();
+    if (++renders > 10) throw new Error("Header entries keep rerendering their host");
+    return (
+      <Board.Header
+        moreEntries={[{ id: "update", label: "Update available", onSelect: () => undefined }]}
+      />
+    );
+  }
+  render(
+    <BoardProvider session={createFakeSession().session} plugins={plugins}>
+      <Host />
+    </BoardProvider>,
+  );
+  expect(renders).toBeLessThan(10);
+});

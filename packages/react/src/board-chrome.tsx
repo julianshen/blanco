@@ -244,7 +244,23 @@ export function BoardRoot({
     object: boolean;
   } | null>(null);
   const [sources] = useState(() => new Map<symbol, readonly PaletteEntry[]>());
-  const [menuCommands, setMenuCommands] = useState<readonly HeaderMenuEntry[]>(emptyMenuEntries);
+  const [menuCommands] = useState(() => {
+    let entries = emptyMenuEntries;
+    const listeners = new Set<() => void>();
+    return {
+      read: () => entries,
+      set: (next: readonly HeaderMenuEntry[]) => {
+        entries = next;
+        for (const notify of listeners) notify();
+      },
+      subscribe(notify: () => void) {
+        listeners.add(notify);
+        return () => {
+          listeners.delete(notify);
+        };
+      },
+    };
+  });
   const openPalette = (from?: "header" | "phone"): void => {
     const active = root.current?.ownerDocument.activeElement;
     const trigger = from
@@ -690,7 +706,7 @@ export function BoardRoot({
       ),
     ),
 
-    ...menuCommands.map((entry) => ({
+    ...menuCommands.read().map((entry) => ({
       id: entry.id,
       label: entry.label,
       available: !entry.disabled,
@@ -805,7 +821,7 @@ export function BoardRoot({
         armLine,
         openShortcuts,
         openPalette,
-        setMenuCommands,
+        setMenuCommands: menuCommands.set,
         pictureActions,
         editor,
         status,
@@ -1368,7 +1384,8 @@ export function BoardRoot({
               {paletteOpen && (
                 <CommandPalette
                   root={root}
-                  entries={paletteEntries()}
+                  entries={paletteEntries}
+                  menuChanges={menuCommands}
                   phone={phoneLayout}
                   opener={paletteOpener.current}
                   close={() => {
