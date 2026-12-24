@@ -279,3 +279,35 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
     }
   });
 }
+
+test("R7-D: a rack slot drop must not mark unapplied mount fields saved for Update", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openExample(page, "Data center rack");
+  await offerUpdate(page);
+  await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["rack-a"] }));
+  const form = page.getByRole("group", { name: "Mount equipment", exact: true });
+  const start = form.getByLabel("Start U", { exact: true });
+  await start.fill("31");
+  await expect(form).toHaveAttribute("data-blanco-pending-text", "true");
+  const source = page
+    .getByRole("group", { name: "Unassigned equipment" })
+    .getByRole("button", { name: /Spare switch/ });
+  const slot = page.locator('[data-rack-slot-u="20"]');
+  await source.dragTo(slot);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__blancoTest?.snapshot().nodes.find((n) => n.id === "spare")?.props["startU"],
+      ),
+    )
+    .toBe(20);
+  await expect(start).toHaveValue("31");
+  await expect.soft(form).toHaveAttribute("data-blanco-pending-text", "true");
+  await update(page);
+  await expect(page.locator(".demo-reload-message")).toHaveText(
+    "Finish editing your text or apply pending choices, then try again.",
+  );
+  await expect(start).toHaveValue("31");
+});

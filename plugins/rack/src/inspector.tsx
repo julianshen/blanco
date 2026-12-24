@@ -343,7 +343,7 @@ function RackDetails({
     targetHeightU: number,
     targetFace: Face,
     targetDepth: string,
-  ): void => {
+  ): boolean => {
     const liveRack = resolveBoundTarget(
       editor.session.snapshot().scene,
       rack.id,
@@ -351,7 +351,7 @@ function RackDetails({
     );
     if (!liveRack) {
       report("Selected rack no longer exists.");
-      return;
+      return false;
     }
     const res = editor.execute(
       MOUNT,
@@ -360,13 +360,13 @@ function RackDetails({
     );
     if (!res.ok) {
       report(res.problem.message);
-      return;
+      return false;
     }
-    setSubmitted(parameters);
     report("");
     void res.value.receipt?.settled.then((settled) => {
       if (!settled.ok) report(settled.problem.message);
     });
+    return true;
   };
 
   const gesture = useGesture<Id, number>(editor, {
@@ -410,7 +410,8 @@ function RackDetails({
       report("Starting U and height U must be positive integers.");
       return;
     }
-    executeMount(chosenEquipId, sU, hU, mountFace, depthGroup.trim() || "default");
+    if (executeMount(chosenEquipId, sU, hU, mountFace, depthGroup.trim() || "default"))
+      setSubmitted(parameters);
   };
 
   const handleAddEquipment = (): void => {
