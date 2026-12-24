@@ -163,4 +163,14 @@ body,
   inset-block-end: calc(var(--phone-bar-height, 0px) + var(--split-pad));
   padding: var(--split-pad);
   background: var(--split-panel, var(--shared-panel));
+  box-sizing: border-box;
+  max-inline-size: calc(100% - 2 * var(--split-pad));
+  overflow-wrap: anywhere;
+}
+[data-blanco-phone] .demo-image-feedback {
+  inset-block-end: calc(var(--phone-bar-height) + var(--phone-fit-width) + var(--phone-space));
+}
+[data-blanco-phone] .demo-image-feedback button {
+  min-width: var(--phone-target);
+  min-height: var(--phone-target);
 }

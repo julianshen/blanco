@@ -1,7 +1,7 @@
 import type { Id } from "@blanco/model";
-import { Input, revealWorkspace, useEditor } from "@blanco/react";
+import { Button, Input, revealWorkspace, useEditor } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
-import { color, size } from "@blanco/theme";
+import { color } from "@blanco/theme";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 interface UploadRow {
@@ -176,7 +176,7 @@ export function InsertImage({
                   {row.name} · Could not add image to the board. {row.problem}
                 </span>
                 {allowed && (
-                  <button
+                  <Button
                     type="button"
                     onClick={() => {
                       setInsertions((rows) => rows.filter((item) => item !== row));
@@ -184,9 +184,9 @@ export function InsertImage({
                     }}
                   >
                     Retry insertion
-                  </button>
+                  </Button>
                 )}
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     if (!insertions.some((item) => item !== row && item.assetId === row.assetId))
@@ -195,7 +195,7 @@ export function InsertImage({
                   }}
                 >
                   Dismiss insertion
-                </button>
+                </Button>
               </div>
             ))}
           {uploads.length > 0 && (
@@ -209,9 +209,8 @@ export function InsertImage({
                       <span role="alert">
                         {name} · {problem}
                       </span>
-                      <button
+                      <Button
                         type="button"
-                        style={{ minHeight: size["target.min"] }}
                         onClick={() => {
                           void shared?.assets.retry(assetId).then((result) => {
                             if (!result.ok && shared.assets.status(assetId) !== "failed") {
@@ -221,7 +220,7 @@ export function InsertImage({
                         }}
                       >
                         Retry upload
-                      </button>
+                      </Button>
                     </>
                   )}
                 </li>
@@ -234,15 +233,14 @@ export function InsertImage({
             </span>
           )}
           {unreserved && (
-            <button
+            <Button
               type="button"
-              style={{ minHeight: size["target.min"] }}
               onClick={() => {
                 stage(unreserved);
               }}
             >
               Retry reservation
-            </button>
+            </Button>
           )}
         </section>
       )}
