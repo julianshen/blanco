@@ -44,6 +44,25 @@ function makeRules() {
 }
 
 describe("TASK-30 local assets", () => {
+  it("R7-B: dismissing an unattached local image releases it and allows a fresh pick", async () => {
+    const assets = createLocalAssets({
+      boardId: "dismiss",
+      isClosed: () => false,
+      getSceneAssets: () => [],
+      initialRecords: [],
+    });
+    const file = makePng();
+    const first = await assets.port.stage(file, "photo.png");
+    if (!first.ok) throw new Error(first.problem.message);
+    expect(assets.pending()).toBe(true);
+    assets.port.discardStaged!(first.value.assetId);
+    expect(assets.pending()).toBe(false);
+    expect(assets.port.status(first.value.assetId)).toBe("unavailable");
+    const again = await assets.port.stage(file, "photo.png");
+    if (!again.ok) throw new Error(again.problem.message);
+    expect(assets.port.status(again.value.assetId)).toBe("ready");
+  });
+
   it("D-02: stages PNG/JPEG/WebP, parses dimensions, deduplicates identical bytes, and rejects unsupported types or >25 MiB", async () => {
     const backend = createMemoryBackend();
     const adapter = createLocalAdapter({

@@ -313,3 +313,35 @@ it.each([false, true])(
     expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
   },
 );
+
+it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async (mode) => {
+  const { editor, session } = openRackFixture();
+  vi.spyOn(session.assets, "stage").mockResolvedValue({ ok: true, value: { assetId: "photo" } });
+  const execute = vi.spyOn(editor, "execute");
+  if (mode === "refused")
+    execute.mockReturnValueOnce({
+      ok: false,
+      problem: {
+        code: "UNAVAILABLE",
+        requestId: "attach",
+        message: "Attachment refused",
+        retryable: true,
+      },
+    });
+  else
+    execute.mockImplementationOnce(() => {
+      throw new Error("Attachment threw");
+    });
+  render(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
+  const input = screen.getByLabelText("Photo file");
+  fireEvent.change(input, {
+    target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+  });
+  await screen.findByText(mode === "refused" ? "Attachment refused" : "Attachment threw");
+  expect(execute).toHaveBeenCalledWith(
+    "blanco.rack.attachPhoto",
+    { id: "rack-r02", value: "photo" },
+    "toolbar",
+  );
+  expect(input.getAttribute("data-blanco-upload")).toBe(mode === "refused" ? "failed" : null);
+});

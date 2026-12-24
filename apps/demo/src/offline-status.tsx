@@ -32,8 +32,11 @@ export function useOfflineSession(session: Session | undefined): void {
 // Let the upload owner submit its attachment before fencing the session write queue.
 function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   const pending = '[data-blanco-upload="pending"]';
-  const failed = '[data-blanco-upload="failed"]';
+  const insertFailure = '[data-blanco-upload="insert-failed"]';
+  const failed = '[data-blanco-upload="failed"], ' + insertFailure;
   const checkFailure = (): void => {
+    if (document.querySelector(insertFailure))
+      throw new ReloadRefusal("The image could not be added. Retry or dismiss the insertion.");
     if (document.querySelector(failed))
       throw new ReloadRefusal("An image upload failed. Keep this tab open and retry the upload.");
   };

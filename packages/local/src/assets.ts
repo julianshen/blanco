@@ -329,6 +329,12 @@ export function createLocalAssets(options: {
           reading--;
         }
       },
+      discardStaged(assetId) {
+        const entry = staged.get(assetId);
+        if (!entry || options.getSceneAssets().some((asset) => asset.id === assetId)) return;
+        staged.delete(assetId);
+        shaToId.delete(entry.record.sha256);
+      },
       status(assetId) {
         if (options.isClosed()) return "unavailable";
         if (staged.has(assetId) || persisted.has(assetId)) return "ready";

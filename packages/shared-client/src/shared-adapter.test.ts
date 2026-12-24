@@ -982,6 +982,89 @@ describe("TASK-76 B-03 shared uploads", () => {
     }
   });
 
+  const permanent = {
+    ok: false,
+    problem: { ...denied.problem, code: "VALIDATION", retryable: false },
+  } as const;
+
+  it("R7-B: re-stage retries with the kept bytes", async () => {
+    const { session, finish, reserve, put } = await setupUpload();
+    try {
+      const original = image();
+      const { assetId } = must(await session.assets.stage(original, "photo.png"));
+      const first = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(denied);
+      await first;
+      const again = session.assets.stage(image(), "photo.png");
+      await vi.waitFor(() => {
+        expect(put).toHaveBeenCalledTimes(2);
+      });
+      expect(put.mock.calls[1]?.[2]).toBe(original);
+      expect(reserve).toHaveBeenCalledOnce();
+      finish({ ok: true, value: undefined });
+      expect(must(await again).assetId).toBe(assetId);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("R7-B: permanent refusal releases bytes, refuses retry and re-reserves on re-pick", async () => {
+    const { session, finish, reserve, put } = await setupUpload();
+    try {
+      const file = image();
+      // Inspect the actual reservation entry: transport requests cannot expose a retained blob.
+      const writes = vi.spyOn(Map.prototype, "set");
+      const { assetId } = must(await session.assets.stage(file, "photo.png"));
+      const entry: unknown = writes.mock.calls.find(
+        ([key, value]) =>
+          key === assetId && typeof value === "object" && value !== null && "file" in value,
+      )?.[1];
+      writes.mockRestore();
+      expect(entry).toHaveProperty("file", file);
+      const first = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(permanent);
+      await first;
+      expect(entry).not.toHaveProperty("file");
+      expect(await session.assets.retry(assetId)).toEqual(permanent);
+      expect(put).toHaveBeenCalledOnce();
+      const next = image();
+      must(await session.assets.stage(next, "photo.png"));
+      expect(reserve).toHaveBeenCalledTimes(2);
+      await vi.waitFor(() => {
+        expect(put).toHaveBeenCalledTimes(2);
+      });
+      expect(put.mock.calls[1]?.[2]).toBe(next);
+      finish({ ok: true, value: undefined });
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("R7-B: reload waits only for the remaining pending upload after permanent refusal", async () => {
+    const { session, finish } = await setupUpload();
+    try {
+      const { assetId } = must(await session.assets.stage(image(), "bad.png"));
+      const first = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(permanent);
+      await first;
+      must(await session.assets.stage(image(), "good.png"));
+      let finished = false;
+      const saving = session.prepareReload!(new AbortController().signal).then((result) => {
+        finished = true;
+        return result;
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      expect(finished).toBe(false);
+      finish({ ok: true, value: undefined });
+      expect((await saving).ok).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
   it("hashes and reserves before uploading, and keeps the session pending until ready", async () => {
     const { session, reserve, put, read, finish } = await setupUpload();
     try {

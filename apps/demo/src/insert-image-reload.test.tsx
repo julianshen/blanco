@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function fixture() {
+function fixture(shared = true, offline = false) {
   vi.stubEnv("PROD", true);
   const post = vi.fn();
   const next = Object.assign(new EventTarget(), { state: "installed", postMessage: post });
@@ -38,6 +38,8 @@ function fixture() {
   const execute = vi.fn().mockReturnValue({ ok: true, value: { affected: [] } });
   const session = {
     role: "owner",
+    status: () => ({ kind: offline ? "offline" : "online", pending: 0 }),
+    subscribeStatus: () => () => undefined,
     capabilities: ["assets"],
     prepareReload: fence,
     snapshot: () => ({ scene: { nodes: [] } }),
@@ -61,7 +63,7 @@ function fixture() {
   getEditor.mockReturnValue({ session, execute } as unknown as Editor);
   function Controls() {
     useOfflineSession(session);
-    return <InsertImage shared={session}>{() => null}</InsertImage>;
+    return <InsertImage {...(shared ? { shared: session } : {})}>{() => null}</InsertImage>;
   }
   render(
     <OfflineProvider board={false}>
@@ -133,4 +135,77 @@ it("R7-B: retryable upload blocks Update and a permanent refusal releases it", a
   await waitFor(() => {
     expect(f.post).toHaveBeenCalledOnce();
   });
+});
+
+it.each([true, false])(
+  "R7-B: refused insertion blocks Update until dismissed (shared=%s)",
+  async (shared) => {
+    const f = fixture(shared);
+    f.execute.mockReturnValue({ ok: false, problem: { message: "Role changed" } });
+    f.pick();
+    if (shared) {
+      await screen.findByText(/Upload pending/);
+      await f.update();
+      f.setStatus("ready");
+    } else {
+      await waitFor(() => {
+        expect(f.execute).toHaveBeenCalledOnce();
+      });
+      await f.update();
+    }
+    await screen.findByRole("button", { name: "Dismiss insertion" });
+    expect(f.fence).not.toHaveBeenCalled();
+    await screen.findByText(/retry or dismiss/i);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss insertion" }));
+    await f.update();
+    await waitFor(() => {
+      expect(f.post).toHaveBeenCalledOnce();
+    });
+  },
+);
+
+it("R7-B: Update waits for insertion settlement and stays open on refusal", async () => {
+  const f = fixture();
+  let settle!: (result: unknown) => void;
+  const settled = new Promise<unknown>((resolve) => {
+    settle = resolve;
+  });
+  f.execute.mockReturnValueOnce({ ok: true, value: { affected: [], receipt: { settled } } });
+  f.pick();
+  await screen.findByText(/Upload pending/);
+  await f.update();
+  f.setStatus("ready");
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(f.fence).not.toHaveBeenCalled();
+  await act(async () => {
+    settle({ ok: false, problem: { message: "Stale epoch" } });
+    await settled;
+  });
+  await screen.findByText(/Stale epoch/);
+  await screen.findByText(/retry or dismiss/i);
+  expect(f.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Retry insertion" }));
+  await f.update();
+  await waitFor(() => {
+    expect(f.post).toHaveBeenCalledOnce();
+  });
+  expect(f.execute).toHaveBeenCalledTimes(2);
+});
+
+it("R7-B: an offline insert uses the outbox durability fence without waiting for an acknowledgement", async () => {
+  const f = fixture(true, true);
+  f.execute.mockReturnValue({
+    ok: true,
+    value: { affected: [], receipt: { settled: new Promise(() => undefined) } },
+  });
+  f.pick();
+  await screen.findByText(/Upload pending/);
+  f.setStatus("ready");
+  await f.update();
+  await waitFor(() => {
+    expect(f.post).toHaveBeenCalledOnce();
+  });
+  expect(f.execute).toHaveBeenCalledBefore(f.fence);
 });
