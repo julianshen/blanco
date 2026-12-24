@@ -199,7 +199,7 @@ export function createLocalAssets(options: {
   const persisted = new Map<Id, AssetRecord>(
     (options.initialRecords ?? []).map((record) => [record.assetId, record]),
   );
-  const staged = new Map<Id, StagedAsset>();
+  const staged = new Map<Id, StagedAsset & { owners: number }>();
   const shaToId = new Map<Sha256, Id>();
 
   for (const meta of options.getSceneAssets()) {
@@ -293,6 +293,8 @@ export function createLocalAssets(options: {
 
     const existingId = findBySha(sha256);
     if (existingId !== undefined && (persisted.has(existingId) || staged.has(existingId))) {
+      const entry = staged.get(existingId);
+      if (entry) entry.owners++;
       return { ok: true, value: { assetId: existingId } };
     }
 
@@ -314,7 +316,7 @@ export function createLocalAssets(options: {
       blob,
       upload: "ready",
     };
-    staged.set(assetId, { meta, record });
+    staged.set(assetId, { meta, record, owners: 1 });
     shaToId.set(sha256, assetId);
     return { ok: true, value: { assetId } };
   }
@@ -332,6 +334,7 @@ export function createLocalAssets(options: {
       discardStaged(assetId) {
         const entry = staged.get(assetId);
         if (!entry || options.getSceneAssets().some((asset) => asset.id === assetId)) return;
+        if (--entry.owners > 0) return;
         staged.delete(assetId);
         shaToId.delete(entry.record.sha256);
       },

@@ -4,6 +4,7 @@ const thin = size.space["1"] / 4;
 const focus = size.space["1"] / 2;
 
 export const chromeCss = `
+[data-blanco-board]:has([role="menu"]) .blanco-photo-feedback { visibility: hidden; }
 [data-blanco-board] style { display: none !important; }
 [data-blanco-keyboard-object]:not(:focus) { border-color: transparent !important; }
 [data-blanco-board] [data-radix-popper-content-wrapper]:has(> .blanco-positioned-menu) { display: contents; }

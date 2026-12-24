@@ -33,10 +33,13 @@ export function useOfflineSession(session: Session | undefined): void {
 function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   const pending = '[data-blanco-upload="pending"]';
   const insertFailure = '[data-blanco-upload="insert-failed"]';
-  const failed = '[data-blanco-upload="failed"], ' + insertFailure;
+  const photoFailure = '[data-blanco-upload="photo-failed"]';
+  const failed = [insertFailure, photoFailure, '[data-blanco-upload="failed"]'].join(", ");
   const checkFailure = (): void => {
     if (document.querySelector(insertFailure))
       throw new ReloadRefusal("The image could not be added. Retry or dismiss the insertion.");
+    if (document.querySelector(photoFailure))
+      throw new ReloadRefusal("The photo could not be attached. Retry or dismiss the photo.");
     if (document.querySelector(failed))
       throw new ReloadRefusal("An image upload failed. Keep this tab open and retry the upload.");
   };
@@ -195,6 +198,14 @@ export function OfflineProvider({
       },
       () => {
         window.location.reload();
+      },
+      () => {
+        const name = document
+          .querySelector("[data-blanco-insertion-name]")
+          ?.getAttribute("data-blanco-insertion-name");
+        return name
+          ? `Waiting for the board to confirm insertion of ${name}. Keep this tab open and try again.`
+          : undefined;
       },
     );
     const checkEdits = (): void => {

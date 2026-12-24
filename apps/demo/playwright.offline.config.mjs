@@ -1,7 +1,7 @@
 export default {
   globalSetup: "./e2e/shared-server-postgres-setup.test.ts",
   testDir: "./e2e",
-  testMatch: ["**/offline.test.ts", "**/ui-font-offline.test.ts"],
+  testMatch: ["**/offline.test.ts", "**/photo-reload.test.ts", "**/ui-font-offline.test.ts"],
   use: { baseURL: "http://127.0.0.1:4174" },
   webServer: {
     command:

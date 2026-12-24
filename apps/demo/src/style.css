@@ -160,7 +160,7 @@ body,
   position: absolute;
   z-index: 2;
   inset-inline-end: var(--split-pad);
-  inset-block-end: calc(var(--phone-bar-height, 0px) + var(--split-pad));
+  inset-block-end: calc(var(--blanco-ui-target) + 3 * var(--blanco-shell-inset));
   padding: var(--split-pad);
   background: var(--split-panel, var(--shared-panel));
   box-sizing: border-box;
