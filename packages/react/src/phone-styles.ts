@@ -462,8 +462,12 @@ export const phoneCss = `
   block-size: ${String(size["sheet.createTile"])}px;
   padding-inline: ${String(size.space["1"])}px;
 }
-.blanco-phone-create .blanco-phone-tool:has(.blanco-phone-tool-reason) {
-  block-size: auto;
+.blanco-phone-described-tool {
+  display: grid;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.blanco-phone-create .blanco-phone-described-tool {
   min-block-size: ${String(size["sheet.createTile"])}px;
 }
 .blanco-phone-create .blanco-phone-tool-label, .blanco-phone-create .blanco-phone-insert-action > button {

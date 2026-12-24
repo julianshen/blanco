@@ -195,7 +195,7 @@ function PhoneToolButton({
   readonly onClick: () => void;
 }): ReactNode {
   const reasonId = useId();
-  return (
+  const button = (
     <button
       type="button"
       className={["blanco-phone-tool", className].filter(Boolean).join(" ")}
@@ -215,12 +215,16 @@ function PhoneToolButton({
           ✓
         </span>
       )}
-      {reason !== undefined && (
-        <span className="blanco-phone-tool-reason" id={reasonId}>
-          {reason}
-        </span>
-      )}
     </button>
+  );
+  if (reason === undefined) return button;
+  return (
+    <div className="blanco-phone-described-tool">
+      {button}
+      <span className="blanco-phone-tool-reason" id={reasonId}>
+        {reason}
+      </span>
+    </div>
   );
 }
 

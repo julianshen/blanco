@@ -281,7 +281,9 @@ test("N19: viewer history availability and reasons agree in the phone dock and M
         await tool.locator(".blanco-phone-tool-label").innerText(),
       );
       await expect(tool).toHaveAccessibleDescription(
-        await tool.locator(".blanco-phone-tool-reason").innerText(),
+        await moreDialog
+          .locator(`[id="${await tool.getAttribute("aria-describedby")}"]`)
+          .innerText(),
       );
     }
     const sheetUndo = history.getByRole("button", { name: "Undo", exact: true });
