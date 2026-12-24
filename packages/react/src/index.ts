@@ -20,3 +20,4 @@ export { Dialog, DialogTitle } from "./ui/dialog";
 export { FileField } from "./ui/file-field";
 export { Input, Select } from "./ui/fields";
 export { Checkbox } from "./ui/checkbox";
+export { PhotoAttachmentScope, usePhotoAttachment } from "./photo-attachments";

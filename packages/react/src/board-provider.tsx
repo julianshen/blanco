@@ -1,3 +1,4 @@
+import { PhotoAttachmentScope, PhotoAttachmentFeedback } from "./photo-attachments";
 import {
   createContext,
   useCallback,
@@ -570,7 +571,10 @@ export function BoardProvider(
         shortcuts={shortcuts}
         onProblem={onProblem}
       >
-        {children}
+        <PhotoAttachmentScope assets={session.assets}>
+          {children}
+          <PhotoAttachmentFeedback editor={value.editor} />
+        </PhotoAttachmentScope>
         <ObjectLinkDialog />
       </BoardRoot>
     </BoardContext.Provider>

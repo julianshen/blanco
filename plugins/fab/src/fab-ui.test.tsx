@@ -152,6 +152,7 @@ function openFabFixture() {
       };
     },
     assets: {
+      discardStaged: vi.fn(),
       stage: (_file, name) => Promise.resolve({ ok: true, value: { assetId: `asset-${name}` } }),
       status: () => "ready",
       retry: (assetId) => Promise.resolve({ ok: true, value: { assetId } }),
@@ -261,7 +262,7 @@ it.each([false, true])(
       target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
     });
     await screen.findByText("Photo refused");
-    expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
+    expect(document.querySelector('[data-blanco-upload="photo-failed"]') !== null).toBe(retryable);
   },
 );
 
@@ -294,5 +295,9 @@ it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async
     { id: "eq-l07-b", value: "photo" },
     "toolbar",
   );
-  expect(input.getAttribute("data-blanco-upload")).toBe(mode === "refused" ? "failed" : null);
+  expect(document.querySelector('[data-blanco-upload="photo-failed"]')).toBeTruthy();
+  const discard = vi.spyOn(session.assets, "discardStaged");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss photo" }));
+  expect(discard).toHaveBeenCalledExactlyOnceWith("photo");
+  expect(document.querySelector('[data-blanco-upload="photo-failed"]')).toBeNull();
 });

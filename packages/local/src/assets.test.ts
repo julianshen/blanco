@@ -332,3 +332,21 @@ describe("TASK-30 local assets", () => {
     await opened.value.close();
   });
 });
+
+it("R7-C: dismissing one photo keeps identical bytes staged by another insertion", async () => {
+  const assets = createLocalAssets({
+    boardId: "shared-bytes",
+    isClosed: () => false,
+    getSceneAssets: () => [],
+  });
+  const file = makePng();
+  const photo = await assets.port.stage(file, "rack.png");
+  const insertion = await assets.port.stage(file, "canvas.png");
+  if (!photo.ok || !insertion.ok) throw new Error("Expected two successful stages");
+  expect(photo.value.assetId).toBe(insertion.value.assetId);
+  assets.port.discardStaged!(photo.value.assetId);
+  expect(assets.pending()).toBe(true);
+  expect((await assets.port.read(insertion.value.assetId, "original")).ok).toBe(true);
+  assets.port.discardStaged!(insertion.value.assetId);
+  expect(assets.pending()).toBe(false);
+});

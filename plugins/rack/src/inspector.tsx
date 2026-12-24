@@ -9,6 +9,7 @@ import {
   useBoundField,
   useBoundText,
   useGesture,
+  usePhotoAttachment,
   type PanelProps,
 } from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
@@ -171,8 +172,12 @@ function PhotosAndAnnotations({
 }): ReactNode {
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState<"pending" | "failed">();
+  const { busy, pick, feedback } = usePhotoAttachment(
+    editor,
+    node.id,
+    "blanco.rack.attachPhoto",
+    report,
+  );
 
   const photos =
     node.props["photos"] &&
@@ -186,39 +191,6 @@ function PhotosAndAnnotations({
     !Array.isArray(node.props["annotations"])
       ? Object.entries(node.props["annotations"] as Record<string, unknown>)
       : [];
-
-  const attachPhoto = (file: File): void => {
-    setBusy(true);
-    setUpload("pending");
-    report("");
-    editor.session.assets
-      .stage(file, file.name)
-      .then((staged) => {
-        if (!staged.ok) {
-          setUpload(staged.problem.retryable ? "failed" : undefined);
-          report(staged.problem.message);
-          return;
-        }
-        const res = editor.execute(
-          "blanco.rack.attachPhoto",
-          { id: node.id, value: staged.value.assetId },
-          "toolbar",
-        );
-        setUpload(!res.ok && res.problem.retryable ? "failed" : undefined);
-        if (!res.ok) report(res.problem.message);
-        else
-          return res.value.receipt?.settled.then((settled) => {
-            if (!settled.ok) report(settled.problem.message);
-          });
-      })
-      .catch((err: unknown) => {
-        setUpload(undefined);
-        report(err instanceof Error ? err.message : "Could not stage photo");
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
 
   const addAnnotation = (): void => {
     const trimmed = note.trim();
@@ -283,7 +255,6 @@ function PhotosAndAnnotations({
           </button>
           <Input
             ref={fileRef}
-            data-blanco-upload={upload}
             type="file"
             aria-label="Photo file"
             accept="image/png,image/jpeg,image/webp"
@@ -291,9 +262,10 @@ function PhotosAndAnnotations({
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = "";
-              if (file) attachPhoto(file);
+              if (file) pick(file);
             }}
           />
+          {feedback}
         </div>
       )}
       <div style={{ display: "grid", gap: size.space["1"] }}>

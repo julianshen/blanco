@@ -21,6 +21,7 @@ export function offlineReload(
   save: (signal: AbortSignal) => Promise<void>,
   editing: () => boolean,
   reload: () => void,
+  pendingInsertion: () => string | undefined = () => undefined,
 ): {
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
@@ -92,9 +93,9 @@ export function offlineReload(
       }
       const current = new AbortController();
       attempt = current;
-      message = null;
+      message = pendingInsertion() ?? null;
       timer = setTimeout(() => {
-        fail(timeoutError);
+        fail(pendingInsertion() ?? timeoutError);
       }, 15000);
       update();
       try {

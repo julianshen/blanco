@@ -30,9 +30,10 @@ function fixture(shared = true, offline = false) {
       register: () => Promise.resolve(reg),
     }),
   });
-  let status: "pending" | "ready" | "failed" = "pending";
-  let retryable = true;
-  let notify: (() => void) | undefined;
+  type Status = "pending" | "ready" | "failed";
+  const assets = new Map<string, { status: Status; retryable: boolean }>();
+  let notify: ((id: string) => void) | undefined;
+  const discardStaged = vi.fn();
   const stage = vi.fn().mockResolvedValue({ ok: true, value: { assetId: "photo" } });
   const fence = vi.fn().mockResolvedValue({ ok: true, value: undefined });
   const execute = vi.fn().mockReturnValue({ ok: true, value: { affected: [] } });
@@ -45,14 +46,18 @@ function fixture(shared = true, offline = false) {
     snapshot: () => ({ scene: { nodes: [] } }),
     assets: {
       stage,
-      status: () => status,
-      problem: () => ({ message: "Store refused file", retryable }),
+      discardStaged,
+      status: (id: string) => assets.get(id)?.status ?? "pending",
+      problem: (id: string) => ({
+        message: "Store refused file",
+        retryable: assets.get(id)?.retryable,
+      }),
       retry: () => Promise.resolve({ ok: true }),
     },
     resources: {
       subscribe: (listener: (kind: string, id: string) => void) => {
-        notify = () => {
-          listener("asset", "photo");
+        notify = (id) => {
+          listener("asset", id);
         };
         return () => {
           notify = undefined;
@@ -71,22 +76,22 @@ function fixture(shared = true, offline = false) {
       <OfflineStatus />
     </OfflineProvider>,
   );
-  const pick = () =>
+  const pick = (name = "photo.png") =>
     fireEvent.change(screen.getByLabelText("Insert image file"), {
-      target: { files: [new File(["data"], "photo.png", { type: "image/png" })] },
+      target: { files: [new File(["data"], name, { type: "image/png" })] },
     });
   return {
     post,
     stage,
+    discardStaged,
     fence,
     execute,
     pick,
     update: async () => fireEvent.click(await screen.findByRole("button", { name: "Update" })),
-    setStatus: (value: typeof status, canRetry = true) => {
+    setStatus: (status: Status, retryable = true, id = "photo") => {
       act(() => {
-        status = value;
-        retryable = canRetry;
-        notify?.();
+        assets.set(id, { status, retryable });
+        notify?.(id);
       });
     },
   };
@@ -208,4 +213,75 @@ it("R7-B: an offline insert uses the outbox durability fence without waiting for
     expect(f.post).toHaveBeenCalledOnce();
   });
   expect(f.execute).toHaveBeenCalledBefore(f.fence);
+});
+
+it.each([false, true])(
+  "R7-C: a re-pick tracks the new reservation when the original upload fails during hashing (other failure=%s)",
+  async (otherFailure) => {
+    const f = fixture();
+    if (otherFailure) {
+      f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "other" } });
+      f.pick("other.png");
+      await screen.findByText(/other.png · Upload pending/);
+    }
+    f.pick();
+    await screen.findByText(/photo.png · Upload pending/);
+
+    let finishStage!: (value: unknown) => void;
+    const hashing = new Promise((resolve) => {
+      finishStage = resolve;
+    });
+    f.stage.mockReturnValueOnce(hashing);
+    f.pick();
+    f.setStatus("failed", false);
+    expect(screen.getByText("Store refused file")).toBeTruthy();
+    if (otherFailure) f.setStatus("failed", false, "other");
+    f.setStatus("pending");
+    await act(async () => {
+      finishStage({ ok: true, value: { assetId: "photo" } });
+      await hashing;
+    });
+    expect(screen.getByText(/photo.png · Upload pending/)).toBeTruthy();
+    expect(Boolean(screen.queryByText("Store refused file"))).toBe(otherFailure);
+    await f.update();
+    expect(f.fence).not.toHaveBeenCalled();
+    f.setStatus("ready");
+    await waitFor(() => {
+      expect(f.post).toHaveBeenCalledOnce();
+    });
+    expect(f.execute).toHaveBeenCalledOnce();
+    expect(f.execute).toHaveBeenCalledBefore(f.fence);
+  },
+);
+
+it("R7-C: a retryable re-pick inserts once when the ready notification comes before stage resolves", async () => {
+  const f = fixture();
+  f.pick();
+  await screen.findByText(/photo.png · Upload pending/);
+  f.setStatus("failed");
+  f.stage.mockImplementationOnce(() => {
+    f.setStatus("ready");
+    return Promise.resolve({ ok: true, value: { assetId: "photo" } });
+  });
+  f.pick();
+  await waitFor(() => {
+    expect(screen.getByLabelText<HTMLInputElement>("Insert image file").disabled).toBe(false);
+  });
+  expect(f.execute).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
+});
+
+it("R7-C: dismissing two refused local insertions releases both stages of the same asset", async () => {
+  const f = fixture(false);
+  f.execute.mockReturnValue({ ok: false, problem: { message: "Attachment refused" } });
+  f.pick();
+  await screen.findByRole("button", { name: "Dismiss insertion" });
+  f.pick();
+  await waitFor(() => {
+    expect(screen.getAllByRole("button", { name: "Dismiss insertion" })).toHaveLength(2);
+  });
+  for (const button of screen.getAllByRole("button", { name: "Dismiss insertion" })) {
+    fireEvent.click(button);
+  }
+  expect(f.discardStaged.mock.calls).toEqual([["photo"], ["photo"]]);
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { size } from "@blanco/theme";
+import type { ClientFrame, ServerFrame } from "@blanco/model";
 import { launchSharedServer, type SharedServerFixture } from "./shared-server-process.test";
 import type {} from "../src/index";
 
@@ -659,3 +660,210 @@ test("R7-B: start page Update preserves every This tab only board", async ({ pag
   await page.getByRole("link", { name: "Untitled board" }).click();
   await expect(page.getByLabel("Save state")).toHaveText("This tab only");
 });
+
+async function imageBoardWithUpdate(page: Page, service: SharedServerFixture): Promise<void> {
+  await page.goto("/?server=" + encodeURIComponent(service.server));
+  await page.getByLabel("Board title").fill("Image feedback");
+  await page.getByRole("button", { name: "Create shared board" }).click();
+  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+  const live = page.getByRole("status", { name: "Offline availability" });
+  await expect(live).toHaveText("Ready offline");
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const url = new URL(reg.active!.scriptURL);
+    url.searchParams.set("version", "insert-refusal");
+    await navigator.serviceWorker.register(url, { scope: reg.scope });
+  });
+  await expect(live).toHaveText("Update available");
+}
+function pickPixel(page: Page): Promise<void> {
+  const file = page.getByLabel("Insert image file");
+  return file.setInputFiles({
+    name: "pixel.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+  });
+}
+
+sharedTest(
+  "R7-C: rejected insertion stays usable across a refused Update and dismissing allows reload",
+  async ({ page, service }, info) => {
+    await page.routeWebSocket("**/ws", (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((data) => {
+        const frame = JSON.parse(String(data)) as ClientFrame;
+        if (frame.t === "submit" && frame.txn.ops.some((op) => op.op === "asset.attach")) {
+          ws.send(
+            JSON.stringify({
+              t: "reject",
+              txnId: frame.txn.id,
+              problem: {
+                code: "PERMISSION_DENIED",
+                message: "Permission to insert this image was denied.",
+                requestId: "insert-test",
+                retryable: false,
+              },
+            }),
+          );
+        } else server.send(data);
+      });
+    });
+    await imageBoardWithUpdate(page, service);
+    const feedback = page.getByRole("region", { name: "Image insertion feedback" });
+    const checkLayout = async (name: string, width: number) => {
+      const button = feedback.getByRole("button", { name, exact: true });
+      const metrics = await button.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const region = el.closest("section")!;
+        const area = region.getBoundingClientRect();
+        const obstacles = [
+          ...document.querySelectorAll(
+            ".blanco-phone-fit,.blanco-phone-dock,.blanco-dock,.blanco-zoom-tools",
+          ),
+        ]
+          .map((n) => n.getBoundingClientRect())
+          .filter((r) => r.width && r.height);
+        return {
+          width: rect.width,
+          height: rect.height,
+          textFits: el.scrollWidth <= el.clientWidth,
+          inBounds:
+            area.left >= 0 && area.right <= innerWidth && region.scrollWidth <= region.clientWidth,
+          overlaps: obstacles.some(
+            (r) =>
+              r.left < area.right &&
+              r.right > area.left &&
+              r.top < area.bottom &&
+              r.bottom > area.top,
+          ),
+        };
+      });
+      if (width < 400) {
+        expect.soft(metrics.width, name).toBeGreaterThanOrEqual(size["target.min"]);
+        expect.soft(metrics.height, name).toBeGreaterThanOrEqual(size["target.min"]);
+      }
+      expect.soft(metrics.textFits && metrics.inBounds, name).toBe(true);
+      expect.soft(metrics.overlaps, name).toBe(false);
+    };
+    const measure = async (names: string[], capture = false) => {
+      for (const width of [320, 360, 390, 1440]) {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+        await expect
+          .poll(() =>
+            page
+              .locator("[data-blanco-board]")
+              .first()
+              .getAttribute("data-blanco-phone")
+              .then((v) => v !== null),
+          )
+          .toBe(width !== 1440);
+        for (const name of names) await checkLayout(name, width);
+        if (capture && (width === 390 || width === 1440))
+          await page.screenshot({ path: info.outputPath("insertion-" + String(width) + ".png") });
+      }
+    };
+    const refuse = {
+      status: 503,
+      json: {
+        code: "UNAVAILABLE",
+        message: "Store unavailable",
+        requestId: "store-test",
+        retryable: true,
+      },
+    };
+    await page.route("**/assets", (route) => route.fulfill(refuse), { times: 1 });
+    await pickPixel(page);
+    const reservation = feedback.getByRole("button", { name: "Retry reservation" });
+    await expect(reservation).toBeVisible();
+    await measure(["Retry reservation"]);
+    await page.route("**/content", (route) => route.fulfill(refuse), { times: 1 });
+    await reservation.click();
+    const retry = feedback.getByRole("button", { name: "Retry upload" });
+    await expect(retry).toBeVisible();
+    await measure(["Retry upload"]);
+    await retry.click();
+    const dismiss = feedback.getByRole("button", { name: "Dismiss insertion" });
+    await expect(dismiss).toBeVisible();
+    await measure(["Retry insertion", "Dismiss insertion"], true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+    await expect(
+      page.getByText("The image could not be added. Retry or dismiss the insertion."),
+    ).toBeVisible();
+    await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    await dismiss.click();
+    await expect(feedback).toHaveCount(0);
+    await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("menuitem", { name: "Update available", exact: true }).click(),
+    ]);
+    await expect(page.getByRole("heading", { name: "Image feedback" })).toBeVisible();
+  },
+);
+
+sharedTest(
+  "R7-C: waiting image row and reload deadline name the insertion awaiting acknowledgement",
+  async ({ page, service }, info) => {
+    let imageTxn: string | undefined;
+    let release: (() => void) | undefined;
+    await page.routeWebSocket("**/ws", (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((data) => {
+        const f = JSON.parse(String(data)) as ClientFrame;
+        if (f.t === "submit" && f.txn.ops.some((op) => op.op === "asset.attach"))
+          imageTxn = f.txn.id;
+        server.send(data);
+      });
+      server.onMessage((data) => {
+        const f = JSON.parse(String(data)) as ServerFrame;
+        if (f.t === "ack" && f.txnId === imageTxn)
+          release = () => {
+            ws.send(data);
+          };
+        else ws.send(data);
+      });
+    });
+    await imageBoardWithUpdate(page, service);
+    await pickPixel(page);
+    await expect.poll(() => Boolean(release)).toBe(true);
+    const row = page.getByText("pixel.png · Waiting for image insertion");
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await expect
+        .poll(() =>
+          page
+            .locator("[data-blanco-board]")
+            .first()
+            .getAttribute("data-blanco-phone")
+            .then((v) => v !== null),
+        )
+        .toBe(width === 390);
+      await page.screenshot({ path: info.outputPath("waiting-" + String(width) + ".png") });
+    }
+    await expect
+      .soft(page.getByText("pixel.png · Waiting for image insertion", { exact: true }))
+      .toBeVisible();
+    await page.clock.install();
+    const menu = page.getByRole("button", { name: "Board actions", exact: true });
+    const update = page.getByRole("menuitem", { name: "Update available", exact: true });
+    await menu.click();
+    await update.click();
+    await expect(page.locator(".blanco-root")).toHaveAttribute("inert", "");
+    await page.clock.fastForward(15001);
+    await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    await expect
+      .soft(page.locator(".demo-reload-message"))
+      .toContainText("Waiting for the board to confirm insertion of pixel.png.");
+    if (!release) throw new Error("No acknowledgement to release");
+    release();
+    await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await expect(row).toHaveCount(0);
+    await menu.click();
+    await Promise.all([page.waitForEvent("load"), update.click()]);
+  },
+);

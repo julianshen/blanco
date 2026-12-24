@@ -3,6 +3,7 @@ export default {
   testDir: "./e2e",
   testIgnore: [
     "**/offline.test.ts",
+    "**/photo-reload.test.ts",
     "**/ui-font-offline.test.ts",
     "**/shared-server*.test.ts",
     "**/shared-comments.test.ts",

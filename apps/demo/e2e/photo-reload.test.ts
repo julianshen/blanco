@@ -1,0 +1,232 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { HttpBodies } from "@blanco/model";
+import { openExample } from "./demo-example.config";
+import { launchSharedServer } from "./shared-server-process.test";
+import { identity, rawSubmit, request, watchRoom } from "./shared-server-wire.test";
+import type {} from "../src/index";
+
+const photo = {
+  name: "rack-photo.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
+    "base64",
+  ),
+};
+
+async function offerUpdate(page: Page) {
+  const status = page.getByRole("status", { name: "Offline availability" });
+  await expect(status).toHaveText("Ready offline");
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    if (!reg.active) throw new Error("Missing active worker");
+    const url = new URL(reg.active.scriptURL);
+    url.searchParams.set("version", "rack-photo");
+    await navigator.serviceWorker.register(url, { scope: reg.scope });
+  });
+  await expect(status).toHaveText("Update available");
+}
+
+async function update(page: Page) {
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+}
+
+// Pause the selected File only. Asset decoding, staging, submission and reload use the real adapters.
+async function holdPhoto(page: Page) {
+  await page.evaluate(() => {
+    document.addEventListener(
+      "change",
+      (event) => {
+        const target = event.target;
+        const file = target instanceof HTMLInputElement ? target.files?.[0] : undefined;
+        if (file?.name !== "rack-photo.png") return;
+        const read = file.arrayBuffer.bind(file);
+        file.arrayBuffer = async () => {
+          document.documentElement.dataset["readingPhoto"] = "true";
+          await new Promise<void>((resolve) => {
+            window.addEventListener(
+              "release-photo",
+              () => {
+                resolve();
+              },
+              { once: true },
+            );
+          });
+          return read();
+        };
+      },
+      { once: true, capture: true },
+    );
+  });
+}
+const releasePhoto = (page: Page) =>
+  page.evaluate(() => {
+    window.dispatchEvent(new Event("release-photo"));
+  });
+
+for (const [width, height] of [
+  [390, 844],
+  [1440, 900],
+] as const) {
+  test(`R7-C: local Rack photo refusal offers retry and dismiss at ${String(width)}px`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height });
+    await openExample(page, "Data center rack");
+    await offerUpdate(page);
+    await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["spare"] }));
+    if (width === 390) {
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+      const expand = page.getByRole("button", { name: "Expand sheet" });
+      if (await expand.count()) await expand.click();
+    }
+    const chooser = page.getByLabel("Photo file").last();
+    await holdPhoto(page);
+    await chooser.setInputFiles(photo);
+    await expect(page.locator("html")).toHaveAttribute("data-reading-photo", "true");
+    await page.evaluate(() => window.__blancoTest?.execute("core.node.delete", { ids: ["spare"] }));
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.__blancoTest?.snapshot().nodes.some((n) => n.id === "spare")),
+      )
+      .toBe(false);
+    await releasePhoto(page);
+    await update(page);
+    await expect(
+      page
+        .locator(".demo-reload-message")
+        .filter({ hasText: /incomplete|retry|could not be added/i })
+        .first(),
+    ).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`rack-photo-${String(width)}.png`) });
+    const retry = page.getByRole("button", { name: "Retry photo" });
+    const dismiss = page.getByRole("button", { name: "Dismiss photo" });
+    await expect(retry).toBeVisible();
+    await expect(dismiss).toBeVisible();
+    if (width === 390) {
+      const feedback = page.locator(".blanco-photo-feedback").getByRole("alert");
+      const row = await feedback.boundingBox();
+      const notice = await page.locator(".demo-reload-message").boundingBox();
+      if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
+      expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+      for (const action of [retry, dismiss]) {
+        const box = await action.boundingBox();
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        expect(box?.width).toBeGreaterThanOrEqual(44);
+      }
+    }
+    if (width === 1440) {
+      await page.evaluate(() => window.__blancoTest?.execute("core.history.undo", {}));
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.__blancoTest?.snapshot().nodes.some((n) => n.id === "spare")),
+        )
+        .toBe(true);
+      await retry.click();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              window.__blancoTest?.snapshot().nodes.find((n) => n.id === "spare")?.assetIds.length,
+          ),
+        )
+        .toBe(1);
+    } else await dismiss.click();
+    await expect(dismiss).toHaveCount(0);
+    await Promise.all([page.waitForEvent("load"), update(page)]);
+  });
+}
+
+for (const upload of ["new", "ready", "refused PUT"] as const) {
+  test(`R7-C: shared Rack deselection while staging submits the photo before Update fences writes (${upload})`, async ({
+    page,
+    baseURL,
+  }) => {
+    if (!baseURL) throw new Error("Missing preview URL");
+    const server = await launchSharedServer({ previewOrigin: new URL(baseURL).origin });
+    try {
+      const { token } = await identity(server.server, "ian");
+      const { boardId } = await request<HttpBodies["board"]>(server.server, "/boards", {
+        token,
+        key: "rack-photo",
+        body: { title: "Rack photo staging" },
+      });
+      const frames = await rawSubmit(server.server, token, boardId, "rack-seed", [
+        {
+          op: "node.add",
+          node: {
+            id: "rack",
+            type: "blanco.rack.rack",
+            v: 1,
+            parentId: null,
+            order: "a1",
+            pose: { x: 100, y: 100, w: 120, h: 100, r: 0 },
+            props: { capacityU: 42, photos: {}, annotations: {} },
+            texts: { title: "Rack" },
+            assetIds: [],
+          },
+        },
+      ]);
+      expect(frames.some((f) => f.t === "ack")).toBe(true);
+      const wire = await watchRoom(page);
+      await page.goto(
+        "/?shared=1&server=" +
+          encodeURIComponent(server.server) +
+          "&room=" +
+          encodeURIComponent(boardId),
+      );
+      await offerUpdate(page);
+      if (upload === "ready") {
+        // Reuse an already uploaded image to isolate the session fence from PUT readiness.
+        await page.getByLabel("Insert image file").setInputFiles(photo);
+        await expect.poll(() => wire.received.some((frame) => frame.t === "ack")).toBe(true);
+      } else if (upload === "refused PUT") {
+        await page.route(
+          "**/content",
+          (route) =>
+            route.fulfill({
+              status: 503,
+              json: {
+                code: "UNAVAILABLE",
+                requestId: "rack-put",
+                message: "Photo storage unavailable",
+                retryable: true,
+              },
+            }),
+          { times: 1 },
+        );
+      }
+      const stage = page.locator("[data-blanco-stage]").first();
+      await page.getByRole("button", { name: "Board outline", exact: true }).click();
+      const outline = page.getByRole("dialog", { name: "Board outline" });
+      await outline.getByRole("button", { name: /Rack/ }).first().press("Enter");
+      const chooser = page.getByLabel("Photo file").first();
+      await holdPhoto(page);
+      await chooser.setInputFiles(photo);
+      await expect(page.locator("html")).toHaveAttribute("data-reading-photo", "true");
+      await stage.click({ position: { x: 12, y: 150 } });
+      await expect(chooser).toHaveCount(0);
+      await update(page);
+      await expect(page.locator(".blanco-root")).toHaveAttribute("inert", "");
+      if (upload === "refused PUT") {
+        await releasePhoto(page);
+        await expect(page.locator(".demo-reload-message")).toContainText("upload failed");
+        await page.getByRole("button", { name: "Retry photo" }).click();
+        await expect.poll(() => wire.received.some((frame) => frame.t === "ack")).toBe(true);
+        await Promise.all([page.waitForEvent("load"), update(page)]);
+      } else await Promise.all([page.waitForEvent("load"), releasePhoto(page)]);
+      await expect
+        .poll(() =>
+          wire.sent.some(
+            (f) =>
+              f.t === "submit" &&
+              f.txn.ops.some((op) => op.op === "node.assets" && op.id === "rack"),
+          ),
+        )
+        .toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+}

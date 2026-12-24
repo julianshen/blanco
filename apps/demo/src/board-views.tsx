@@ -4,6 +4,7 @@ import {
   BOARD_SHORTCUT_IDS,
   Board,
   BoardProvider,
+  PhotoAttachmentScope,
   useEditor,
   type GridPreferenceStore,
 } from "@blanco/react";
@@ -248,44 +249,46 @@ export function BoardViews({
     },
   });
   return (
-    <div className="demo-views" data-layout={layout} style={style}>
-      {layout !== "right" && (
-        <section className="demo-view" aria-label="Left view" ref={left}>
-          <ExampleBoardProvider
-            example={example}
-            session={session}
-            plugins={plugins}
-            gridPreferences={gridPreferences}
-            selectTool={leftTool}
-          >
-            <BoardCamera storageKey={JSON.stringify(["local", boardId, "left"])} />
-            <Probe side="left" />
-            {primary(control("left"), leftTool)}
-          </ExampleBoardProvider>
-        </section>
-      )}
-      {layout !== "left" && (
-        <section className="demo-view" aria-label="Right view" ref={right}>
-          <ExampleBoardProvider
-            example={example}
-            session={session}
-            plugins={rightPlugins}
-            gridPreferences={gridPreferences}
-            shortcuts={hostedShortcuts}
-            selectTool={rightTool}
-          >
-            <BoardCamera storageKey={JSON.stringify(["local", boardId, "right"])} />
-            <Probe side="right" />
-            <RightCanvas
-              solo={layout === "right"}
-              bind={bindRight}
-              control={control("right")}
+    <PhotoAttachmentScope key={boardId} assets={session.assets}>
+      <div className="demo-views" data-layout={layout} style={style}>
+        {layout !== "right" && (
+          <section className="demo-view" aria-label="Left view" ref={left}>
+            <ExampleBoardProvider
               example={example}
+              session={session}
+              plugins={plugins}
+              gridPreferences={gridPreferences}
+              selectTool={leftTool}
+            >
+              <BoardCamera storageKey={JSON.stringify(["local", boardId, "left"])} />
+              <Probe side="left" />
+              {primary(control("left"), leftTool)}
+            </ExampleBoardProvider>
+          </section>
+        )}
+        {layout !== "left" && (
+          <section className="demo-view" aria-label="Right view" ref={right}>
+            <ExampleBoardProvider
+              example={example}
+              session={session}
+              plugins={rightPlugins}
+              gridPreferences={gridPreferences}
+              shortcuts={hostedShortcuts}
               selectTool={rightTool}
-            />
-          </ExampleBoardProvider>
-        </section>
-      )}
-    </div>
+            >
+              <BoardCamera storageKey={JSON.stringify(["local", boardId, "right"])} />
+              <Probe side="right" />
+              <RightCanvas
+                solo={layout === "right"}
+                bind={bindRight}
+                control={control("right")}
+                example={example}
+                selectTool={rightTool}
+              />
+            </ExampleBoardProvider>
+          </section>
+        )}
+      </div>
+    </PhotoAttachmentScope>
   );
 }

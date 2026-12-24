@@ -8,6 +8,7 @@ import {
   useBoundField,
   useBoundText,
   useGesture,
+  usePhotoAttachment,
   type PanelProps,
 } from "@blanco/react";
 import { color, size, type as typography } from "@blanco/theme";
@@ -158,8 +159,12 @@ function SitePhotoAndComment({
 }): ReactNode {
   const fileRef = useRef<HTMLInputElement>(null);
   const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState<"pending" | "failed">();
+  const { busy, pick, feedback } = usePhotoAttachment(
+    editor,
+    node.id,
+    "blanco.fab.attachPhoto",
+    report,
+  );
 
   const photos =
     node.props["photos"] &&
@@ -173,39 +178,6 @@ function SitePhotoAndComment({
     !Array.isArray(node.props["comments"])
       ? Object.entries(node.props["comments"] as Record<string, unknown>)
       : [];
-
-  const stagePhoto = (file: File): void => {
-    setBusy(true);
-    setUpload("pending");
-    report("");
-    editor.session.assets
-      .stage(file, file.name)
-      .then((staged) => {
-        if (!staged.ok) {
-          setUpload(staged.problem.retryable ? "failed" : undefined);
-          report(staged.problem.message);
-          return;
-        }
-        const res = editor.execute(
-          "blanco.fab.attachPhoto",
-          { id: node.id, value: staged.value.assetId },
-          "toolbar",
-        );
-        setUpload(!res.ok && res.problem.retryable ? "failed" : undefined);
-        if (!res.ok) report(res.problem.message);
-        else
-          return res.value.receipt?.settled.then((settled) => {
-            if (!settled.ok) report(settled.problem.message);
-          });
-      })
-      .catch((err: unknown) => {
-        setUpload(undefined);
-        report(err instanceof Error ? err.message : "Could not stage site photo");
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
 
   const addComment = (): void => {
     const trimmed = comment.trim();
@@ -266,7 +238,6 @@ function SitePhotoAndComment({
           </button>
           <Input
             ref={fileRef}
-            data-blanco-upload={upload}
             type="file"
             aria-label="Site photo file"
             accept="image/png,image/jpeg,image/webp"
@@ -274,9 +245,10 @@ function SitePhotoAndComment({
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = "";
-              if (file) stagePhoto(file);
+              if (file) pick(file);
             }}
           />
+          {feedback}
         </div>
       )}
       <div style={{ display: "grid", gap: size.space["1"] }}>
