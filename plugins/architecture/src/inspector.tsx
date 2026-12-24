@@ -177,6 +177,13 @@ function ConnectPanel({
         <div
           role="group"
           aria-label="Connect endpoints"
+          data-blanco-pending-text={
+            protocol !== "" ||
+            event !== "" ||
+            fromPort !== "out" ||
+            toPort !== "in" ||
+            toNodeId !== (targets[0]?.id ?? "")
+          }
           style={{
             display: "grid",
             gap: size.space["2"],
@@ -331,6 +338,7 @@ function DeleteComponentPanel({
         <div
           role="group"
           aria-label="Affected dependencies"
+          data-blanco-pending-text={Object.keys(dispositions).length > 0}
           style={{
             display: "grid",
             gap: size.space["2"],

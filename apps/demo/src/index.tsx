@@ -51,6 +51,7 @@ import {
 } from "./imported-boards";
 import { InsertImage } from "./insert-image";
 import { saveEditableFile, saveSessionEditableFile } from "./native-download";
+import { ReloadRefusal, saveError } from "./offline-reload";
 import { OfflineProvider, useOfflineMenuEntries } from "./offline-status";
 import { StartPage } from "./start-page";
 import "./fonts.css";
@@ -289,10 +290,22 @@ async function mount(): Promise<void> {
     }
     return saveEditableFile({ ...saved.value.scene, title: entry.value.record.title }, bytes);
   };
+  const protectTemporaryBoards = (): void => {
+    if (temporary.size)
+      throw new ReloadRefusal(
+        "Export your This tab only boards, then remove them from Your boards before updating.",
+      );
+  };
   const start = (message?: string): void => {
     root.render(
       <StrictMode>
-        <OfflineProvider board={false}>
+        <OfflineProvider
+          board={false}
+          save={() => {
+            protectTemporaryBoards();
+            return Promise.resolve();
+          }}
+        >
           <StartPage
             list={list}
             create={create}
@@ -361,11 +374,16 @@ async function mount(): Promise<void> {
     let boardTitle = entry.value.record.title;
     let claim: LeaseClaim | undefined;
     let writing = Promise.resolve();
+    let writeFailed = false;
     const writeInOrder = (operation: () => Promise<Result<void>>): Promise<Result<void>> => {
       const result = writing.then(operation);
       writing = result.then(
-        () => undefined,
-        () => undefined,
+        (saved) => {
+          if (!saved.ok) writeFailed = true;
+        },
+        () => {
+          writeFailed = true;
+        },
       );
       return result;
     };
@@ -456,7 +474,17 @@ async function mount(): Promise<void> {
     const example = exampleView(source.snapshot().scene);
     root.render(
       <StrictMode>
-        <OfflineProvider board>
+        <OfflineProvider
+          board
+          save={async (signal) => {
+            protectTemporaryBoards();
+            const result = await local.prepareReload?.(signal);
+            await writing;
+            if (result && !result.ok)
+              throw new ReloadRefusal(saveError + " " + result.problem.message);
+            if (!result || writeFailed) throw new Error("Local save unavailable");
+          }}
+        >
           <BoardViews
             boardId={id}
             key={id}

@@ -5,6 +5,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -31,6 +32,7 @@ export function PaletteCommands({ entries }: { readonly entries: readonly Palett
 export function CommandPalette({
   root,
   entries,
+  menuChanges,
   phone,
   close,
   search,
@@ -38,7 +40,11 @@ export function CommandPalette({
 }: {
   readonly root: RefObject<HTMLDivElement | null>;
   readonly opener: HTMLElement | null;
-  readonly entries: readonly PaletteEntry[];
+  readonly entries: () => readonly PaletteEntry[];
+  readonly menuChanges: {
+    subscribe: (notify: () => void) => () => void;
+    read: () => readonly unknown[];
+  };
   readonly phone: boolean;
   readonly close: () => void;
   readonly search: (query: string) => void;
@@ -48,7 +54,8 @@ export function CommandPalette({
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const next = useRef<(() => void) | null>(null);
-  const rows = paletteResults(entries, query);
+  useSyncExternalStore(menuChanges.subscribe, menuChanges.read);
+  const rows = paletteResults(entries(), query);
   const active = Math.min(index, rows.length - 1);
   const choose = (row: PaletteEntry): void => {
     next.current =

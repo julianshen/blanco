@@ -52,7 +52,12 @@ export function BoardFiles({
     };
   }, [desktop]);
   return (
-    <section ref={marker} aria-label="Board files" data-blanco-export-open={open ? "" : undefined}>
+    <section
+      ref={marker}
+      data-blanco-pending-text={busy || undefined}
+      aria-label="Board files"
+      data-blanco-export-open={open ? "" : undefined}
+    >
       {!desktop && (
         <Button
           ref={opener}

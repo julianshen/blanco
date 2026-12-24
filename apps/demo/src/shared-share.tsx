@@ -48,6 +48,7 @@ function MemberRow({
       {owner ? (
         <div className="demo-share-actions">
           <Select
+            data-blanco-pending-text={selected !== role}
             aria-label={`Role for ${name}`}
             value={selected}
             disabled={busy}
@@ -105,6 +106,8 @@ export function ShareDialog({
   const boardPath = `/api/v1/boards/${encodeURIComponent(room)}`;
   const [inviteRole, setInviteRole] = useState<InviteRole>("editor");
   const [expiry, setExpiry] = useState(86_400_000);
+  const parameters = JSON.stringify([inviteRole, expiry]);
+  const [submitted, setSubmitted] = useState(parameters);
   const [generated, setGenerated] = useState<{ id: string; link: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [members, setMembers] = useState<readonly MemberDescription[]>([]);
@@ -194,6 +197,7 @@ export function ShareDialog({
       return;
     }
     const { invite, secret } = result.value;
+    setSubmitted(parameters);
     setGenerated({ id: invite.inviteId, link: inviteLink(url, secret) });
     setInvites((links) => [...links, invite]);
   }
@@ -297,6 +301,7 @@ export function ShareDialog({
               Invite role
               <Select
                 value={inviteRole}
+                data-blanco-pending-text={submitted !== parameters || (!!generated && !copied)}
                 disabled={busy}
                 onChange={(event) => {
                   const value = inviteRoles.find((role) => role === event.currentTarget.value);

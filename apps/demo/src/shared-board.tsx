@@ -2,7 +2,7 @@ import { galleryVars } from "./gallery-theme";
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import { newId, type HttpBodies, type Problem } from "@blanco/model";
-import { useOfflineMenuEntries } from "./offline-status";
+import { useOfflineSession, useOfflineMenuEntries } from "./offline-status";
 import { BoardCamera } from "./board-camera";
 import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
@@ -163,6 +163,7 @@ function Room({
   readonly plugins: readonly Plugin[];
 }): ReactNode {
   const [session, setSession] = useState<SharedClientSession>();
+  useOfflineSession(session);
   const [error, setError] = useState("");
   const [example, setExample] = useState<ExampleView>({ kind: undefined, kanban: undefined });
   useEffect(() => {

@@ -14,6 +14,7 @@ interface BoundField {
   readonly problem: string;
   readonly input: {
     readonly value: string;
+    readonly "data-blanco-pending-text": boolean;
     readonly readOnly: boolean;
     onChange(event: ChangeEvent<HTMLInputElement>): void;
     onCompositionStart(event: CompositionEvent<HTMLInputElement>): void;
@@ -145,6 +146,7 @@ export function useBoundField(
     problem: error?.key === key ? error.message : "",
     input: {
       value: draft?.text ?? value,
+      "data-blanco-pending-text": !!draft && (draft.composing || draft.text !== value),
       readOnly: !enabled,
       onChange(event: ChangeEvent<HTMLInputElement>) {
         stage(event.currentTarget.value, draft?.composing ?? false);

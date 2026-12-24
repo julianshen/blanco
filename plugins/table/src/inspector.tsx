@@ -38,6 +38,7 @@ function FieldRow({
   readonly run: (command: string, input: Record<string, JsonValue>) => boolean;
 }): ReactNode {
   const { partId } = field;
+  const [proposed, setProposed] = useState<string>();
   return (
     <fieldset style={stack}>
       <legend>{field.name}</legend>
@@ -49,16 +50,23 @@ function FieldRow({
         style={stack}
         onSubmit={(event) => {
           event.preventDefault();
-          run(TABLE_COMMANDS.rename, {
-            partId,
-            name: formText(new FormData(event.currentTarget), "name"),
-          });
+          if (
+            run(TABLE_COMMANDS.rename, {
+              partId,
+              name: formText(new FormData(event.currentTarget), "name"),
+            })
+          )
+            setProposed(undefined);
         }}
       >
         <label style={stack}>
           Field name
           <Input
             key={partId}
+            data-blanco-pending-text={proposed !== undefined && proposed !== field.name}
+            onChange={(event) => {
+              setProposed(event.currentTarget.value);
+            }}
             name="name"
             defaultValue={field.name}
             style={target}
@@ -106,6 +114,63 @@ function FieldRow({
   );
 }
 
+function AddField({
+  writable,
+  run,
+}: {
+  readonly writable: boolean;
+  readonly run: (command: string, input: Record<string, JsonValue>) => boolean;
+}): ReactNode {
+  const [primaryKey, setPrimaryKey] = useState(false);
+  return (
+    <form
+      aria-label="Add field"
+      style={stack}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        if (
+          run(TABLE_COMMANDS.add, {
+            name: formText(data, "name"),
+            type: formText(data, "type"),
+            key: data.has("key"),
+          })
+        ) {
+          form.reset();
+          setPrimaryKey(false);
+        }
+      }}
+    >
+      <label style={stack}>
+        Field name
+        <Input name="name" style={target} readOnly={!writable} required />
+      </label>
+      <label style={stack}>
+        Field type
+        <Input name="type" defaultValue="text" style={target} readOnly={!writable} required />
+      </label>
+      <label style={{ ...actions, alignItems: "center" }}>
+        <Input
+          name="key"
+          type="checkbox"
+          checked={primaryKey}
+          onChange={(e) => {
+            setPrimaryKey(e.currentTarget.checked);
+          }}
+          data-blanco-pending-text={primaryKey}
+          style={target}
+          disabled={!writable}
+        />{" "}
+        Primary key
+      </label>
+      <button type="submit" style={target} disabled={!writable}>
+        Add field
+      </button>
+    </form>
+  );
+}
+
 export function TableInspector({ editor, selection, surface }: PanelProps): ReactNode {
   const { session } = editor;
   const scene = useSyncExternalStore(
@@ -150,38 +215,7 @@ export function TableInspector({ editor, selection, surface }: PanelProps): Reac
     <div key={nodeId} style={{ ...stack, color: color["text.primary"], padding: size.space["3"] }}>
       <strong>{node.texts["title"] ?? "Table"}</strong>
       {error?.id === nodeId && <p role="alert">{error.message}</p>}
-      <form
-        aria-label="Add field"
-        style={stack}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const data = new FormData(form);
-          if (
-            run(TABLE_COMMANDS.add, {
-              name: formText(data, "name"),
-              type: formText(data, "type"),
-              key: data.has("key"),
-            })
-          )
-            form.reset();
-        }}
-      >
-        <label style={stack}>
-          Field name
-          <Input name="name" style={target} readOnly={!writable} required />
-        </label>
-        <label style={stack}>
-          Field type
-          <Input name="type" defaultValue="text" style={target} readOnly={!writable} required />
-        </label>
-        <label style={{ ...actions, alignItems: "center" }}>
-          <Input name="key" type="checkbox" style={target} disabled={!writable} /> Primary key
-        </label>
-        <button type="submit" style={target} disabled={!writable}>
-          Add field
-        </button>
-      </form>
+      <AddField writable={writable} run={run} />
       {fields.map((field, index) => (
         <FieldRow
           key={field.partId}

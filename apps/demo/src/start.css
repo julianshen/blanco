@@ -307,12 +307,15 @@
     min-height: var(--gallery-target);
     min-width: var(--gallery-target);
   }
-  .gallery .gallery-launch button {
-    min-height: var(--gallery-target);
-  }
-  .gallery .gallery-launch :is(select, input, button) {
+  .gallery .gallery-launch :is(select, input) {
     height: var(--gallery-target);
     font-size: var(--gallery-phone-input);
+  }
+  .gallery .gallery-launch button,
+  .gallery :is(form, dialog) button {
+    font-size: var(--gallery-phone-button);
+    min-height: var(--gallery-target);
+    min-width: var(--gallery-target);
   }
   .examples-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

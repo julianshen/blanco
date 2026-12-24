@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SceneNode } from "@blanco/model";
+import type { Endpoint, SceneEdge, SceneNode } from "@blanco/model";
 import { enterPath, exitGroupPath, exitPath, groupTarget } from "./group-target";
 
 function makeNode(
@@ -38,6 +38,7 @@ describe("TASK-176 / TASK-178 group-target", () => {
     inner,
     lockedGroup,
     s1,
+    makeNode("inner-peer", "core.sticky", "inner"),
     s2,
     sInSec,
     sInLocked,
@@ -65,13 +66,36 @@ describe("TASK-176 / TASK-178 group-target", () => {
   });
 
   it("exitPath returns to the deepest entered group containing hit, trimming trailing sections", () => {
-    expect(exitPath(nodes, undefined, ["sec", "outer", "inner"])).toEqual([]);
-    expect(exitPath(nodes, "s-root", ["sec", "outer", "inner"])).toEqual([]);
-    expect(exitPath(nodes, "s-sec", ["sec", "outer", "inner"])).toEqual([]);
-    expect(exitPath(nodes, "s2", ["sec", "outer", "inner"])).toEqual(["sec", "outer"]);
-    expect(exitPath(nodes, "s1", ["sec", "outer", "inner"])).toEqual(["sec", "outer", "inner"]);
+    expect(exitPath(nodes, [], undefined, ["sec", "outer", "inner"])).toEqual([]);
+    expect(exitPath(nodes, [], "s-root", ["sec", "outer", "inner"])).toEqual([]);
+    expect(exitPath(nodes, [], "s-sec", ["sec", "outer", "inner"])).toEqual([]);
+    expect(exitPath(nodes, [], "s2", ["sec", "outer", "inner"])).toEqual(["sec", "outer"]);
+    expect(exitPath(nodes, [], "s1", ["sec", "outer", "inner"])).toEqual(["sec", "outer", "inner"]);
   });
 
+  it.each([
+    ["s1", "inner-peer", ["sec", "outer", "inner"]],
+    ["s1", "s-root", []],
+    ["s1", null, []],
+    ["s1", "s2", ["sec", "outer"]],
+    ["s1", "deleted", []],
+  ] as const)("retains common entered containers for endpoints %s and %s", (a, b, expected) => {
+    const endpoint = (target: string | null): Endpoint =>
+      target === null
+        ? { kind: "point", x: 0, y: 0 }
+        : { kind: "bound", target, portId: "n", fallback: { x: 0, y: 0 } };
+    const edge: SceneEdge = {
+      id: "edge",
+      type: "core.connector",
+      v: 1,
+      order: "a0",
+      a: endpoint(a),
+      b: endpoint(b),
+      props: {},
+      texts: {},
+    };
+    expect(exitPath(nodes, [edge], edge.id, ["sec", "outer", "inner"])).toEqual(expected);
+  });
   it("exitGroupPath leaves one group level and pops crossed sections with it", () => {
     expect(exitGroupPath(nodes, ["sec", "outer", "inner"])).toEqual(["sec", "outer"]);
     expect(exitGroupPath(nodes, ["sec", "outer"])).toEqual([]);

@@ -2072,3 +2072,34 @@ base(
     }
   },
 );
+
+test("R7-B: re-picking a retryable upload inserts exactly one image", async ({ page, service }) => {
+  const room = await membersFixture(service);
+  const wire = await join(page, service, room, "ian");
+  await page.route(
+    "**/content",
+    async (route) => {
+      await route.fulfill({
+        status: 503,
+        json: {
+          code: "UNAVAILABLE",
+          requestId: "retry-file",
+          message: "Retry the image",
+          retryable: true,
+        },
+      });
+    },
+    { times: 1 },
+  );
+  await selectSharedImage(page);
+  await expect(page.getByRole("button", { name: "Retry upload" })).toBeVisible();
+  await selectSharedImage(page);
+  await expectSharedImage(page);
+  await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+  expect(
+    wire.sent
+      .filter((frame) => frame.t === "submit")
+      .flatMap((frame) => frame.txn.ops)
+      .filter((op) => op.op === "node.add"),
+  ).toHaveLength(1);
+});

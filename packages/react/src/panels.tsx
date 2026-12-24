@@ -356,6 +356,7 @@ function PositionDisclosure({ children }: { readonly children: ReactNode }): Rea
   return (
     <div className="blanco-inspector-disclosure" style={disclosureStyle}>
       <button
+        data-blanco-text-action
         type="button"
         aria-controls={id}
         aria-expanded={open}
@@ -445,6 +446,7 @@ export function PoseEditor({
 
   return (
     <form
+      data-blanco-pending-text={dirty}
       aria-label="Object pose"
       noValidate
       onSubmit={(event) => {
@@ -819,6 +821,8 @@ function ScalarPropField({
           style={fieldStyle}
           defaultValue={source}
           onChange={() => {
+            if (input.current)
+              input.current.dataset["blancoPendingText"] = String(input.current.value !== source);
             if (error) setError(null);
           }}
           onBlur={(e) => {
@@ -843,6 +847,7 @@ function ScalarPropField({
               next = raw;
             }
             if (Object.is(next, value)) {
+              e.currentTarget.dataset["blancoPendingText"] = "false";
               setError(null);
               return;
             }
@@ -855,6 +860,7 @@ function ScalarPropField({
               setError(problemMessage(result.problem));
               return;
             }
+            e.currentTarget.dataset["blancoPendingText"] = "false";
             const receipt = result.value.receipt;
             if (receipt) {
               void receipt.settled.then((settled) => {

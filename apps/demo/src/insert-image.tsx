@@ -24,11 +24,30 @@ export function InsertImage({
   const [unreserved, setUnreserved] = useState<File>();
   const [uploads, setUploads] = useState<readonly UploadRow[]>([]);
   const waiting = useRef(new Map<Id, string>());
+  const nextInsert = useRef(0);
+  const [insertions, setInsertions] = useState<readonly (UploadRow & { key: number })[]>([]);
+  const [offline, setOffline] = useState(shared?.status().kind === "offline");
+  useEffect(
+    () =>
+      shared?.subscribeStatus((status) => {
+        setOffline(status.kind === "offline");
+      }),
+    [shared],
+  );
   const insert = useCallback(
-    (assetId: Id) => {
+    (assetId: Id, name: string) => {
+      const row = { assetId, name, key: nextInsert.current++ };
+      const finish = (message?: string): void => {
+        setInsertions((rows) =>
+          message === undefined
+            ? rows.filter((item) => item !== row)
+            : rows.map((item) => (item === row ? { ...row, problem: message } : item)),
+        );
+      };
+      setInsertions((rows) => [...rows, row]);
       const outcome = editor.execute("core.asset.insert", { assetId }, "toolbar");
       if (!outcome.ok) {
-        setError(outcome.problem.message);
+        finish(outcome.problem.message);
         return;
       }
       const image = editor.session
@@ -37,12 +56,16 @@ export function InsertImage({
           (node) => node.type === "core.image" && outcome.value.affected.includes(node.id),
         );
       if (image) revealWorkspace(editor, inputRef.current, image.id);
-      void outcome.value.receipt?.settled
+      if (!outcome.value.receipt) {
+        finish();
+        return;
+      }
+      void outcome.value.receipt.settled
         .then((settled) => {
-          if (!settled.ok) setError(settled.problem.message);
+          finish(settled.ok ? undefined : settled.problem.message);
         })
         .catch(() => {
-          setError("Could not insert image");
+          finish("Could not insert image");
         });
     },
     [editor],
@@ -52,11 +75,17 @@ export function InsertImage({
       const name = waiting.current.get(id);
       if (name === undefined || !shared) return;
       const status = shared.assets.status(id);
-      const problem =
-        status === "failed" ? (shared.assets.problem(id)?.message ?? "Upload failed") : undefined;
+      const failure = status === "failed" ? shared.assets.problem(id) : undefined;
+      if (failure && !failure.retryable) {
+        waiting.current.delete(id);
+        setError(failure.message);
+        setUploads((rows) => rows.filter((row) => row.assetId !== id));
+        return;
+      }
+      const problem = status === "failed" ? (failure?.message ?? "Upload failed") : undefined;
       if (status === "ready") {
         waiting.current.delete(id);
-        insert(id);
+        insert(id, name);
       }
       setUploads((previous) => {
         const other = previous.filter(({ assetId }) => assetId !== id);
@@ -77,6 +106,7 @@ export function InsertImage({
   const canInsert = editor.session.capabilities.includes("assets");
   const allowed = canInsert && (!shared || shared.role === "owner" || shared.role === "editor");
   function stage(file: File): void {
+    const priorWaiting = new Set(waiting.current.keys());
     setBusy(true);
     setError("");
     setUnreserved(undefined);
@@ -90,10 +120,12 @@ export function InsertImage({
         }
         const { assetId } = staged.value;
         if (shared) {
+          // A re-pick can finish the original upload and notify its listener before stage resolves.
+          if (priorWaiting.has(assetId) && !waiting.current.has(assetId)) return;
           waiting.current.set(assetId, file.name);
           updateUpload(assetId);
         } else {
-          insert(assetId);
+          insert(assetId, file.name);
         }
       })
       .catch((err: unknown) => {
@@ -109,6 +141,13 @@ export function InsertImage({
       {allowed && (
         <Input
           ref={inputRef}
+          data-blanco-upload={
+            unreserved || uploads.some((row) => row.problem)
+              ? "failed"
+              : busy || uploads.length
+                ? "pending"
+                : undefined
+          }
           type="file"
           aria-label="Insert image file"
           aria-hidden="true"
@@ -123,8 +162,42 @@ export function InsertImage({
           }}
         />
       )}
-      {allowed && (uploads.length > 0 || error || unreserved) && (
+      {!offline && insertions.some((row) => row.problem === undefined) && (
+        <span hidden data-blanco-upload="pending" />
+      )}
+      {(insertions.some((row) => row.problem !== undefined) ||
+        (allowed && (uploads.length > 0 || error || unreserved))) && (
         <section aria-label="Image insertion feedback" className="demo-image-feedback">
+          {insertions
+            .filter((row) => row.problem !== undefined)
+            .map((row) => (
+              <div key={row.key} data-blanco-upload="insert-failed">
+                <span role="alert">
+                  {row.name} · Could not add image to the board. {row.problem}
+                </span>
+                {allowed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInsertions((rows) => rows.filter((item) => item !== row));
+                      insert(row.assetId, row.name);
+                    }}
+                  >
+                    Retry insertion
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!insertions.some((item) => item !== row && item.assetId === row.assetId))
+                      editor.session.assets.discardStaged?.(row.assetId);
+                    setInsertions((rows) => rows.filter((item) => item !== row));
+                  }}
+                >
+                  Dismiss insertion
+                </button>
+              </div>
+            ))}
           {uploads.length > 0 && (
             <ul aria-label="Image uploads">
               {uploads.map(({ assetId, name, problem }) => (

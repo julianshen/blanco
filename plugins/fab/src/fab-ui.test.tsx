@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
 import type { Op, Scene, SceneNode } from "@blanco/model";
@@ -223,6 +223,9 @@ describe("TASK-34 U-08 Semiconductor fab layout UI", () => {
     // Switch to Plan B details and search equipment
     rerender(<FabInspector editor={editor} selection={["plan-b"]} surface="sidebar" />);
     expect(screen.getByLabelText<HTMLInputElement>("Plan").value).toBe("Plan B");
+    expect(screen.getByRole("searchbox", { name: "Find equipment" })).toBe(
+      screen.getByLabelText("Find equipment"),
+    );
     fireEvent.change(screen.getByLabelText("Find equipment"), { target: { value: "L07" } });
     expect(screen.getByRole("button", { name: /EQ-L07.*90°/ })).toBeTruthy();
   });
@@ -237,4 +240,59 @@ it("independent model-size probe: 60mm clearance extends each edge 60mm", () => 
     .painter(node.type)?.(testNode, "full")
     .find((item) => item.kind === "rect" && item.dash);
   expect(dashed).toMatchObject({ x: -60, y: -60, w: node.pose.w + 120, h: node.pose.h + 120 });
+});
+
+it.each([false, true])(
+  "R7-B: photo staging refusal retains only a retryable operation (%s)",
+  async (retryable) => {
+    const { editor, session } = openFabFixture();
+    vi.spyOn(session.assets, "stage").mockResolvedValue({
+      ok: false,
+      problem: {
+        code: retryable ? "UNAVAILABLE" : "VALIDATION",
+        retryable,
+        requestId: "photo",
+        message: "Photo refused",
+      },
+    });
+    render(<FabInspector editor={editor} selection={["eq-l07-b"]} surface="sheet" />);
+    const input = screen.getByLabelText("Site photo file");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+    });
+    await screen.findByText("Photo refused");
+    expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
+  },
+);
+
+it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async (mode) => {
+  const { editor, session } = openFabFixture();
+  vi.spyOn(session.assets, "stage").mockResolvedValue({ ok: true, value: { assetId: "photo" } });
+  const execute = vi.spyOn(editor, "execute");
+  if (mode === "refused")
+    execute.mockReturnValueOnce({
+      ok: false,
+      problem: {
+        code: "UNAVAILABLE",
+        requestId: "attach",
+        message: "Attachment refused",
+        retryable: true,
+      },
+    });
+  else
+    execute.mockImplementationOnce(() => {
+      throw new Error("Attachment threw");
+    });
+  render(<FabInspector editor={editor} selection={["eq-l07-b"]} surface="sheet" />);
+  const input = screen.getByLabelText("Site photo file");
+  fireEvent.change(input, {
+    target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+  });
+  await screen.findByText(mode === "refused" ? "Attachment refused" : "Attachment threw");
+  expect(execute).toHaveBeenCalledWith(
+    "blanco.fab.attachPhoto",
+    { id: "eq-l07-b", value: "photo" },
+    "toolbar",
+  );
+  expect(input.getAttribute("data-blanco-upload")).toBe(mode === "refused" ? "failed" : null);
 });

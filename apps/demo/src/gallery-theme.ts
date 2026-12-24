@@ -39,6 +39,7 @@ export const galleryVars: CSSProperties & Record<`--${string}`, string> = {
   "--gallery-control-border": color["border.control"],
   "--gallery-control-radius": `${String(size.radius.md)}px`,
   "--gallery-control-height": `${String(size["target.desktop"])}px`,
+  "--gallery-phone-button": `${String(typography["button.phone"].size)}px`,
   "--gallery-phone-input": `${String(typography["input.phone"].size)}px`,
   "--gallery-body": `${String(typography.body.size)}px`,
   "--gallery-heading": `${String(typography.heading.size)}px`,

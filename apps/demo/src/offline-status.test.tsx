@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { offlineReload, type ReloadState } from "./offline-reload";
 import { OfflineProvider, OfflineStatus } from "./offline-status";
 
 afterEach(() => {
@@ -33,6 +34,9 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
   const update = await screen.findByRole("button", { name: "Update" });
   fireEvent.click(update);
   fireEvent.click(update);
+  await act(async () => {
+    await Promise.resolve();
+  });
   expect(first.postMessage).toHaveBeenCalledTimes(1);
   act(() => {
     first.state = "redundant";
@@ -45,5 +49,230 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
     registration.dispatchEvent(new Event("updatefound"));
   });
   fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  await act(async () => {
+    await Promise.resolve();
+  });
   expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+});
+
+it("D-03: a first claim is quiet; replacing another tab's worker offers Reload until navigation", async () => {
+  const statuses: ReloadState[] = [];
+  const old = worker("old"),
+    next = worker("next"),
+    newer = worker("newer");
+  const save = vi.fn(() => Promise.resolve());
+  const reload = vi.fn();
+  const flow = offlineReload(
+    null,
+    (s) => statuses.push(s),
+    save,
+    () => false,
+    reload,
+  );
+  flow.changed(old);
+  flow.sync(registration(old));
+  expect(statuses.at(-1)?.status).toBe("Ready offline");
+  flow.changed(next);
+  flow.sync(registration(next));
+  expect(statuses.at(-1)?.status).toBe("Updated in another tab");
+  expect(reload).not.toHaveBeenCalled();
+  flow.sync(registration(next, newer));
+  expect(statuses.at(-1)?.status).toBe("Updated in another tab");
+  await flow.apply();
+  expect(vi.spyOn(newer, "postMessage").mock.calls).toHaveLength(1);
+  flow.changed(newer);
+  expect(reload).toHaveBeenCalledTimes(1);
+  flow.dispose();
+});
+
+function worker(id: string): ServiceWorker {
+  return Object.assign(new EventTarget(), {
+    state: "activated",
+    scriptURL: id,
+    postMessage: vi.fn(),
+  }) as unknown as ServiceWorker;
+}
+function registration(
+  active: ServiceWorker,
+  waiting: ServiceWorker | null = null,
+): ServiceWorkerRegistration {
+  return { active, waiting, installing: null } as ServiceWorkerRegistration;
+}
+it.each(["success", "failure", "timeout"] as const)(
+  "D-03: Reload waits for one save: %s",
+  async (outcome) => {
+    vi.useFakeTimers();
+    try {
+      let resolve!: () => void, reject!: (error: Error) => void;
+      const pending = new Promise<void>((yes, no) => {
+        resolve = yes;
+        reject = no;
+      });
+      const save = vi.fn((_signal: AbortSignal) => pending);
+      const reload = vi.fn();
+      const states: ReloadState[] = [];
+      let editing = true;
+      const flow = offlineReload(
+        worker("old"),
+        (s) => states.push(s),
+        save,
+        () => editing,
+        reload,
+      );
+      const next = worker("next");
+      flow.changed(next);
+      flow.sync(registration(next));
+      await flow.apply();
+      expect(states.at(-1)?.message).toContain("Finish editing");
+      expect(save).not.toHaveBeenCalled();
+      editing = false;
+      const applying = flow.apply();
+      await flow.apply();
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+      if (outcome === "failure") reject(new Error("disk full"));
+      else {
+        if (outcome === "timeout") vi.runAllTimers();
+        resolve();
+      }
+      await applying;
+      expect(reload).toHaveBeenCalledTimes(outcome === "success" ? 1 : 0);
+      if (outcome !== "success") {
+        expect(save.mock.calls[0]?.[0].aborted).toBe(true);
+        expect(states.at(-1)?.message).toContain("Keep this tab open");
+      }
+      flow.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it.each(["cleared", "removed"] as const)(
+  "D-03: unfinished text and IME block Update until the field is %s",
+  async (finish) => {
+    vi.stubEnv("PROD", true);
+    const pending = worker("next");
+    const post = vi.spyOn(pending, "postMessage");
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    const view = (field: boolean) => (
+      <OfflineProvider board={false}>
+        <OfflineStatus />
+        {field && <textarea aria-label="Draft" />}
+      </OfflineProvider>
+    );
+    const host = render(view(true));
+    const update = await screen.findByRole("button", { name: "Update" });
+    const input = screen.getByLabelText("Draft");
+    input.focus();
+    fireEvent.compositionStart(input);
+    fireEvent.click(update);
+    expect(screen.getByRole("alert").textContent).toContain("Finish editing");
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(input);
+    fireEvent.input(input, { target: { value: "draft" } });
+    fireEvent.click(update);
+    expect(post).not.toHaveBeenCalled();
+    if (finish === "cleared") {
+      fireEvent.input(input, { target: { value: "" } });
+      expect(input.isConnected).toBe(true);
+    } else host.rerender(view(false));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+    fireEvent.click(update);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+  },
+);
+
+it.each([
+  ["text", "Board title", "Title", ""],
+  ["number", "Start X", "10", "42"],
+] as const)("R7-B: a changed %s field stays on the page", async (type, label, initial, next) => {
+  vi.stubEnv("PROD", true);
+  const pending = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  render(
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      <input type={type} aria-label={label} defaultValue={initial} />
+    </OfflineProvider>,
+  );
+  const update = await screen.findByRole("button", { name: "Update" });
+  const input = screen.getByLabelText(label);
+  input.focus();
+  fireEvent.input(input, { target: { value: next } });
+  fireEvent.click(update);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/finish|apply/i);
+  expect(vi.spyOn(pending, "postMessage")).not.toHaveBeenCalled();
+});
+
+it.each(["ready", "failed"] as const)(
+  "R7-B: wait for the image owner to submit before fencing (%s)",
+  async (outcome) => {
+    vi.stubEnv("PROD", true);
+    const pending = worker("next");
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), pending));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    const save = vi.fn(() => Promise.resolve());
+    const view = (upload?: string) => (
+      <OfflineProvider board={false} save={save}>
+        <OfflineStatus />
+        <input type="file" data-blanco-upload={upload} />
+      </OfflineProvider>
+    );
+    const host = render(view("pending"));
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect(save).not.toHaveBeenCalled();
+    host.rerender(view(outcome === "failed" ? "failed" : undefined));
+    if (outcome === "failed") {
+      await vi.waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toMatch(/upload failed/i);
+      });
+      expect(save).not.toHaveBeenCalled();
+      expect(vi.spyOn(pending, "postMessage")).not.toHaveBeenCalled();
+    } else
+      await vi.waitFor(() => {
+        expect(vi.spyOn(pending, "postMessage")).toHaveBeenCalledOnce();
+      });
+  },
+);
+
+it("R7-B: a staged choice alone blocks Update until its container clears", async () => {
+  vi.stubEnv("PROD", true);
+  const next = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (dirty: boolean) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      <section data-blanco-pending-text={dirty}>Choice</section>
+    </OfflineProvider>
+  );
+  const host = render(view(true));
+  const update = await screen.findByRole("button", { name: "Update" });
+  fireEvent.click(update);
+  expect(screen.getByRole("alert").textContent).toContain("apply pending choices");
+  expect(vi.spyOn(next, "postMessage")).not.toHaveBeenCalled();
+  host.rerender(view(false));
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  fireEvent.click(update);
+  await vi.waitFor(() => {
+    expect(vi.spyOn(next, "postMessage")).toHaveBeenCalledOnce();
+  });
 });

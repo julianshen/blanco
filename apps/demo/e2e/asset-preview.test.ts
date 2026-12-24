@@ -93,19 +93,24 @@ function roomUrl(origin: string, server: string, room: string, actor: string): s
 }
 
 async function frameImage(page: Page, phone: boolean): Promise<void> {
-  const canvas = page.locator("#board canvas").first();
   if (phone) {
     await page.getByRole("button", { name: "More", exact: true }).tap();
     await page.getByRole("button", { name: "Fit board", exact: true }).tap();
   } else {
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error("Missing board canvas");
+    // Presence negotiation replaces the two opening layers with a three-layer stage.
+    const layers = page.locator("#board .konvajs-content > canvas");
+    await expect(layers).toHaveCount(3);
+    const box = await layers.first().evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    expect(box.width).toBeGreaterThan(0);
+    expect(box.height).toBeGreaterThan(0);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.down("Control");
     await page.mouse.wheel(0, 300);
     await page.keyboard.up("Control");
   }
-  await page.waitForTimeout(250);
 }
 
 async function assertImageVisible(page: Page): Promise<void> {

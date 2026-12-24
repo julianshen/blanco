@@ -1,4 +1,4 @@
-import type { Id, SceneNode } from "@blanco/model";
+import type { Id, SceneEdge, SceneNode } from "@blanco/model";
 
 /** A closed group is selected as a unit. Sections alone do not mask their children. */
 export function groupTarget(nodes: readonly SceneNode[], hit: Id, entered: readonly Id[]): Id {
@@ -45,25 +45,34 @@ function trimTrailingSections(nodes: readonly SceneNode[], path: readonly Id[]):
 /** Return to the deepest entered container enclosing `hit` (empty canvas returns root `[]`). */
 export function exitPath(
   nodes: readonly SceneNode[],
+  edges: readonly SceneEdge[],
   hit: Id | undefined,
   entered: readonly Id[],
 ): readonly Id[] {
   if (entered.length === 0) return entered;
   if (hit === undefined) return [];
-  const ancestors = new Set<Id>();
-  let node = nodes.find((n) => n.id === hit);
-  while (node?.parentId) {
-    ancestors.add(node.parentId);
-    const parentId = node.parentId;
-    node = nodes.find((n) => n.id === parentId);
+  function enclosingPath(node: SceneNode | undefined): readonly Id[] {
+    const ancestors = new Set<Id>();
+    while (node) {
+      ancestors.add(node.id);
+      const parentId = node.parentId;
+      node = parentId ? nodes.find((item) => item.id === parentId) : undefined;
+    }
+    const outside = entered.findIndex((id) => !ancestors.has(id));
+    return outside < 0 ? entered : entered.slice(0, outside);
   }
-  let end = 0;
-  while (end < entered.length) {
-    const entry = entered[end];
-    if (entry === undefined || !ancestors.has(entry)) break;
-    end++;
+
+  const hitNode = nodes.find((node) => node.id === hit);
+  if (hitNode) {
+    const path = enclosingPath(nodes.find((node) => node.id === hitNode.parentId));
+    return path === entered ? entered : trimTrailingSections(nodes, path);
   }
-  return end === entered.length ? entered : trimTrailingSections(nodes, entered.slice(0, end));
+  const edge = edges.find((item) => item.id === hit);
+  if (edge?.a.kind !== "bound" || edge.b.kind !== "bound") return [];
+  const { a, b } = edge;
+  const first = enclosingPath(nodes.find((node) => node.id === a.target));
+  const second = enclosingPath(nodes.find((node) => node.id === b.target));
+  return first.length <= second.length ? first : second;
 }
 
 /** Leave one entered group level; sections crossed by `enterPath` do not count as levels. */

@@ -214,6 +214,11 @@ describe("TASK-34 U-07 Rack layout UI", () => {
       <RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />,
     );
 
+    rerender(<RackInspector editor={editor} selection={["room-1"]} surface="sheet" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find rack" }), {
+      target: { value: "R02" },
+    });
+    rerender(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
     // 42U rack with 19U used shows 45% and dual-face occupancy
     expect(screen.getByText("19 of 42U · 45%")).toBeTruthy();
     expect(screen.getByText("Dual-face occupancy present")).toBeTruthy();
@@ -284,4 +289,59 @@ it("RV34-RACK-05: a large empty rack resolves by intervals without scanning each
   }
   expect(slots).toEqual([{ startU: 1, endU: 100_000, heightU: 100_000 }]);
   expect(lookups).toBeLessThan(100);
+});
+
+it.each([false, true])(
+  "R7-B: photo staging refusal retains only a retryable operation (%s)",
+  async (retryable) => {
+    const { editor, session } = openRackFixture();
+    vi.spyOn(session.assets, "stage").mockResolvedValue({
+      ok: false,
+      problem: {
+        code: retryable ? "UNAVAILABLE" : "VALIDATION",
+        retryable,
+        requestId: "photo",
+        message: "Photo refused",
+      },
+    });
+    render(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
+    const input = screen.getByLabelText("Photo file");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+    });
+    await screen.findByText("Photo refused");
+    expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
+  },
+);
+
+it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async (mode) => {
+  const { editor, session } = openRackFixture();
+  vi.spyOn(session.assets, "stage").mockResolvedValue({ ok: true, value: { assetId: "photo" } });
+  const execute = vi.spyOn(editor, "execute");
+  if (mode === "refused")
+    execute.mockReturnValueOnce({
+      ok: false,
+      problem: {
+        code: "UNAVAILABLE",
+        requestId: "attach",
+        message: "Attachment refused",
+        retryable: true,
+      },
+    });
+  else
+    execute.mockImplementationOnce(() => {
+      throw new Error("Attachment threw");
+    });
+  render(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
+  const input = screen.getByLabelText("Photo file");
+  fireEvent.change(input, {
+    target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+  });
+  await screen.findByText(mode === "refused" ? "Attachment refused" : "Attachment threw");
+  expect(execute).toHaveBeenCalledWith(
+    "blanco.rack.attachPhoto",
+    { id: "rack-r02", value: "photo" },
+    "toolbar",
+  );
+  expect(input.getAttribute("data-blanco-upload")).toBe(mode === "refused" ? "failed" : null);
 });

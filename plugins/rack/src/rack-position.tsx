@@ -64,7 +64,12 @@ export function RackPosition({
   };
 
   return (
-    <div role="group" aria-label="Rack position" style={{ display: "grid", gap: size.space["2"] }}>
+    <div
+      role="group"
+      aria-label="Rack position"
+      data-blanco-pending-text={draft !== null}
+      style={{ display: "grid", gap: size.space["2"] }}
+    >
       {(["x", "y"] as const).map((axis) => (
         <label key={axis} style={{ display: "grid", gap: size.space["1"] }}>
           {axis.toUpperCase()}

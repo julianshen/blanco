@@ -24,3 +24,11 @@
   pointer-events: none;
   white-space: nowrap;
 }
+
+.demo-reload-message {
+  position: fixed;
+  margin-inline: auto;
+  width: fit-content;
+  border: thin solid;
+  pointer-events: none;
+}

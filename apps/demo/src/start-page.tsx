@@ -209,7 +209,7 @@ export function StartPage(props: StartPageProps): ReactNode {
           </span>{" "}
           Blanco
         </div>
-        <OfflineStatus />
+        <OfflineStatus disabled={busy || selection !== null} />
       </header>
       <main className="gallery-main">
         <h1>Start a board</h1>

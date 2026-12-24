@@ -1,86 +1,271 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  editWarning,
+  offlineReload,
+  ReloadRefusal,
+  saveError,
+  type ReloadState,
+} from "./offline-reload";
+import type { Session } from "@blanco/session";
 import "./offline-status.css";
 
-type Status = "Preparing offline use…" | "Ready offline" | "Update available";
-
-interface OfflineState {
-  readonly status: Status | null;
+interface OfflineState extends ReloadState {
   readonly applyUpdate: () => void;
 }
 
 const OfflineContext = createContext<OfflineState | null>(null);
 
+const ReloadSession = createContext<{ current: Session | undefined } | null>(null);
+
+export function useOfflineSession(session: Session | undefined): void {
+  const slot = useContext(ReloadSession);
+  useEffect(() => {
+    if (!slot) return;
+    slot.current = session;
+    return () => {
+      slot.current = undefined;
+    };
+  }, [slot, session]);
+}
+
+// Let the upload owner submit its attachment before fencing the session write queue.
+function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
+  const pending = '[data-blanco-upload="pending"]';
+  const insertFailure = '[data-blanco-upload="insert-failed"]';
+  const failed = '[data-blanco-upload="failed"], ' + insertFailure;
+  const checkFailure = (): void => {
+    if (document.querySelector(insertFailure))
+      throw new ReloadRefusal("The image could not be added. Retry or dismiss the insertion.");
+    if (document.querySelector(failed))
+      throw new ReloadRefusal("An image upload failed. Keep this tab open and retry the upload.");
+  };
+  checkFailure();
+  if (!document.querySelector(pending)) return;
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(check);
+    function check(): void {
+      if (!signal.aborted && document.querySelector(pending) && !document.querySelector(failed))
+        return;
+      observer.disconnect();
+      signal.removeEventListener("abort", check);
+      try {
+        checkFailure();
+        resolve();
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error("Image upload failed"));
+      }
+    }
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-blanco-upload"],
+    });
+    signal.addEventListener("abort", check, { once: true });
+    check();
+  });
+}
+
 export function OfflineProvider({
   board,
   children,
+  save,
 }: {
   readonly board: boolean;
   readonly children: ReactNode;
+  readonly save?: (signal: AbortSignal) => Promise<void>;
 }): ReactNode {
-  const [status, setStatus] = useState<Status | null>(null);
-  const registrationRef = useRef<ServiceWorkerRegistration | null>(null);
-  const requested = useRef<ServiceWorker | null>(null);
+  const [state, setState] = useState<ReloadState>({ status: null, busy: false, message: null });
+  const session = useRef<Session | undefined>(undefined);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const action = useRef<(() => Promise<void>) | null>(null);
   const applyUpdate = (): void => {
-    const waiting = registrationRef.current?.waiting;
-    if (!waiting || requested.current) return;
-    requested.current = waiting;
-    waiting.postMessage({ type: "SKIP_WAITING" });
+    void action.current?.();
   };
+  const { status, busy, message } = state;
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
-
     const workers = navigator.serviceWorker;
     const lifetime = new AbortController();
     const { signal } = lifetime;
+    let composing: EventTarget | null = null;
+    // Bound editors and persistent composers expose their live draft state. For
+    // ordinary form controls, remember the value before typing (including undo).
+    const textField =
+      'textarea,input:not([type]),input[type="text"],input[type="number"],input[type="url"],input[type="date"],input[type="datetime-local"],[contenteditable="true"]';
+    const original = new WeakMap<HTMLElement, string>();
+    const changed = new Set<HTMLElement>();
+    const value = (field: HTMLElement): string =>
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field.value
+        : field.textContent;
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        const field = event.target;
+        if (field instanceof HTMLElement && field.matches(textField) && !changed.has(field))
+          original.set(field, value(field));
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "compositionstart",
+      (event) => {
+        composing = event.target;
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "compositionend",
+      () => {
+        composing = null;
+      },
+      { capture: true, signal },
+    );
+    document.addEventListener(
+      "input",
+      (event) => {
+        const field = event.target;
+        if (
+          field instanceof HTMLElement &&
+          field.matches(textField) &&
+          !field.closest('[role="combobox"],[role="search"]')
+        ) {
+          for (const previous of changed) if (!previous.isConnected) changed.delete(previous);
+          if (!field.closest("[data-blanco-pending-text]")) changed.add(field);
+        }
+      },
+      { capture: true, signal },
+    );
+    let frozen: HTMLElement[] = [];
+    const thaw = (): void => {
+      for (const el of frozen) el.inert = false;
+      frozen = [];
+    };
+    const edits = new MutationObserver(() => {
+      flow.editsChanged();
+    });
+    const flow = offlineReload(
+      workers.controller,
+      (next) => {
+        if (next.message === editWarning)
+          edits.observe(document.body, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ["data-blanco-pending-text"],
+          });
+        else edits.disconnect();
+        setState(next);
+      },
+      async (attempt) => {
+        frozen = Array.from(document.querySelectorAll<HTMLElement>(".blanco-root,.gallery")).filter(
+          (el) => !el.inert,
+        );
+        for (const el of frozen) el.inert = true;
+        attempt.addEventListener("abort", thaw, { once: true });
+        const insertion = waitForImageInsertion(attempt);
+        if (insertion) await insertion;
+        if (attempt.aborted) return;
+        if (saveRef.current) await saveRef.current(attempt);
+        else if (session.current) {
+          const result = await session.current.prepareReload?.(attempt);
+          if (result && !result.ok)
+            throw new ReloadRefusal(saveError + " " + result.problem.message);
+          if (!result) throw new Error("Shared outbox unavailable");
+        }
+      },
+      () => {
+        if (composing instanceof Element && composing.isConnected) return true;
+        if (document.querySelector('[data-blanco-pending-text="true"]')) return true;
+        for (const field of changed) {
+          const current = value(field);
+          if (
+            field.isConnected &&
+            !field.closest("[data-blanco-pending-text]") &&
+            current !== original.get(field)
+          )
+            return true;
+          changed.delete(field);
+        }
+        return false;
+      },
+      () => {
+        window.location.reload();
+      },
+    );
+    const checkEdits = (): void => {
+      queueMicrotask(() => {
+        if (!signal.aborted) flow.editsChanged();
+      });
+    };
+    for (const type of ["input", "change", "reset", "compositionend", "focusout"])
+      document.addEventListener(type, checkEdits, { signal });
+    action.current = () => flow.apply();
+    setState({ status: "Preparing offline use…", busy: false, message: null });
+    workers.addEventListener(
+      "controllerchange",
+      () => {
+        flow.changed(workers.controller);
+      },
+      {
+        signal,
+      },
+    );
     const script = new URL(`${import.meta.env.BASE_URL}sw.js`, location.href);
-    setStatus("Preparing offline use…");
     void workers
       .register(script, { updateViaCache: "none" })
       .then((registration) => {
         if (signal.aborted) return;
-        registrationRef.current = registration;
         const observed = new WeakSet<ServiceWorker>();
         const sync = (): void => {
-          if (requested.current?.state === "redundant") requested.current = null;
-          const { active, waiting, installing } = registration;
-          for (const worker of [active, waiting, installing]) {
+          for (const worker of [
+            registration.active,
+            registration.waiting,
+            registration.installing,
+          ]) {
             if (worker && !observed.has(worker)) {
               observed.add(worker);
               worker.addEventListener("statechange", sync, { signal });
             }
           }
-          if (waiting && active) setStatus("Update available");
-          else if (active?.state === "activated") setStatus("Ready offline");
-          else if (installing || active) setStatus("Preparing offline use…");
-          else setStatus(null);
+          flow.sync(registration);
         };
         registration.addEventListener("updatefound", sync, { signal });
-        workers.addEventListener(
-          "controllerchange",
-          () => {
-            if (requested.current && workers.controller === requested.current) {
-              requested.current = null;
-              window.location.reload();
-            } else sync();
-          },
-          { signal },
-        );
         sync();
       })
       .catch(() => {
-        if (!signal.aborted) setStatus(null);
+        if (!signal.aborted) setState({ status: null, busy: false, message: null });
       });
     return () => {
+      edits.disconnect();
       lifetime.abort();
-      registrationRef.current = null;
+      flow.dispose();
     };
   }, []);
-
   return (
-    <OfflineContext.Provider value={{ status, applyUpdate }}>
-      {children}
+    <OfflineContext.Provider value={{ ...state, applyUpdate }}>
+      <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
+      {(busy || message) && (
+        <div
+          className="demo-reload-message"
+          role="alert"
+          style={{
+            zIndex: size["palette.layer"],
+            insetInline: size.space["4"],
+            insetBlockStart: size.space["4"],
+            padding: size.space["3"],
+            background: color["surface.panel"],
+            color: color["text.primary"],
+            borderColor: color["border.strong"],
+          }}
+        >
+          {message ?? "Saving before reload…"}
+        </div>
+      )}
       {board && import.meta.env.PROD && (
         <output
           className="demo-offline-announcement"
@@ -96,23 +281,36 @@ export function OfflineProvider({
 
 export function useOfflineMenuEntries(): readonly {
   id: string;
-  label: Status;
+  label: string;
   disabled: boolean;
   onSelect: () => void;
 }[] {
   const offline = useContext(OfflineContext);
   if (!offline?.status) return [];
+  const reload = offline.status === "Updated in another tab";
   return [
     {
       id: "offline-availability",
       label: offline.status,
-      disabled: offline.status !== "Update available",
+      disabled: offline.busy || offline.status !== "Update available",
       onSelect: offline.applyUpdate,
     },
+    ...(reload
+      ? [
+          {
+            id: "offline-reload",
+            label: "Reload",
+            disabled: offline.busy,
+            onSelect: offline.applyUpdate,
+          },
+        ]
+      : []),
   ];
 }
 
-export function OfflineStatus(): ReactNode {
+export function OfflineStatus({
+  disabled = false,
+}: { readonly disabled?: boolean } = {}): ReactNode {
   const offline = useContext(OfflineContext);
   const status = offline?.status;
   return status ? (
@@ -129,13 +327,14 @@ export function OfflineStatus(): ReactNode {
       >
         {status}
       </output>
-      {status === "Update available" && (
+      {(status === "Update available" || status === "Updated in another tab") && (
         <button
           type="button"
           style={{ fontSize: typography.caption.size, marginInlineStart: size.space["2"] }}
+          disabled={disabled || offline.busy}
           onClick={offline.applyUpdate}
         >
-          Update
+          {status === "Update available" ? "Update" : "Reload"}
         </button>
       )}
     </>

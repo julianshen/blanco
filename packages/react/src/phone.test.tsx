@@ -313,13 +313,24 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
   }
   render(
     <BoardProvider session={session} plugins={[]}>
-      <Board.Toolbar />
+      <Board.Toolbar phonePluginTools={[{ tool: "missing.tool", label: "Unavailable plugin" }]} />
       <Capture />
     </BoardProvider>,
   );
 
   // RV43-05: selection change evaluates Sticky availability at most once per notification
-  const availSpy = vi.spyOn(capturedEditor, "availability");
+  const availability = capturedEditor.availability.bind(capturedEditor);
+  const availSpy = vi
+    .spyOn(capturedEditor, "availability")
+    .mockImplementation((id, input) =>
+      id === "core.tool.set" &&
+      typeof input === "object" &&
+      input !== null &&
+      "tool" in input &&
+      input["tool"] === "missing.tool"
+        ? { available: false, reason: "Tool unavailable" }
+        : availability(id, input),
+    );
   await act(async () => {
     capturedEditor.execute("core.select.set", { ids: ["sticky"] }, "host");
     await Promise.resolve();
@@ -327,7 +338,15 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
   const stickyCalls = availSpy.mock.calls.filter(([id]) => id === "core.node.create").length;
   expect(stickyCalls).toBeLessThanOrEqual(1);
   expect(availSpy.mock.calls.some(([id]) => id === "core.view.fit")).toBe(false);
-  availSpy.mockRestore();
+
+  function expectUnavailable(name: string) {
+    const tool = screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(tool.getAttribute("aria-disabled"), name).toBe("true");
+    expect(tool.title.length).toBeGreaterThan(0);
+    expect(document.getElementById(tool.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      tool.title,
+    );
+  }
 
   // RV43-01: open More while Undo and Fit board are disabled, then update history & viewport
   fireEvent.click(screen.getByRole("button", { name: "More" }));
@@ -335,6 +354,7 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
   const fitBtn = screen.getByRole<HTMLButtonElement>("button", { name: /^Fit board/ });
   expect(undoBtn.getAttribute("aria-disabled")).toBe("true");
   expect(fitBtn.getAttribute("aria-disabled")).toBe("true");
+  for (const label of ["Fit board", "Undo", "Redo", "Unavailable plugin"]) expectUnavailable(label);
   expect(undoBtn.title).toBeTruthy();
   expect(undoBtn.getAttribute("aria-describedby")).toBeTruthy();
 
@@ -351,6 +371,16 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
     false,
   );
 
+  for (const [factor, label] of [
+    [1000, "Zoom in"],
+    [0.0001, "Zoom out"],
+  ] as const) {
+    act(() => {
+      capturedEditor.execute("core.view.zoom", { factor }, "host");
+    });
+    expectUnavailable(label);
+  }
+
   // RV43-06: live lease loss disables Undo with editor reason (title + aria-describedby), and recovery restores
   await act(async () => {
     currentStatus = { kind: "read-only", reason: "lease" };
@@ -360,6 +390,8 @@ it("RV43-01, RV43-05, RV43-06: phone updates More menu on history/viewport, cach
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const disabledUndo = screen.getByRole<HTMLButtonElement>("button", { name: /^Undo/ });
   expect(disabledUndo.getAttribute("aria-disabled")).toBe("true");
+  for (const label of ["Text", "Shape", "Connector", "Pen", "Highlighter", "Eraser", "Section"])
+    expectUnavailable(label);
   expect(disabledUndo.title).toBe("Session is read-only");
   const descId = disabledUndo.getAttribute("aria-describedby");
   expect(descId).toBeTruthy();

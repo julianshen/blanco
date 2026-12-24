@@ -418,7 +418,9 @@ it.each(["sidebar", "sheet"] as const)(
       fireEvent.click(vote);
       if (surface === "sheet") {
         expect(submitted).toEqual([]);
+        expect(vote.closest('[data-blanco-pending-text="true"]')).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+        expect(vote.closest('[data-blanco-pending-text="true"]')).toBeNull();
       }
       expect(submitted).toEqual([
         [

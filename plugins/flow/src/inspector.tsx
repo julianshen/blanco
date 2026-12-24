@@ -126,6 +126,7 @@ function ConnectBranchPanel({
         <div
           role="group"
           aria-label="Connect branch"
+          data-blanco-pending-text={condition !== "" || targetId !== (destinations[0]?.id ?? "")}
           style={{
             display: "grid",
             gap: size.space["2"],

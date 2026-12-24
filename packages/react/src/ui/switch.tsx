@@ -27,23 +27,36 @@ export function Switch({
         checked={checked}
         onCheckedChange={onCheckedChange}
         style={{
-          background: checked ? color["action.primary"] : color["border.control"],
-          padding: size.space["1"],
+          display: "grid",
+          placeItems: "center",
+          minWidth: "var(--blanco-ui-target)",
+          minHeight: "var(--blanco-ui-target)",
+          background: "transparent",
+          padding: 0,
           border: 0,
-          borderRadius: size.radius.pill,
-          width: size["target.chip"],
-          display: "flex",
-          justifyContent: checked ? "end" : "start",
         }}
       >
-        <Primitive.Thumb
+        <span
+          aria-hidden="true"
           style={{
-            background: color["surface.panel"],
-            width: size.space["4"],
-            height: size.space["4"],
-            borderRadius: "50%",
+            display: "flex",
+            justifyContent: checked ? "end" : "start",
+            boxSizing: "border-box",
+            width: size["target.chip"],
+            padding: size.space["1"],
+            borderRadius: size.radius.pill,
+            background: checked ? color["action.primary"] : color["border.control"],
           }}
-        />
+        >
+          <Primitive.Thumb
+            style={{
+              background: color["surface.panel"],
+              width: size.space["4"],
+              height: size.space["4"],
+              borderRadius: "50%",
+            }}
+          />
+        </span>
       </Primitive.Root>
       {label}
     </label>

@@ -134,7 +134,7 @@ interface SelectionPictureActions {
 interface Chrome {
   readonly pictureActions: { current: SelectionPictureActions | undefined };
   readonly openPalette: (from?: "header" | "phone") => void;
-  readonly menuCommands: { current: readonly HeaderMenuEntry[] };
+  readonly setMenuCommands: (entries: readonly HeaderMenuEntry[]) => void;
   readonly openShortcuts: () => void;
   readonly editor: Editor;
   readonly status: SessionStatus;
@@ -244,7 +244,23 @@ export function BoardRoot({
     object: boolean;
   } | null>(null);
   const [sources] = useState(() => new Map<symbol, readonly PaletteEntry[]>());
-  const menuCommands = useRef<readonly HeaderMenuEntry[]>([]);
+  const [menuCommands] = useState(() => {
+    let entries = emptyMenuEntries;
+    const listeners = new Set<() => void>();
+    return {
+      read: () => entries,
+      set: (next: readonly HeaderMenuEntry[]) => {
+        entries = next;
+        for (const notify of listeners) notify();
+      },
+      subscribe(notify: () => void) {
+        listeners.add(notify);
+        return () => {
+          listeners.delete(notify);
+        };
+      },
+    };
+  });
   const openPalette = (from?: "header" | "phone"): void => {
     const active = root.current?.ownerDocument.activeElement;
     const trigger = from
@@ -690,7 +706,7 @@ export function BoardRoot({
       ),
     ),
 
-    ...menuCommands.current.map((entry) => ({
+    ...menuCommands.read().map((entry) => ({
       id: entry.id,
       label: entry.label,
       available: !entry.disabled,
@@ -805,7 +821,7 @@ export function BoardRoot({
         armLine,
         openShortcuts,
         openPalette,
-        menuCommands,
+        setMenuCommands: menuCommands.set,
         pictureActions,
         editor,
         status,
@@ -1368,7 +1384,8 @@ export function BoardRoot({
               {paletteOpen && (
                 <CommandPalette
                   root={root}
-                  entries={paletteEntries()}
+                  entries={paletteEntries}
+                  menuChanges={menuCommands}
                   phone={phoneLayout}
                   opener={paletteOpener.current}
                   close={() => {
@@ -1459,6 +1476,8 @@ function saveLabel(
   }
 }
 
+const emptyMenuEntries: readonly HeaderMenuEntry[] = [];
+
 interface HeaderMenuEntry {
   readonly id: string;
   readonly label: string;
@@ -1535,6 +1554,7 @@ function HeaderTitle({
         <Input
           autoFocus
           aria-label="Board title"
+          data-blanco-pending-text={draft !== title}
           aria-invalid={issue ? true : undefined}
           title={issue || undefined}
           maxLength={200}
@@ -1586,7 +1606,7 @@ export function Header({
   onRename,
   actions,
   comments,
-  moreEntries = [],
+  moreEntries = emptyMenuEntries,
   selectionPicture,
   moreTriggerRef,
   primaryAction,
@@ -1595,7 +1615,7 @@ export function Header({
 }: HeaderProps): ReactNode {
   const sections = useSections();
   const search = useSearchState();
-  const { openShortcuts, openPalette, menuCommands, pictureActions } = useChrome();
+  const { openShortcuts, openPalette, setMenuCommands, pictureActions } = useChrome();
   useEffect(() => {
     pictureActions.current = selectionPicture;
     return () => {
@@ -1603,11 +1623,11 @@ export function Header({
     };
   }, [pictureActions, selectionPicture]);
   useEffect(() => {
-    menuCommands.current = moreEntries;
+    setMenuCommands(moreEntries);
     return () => {
-      menuCommands.current = [];
+      setMenuCommands(emptyMenuEntries);
     };
-  }, [moreEntries, menuCommands]);
+  }, [moreEntries, setMenuCommands]);
   const phone = usePhoneLayout();
   const { editor, status, role, problem, writable, tablet, beforePanel } = useChrome();
   const session = editor.session;

@@ -343,3 +343,319 @@ for (const board of [false, true]) {
     expect(await other.evaluate(() => sessionStorage.getItem("loads"))).toBe("1");
   });
 }
+
+for (const route of ["local", "split", "shared"]) {
+  sharedTest(
+    "R7-B: waiting update becomes actionable in the open " + route + " palette",
+    async ({ page, service }, info) => {
+      await page.goto(route === "shared" ? "/?server=" + encodeURIComponent(service.server) : "/");
+      if (route === "shared") {
+        await page.getByLabel("Board title").fill("Palette update");
+        await page.getByRole("button", { name: "Create shared board" }).click();
+      } else await page.getByRole("button", { name: "Blank board" }).click();
+      if (route === "split") {
+        await page.getByRole("button", { name: "Board actions", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
+      }
+      const root =
+        route === "split"
+          ? page.getByRole("region", { name: "Right view" })
+          : page.locator(".blanco-root");
+      await expect(page.getByRole("status", { name: "Offline availability" }).first()).toHaveText(
+        "Ready offline",
+      );
+      await root.getByRole("button", { name: "Board actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Command palette…" }).click();
+      const input = page.getByRole("combobox", { name: "Command palette" });
+      await input.fill("offline");
+      await expect(
+        page.getByRole("option", { name: /^(Ready offline|Preparing offline use)/ }),
+      ).toHaveCount(0);
+      await input.fill("update");
+      const entry = page.getByRole("option", { name: "Update available", exact: true });
+      await expect(entry).toHaveCount(0);
+      const next = await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const url = new URL(reg.active!.scriptURL);
+        url.searchParams.set("version", "palette");
+        await navigator.serviceWorker.register(url, { scope: reg.scope });
+        return url.href;
+      });
+      await expect(page.locator(".demo-offline-announcement").first()).toHaveText(
+        "Update available",
+      );
+      await page.screenshot({ path: info.outputPath("update-palette.png") });
+      await expect(entry).toHaveCount(1);
+      await Promise.all([page.waitForEvent("load"), entry.click()]);
+      await expect
+        .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+        .toBe(next);
+    },
+  );
+}
+
+for (const route of ["start", "local", "shared", "shared-write-error"] as const) {
+  sharedTest(
+    "R7-B: " + route + " tab reloads only after its own action and durable save",
+    async ({ page, context, service }, info) => {
+      let holdFirstSocket = false;
+      if (route === "shared") {
+        let first = true;
+        await page.routeWebSocket("**/*", (socket) => {
+          const original = first;
+          first = false;
+          const upstream = socket.connectToServer();
+          socket.onMessage((message) => {
+            if (!original || !holdFirstSocket) upstream.send(message);
+          });
+        });
+      }
+      await context.addInitScript(() => {
+        sessionStorage.setItem("loads", String(Number(sessionStorage.getItem("loads")) + 1));
+      });
+      await page.goto("/");
+      const live = page.getByRole("status", { name: "Offline availability" });
+      await expect(live).toHaveText("Ready offline");
+      if (route === "local") await page.getByRole("button", { name: "Blank board" }).click();
+      if (route.startsWith("shared")) {
+        await page.goto("/?server=" + encodeURIComponent(service.server));
+        await page.getByLabel("Board title").fill("Saved before reload");
+        await page.getByRole("button", { name: "Create shared board" }).click();
+        await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      }
+      const loads = await page.evaluate(() => sessionStorage.getItem("loads"));
+      const updater = await context.newPage();
+      await updater.goto("/");
+      await expect(updater.getByRole("status", { name: "Offline availability" })).toHaveText(
+        "Ready offline",
+      );
+      await updater.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const url = new URL(reg.active!.scriptURL);
+        url.searchParams.set("version", "r7");
+        await navigator.serviceWorker.register(url, { scope: reg.scope });
+      });
+      await expect(live).toHaveText("Update available");
+      await Promise.all([
+        updater.waitForEvent("load"),
+        updater.getByRole("button", { name: "Update", exact: true }).click(),
+      ]);
+      await expect(live).toHaveText("Updated in another tab");
+      expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+      const menu = page.getByRole("button", { name: "Board actions", exact: true });
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+        if (route !== "start") await menu.click();
+        await page.screenshot({ path: info.outputPath("notice-" + String(width) + ".png") });
+        if (route !== "start") await page.keyboard.press("Escape");
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      if (route === "start") {
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.getByRole("button", { name: "Reload", exact: true }).click(),
+        ]);
+      } else {
+        holdFirstSocket = true;
+        if (route === "local")
+          await page.evaluate(() => {
+            window.__blancoTest!.delayWrites();
+          });
+        else {
+          // Keep the real queue transaction behind an IndexedDB writer until the test releases it.
+          await page.evaluate(async () => {
+            const dbName = (await indexedDB.databases()).find((db) =>
+              db.name?.startsWith("blanco-shared:"),
+            )?.name;
+            if (!dbName) throw new Error("No shared outbox");
+            await new Promise<void>((resolve, reject) => {
+              const open = indexedDB.open(dbName);
+              open.onerror = () => {
+                reject(new Error(open.error?.message ?? "Could not open outbox"));
+              };
+              open.onsuccess = () => {
+                const db = open.result,
+                  tx = db.transaction("outbox", "readwrite");
+                let hold = true;
+                window.addEventListener(
+                  "release-outbox",
+                  () => {
+                    hold = false;
+                  },
+                  { once: true },
+                );
+                tx.oncomplete = () => {
+                  db.close();
+                };
+                const keep = (): void => {
+                  const req = tx.objectStore("outbox").count();
+                  req.onsuccess = () => {
+                    resolve();
+                    if (hold) keep();
+                  };
+                };
+                keep();
+              };
+            });
+          });
+        }
+        await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+        await page.keyboard.press("Enter");
+        const text = page.getByRole("textbox", { name: "Edit text" });
+        await text.fill("Kept across reload");
+        await text.press("Escape");
+        await menu.click();
+        await page.getByRole("menuitem", { name: "Command palette…" }).click();
+        await page.getByRole("combobox", { name: "Command palette" }).fill("reload");
+        await page.getByRole("option", { name: "Reload", exact: true }).click();
+        await expect(page.getByRole("alert")).toHaveText("Saving before reload…");
+        expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+        if (route === "shared-write-error") {
+          await page.evaluate(() => {
+            const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "add");
+            if (!descriptor) throw new Error("Missing outbox insertion method");
+            const add = descriptor.value as typeof IDBObjectStore.prototype.add;
+            IDBObjectStore.prototype.add = function (...args) {
+              const request = add.apply(this, args);
+              if (this.name === "outbox") {
+                IDBObjectStore.prototype.add = add;
+                this.transaction.abort();
+              }
+              return request;
+            };
+            window.dispatchEvent(new Event("release-outbox"));
+          });
+          await expect(
+            page
+              .getByRole("alert")
+              .filter({ hasText: "Could not confirm your changes were saved" }),
+          ).toBeVisible();
+          expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
+          return;
+        }
+        await Promise.all([
+          page.waitForEvent("load"),
+          page.evaluate(() => {
+            window.__blancoTest?.releaseWrites();
+            window.dispatchEvent(new Event("release-outbox"));
+          }),
+        ]);
+        if (route === "local")
+          await expect
+            .poll(() =>
+              page.evaluate(() =>
+                window.__blancoTest?.snapshot().nodes.map((n) => n.texts["body"]),
+              ),
+            )
+            .toEqual(["Kept across reload"]);
+        else {
+          await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+          await page.getByRole("button", { name: "Board outline", exact: true }).click();
+          await expect(
+            page.getByRole("button", { name: "Sticky note: Kept across reload", exact: true }),
+          ).toBeVisible();
+        }
+      }
+      expect(await page.evaluate(() => Number(sessionStorage.getItem("loads")))).toBe(
+        Number(loads) + 1,
+      );
+      await expect(live).toHaveText(/Ready offline|Update available/);
+    },
+  );
+}
+
+for (const field of ["inspector", "posted reply", "emptied reply"] as const) {
+  sharedTest("R7-B: Update after a committed " + field, async ({ page, service }) => {
+    const local = field === "inspector";
+    await page.goto(local ? "/" : "/?server=" + encodeURIComponent(service.server));
+    if (local) {
+      await page.getByRole("button", { name: "Blank board" }).click();
+      await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+      await page.keyboard.press("Enter");
+      await page.getByRole("textbox", { name: "Edit text" }).press("Escape");
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+    } else {
+      await page.getByLabel("Board title").fill("Comment drafts");
+      await page.getByRole("button", { name: "Create shared board" }).click();
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      await page
+        .getByRole("toolbar", { name: "Board tools" })
+        .getByRole("button", { name: "Comment", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Place comment on canvas", exact: true })
+        .press("Enter");
+      await page.getByRole("textbox", { name: "Comment", exact: true }).fill("First comment");
+      await page.getByRole("button", { name: "Post comment", exact: true }).click();
+      await expect(page.getByText("First comment", { exact: true })).toBeVisible();
+    }
+    const live = page.getByRole("status", { name: "Offline availability" });
+    await expect(live).toHaveText("Ready offline");
+    const next = await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const url = new URL(reg.active!.scriptURL);
+      url.searchParams.set("version", "committed");
+      await navigator.serviceWorker.register(url, { scope: reg.scope });
+      return url.href;
+    });
+    await expect(live).toHaveText("Update available");
+    const update = async () => {
+      await page.getByRole("button", { name: "Board actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+    };
+    if (local) {
+      const body = page.locator('textarea[data-blanco-inspector-field="text:body"]');
+      await body.fill("Committed inspector value");
+      await body.press("Tab");
+      await expect
+        .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes[0]?.texts["body"]))
+        .toBe("Committed inspector value");
+      await expect(body).toBeVisible();
+    } else {
+      const reply = page.getByRole("textbox", { name: "Reply", exact: true });
+      await reply.fill("Draft reply");
+      await update();
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Finish editing your text" }),
+      ).toBeVisible();
+      await expect(reply).toHaveValue("Draft reply");
+      if (field === "posted reply") {
+        await page.getByRole("button", { name: "Post reply", exact: true }).click();
+        await expect(page.getByText("Draft reply", { exact: true })).toBeVisible();
+      } else await reply.fill("");
+      await expect(reply).toHaveValue("");
+    }
+    await Promise.all([page.waitForEvent("load"), update()]);
+    await expect
+      .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
+      .toBe(next);
+  });
+}
+
+test("R7-B: start page Update preserves every This tab only board", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(IDBFactory.prototype, "open", {
+      value: () => {
+        throw new DOMException("Storage refused", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/");
+  const live = page.getByRole("status", { name: "Offline availability" });
+  await expect(live).toHaveText("Ready offline");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("This tab only");
+  await page.getByRole("link", { name: "Your boards" }).click();
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const url = new URL(reg.active!.scriptURL);
+    url.searchParams.set("version", "temporary");
+    await navigator.serviceWorker.register(url, { scope: reg.scope });
+  });
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Export" })).toContainText(
+    "This tab only",
+  );
+  await page.getByRole("link", { name: "Untitled board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("This tab only");
+});

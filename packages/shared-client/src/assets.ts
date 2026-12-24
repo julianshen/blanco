@@ -1,7 +1,7 @@
 import { ASSET_MEDIA_TYPES, LIMITS, sha256Hex, sha256Utf8 } from "@blanco/model";
 import type { Id, Problem, Result } from "@blanco/model";
 import type { AssetTransport, SharedAssetPort } from "./phase2-contracts";
-import { err, failure, ok } from "./values";
+import { err, failure, Listeners, ok } from "./values";
 
 type AssetResult = Result<{ readonly assetId: Id }>;
 
@@ -34,9 +34,46 @@ export class SharedAssets implements SharedAssetPort {
     private readonly changed: (assetId?: Id) => void,
   ) {}
 
+  readonly #progress = new Listeners<void>();
+
+  private notify(assetId?: Id): void {
+    this.changed(assetId);
+    this.#progress.emit();
+  }
+
+  waitForUploads(signal: AbortSignal): Promise<Result<void>> {
+    return new Promise((resolve) => {
+      const check = (): void => {
+        const failed = [...this.#uploads.values()].some(
+          (entry) => entry.state === "failed" && entry.problem?.retryable,
+        );
+        if (!failed && !signal.aborted && !this.#abort.signal.aborted && this.pending) return;
+        stop();
+        signal.removeEventListener("abort", check);
+        resolve(
+          failed || signal.aborted || this.#abort.signal.aborted
+            ? err(
+                failure(
+                  "UNAVAILABLE",
+                  this.boardId,
+                  "Image upload incomplete. Keep this tab open and retry the upload.",
+                ),
+              )
+            : ok(undefined),
+        );
+      };
+      const stop = this.#progress.add(check);
+      signal.addEventListener("abort", check, { once: true });
+      check();
+    });
+  }
+
   get pending(): number {
     return (
-      this.#staging + [...this.#uploads.values()].filter(({ state }) => state !== "ready").length
+      this.#staging +
+      [...this.#uploads.values()].filter(
+        ({ state, problem }) => state === "pending" || (state === "failed" && problem?.retryable),
+      ).length
     );
   }
 
@@ -78,13 +115,15 @@ export class SharedAssets implements SharedAssetPort {
       return err(failure("VALIDATION", this.boardId, "Choose a nonempty PNG, JPEG, or WebP image"));
 
     this.#staging += 1;
-    this.changed();
+    this.notify();
     try {
       const sha256 = sha256Hex(new Uint8Array(await file.arrayBuffer()));
       if (!this.available()) return this.unavailable();
       if (!this.canWrite()) return this.forbidden();
       const assetId = `asset-${sha256Utf8(JSON.stringify([sha256, file.type, name]))}`;
-      if (this.#uploads.has(assetId)) return ok({ assetId });
+      const prior = this.#uploads.get(assetId);
+      if (prior?.state === "failed" && prior.problem?.retryable) return await this.retry(assetId);
+      if (prior && prior.state !== "failed") return ok({ assetId });
       const existing = this.#reservations.get(assetId);
       if (existing) return await existing;
       const prepared = await this.preparePreview(file);
@@ -104,7 +143,7 @@ export class SharedAssets implements SharedAssetPort {
       return err(failure("UNAVAILABLE", this.boardId, "Could not stage the image"));
     } finally {
       this.#staging -= 1;
-      this.changed();
+      this.notify();
     }
   }
 
@@ -144,7 +183,7 @@ export class SharedAssets implements SharedAssetPort {
       return err(failure("VALIDATION", assetId, "The reservation returned a different asset ID"));
     if (reserved.value.status === "ready") {
       this.#uploads.set(assetId, { state: "ready" });
-      this.changed(assetId);
+      this.notify(assetId);
     } else {
       const entry: Upload = { state: "pending", file, ...(preview ? { preview } : {}) };
       this.#uploads.set(assetId, entry);
@@ -172,6 +211,7 @@ export class SharedAssets implements SharedAssetPort {
     if (this.status(assetId) === "ready") return ok({ assetId });
     const entry = this.#uploads.get(assetId);
     if (!entry) return err(failure("NOT_FOUND", assetId, "No pending upload for this image"));
+    if (entry.problem && !entry.problem.retryable) return err(entry.problem);
     return entry.running ?? this.upload(assetId, entry);
   }
 
@@ -204,13 +244,17 @@ export class SharedAssets implements SharedAssetPort {
       } else {
         entry.state = "failed";
         entry.problem = result.problem;
+        if (!result.problem.retryable) {
+          delete entry.file;
+          delete entry.preview;
+        }
       }
-      this.changed(assetId);
+      this.notify(assetId);
       return result.ok ? ok({ assetId }) : result;
     };
     // Install the shared promise before starting the request or notifying listeners.
     entry.running = Promise.resolve().then(run);
-    this.changed(assetId);
+    this.notify(assetId);
     return entry.running;
   }
 
@@ -226,15 +270,16 @@ export class SharedAssets implements SharedAssetPort {
     const problems = this.#readProblems[variant];
     if (!result.ok && result.problem.code === "PERMISSION_DENIED") {
       problems.set(assetId, result.problem);
-      this.changed(assetId);
+      this.notify(assetId);
     } else if (problems.delete(assetId)) {
-      this.changed(assetId);
+      this.notify(assetId);
     }
     return result;
   }
 
   close(): void {
     this.#abort.abort();
+    this.#progress.emit();
     this.#uploads.clear();
     this.#reservations.clear();
     this.#readProblems.preview.clear();

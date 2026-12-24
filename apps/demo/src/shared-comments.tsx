@@ -370,6 +370,7 @@ function CommentForm({
         <textarea
           ref={input}
           value={text}
+          data-blanco-pending-text={pending || (text !== "" && text !== initial)}
           rows={2}
           onCompositionStart={() => {
             composition.current = true;

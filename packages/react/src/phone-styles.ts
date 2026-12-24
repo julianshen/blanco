@@ -462,8 +462,12 @@ export const phoneCss = `
   block-size: ${String(size["sheet.createTile"])}px;
   padding-inline: ${String(size.space["1"])}px;
 }
-.blanco-phone-create .blanco-phone-tool:has(.blanco-phone-tool-reason) {
-  block-size: auto;
+.blanco-phone-described-tool {
+  display: grid;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.blanco-phone-create .blanco-phone-described-tool {
   min-block-size: ${String(size["sheet.createTile"])}px;
 }
 .blanco-phone-create .blanco-phone-tool-label, .blanco-phone-create .blanco-phone-insert-action > button {
@@ -598,5 +602,11 @@ export const phoneCss = `
   max-height: min(100%, var(--phone-visual-height));
   inset-block-end: var(--phone-keyboard);
   padding-block-end: env(safe-area-inset-bottom, 0px);
+}
+[data-blanco-phone] :is([role="dialog"], [role="alertdialog"], .blanco-ui-menu, .blanco-phone-sheet, dialog, form)
+  button:is(:not(:empty):not(:has(*)), [data-blanco-text-action]):not([role="switch"], .blanco-phone-insert-action > button) {
+  font-size: ${String(type["button.phone"].size)}px;
+  min-inline-size: var(--phone-target);
+  min-block-size: var(--phone-target);
 }
 `;

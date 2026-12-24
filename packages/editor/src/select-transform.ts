@@ -625,7 +625,7 @@ export function createSelectTransformTool(options: {
       const hit = pointer.targets[0];
       const nextGroupPath =
         options.selectGroups !== false
-          ? exitPath(scene.nodes, hit, context.view.groupPath)
+          ? exitPath(scene.nodes, scene.edges, hit, context.view.groupPath)
           : context.view.groupPath;
       const id =
         hit && options.selectGroups !== false ? groupTarget(scene.nodes, hit, nextGroupPath) : hit;

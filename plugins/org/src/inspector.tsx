@@ -214,6 +214,7 @@ function ChangeManager({
             <div
               role="group"
               aria-label="Confirm cross-department move"
+              data-blanco-pending-text={true}
               style={{
                 display: "grid",
                 gap: size.space["2"],

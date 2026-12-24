@@ -110,6 +110,8 @@ export interface TextBinding {
 /** [arch p8 "The asset port stages, confirms and reads assets"] */
 export interface AssetPort {
   stage(file: Blob, name: string): Promise<Result<{ readonly assetId: Id }>>;
+  /** Releases unattached staged bytes when the user dismisses an insertion. [draft] */
+  discardStaged?(assetId: Id): void;
   status(assetId: Id): "pending" | "ready" | "failed" | "unavailable";
   retry(assetId: Id): Promise<Result<{ readonly assetId: Id }>>;
   read(assetId: Id, variant: "preview" | "original"): Promise<Result<Blob>>;
@@ -222,6 +224,8 @@ export interface Session {
   readonly resources?: ResourcePort;
   /** Absent when the adapter never isolates work (the local adapter has one writer). */
   readonly drafts?: DraftPort;
+  /** [draft, D-03] Fence submissions until abort. Confirm durable local writes and outbox entries without waiting for edit acknowledgements. Shared uploads must finish; failed uploads and unattached local image bytes prevent reload. */
+  prepareReload?(signal: AbortSignal): Promise<Result<void>>;
   /** Protects pending local state and closes the connection. Safe to repeat. [arch p4, p8] */
   close(): Promise<void>;
 }
