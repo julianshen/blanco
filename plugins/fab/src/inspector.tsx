@@ -182,7 +182,7 @@ function SitePhotoAndComment({
       .stage(file, file.name)
       .then((staged) => {
         if (!staged.ok) {
-          setUpload("failed");
+          setUpload(staged.problem.retryable ? "failed" : undefined);
           report(staged.problem.message);
           return;
         }
@@ -191,7 +191,7 @@ function SitePhotoAndComment({
           { id: node.id, value: staged.value.assetId },
           "toolbar",
         );
-        setUpload(res.ok ? undefined : "failed");
+        setUpload(!res.ok && res.problem.retryable ? "failed" : undefined);
         if (!res.ok) report(res.problem.message);
         else
           return res.value.receipt?.settled.then((settled) => {
@@ -199,7 +199,7 @@ function SitePhotoAndComment({
           });
       })
       .catch((err: unknown) => {
-        setUpload("failed");
+        setUpload(undefined);
         report(err instanceof Error ? err.message : "Could not stage site photo");
       })
       .finally(() => {

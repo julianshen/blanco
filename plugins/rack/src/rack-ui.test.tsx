@@ -290,3 +290,26 @@ it("RV34-RACK-05: a large empty rack resolves by intervals without scanning each
   expect(slots).toEqual([{ startU: 1, endU: 100_000, heightU: 100_000 }]);
   expect(lookups).toBeLessThan(100);
 });
+
+it.each([false, true])(
+  "R7-B: photo staging refusal retains only a retryable operation (%s)",
+  async (retryable) => {
+    const { editor, session } = openRackFixture();
+    vi.spyOn(session.assets, "stage").mockResolvedValue({
+      ok: false,
+      problem: {
+        code: retryable ? "UNAVAILABLE" : "VALrack-r02ATION",
+        retryable,
+        requestId: "photo",
+        message: "Photo refused",
+      },
+    });
+    render(<RackInspector editor={editor} selection={["rack-r02"]} surface="sheet" />);
+    const input = screen.getByLabelText("Photo file");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+    });
+    await screen.findByText("Photo refused");
+    expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
+  },
+);

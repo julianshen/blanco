@@ -13,7 +13,7 @@ afterEach(cleanup);
 type Session = Parameters<typeof createEditor>[0];
 type Change = Parameters<Parameters<Session["subscribe"]>[0]>[0];
 
-function fixture() {
+function fixture(secondTable = false) {
   const rules = collectRuleSet([tablePlugin]);
   if (!rules.ok) throw new Error(rules.problem.message);
   const scene: Scene = {
@@ -35,7 +35,10 @@ function fixture() {
       },
     ],
   };
-  let state = { scene, seq: 0, epoch: 0, pendingIds: [] };
+  const nodes = secondTable
+    ? [...scene.nodes, { ...scene.nodes[0]!, id: "orders", order: "m" }]
+    : scene.nodes;
+  let state = { scene: { ...scene, nodes }, seq: 0, epoch: 0, pendingIds: [] };
   const submissions: { readonly ops: readonly Op[]; readonly description: string | undefined }[] =
     [];
   const listeners = new Set<(change: Change) => void>();
@@ -153,3 +156,20 @@ it.each(["sidebar", "sheet"] as const)(
     expect(listeners.size).toBe(0);
   },
 );
+
+it("R7-B: a primary-key draft belongs to its selected table", () => {
+  const { editor, session } = fixture(true);
+  const view = (id: string) => (
+    <TableInspector editor={editor} selection={[id]} surface="sidebar" />
+  );
+  const host = render(view("customers"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Primary key" }));
+  expect(screen.getByRole("checkbox").getAttribute("data-blanco-pending-text")).toBe("true");
+  host.rerender(view("orders"));
+  const form = within(screen.getByRole("form", { name: "Add field" }));
+  fireEvent.change(form.getByLabelText("Field name"), { target: { value: "total" } });
+  fireEvent.click(form.getByRole("button", { name: "Add field" }));
+  expect(tableFields(session.snapshot().scene.nodes.find((n) => n.id === "orders")!)).toMatchObject(
+    [{ name: "total", key: false }],
+  );
+});

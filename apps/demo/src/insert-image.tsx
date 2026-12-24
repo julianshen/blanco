@@ -52,8 +52,14 @@ export function InsertImage({
       const name = waiting.current.get(id);
       if (name === undefined || !shared) return;
       const status = shared.assets.status(id);
-      const problem =
-        status === "failed" ? (shared.assets.problem(id)?.message ?? "Upload failed") : undefined;
+      const failure = status === "failed" ? shared.assets.problem(id) : undefined;
+      if (failure && !failure.retryable) {
+        waiting.current.delete(id);
+        setError(failure.message);
+        setUploads((rows) => rows.filter((row) => row.assetId !== id));
+        return;
+      }
+      const problem = status === "failed" ? (failure?.message ?? "Upload failed") : undefined;
       if (status === "ready") {
         waiting.current.delete(id);
         insert(id);
@@ -110,7 +116,7 @@ export function InsertImage({
         <Input
           ref={inputRef}
           data-blanco-upload={
-            unreserved || uploads.some((row) => row.problem) || error
+            unreserved || uploads.some((row) => row.problem)
               ? "failed"
               : busy || uploads.length
                 ? "pending"

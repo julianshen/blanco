@@ -248,3 +248,31 @@ it.each(["ready", "failed"] as const)(
       });
   },
 );
+
+it("R7-B: a staged choice alone blocks Update until its container clears", async () => {
+  vi.stubEnv("PROD", true);
+  const next = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (dirty: boolean) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      <section data-blanco-pending-text={dirty}>Choice</section>
+    </OfflineProvider>
+  );
+  const host = render(view(true));
+  const update = await screen.findByRole("button", { name: "Update" });
+  fireEvent.click(update);
+  expect(screen.getByRole("alert").textContent).toContain("apply pending choices");
+  expect(vi.spyOn(next, "postMessage")).not.toHaveBeenCalled();
+  host.rerender(view(false));
+  await vi.waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  fireEvent.click(update);
+  await vi.waitFor(() => {
+    expect(vi.spyOn(next, "postMessage")).toHaveBeenCalledOnce();
+  });
+});

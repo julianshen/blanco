@@ -44,7 +44,9 @@ export class SharedAssets implements SharedAssetPort {
   waitForUploads(signal: AbortSignal): Promise<Result<void>> {
     return new Promise((resolve) => {
       const check = (): void => {
-        const failed = [...this.#uploads.values()].some((entry) => entry.state === "failed");
+        const failed = [...this.#uploads.values()].some(
+          (entry) => entry.state === "failed" && entry.problem?.retryable,
+        );
         if (!failed && !signal.aborted && !this.#abort.signal.aborted && this.pending) return;
         stop();
         signal.removeEventListener("abort", check);
@@ -68,7 +70,10 @@ export class SharedAssets implements SharedAssetPort {
 
   get pending(): number {
     return (
-      this.#staging + [...this.#uploads.values()].filter(({ state }) => state !== "ready").length
+      this.#staging +
+      [...this.#uploads.values()].filter(
+        ({ state, problem }) => state === "pending" || (state === "failed" && problem?.retryable),
+      ).length
     );
   }
 
@@ -116,7 +121,9 @@ export class SharedAssets implements SharedAssetPort {
       if (!this.available()) return this.unavailable();
       if (!this.canWrite()) return this.forbidden();
       const assetId = `asset-${sha256Utf8(JSON.stringify([sha256, file.type, name]))}`;
-      if (this.#uploads.has(assetId)) return ok({ assetId });
+      const prior = this.#uploads.get(assetId);
+      if (prior?.state === "failed" && prior.problem?.retryable) return await this.retry(assetId);
+      if (prior && prior.state !== "failed") return ok({ assetId });
       const existing = this.#reservations.get(assetId);
       if (existing) return await existing;
       const prepared = await this.preparePreview(file);
@@ -204,6 +211,7 @@ export class SharedAssets implements SharedAssetPort {
     if (this.status(assetId) === "ready") return ok({ assetId });
     const entry = this.#uploads.get(assetId);
     if (!entry) return err(failure("NOT_FOUND", assetId, "No pending upload for this image"));
+    if (entry.problem && !entry.problem.retryable) return err(entry.problem);
     return entry.running ?? this.upload(assetId, entry);
   }
 
@@ -236,6 +244,10 @@ export class SharedAssets implements SharedAssetPort {
       } else {
         entry.state = "failed";
         entry.problem = result.problem;
+        if (!result.problem.retryable) {
+          delete entry.file;
+          delete entry.preview;
+        }
       }
       this.notify(assetId);
       return result.ok ? ok({ assetId }) : result;

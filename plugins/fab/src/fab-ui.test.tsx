@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
 import type { Op, Scene, SceneNode } from "@blanco/model";
@@ -241,3 +241,26 @@ it("independent model-size probe: 60mm clearance extends each edge 60mm", () => 
     .find((item) => item.kind === "rect" && item.dash);
   expect(dashed).toMatchObject({ x: -60, y: -60, w: node.pose.w + 120, h: node.pose.h + 120 });
 });
+
+it.each([false, true])(
+  "R7-B: photo staging refusal retains only a retryable operation (%s)",
+  async (retryable) => {
+    const { editor, session } = openFabFixture();
+    vi.spyOn(session.assets, "stage").mockResolvedValue({
+      ok: false,
+      problem: {
+        code: retryable ? "UNAVAILABLE" : "VALeq-l07-bATION",
+        retryable,
+        requestId: "photo",
+        message: "Photo refused",
+      },
+    });
+    render(<FabInspector editor={editor} selection={["eq-l07-b"]} surface="sheet" />);
+    const input = screen.getByLabelText("Site photo file");
+    fireEvent.change(input, {
+      target: { files: [new File(["x"], "photo.png", { type: "image/png" })] },
+    });
+    await screen.findByText("Photo refused");
+    expect(input.getAttribute("data-blanco-upload")).toBe(retryable ? "failed" : null);
+  },
+);

@@ -959,6 +959,29 @@ describe("TASK-76 B-03 shared uploads", () => {
     },
   );
 
+  it("R7-B: permanently refused upload leaves no pending reload work", async () => {
+    const { session, finish } = await setupUpload();
+    try {
+      const { assetId } = must(await session.assets.stage(image(), "invalid.png"));
+      const put = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish({
+        ok: false,
+        problem: {
+          code: "VALIDATION",
+          requestId: assetId,
+          message: "Invalid image",
+          retryable: false,
+        },
+      });
+      expect((await put).ok).toBe(false);
+      expect(session.assets.problem(assetId)?.message).toBe("Invalid image");
+      expect((await session.prepareReload!(new AbortController().signal)).ok).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
   it("hashes and reserves before uploading, and keeps the session pending until ready", async () => {
     const { session, reserve, put, read, finish } = await setupUpload();
     try {
