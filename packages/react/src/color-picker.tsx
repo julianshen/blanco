@@ -269,6 +269,7 @@ export function ColorPicker({
     return action(
       name,
       <button
+        data-blanco-text-action
         key={name}
         type="button"
         aria-pressed={menu ? undefined : active}

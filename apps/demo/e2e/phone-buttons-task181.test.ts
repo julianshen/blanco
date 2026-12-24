@@ -38,6 +38,24 @@ for (const width of [320, 360, 390]) {
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
     await page.screenshot({ path: info.outputPath("export.png") });
+    for (const name of ["Transparent background", "Include grid"]) {
+      const toggle = dialog.getByRole("switch", { name });
+      const track = await toggle.evaluate((root) => {
+        const painted = [root, ...root.querySelectorAll("*")].find(
+          (el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)",
+        );
+        const box = painted?.getBoundingClientRect();
+        return box && { width: box.width, height: box.height };
+      });
+      expect.soft(track?.width).toBe(size["target.chip"]);
+      expect.soft(track?.height).toBe(size.space["4"] + 2 * size.space["1"]);
+      const box = await toggle.boundingBox();
+      expect.soft(box?.height).toBeGreaterThanOrEqual(size["target.min"]);
+      expect.soft(box?.width).toBeGreaterThanOrEqual(size["target.min"]);
+      const checked = await toggle.isChecked();
+      await toggle.tap({ position: { x: 2, y: 2 } });
+      await expect(toggle).toBeChecked({ checked: !checked });
+    }
     for (const name of ["Download", "Close", "PNG"])
       await checkText(dialog.getByRole("button", { name, exact: true }), width);
     await dialog.getByRole("button", { name: "Close" }).tap();

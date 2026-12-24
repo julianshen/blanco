@@ -1,6 +1,7 @@
 import { size } from "@blanco/theme";
 import {
   useId,
+  Children,
   type ButtonHTMLAttributes,
   type ComponentType,
   type ReactNode,
@@ -13,14 +14,25 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   readonly variant?: "primary" | "secondary" | "ghost" | "danger";
 };
 
-export function Button({ className, variant = "secondary", ...props }: ButtonProps): ReactNode {
+export function Button({
+  className,
+  variant = "secondary",
+  children,
+  ...props
+}: ButtonProps): ReactNode {
+  const hasText = Children.toArray(children).some(
+    (child) => typeof child === "string" && child.trim() !== "",
+  );
   return (
     <button
       type="button"
       {...props}
       className={className ? `blanco-ui-button ${className}` : "blanco-ui-button"}
       data-variant={variant}
-    />
+      data-blanco-text-action={hasText || undefined}
+    >
+      {children}
+    </button>
   );
 }
 

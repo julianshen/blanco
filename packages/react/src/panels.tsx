@@ -356,6 +356,7 @@ function PositionDisclosure({ children }: { readonly children: ReactNode }): Rea
   return (
     <div className="blanco-inspector-disclosure" style={disclosureStyle}>
       <button
+        data-blanco-text-action
         type="button"
         aria-controls={id}
         aria-expanded={open}
