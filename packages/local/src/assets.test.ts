@@ -122,6 +122,14 @@ describe("TASK-30 local assets", () => {
     expect(tooLarge.ok).toBe(false);
     if (!tooLarge.ok) expect(tooLarge.problem.code).toBe("TOO_LARGE");
 
+    session.assets.discardStaged!(staged1.value.assetId);
+    session.assets.discardStaged!(staged1.value.assetId);
+    if (!staged2.ok) throw new Error(staged2.problem.message);
+    session.assets.discardStaged!(staged2.value.assetId);
+    expect(session.assets.status(staged2.value.assetId)).toBe("unavailable");
+    const dismissed = new AbortController();
+    expect(await session.prepareReload!(dismissed.signal)).toMatchObject({ ok: true });
+    dismissed.abort();
     await session.close();
   });
 
@@ -159,6 +167,12 @@ describe("TASK-30 local assets", () => {
       { op: "node.assets", id: "img-1", assetIds: [assetId] },
     ]);
     if (!receipt.ok) throw new Error(receipt.problem.message);
+    // The scene owns these bytes even before IndexedDB settles the insert.
+    expect(s1.value.snapshot().scene.assets.map((asset) => asset.id)).toContain(assetId);
+    s1.value.assets.discardStaged!(assetId);
+    const duringWrite = await s1.value.assets.read(assetId, "original");
+    if (!duringWrite.ok) throw new Error(duringWrite.problem.message);
+    expect(await duringWrite.value.arrayBuffer()).toEqual(await png.arrayBuffer());
     const settled = await receipt.value.settled;
     expect(settled.ok).toBe(true);
     await s1.value.close();
