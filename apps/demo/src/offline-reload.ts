@@ -24,7 +24,7 @@ export function offlineReload(
   reload: () => void,
   pendingInsertion: (includeOffline: boolean) => string | undefined = () => undefined,
   insertionFailure?: () => string | undefined,
-  insertionOutcome?: () => "pending" | "added" | undefined,
+  insertionOutcome?: () => "pending" | { readonly confirmedName: string } | undefined,
 ): {
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
@@ -84,8 +84,8 @@ export function offlineReload(
         const outcome = insertionOutcome?.();
         if (outcome === "pending") next = timeoutError;
         else {
-          if (trackInsertions === "waiting" && outcome === "added")
-            next = "The image was added. Try again.";
+          if (trackInsertions === "waiting" && outcome)
+            next = `${outcome.confirmedName} was added. Try again.`;
           trackInsertions = false;
         }
       }
@@ -125,7 +125,7 @@ export function offlineReload(
       trackInsertions = "waiting";
       message = pendingInsertion(false) ?? null;
       timer = setTimeout(() => {
-        const pending = pendingInsertion(true);
+        const pending = pendingInsertion(false);
         fail(pending ?? timeoutError, pending ? "waiting" : false);
       }, 15000);
       update();

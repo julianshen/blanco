@@ -1,0 +1,33 @@
+# TASK-188 · Update names the confirmed file
+
+## Part A · decision
+
+**Observed on base `e25ec3c`, before any product changes.** On a shared board in Chromium, Update timed out waiting for `first.png`. The second upload received a permanent refusal (HTTP 403); the picker displayed “Store refused file”. The notice still named the first insertion. Delivering its held acknowledgement changed the notice to “The image was added. Try again.” Pressing Update again loaded the new service worker and reopened the “Image feedback” board. The controller URL changed and there was no reload refusal. This satisfied the brief’s condition to continue. Evidence: `part-a.log` (1/1) and `part-a-probe.ts` in `/tmp/blanco-task188-evidence/`.
+
+## Part B · changes and regressions
+
+| Change                              | Observed on base                                                                                                                                                                                                       | Observed on the branch                                                                                                                                                                                                                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name the confirmed file (`a5ad29e`) | The notice said “The image was added. Try again.”                                                                                                                                                                      | A single confirmed insertion says “photo.png was added. Try again.” When the waiting notice moves from one named insertion to the next, the success names the last one it followed. The Copy table marks the string [draft].                                                                 |
+| Second-file outcomes (`9cd3ffc`)    | After a permanent refusal of B and confirmation of A, the generic success appeared. Closing the picker with B still unfinished also produced generic success after A had been confirmed (`base-second-file.log`, 2/2). | While B’s pending marker exists the notice says “Still waiting for a save or image upload. Keep this tab open and try again.” Once the picker closes, or after B’s permanent refusal, the success names A alone. The two former deferred cases are now passing tests; the patch was removed. |
+| Offline save stall (`5caef4e`)      | Update entered the save fence but timed out blaming the board for not confirming `photo.png`.                                                                                                                          | When the save of an offline outbox edit stalls, the deadline produces the general waiting message. An online timeout that names a file still follows it across a subsequent disconnect.                                                                                                      |
+
+**Red evidence.** `b1-red.log` caught the generic success. `b3-red.log` caught the incorrect timeout attribution. `exact-base.log` runs the new assertions against exact base product code: all five failed (single confirmation, the two deferred cases, the stalled offline save and a confirmation arriving while hidden). Focused passes are in `b1-green.log`, `b2-green.log`, `b3-green.log` and `c-green.log`.
+
+**Self-review (inferred from the diff).** The file name comes from the same tracked row as the positive confirmation marker. Hiding or removing a row cannot supply that marker. The existing pending-upload check runs before reading the name, and the failed-row guard still prevents stale success. The deadline checks only insertions currently blocking the attempt. Post-timeout tracking can still find the hidden row. The change is confined to the reload notice; it does not change the save fence or receipt handling.
+
+## Part C · tests and browser evidence
+
+**Observed.** In the A/B test, Update timed out naming A, insertion B was refused, A’s receipt confirmed and the user dismissed B. The refusal disappeared and no success alert replaced it. Removing just the waiting-state guard incorrectly displayed “photo.png was added. Try again.” (`mutation-guard.log`). The mutation was restored before the gate.
+
+**Observed, documenting behaviour.** With no Update requested, dismissing a failed row while a third file is uploading leaves its “Upload pending” row visible and produces no reload alert. If Update had previously timed out and was following the refusal, Dismiss instead shows the general waiting alert while that upload continues. Neither dismissal activates the waiting worker. In a separate controlled-receipt test, a confirmation delivered while offline immediately produces the named success, with the insertion row hidden.
+
+**Browser coverage.** The shared-board reconnect test hides the waiting row by closing the socket and positively checks that the alert still contains “confirm insertion of pixel.png”. It restores the connection, releases the resubmission to the server and checks the named success. Screenshots of that alert are `added-390.png` and `added-1440.png` in the evidence directory.
+
+**Other runs.** Focused lint initially reported two void-expression shorthand callbacks (`lint.log`). Both were corrected; focused lint passed for all changed test files (`lint-clean.log`). The intentional red tests and mutation are listed above.
+
+**Not verified:** physical phones, real IME and screen readers. The two viewport captures use Chromium.
+
+## Full gate
+
+**Observed.** On the clean committed tree at `03fbbadcc9855637a6e66b5edd5f958614f9d57f`, `npm run check` passed all 1,923 tests in 203 files with the CI lint heap of 6144 MB. The default browser suite passed 662/662, shared passed 40/40 and offline passed 37/37. All four gates passed on the first run. They ran serially with zero retries and port 4173 free before each browser suite. Each log starts with the tested SHA. Both named-success screenshots came from this gate and have the requested dimensions. Only this report was committed after verification.

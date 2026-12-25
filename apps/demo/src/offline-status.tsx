@@ -216,9 +216,12 @@ export function OfflineProvider({
       imageFailure,
       () => {
         if (document.querySelector('[data-blanco-upload="pending"]')) return "pending";
-        const confirmed = namedInsertion?.dataset["blancoInsertionConfirmed"] === "true";
+        const confirmedName =
+          namedInsertion?.dataset["blancoInsertionConfirmed"] === "true"
+            ? namedInsertion.dataset["blancoInsertionName"]
+            : undefined;
         namedInsertion = null;
-        return confirmed ? "added" : undefined;
+        return confirmedName ? { confirmedName } : undefined;
       },
     );
     const checkEdits = (): void => {
