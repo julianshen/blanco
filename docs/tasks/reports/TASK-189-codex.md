@@ -108,3 +108,11 @@ The coordinator now retains its page lifetime across hash navigation and reads t
 Both kinds of feedback can pan the camera. The new image was already in view before the ordinary insert. The waiting row appeared at y = 779.70 while the camera still read (200, 180). A second run held the local write long enough to capture the transient row and produced the same final offsets. The failed Rack panel spanned y = 96–152. Only the intersecting selection moved. These are observations only. Screenshots, raw coordinates and logs are in `/tmp/blanco-task189-evidence/round3/`.
 
 **Gate on `a1045fc`.** Check passed with 1,932 unit tests. The browser suites ran serially with zero retries: default 662 passed, shared 40 passed, offline 39 passed. G-17 passed on its first run. Each gate log starts with the tested SHA.
+
+## Round 4
+
+On `0292595`, the unit test found an occupied container around the waiting-only insertion. In Chromium at 1440 × 900, a normal online insert moved the camera from (200, 180) to (200, 101.703125) at zoom 1. The test measured the waiting row crossing the selected rectangle and confirmed the same object remained selected. See `unit-red.log` and `browser-red.log` under `/tmp/blanco-task189-evidence/round4/`.
+
+The demo now reserves space only when image feedback offers an action. The unit test follows one receipt from waiting to refusal and checks that the occupied marker appears with Dismiss insertion. The desktop browser test now finishes at (200, 180). No change to `@blanco/react` was needed. The failed photo panel retains its marker. The owner accepts that the Update notice can overlap a waiting row without buttons on narrow phones.
+
+**Gate on `f5a51ad`.** Check passed with 1,932 unit tests. All browser suites passed serially with zero retries: default 663, shared 40, offline 39. The unchanged failed-feedback test passed at 320 and 390 px. No waiting-row avoidance assertion was removed or relaxed.
