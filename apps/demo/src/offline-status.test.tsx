@@ -442,7 +442,7 @@ it.each(["completion", "release"] as const)("R8-C: named image tracking after %s
       vi.fn(),
       () => name,
       undefined,
-      () => "added",
+      () => ({ confirmedName: "second.png" }),
     );
     const old = worker("old"),
       next = worker("next");
@@ -465,10 +465,10 @@ it.each(["completion", "release"] as const)("R8-C: named image tracking after %s
     expect(message()).toBe("second.png");
     name = undefined;
     flow.insertionsChanged();
-    expect(message()).toBe("The image was added. Try again.");
+    expect(message()).toBe("second.png was added. Try again.");
     name = "another.png";
     flow.insertionsChanged();
-    expect(message()).toBe("The image was added. Try again.");
+    expect(message()).toBe("second.png was added. Try again.");
     await flow.apply();
     expect(message()).toBe("another.png");
     flow.dispose();

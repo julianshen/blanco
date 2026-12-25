@@ -930,7 +930,7 @@ sharedTest(
     await expect(message).toContainText("insertion of second.png");
     await expect.poll(() => acknowledgements.length).toBe(2);
     acknowledgements[1]!();
-    await expect(message).toHaveText("The image was added. Try again.");
+    await expect(message).toHaveText("second.png was added. Try again.");
   },
 );
 
@@ -977,7 +977,7 @@ sharedTest(
     submit = undefined;
     await drop();
     await expect(row).toBeHidden();
-    await expect(message).not.toHaveText("The image was added. Try again.");
+    await expect(message).not.toHaveText("pixel.png was added. Try again.");
     reconnect();
     await expect(row).toBeVisible();
     await expect(message).toContainText("confirm insertion of pixel.png");
@@ -985,6 +985,6 @@ sharedTest(
     const release = submit as (() => void) | undefined;
     if (!release) throw new Error("No reconnected submission");
     release();
-    await expect(message).toHaveText("The image was added. Try again.");
+    await expect(message).toHaveText("pixel.png was added. Try again.");
   },
 );

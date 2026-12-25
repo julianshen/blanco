@@ -403,7 +403,7 @@ async function timedOutInsertion() {
 it("R8-D: a single timed-out insertion announces success when its receipt confirms", async () => {
   const { f, confirm } = await timedOutInsertion();
   await confirm();
-  expect(screen.getByRole("alert").textContent).toBe("The image was added. Try again.");
+  expect(screen.getByRole("alert").textContent).toBe("photo.png was added. Try again.");
   expect(f.post).not.toHaveBeenCalled();
 });
 
@@ -418,7 +418,7 @@ it.each(["disconnect", "unmount", "another upload"] as const)(
       await confirm();
       expect(screen.getByRole("alert").textContent).toContain("Still waiting");
       f.setStatus("ready", true, "other");
-      await screen.findByText("The image was added. Try again.");
+      await screen.findByText("photo.png was added. Try again.");
     } else if (mode === "disconnect") {
       f.disconnect();
       await waitFor(() => {
@@ -429,7 +429,7 @@ it.each(["disconnect", "unmount", "another upload"] as const)(
       await screen.findByText("photo.png · Waiting for image insertion");
       expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
       await confirm();
-      await screen.findByText("The image was added. Try again.");
+      await screen.findByText("photo.png was added. Try again.");
     } else {
       f.unmountInsert();
       await waitFor(() => {
