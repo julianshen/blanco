@@ -79,6 +79,7 @@ test("Owner request G-18: custom colour, keyboard, mixed Undo and private recent
   const custom = page.getByRole("dialog", { name: "Custom colour" });
   const input = custom.getByRole("textbox", { name: "Hex colour" });
   await input.fill("#abc");
+  await expect(custom).toHaveAttribute("data-blanco-pending-text", "true");
   await custom.getByRole("button", { name: "Apply colour" }).click();
   await expect(custom.getByRole("alert")).toBeVisible();
   await expect(input).toHaveValue("#abc");

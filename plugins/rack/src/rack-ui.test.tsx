@@ -350,3 +350,16 @@ it.each(["refused", "threw"] as const)("R7-B: staged photo attachment %s", async
   expect(discard).toHaveBeenCalledExactlyOnceWith("photo");
   expect(document.querySelector('[data-blanco-upload="photo-failed"]')).toBeNull();
 });
+
+it("R7-D: equipment mount fields mark a staged change until the form applies it", () => {
+  const { editor } = openRackFixture();
+  render(<RackInspector editor={editor} selection={["eq-unassigned"]} surface="sidebar" />);
+  const fields = ["Rack", "Start U", "Height (U)", "Face", "Depth group"].map((name) =>
+    screen.getByLabelText(name),
+  );
+  fireEvent.change(screen.getByLabelText("Start U"), { target: { value: "3" } });
+  for (const field of fields) expect(field.getAttribute("data-blanco-pending-text")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Mount equipment" }));
+  for (const field of fields) expect(field.getAttribute("data-blanco-pending-text")).toBe("false");
+  editor.dispose();
+});

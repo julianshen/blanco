@@ -148,6 +148,10 @@ test("X-09: URL links validate, open safely, export in SVG, and undo in one step
   ).toBeVisible();
   expect(await getLink(page, id)).toBeUndefined();
   await url.fill(destination);
+  await expect(page.locator(".blanco-object-link")).toHaveAttribute(
+    "data-blanco-pending-text",
+    "true",
+  );
   await page.screenshot({ path: info.outputPath("link-url.png") });
   await url.press("Enter");
   const icon = page.locator("[data-blanco-link-icon]").first();

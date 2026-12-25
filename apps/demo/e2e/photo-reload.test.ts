@@ -65,78 +65,127 @@ const releasePhoto = (page: Page) =>
     window.dispatchEvent(new Event("release-photo"));
   });
 
-for (const [width, height] of [
-  [390, 844],
-  [1440, 900],
-] as const) {
-  test(`R7-C: local Rack photo refusal offers retry and dismiss at ${String(width)}px`, async ({
-    page,
-  }, info) => {
-    await page.setViewportSize({ width, height });
-    await openExample(page, "Data center rack");
-    await offerUpdate(page);
-    await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["spare"] }));
-    if (width === 390) {
-      await page.getByRole("button", { name: "Details", exact: true }).click();
-      const expand = page.getByRole("button", { name: "Expand sheet" });
-      if (await expand.count()) await expand.click();
-    }
-    const chooser = page.getByLabel("Photo file").last();
-    await holdPhoto(page);
-    await chooser.setInputFiles(photo);
-    await expect(page.locator("html")).toHaveAttribute("data-reading-photo", "true");
-    await page.evaluate(() => window.__blancoTest?.execute("core.node.delete", { ids: ["spare"] }));
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.__blancoTest?.snapshot().nodes.some((n) => n.id === "spare")),
-      )
-      .toBe(false);
-    await releasePhoto(page);
-    await update(page);
-    await expect(
-      page
-        .locator(".demo-reload-message")
-        .filter({ hasText: /incomplete|retry|could not be added/i })
-        .first(),
-    ).toBeVisible();
-    await page.screenshot({ path: info.outputPath(`rack-photo-${String(width)}.png`) });
-    const retry = page.getByRole("button", { name: "Retry photo" });
-    const dismiss = page.getByRole("button", { name: "Dismiss photo" });
-    await expect(retry).toBeVisible();
-    await expect(dismiss).toBeVisible();
-    if (width === 390) {
-      const feedback = page.locator(".blanco-photo-feedback").getByRole("alert");
-      const row = await feedback.boundingBox();
-      const notice = await page.locator(".demo-reload-message").boundingBox();
-      if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
-      expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
-      for (const action of [retry, dismiss]) {
-        const box = await action.boundingBox();
-        expect(box?.height).toBeGreaterThanOrEqual(44);
-        expect(box?.width).toBeGreaterThanOrEqual(44);
+for (const [kind, example, target, input] of [
+  ["Rack", "Data center rack", "spare", "Photo file"],
+  ["Fab", "Fab layout", "eq-l07-b", "Site photo file"],
+] as const)
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    test(`R7-C: local ${kind} photo refusal offers retry and dismiss at ${String(width)}px`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height });
+      await openExample(page, example);
+      await offerUpdate(page);
+      await page.evaluate(
+        (id) => window.__blancoTest?.execute("core.select.set", { ids: [id] }),
+        target,
+      );
+      if (width === 390) {
+        await page.getByRole("button", { name: "Details", exact: true }).click();
+        const expand = page.getByRole("button", { name: "Expand sheet" });
+        if (await expand.count()) await expand.click();
       }
-    }
-    if (width === 1440) {
-      await page.evaluate(() => window.__blancoTest?.execute("core.history.undo", {}));
-      await expect
-        .poll(() =>
-          page.evaluate(() => window.__blancoTest?.snapshot().nodes.some((n) => n.id === "spare")),
-        )
-        .toBe(true);
-      await retry.click();
+      const chooser = page.getByLabel(input).last();
+      await holdPhoto(page);
+      await chooser.setInputFiles(photo);
+      await expect(page.locator("html")).toHaveAttribute("data-reading-photo", "true");
+      await page.evaluate(
+        (id) => window.__blancoTest?.execute("core.node.delete", { ids: [id] }),
+        target,
+      );
       await expect
         .poll(() =>
           page.evaluate(
-            () =>
-              window.__blancoTest?.snapshot().nodes.find((n) => n.id === "spare")?.assetIds.length,
+            (id) => window.__blancoTest?.snapshot().nodes.some((n) => n.id === id),
+            target,
           ),
         )
-        .toBe(1);
-    } else await dismiss.click();
-    await expect(dismiss).toHaveCount(0);
-    await Promise.all([page.waitForEvent("load"), update(page)]);
-  });
-}
+        .toBe(false);
+      await releasePhoto(page);
+      await update(page);
+      await expect(
+        page
+          .locator(".demo-reload-message")
+          .filter({ hasText: /incomplete|retry|could not be added/i })
+          .first(),
+      ).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath(`${kind.toLowerCase()}-photo-${String(width)}.png`),
+      });
+      const retry = page.getByRole("button", { name: "Retry photo" });
+      const dismiss = page.getByRole("button", { name: "Dismiss photo" });
+      await expect(retry).toBeVisible();
+      await expect(dismiss).toBeVisible();
+      if (width === 390) {
+        const feedback = page.locator(".blanco-photo-feedback").getByRole("alert");
+        const row = await feedback.boundingBox();
+        const notice = await page.locator(".demo-reload-message").boundingBox();
+        if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
+        expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+        for (const action of [retry, dismiss]) {
+          const box = await action.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+        }
+      }
+      if (width === 1440) {
+        await page.evaluate(() => window.__blancoTest?.execute("core.history.undo", {}));
+        await expect
+          .poll(() =>
+            page.evaluate(
+              (id) => window.__blancoTest?.snapshot().nodes.some((n) => n.id === id),
+              target,
+            ),
+          )
+          .toBe(true);
+        await retry.click();
+        await expect
+          .poll(() =>
+            page.evaluate(
+              (id) =>
+                window.__blancoTest?.snapshot().nodes.find((n) => n.id === id)?.assetIds.length,
+              target,
+            ),
+          )
+          .toBe(1);
+      } else await dismiss.click();
+      await expect(dismiss).toHaveCount(0);
+      await Promise.all([page.waitForEvent("load"), update(page)]);
+    });
+  }
+
+test("R7-D: split panes show one refused attachment in its originating pane", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openExample(page, "Data center rack");
+  await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["spare"] }));
+  await holdPhoto(page);
+  await page.getByLabel("Photo file").last().setInputFiles(photo);
+  await expect(page.locator("html")).toHaveAttribute("data-reading-photo", "true");
+  await page.evaluate(() => window.__blancoTest?.execute("core.node.delete", { ids: ["spare"] }));
+  await releasePhoto(page);
+  await expect(page.getByRole("button", { name: "Retry photo" })).toBeVisible();
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Split view", exact: true }).click();
+  const left = page.getByRole("region", { name: "Left view", exact: true });
+  await expect(page.getByRole("region", { name: "Whiteboard" })).toHaveCount(2);
+  await page.screenshot({ path: info.outputPath("split-photo.png") });
+  await expect(page.locator('[data-blanco-upload="photo-failed"]')).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Retry photo" })).toHaveCount(1);
+  await page.evaluate(() => window.__blancoTest?.execute("core.history.undo", {}));
+  await left.getByRole("button", { name: "Retry photo" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__blancoTest?.snapshot().nodes.find((n) => n.id === "spare")?.assetIds.length,
+      ),
+    )
+    .toBe(1);
+});
 
 for (const upload of ["new", "ready", "refused PUT"] as const) {
   test(`R7-C: shared Rack deselection while staging submits the photo before Update fences writes (${upload})`, async ({
@@ -230,3 +279,35 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
     }
   });
 }
+
+test("R7-D: a rack slot drop must not mark unapplied mount fields saved for Update", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openExample(page, "Data center rack");
+  await offerUpdate(page);
+  await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["rack-a"] }));
+  const form = page.getByRole("group", { name: "Mount equipment", exact: true });
+  const start = form.getByLabel("Start U", { exact: true });
+  await start.fill("31");
+  await expect(form).toHaveAttribute("data-blanco-pending-text", "true");
+  const source = page
+    .getByRole("group", { name: "Unassigned equipment" })
+    .getByRole("button", { name: /Spare switch/ });
+  const slot = page.locator('[data-rack-slot-u="20"]');
+  await source.dragTo(slot);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.__blancoTest?.snapshot().nodes.find((n) => n.id === "spare")?.props["startU"],
+      ),
+    )
+    .toBe(20);
+  await expect(start).toHaveValue("31");
+  await expect.soft(form).toHaveAttribute("data-blanco-pending-text", "true");
+  await update(page);
+  await expect(page.locator(".demo-reload-message")).toHaveText(
+    "Finish editing your text or apply pending choices, then try again.",
+  );
+  await expect(start).toHaveValue("31");
+});

@@ -521,3 +521,18 @@ it("TASK-139 fix4 (4): rejected align change surfaces the problem message", () =
   fireEvent.click(within(alignGroup).getByRole("button", { name: "Centre" }));
   expect(screen.getAllByRole("status").some((s) => s.textContent === "Align rejected")).toBe(true);
 });
+
+it("R7-D: changed scalar input blocks reload until submitted", () => {
+  const { submitSpy } = renderInspector([
+    makeNode("ink", {
+      type: "core.freehand",
+      props: { points: [0, 0, 20, 10], width: 2, highlighter: false },
+    }),
+  ]);
+  const field = screen.getByRole("textbox", { name: "highlighter" });
+  fireEvent.change(field, { target: { value: "true" } });
+  expect(field.getAttribute("data-blanco-pending-text")).toBe("true");
+  fireEvent.blur(field);
+  expect(submitSpy).toHaveBeenCalledOnce();
+  expect(field.getAttribute("data-blanco-pending-text")).toBe("false");
+});

@@ -615,6 +615,7 @@ for (const field of ["inspector", "posted reply", "emptied reply"] as const) {
     } else {
       const reply = page.getByRole("textbox", { name: "Reply", exact: true });
       await reply.fill("Draft reply");
+      await expect(reply).toHaveAttribute("data-blanco-pending-text", "true");
       await update();
       await expect(
         page.getByRole("alert").filter({ hasText: "Finish editing your text" }),
@@ -659,6 +660,11 @@ test("R7-B: start page Update preserves every This tab only board", async ({ pag
   );
   await page.getByRole("link", { name: "Untitled board" }).click();
   await expect(page.getByLabel("Save state")).toHaveText("This tab only");
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+  await expect(page.locator(".demo-reload-message")).toHaveText(
+    "Export your This tab only boards, then remove them from Your boards before updating.",
+  );
 });
 
 async function imageBoardWithUpdate(page: Page, service: SharedServerFixture): Promise<void> {

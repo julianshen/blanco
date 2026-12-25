@@ -51,7 +51,7 @@ export function usePlacement(
   report: (message: string) => void,
 ): BoundPlacement {
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [candidate, setCandidate] = useState<Pose | null>(null);
+  const [candidate, setCandidate] = useState<{ pose: Pose; appliesForm: boolean } | null>(null);
   const [snap, setSnap] = useState(() => fabCanvasView(editor.session)?.grid() ?? true);
   const review = useBoundConfirmation(editor, equipment.id);
   const { session } = editor;
@@ -71,21 +71,29 @@ export function usePlacement(
     return { current, node };
   }
 
-  function submit(node: SceneNode, pose: Pose): void {
+  function submit(node: SceneNode, pose: Pose, appliesForm: boolean): void {
     const [op] = placementOps(node, pose, options);
     const result = editor.execute(PLACE_EQUIPMENT, op.input, "toolbar");
     if (!result.ok) {
       report(result.problem.message);
       return;
     }
-    setDraft(null);
+    if (appliesForm) setDraft(null);
+    else {
+      const committed = live()?.node.pose;
+      setDraft((previous) =>
+        committed && previous?.epoch === snapshot.epoch && samePose(previous.pose, node.pose)
+          ? { ...previous, pose: committed }
+          : previous,
+      );
+    }
     report("");
     void result.value.receipt?.settled.then((settled) => {
       if (!settled.ok) report(settled.problem.message);
     });
   }
 
-  function request(pose: Pose): void {
+  function request(pose: Pose, appliesForm = false): void {
     if (!placeable) return;
     const active = live();
     if (!active) {
@@ -108,11 +116,11 @@ export function usePlacement(
           scene.nodes.filter((item) => item.id === planId || item.props["planId"] === planId),
         )
       ) {
-        setCandidate(pose);
+        setCandidate({ pose, appliesForm });
       }
       return;
     }
-    submit(node, pose);
+    submit(node, pose, appliesForm);
   }
 
   useEffect(() => {
@@ -171,7 +179,7 @@ export function usePlacement(
         report("Coordinates and rotation must be finite numbers.");
         return;
       }
-      request(pose);
+      request(pose, true);
     },
     rotate() {
       const active = live();
@@ -179,7 +187,7 @@ export function usePlacement(
         request({ ...active.node.pose, r: (active.node.pose.r + Math.PI / 2) % (2 * Math.PI) });
     },
     request,
-    pending: review.pending ? candidate : null,
+    pending: review.pending ? (candidate?.pose ?? null) : null,
     problem: review.problem,
     cancel() {
       review.cancel();
@@ -188,7 +196,7 @@ export function usePlacement(
       if (!placeable || !candidate) return;
       review.confirm((id, scene) => {
         const node = resolveBoundTarget(scene, id, (item) => item.type === EQUIPMENT);
-        if (node) submit(node, candidate);
+        if (node) submit(node, candidate.pose, candidate.appliesForm);
       });
     },
   };

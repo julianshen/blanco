@@ -204,3 +204,8 @@ A change of document or shape version follows arch p10: "Trial each one-version 
 object. Validate the entire staged document before switching." What a tab does when an older tab
 still holds the database open is not specified, apart from keeping that tab's static cache
 (arch p12).
+
+### Photo attachment recovery [draft]
+
+`PhotoAttachmentScope` shares a pending photo queue across panes using the same asset port.
+`usePhotoAttachment` stages the chosen file for the original object and command. The originating pane presents recovery once. If that pane closes, a remaining pane on the same board presents recovery. Separate boards own separate queues.

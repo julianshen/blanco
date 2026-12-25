@@ -285,3 +285,8 @@ features:
     name: Offline availability and Update
     route: /
     expect: The start page, Board actions and command palette offer Update or Reload. Other tabs announce the replacement and stay open. Requested reloads fence edits and await durable storage.
+
+  - id: photo-recovery
+    name: Photo attachment recovery
+    route: /
+    expect: Rack and Fab retain refused photos for retry or dismissal. Split view shows one recovery row per photo.

@@ -1262,6 +1262,10 @@ test("TASK69-08: edge inspector reattaches a port and a free point without repla
 
     const end = inspector.getByRole("group", { name: "End endpoint" });
     await field(view, end.getByRole("spinbutton", { name: "End X" }), "345");
+    await expect(inspector.getByRole("form", { name: "Connection endpoints" })).toHaveAttribute(
+      "data-blanco-pending-text",
+      "true",
+    );
     await field(view, end.getByRole("spinbutton", { name: "End Y" }), "315");
     expect(await fixtureState(page, "demo")).toEqual(saved);
     await press(view, inspector.getByRole("button", { name: "Apply endpoints", exact: true }));
