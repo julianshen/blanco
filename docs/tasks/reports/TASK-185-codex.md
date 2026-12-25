@@ -53,3 +53,13 @@
 **Not verified.** Physical phones, real IME and screen readers. Phone evidence uses Chromium viewport emulation, and composition coverage uses DOM composition events.
 
 **Observed release gate.** The committed tree was `09e87832bb0d1cc143e5800b5f150786876f82e2`, recorded on the first line of each log. `npm run check` passed with the CI 6144 MB heap (203 test files, 1,895 tests). The default suite passed 662/662, shared passed 40/40, and offline passed 34/34. The three suites ran serially after checking port 4173, with zero retries. Logs are `check.log`, `e2e.log`, `e2e:shared.log` and `e2e:offline.log`. The subsequent commit contains this report only.
+
+## Fix round 1
+
+**Observed.** On `dcd9c4e`, a synchronous refusal left Highlighter at the submitted `true` while the board held `false`. A refused receipt restored the board value but left the pending-text attribute absent. Both assertions failed before the change (`fix1/base.log`). On `18bce92`, either refusal shows the board value and the error naming the rejected input. A clean field now explicitly sets `data-blanco-pending-text="false"`; newer typing and active composition still set it to `"true"`. This supersedes the original report’s observation about the absent attribute.
+
+**Inferred from the Update barrier.** Its generic changed-field check applies only outside an explicit pending-text marker. Keeping the false marker identifies a clean scalar even when a previous input event was recorded.
+
+**Observed.** All 27 inspector tests passed (`fix1/focused.log`). Removing the latest-submission guard showed the first refusal while the second edit was pending (`fix1/latest.log`). Removing the composition guard caused blur to submit once before composition ended (`fix1/composition.log`). Each mutation failed its dedicated test. Focused lint initially flagged six test callback style errors; it passed after correcting the callbacks.
+
+**Observed release gate.** All four logs under `/tmp/blanco-task185-evidence/fix1/` start with the tested commit `18bce929d309246df7326cc0a51c3a6eccd37f42`. With the CI heap, `npm run check` passed all 1,898 unit tests. The default, shared and offline browser suites passed 662/662, 40/40 and 34/34 respectively. They ran serially after checking port 4173, with zero retries.
