@@ -142,6 +142,7 @@ export function OfflineProvider({
       flow.editsChanged();
       flow.insertionsChanged();
     });
+    let namedInsertion: HTMLElement | null = null;
     const flow = offlineReload(
       workers.controller,
       (next) => {
@@ -195,14 +196,22 @@ export function OfflineProvider({
         window.location.reload();
       },
       () => {
-        const name = document
-          .querySelector('[data-blanco-upload="pending"][data-blanco-insertion-name]')
-          ?.getAttribute("data-blanco-insertion-name");
+        const row = document.querySelector<HTMLElement>(
+          '[data-blanco-upload="pending"][data-blanco-insertion-name]',
+        );
+        if (row) namedInsertion = row;
+        const name = row?.dataset["blancoInsertionName"];
         return name
           ? `Waiting for the board to confirm insertion of ${name}. Keep this tab open and try again.`
           : undefined;
       },
       imageFailure,
+      () => {
+        if (document.querySelector('[data-blanco-upload="pending"]')) return "pending";
+        const confirmed = namedInsertion?.dataset["blancoInsertionConfirmed"] === "true";
+        namedInsertion = null;
+        return confirmed ? "added" : undefined;
+      },
     );
     const checkEdits = (): void => {
       queueMicrotask(() => {

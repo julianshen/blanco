@@ -433,6 +433,8 @@ it.each(["completion", "release"] as const)("R8-C: named image tracking after %s
       () => false,
       vi.fn(),
       () => name,
+      undefined,
+      () => "added",
     );
     const old = worker("old"),
       next = worker("next");

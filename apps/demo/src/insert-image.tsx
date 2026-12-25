@@ -2,7 +2,15 @@ import type { Id } from "@blanco/model";
 import { Button, Input, revealWorkspace, useEditor } from "@blanco/react";
 import type { SharedClientSession } from "@blanco/shared-client";
 import { color } from "@blanco/theme";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createRef,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 interface UploadRow {
   readonly assetId: Id;
@@ -26,7 +34,9 @@ export function InsertImage({
   const [uploads, setUploads] = useState<readonly UploadRow[]>([]);
   const waiting = useRef(new Map<Id, { name: string; inserted: boolean }>());
   const nextInsert = useRef(0);
-  const [insertions, setInsertions] = useState<readonly (UploadRow & { key: number })[]>([]);
+  const [insertions, setInsertions] = useState<
+    readonly (UploadRow & { key: number; marker: RefObject<HTMLDivElement | null> })[]
+  >([]);
   const [offline, setOffline] = useState(shared?.status().kind === "offline");
   useEffect(
     () =>
@@ -37,8 +47,11 @@ export function InsertImage({
   );
   const insert = useCallback(
     (assetId: Id, name: string) => {
-      const row = { assetId, name, key: nextInsert.current++ };
+      const row = { assetId, name, key: nextInsert.current++, marker: createRef<HTMLDivElement>() };
       const finish = (message?: string): void => {
+        // Leave the receipt outcome on this exact row for the reload observer after removal.
+        if (message === undefined && row.marker.current)
+          row.marker.current.dataset["blancoInsertionConfirmed"] = "true";
         setInsertions((rows) =>
           message === undefined
             ? rows.filter((item) => item !== row)
@@ -179,6 +192,7 @@ export function InsertImage({
             row.problem === undefined ? (
               <div
                 key={row.key}
+                ref={row.marker}
                 role="status"
                 data-blanco-upload="pending"
                 data-blanco-insertion-name={row.name}

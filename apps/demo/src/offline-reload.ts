@@ -23,6 +23,7 @@ export function offlineReload(
   reload: () => void,
   pendingInsertion: () => string | undefined = () => undefined,
   insertionFailure?: () => string | undefined,
+  insertionOutcome?: () => "pending" | "added" | undefined,
 ): {
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
@@ -76,8 +77,10 @@ export function offlineReload(
       const refusal = attempt ? undefined : insertionFailure?.();
       let next = refusal ?? pendingInsertion() ?? null;
       if (!attempt && (refusal || next === null)) {
-        trackInsertions = false;
-        next = refusal ?? "The image was added. Try again.";
+        const outcome = refusal ? undefined : insertionOutcome?.();
+        trackInsertions = outcome === "pending";
+        if (outcome === "pending") next = timeoutError;
+        if (outcome === "added") next = "The image was added. Try again.";
       }
       if (next !== message) {
         message = next;

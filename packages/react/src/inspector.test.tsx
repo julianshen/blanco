@@ -704,9 +704,11 @@ it("R8-C: a validation error has its own line alongside a refusal", () => {
   fireEvent.blur(field);
   fireEvent.change(field, { target: { value: "invalid" } });
   fireEvent.blur(field);
-  expect(screen.getByText("Invalid value").parentElement).toBe(
-    screen.getByText("Highlighter was not changed to true. Quota exceeded").parentElement,
-  );
+  const statuses = within(field.closest("label")!).getAllByRole("status");
+  expect(statuses.map((status) => status.textContent)).toEqual([
+    "Highlighter was not changed to true. Quota exceeded",
+    "Invalid value",
+  ]);
 });
 
 it("R8-C: only a typed revert dismisses the refusal on blur", () => {
@@ -769,4 +771,21 @@ it("R8-C: an immediately refused second edit keeps its message when the first is
   expect(screen.getByText(message)).toBeTruthy();
   expect(screen.queryByText(/First refusal/)).toBeNull();
   expect(field.value).toBe("false");
+});
+
+it("R8-C: focus and blur keep a second refusal until the user types again", () => {
+  const { submitSpy } = renderInspector([
+    makeNode("ink", { type: "core.freehand", props: { value: 12 } }),
+  ]);
+  submitSpy.mockReturnValue(scalarRefused);
+  const field = screen.getByRole("textbox", { name: "value" });
+  for (const value of ["25", "46"]) {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    expect(screen.getByText(`Value was not changed to ${value}. Quota exceeded`)).toBeTruthy();
+  }
+  fireEvent.focus(field);
+  fireEvent.blur(field);
+  expect(screen.getByText("Value was not changed to 46. Quota exceeded")).toBeTruthy();
+  expect(submitSpy).toHaveBeenCalledTimes(2);
 });
