@@ -933,6 +933,46 @@ describe("TASK-76 B-03 shared uploads", () => {
     };
   }
 
+  it("R8-G: concurrent and subsequent picks share the same PUT", async () => {
+    const { session, finish, reserve, put } = await setupUpload();
+    try {
+      const [first, second] = await Promise.all([
+        session.assets.stage(image(), "same.png"),
+        session.assets.stage(image(), "same.png"),
+      ]);
+      const { assetId } = must(first);
+      expect(must(second).assetId).toBe(assetId);
+      expect(reserve).toHaveBeenCalledOnce();
+      const done = session.assets.retry(assetId);
+      finish({ ok: true, value: undefined });
+      must(await done);
+      expect(must(await session.assets.stage(image(), "same.png")).assetId).toBe(assetId);
+      expect(put).toHaveBeenCalledOnce();
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("R8-G: another pick cannot overwrite a successful PUT with a refusal", async () => {
+    const { session, finish, put } = await setupUpload();
+    try {
+      const original = put.getMockImplementation()!;
+      put.mockImplementationOnce(original).mockResolvedValueOnce(permanent);
+      const [first, second] = await Promise.all([
+        session.assets.stage(image(), "same.png"),
+        session.assets.stage(image(), "same.png"),
+      ]);
+      const { assetId } = must(first);
+      expect(must(second).assetId).toBe(assetId);
+      finish({ ok: true, value: undefined });
+      await put.mock.results[0]?.value;
+      expect(session.assets.status(assetId)).toBe("ready");
+      expect(session.submit([{ op: "asset.attach", assetId }]).ok).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
   it.each(["saved", "failed", "aborted"] as const)(
     "R7-B: reload during an image upload: %s",
     async (outcome) => {

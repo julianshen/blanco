@@ -126,13 +126,7 @@ export class SharedAssets implements SharedAssetPort {
       if (prior && prior.state !== "failed") return ok({ assetId });
       const existing = this.#reservations.get(assetId);
       if (existing) return await existing;
-      const prepared = await this.preparePreview(file);
-      if (!prepared.ok) return prepared;
-      const preview = prepared.value;
-      const previewSha256 = preview
-        ? sha256Hex(new Uint8Array(await preview.arrayBuffer()))
-        : undefined;
-      const reserve = this.reserve(assetId, sha256, previewSha256, file, preview, name);
+      const reserve = this.reserve(assetId, sha256, file, name);
       this.#reservations.set(assetId, reserve);
       try {
         return await reserve;
@@ -150,12 +144,16 @@ export class SharedAssets implements SharedAssetPort {
   private async reserve(
     assetId: Id,
     sha256: string,
-    previewSha256: string | undefined,
     file: Blob,
-    preview: Blob | undefined,
     name: string,
   ): Promise<AssetResult> {
     if (!this.transport) return this.unavailable();
+    const prepared = await this.preparePreview(file);
+    if (!prepared.ok) return prepared;
+    const preview = prepared.value;
+    const previewSha256 = preview
+      ? sha256Hex(new Uint8Array(await preview.arrayBuffer()))
+      : undefined;
     const reserved = await this.transport.reserve(
       this.boardId,
       {

@@ -156,36 +156,51 @@ it.each(["reopened", "still mounted"] as const)(
 it("R8-G: a successful image insertion survives a concurrent pick of the same photo", async () => {
   const uploads: ((r: Result<void>) => void)[] = [];
   const scene: Scene = {
-    format: "blanco", version: 1, id: "room", title: "Room", nodes: [], edges: [], assets: [],
+    format: "blanco",
+    version: 1,
+    id: "room",
+    title: "Room",
+    nodes: [],
+    edges: [],
+    assets: [],
   };
   const authority = createAuthority(scene, must(collectRuleSet(plugins)), {
     assets: { put: () => new Promise<Result<void>>((done) => uploads.push(done)) },
   });
-  const session = must(await createSharedAdapter(authority.options("alice")).open({boardId: "room"}));
+  const session = must(
+    await createSharedAdapter(authority.options("alice")).open({ boardId: "room" }),
+  );
   try {
     await authority.flush();
-    const view = mount(session);
+    mount(session);
     const bytes = new Uint8Array([1, 2, 3]);
     const file = Object.assign(new File([bytes], "photo.png", { type: "image/png" }), {
       arrayBuffer: () => Promise.resolve(bytes.buffer),
     });
     let assetId = "";
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Insert image file"), {target: {files: [file]}});
+      fireEvent.change(screen.getByLabelText("Insert image file"), { target: { files: [file] } });
       // A second consumer uses the same shared asset port, as a photo picker does.
       assetId = must(await session.assets.stage(file, file.name)).assetId;
     });
     expect(screen.getByText(/Upload pending/)).toBeTruthy();
     await act(async () => {
-      uploads[0]!({ok: true, value: undefined});
+      uploads[0]!({ ok: true, value: undefined });
       await authority.flush();
       // If a redundant PUT was issued, it has its own response.
-      uploads[1]?.({ok: false, problem: {code:"PERMISSION_DENIED", message:"Role cannot upload assets", requestId:"second", retryable:false}});
+      uploads[1]?.({
+        ok: false,
+        problem: {
+          code: "PERMISSION_DENIED",
+          message: "Role cannot upload assets",
+          requestId: "second",
+          retryable: false,
+        },
+      });
       await authority.flush();
     });
     expect((await session.assets.read(assetId, "original")).ok).toBe(true);
-    console.info("same-file result", {puts:uploads.length, status:session.assets.status(assetId), nodes:authority.scene().nodes.length, outbox:session.outboxStatus().pending, drafts:session.drafts?.list().length, marker:!!view.container.querySelector("[data-blanco-upload]"), reload:(await session.prepareReload!(new AbortController().signal)).ok});
-    expect(authority.scene().nodes.map(n=>n.type)).toContain("core.image");
+    expect(authority.scene().nodes.map((n) => n.type)).toContain("core.image");
   } finally {
     cleanup();
     await session.close();
