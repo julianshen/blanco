@@ -283,34 +283,47 @@ it("R7-B: a staged choice alone blocks Update until its container clears", async
   });
 });
 
-it("R7-D: Update names the pending insertion and reports a photo refusal before activating", async () => {
-  vi.stubEnv("PROD", true);
-  const next = worker("next");
-  const post = vi.spyOn(next, "postMessage");
-  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
-  vi.stubGlobal("navigator", {
-    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
-  });
-  const view = (pending: boolean) => (
-    <OfflineProvider board={false}>
-      <OfflineStatus />
-      {pending ? (
-        <div data-blanco-upload="pending" data-blanco-insertion-name="panel.png" />
-      ) : (
-        <div data-blanco-upload="photo-failed" />
-      )}
-    </OfflineProvider>
-  );
-  const host = render(view(true));
-  fireEvent.click(await screen.findByRole("button", { name: "Update" }));
-  expect(screen.getByRole("alert").textContent).toContain("confirm insertion of panel.png");
-  host.rerender(view(false));
-  await screen.findByText("The photo could not be attached. Retry or dismiss the photo.");
-  expect(screen.getByRole("alert").textContent).toBe(
-    "The photo could not be attached. Retry or dismiss the photo.",
-  );
-  expect(post).not.toHaveBeenCalled();
-});
+it.each(["before timeout", "after timeout"] as const)(
+  "R7-D: Update reports a photo refusal %s without activating",
+  async (timing) => {
+    vi.stubEnv("PROD", true);
+    const next = worker("next");
+    const post = vi.spyOn(next, "postMessage");
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    const view = (pending: boolean) => (
+      <OfflineProvider board={false}>
+        <OfflineStatus />
+        {pending ? (
+          <div data-blanco-upload="pending" data-blanco-insertion-name="panel.png" />
+        ) : (
+          <div data-blanco-upload="photo-failed" />
+        )}
+      </OfflineProvider>
+    );
+    const host = render(view(true));
+    const button = await screen.findByRole("button", { name: "Update" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      if (timing === "after timeout")
+        act(() => {
+          vi.advanceTimersByTime(15000);
+        });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByRole("alert").textContent).toContain("confirm insertion of panel.png");
+    host.rerender(view(false));
+    await screen.findByText("The photo could not be attached. Retry or dismiss the photo.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The photo could not be attached. Retry or dismiss the photo.",
+    );
+    expect(post).not.toHaveBeenCalled();
+  },
+);
 
 it("R7-D: Update names an insertion that is still awaiting confirmation", async () => {
   vi.stubEnv("PROD", true);
@@ -407,3 +420,49 @@ it.each(["refusal", "save error", "no worker", "timeout", "edit after named time
     }
   },
 );
+
+it.each(["completion", "release"] as const)("R8-C: named image tracking after %s", async (mode) => {
+  vi.useFakeTimers();
+  try {
+    let name: string | undefined = "first.png";
+    const states: ReloadState[] = [];
+    const flow = offlineReload(
+      null,
+      (s) => states.push(s),
+      () => Promise.resolve(),
+      () => false,
+      vi.fn(),
+      () => name,
+    );
+    const old = worker("old"),
+      next = worker("next");
+    flow.sync(registration(old, next));
+    await flow.apply();
+    const message = () => states.at(-1)?.message;
+    if (mode === "release") {
+      flow.dispose();
+      const count = states.length;
+      name = "other.png";
+      flow.insertionsChanged();
+      expect(states).toHaveLength(count);
+      return;
+    }
+    vi.advanceTimersByTime(15000);
+    expect(states.at(-1)?.busy).toBe(false);
+    expect(message()).toBe("first.png");
+    name = "second.png";
+    flow.insertionsChanged();
+    expect(message()).toBe("second.png");
+    name = undefined;
+    flow.insertionsChanged();
+    expect(message()).toBe("The image was added. Try again.");
+    name = "another.png";
+    flow.insertionsChanged();
+    expect(message()).toBe("The image was added. Try again.");
+    await flow.apply();
+    expect(message()).toBe("another.png");
+    flow.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});

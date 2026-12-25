@@ -682,10 +682,10 @@ async function imageBoardWithUpdate(page: Page, service: SharedServerFixture): P
   });
   await expect(live).toHaveText("Update available");
 }
-function pickPixel(page: Page): Promise<void> {
+function pickPixel(page: Page, name = "pixel.png"): Promise<void> {
   const file = page.getByLabel("Insert image file");
   return file.setInputFiles({
-    name: "pixel.png",
+    name,
     mimeType: "image/png",
     buffer: Buffer.from(
       "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
@@ -871,5 +871,48 @@ sharedTest(
     await expect(row).toHaveCount(0);
     await menu.click();
     await Promise.all([page.waitForEvent("load"), update.click()]);
+  },
+);
+
+sharedTest(
+  "R8-C: a timed-out Update follows two real image insertions to completion",
+  async ({ page, service }) => {
+    const inserts = new Set<string>();
+    const acknowledgements: (() => void)[] = [];
+    await page.routeWebSocket("**/ws", (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((data) => {
+        const frame = JSON.parse(String(data)) as ClientFrame;
+        if (frame.t === "submit" && frame.txn.ops.some((op) => op.op === "asset.attach"))
+          inserts.add(frame.txn.id);
+        server.send(data);
+      });
+      server.onMessage((data) => {
+        const frame = JSON.parse(String(data)) as ServerFrame;
+        if (frame.t === "ack" && inserts.has(frame.txnId))
+          acknowledgements.push(() => {
+            ws.send(data);
+          });
+        else ws.send(data);
+      });
+    });
+    await imageBoardWithUpdate(page, service);
+    await pickPixel(page, "first.png");
+    await expect(page.getByText("first.png · Waiting for image insertion")).toBeVisible();
+    await pickPixel(page, "second.png");
+    await expect(page.getByText("second.png · Waiting for image insertion")).toBeVisible();
+    await page.clock.install();
+    await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+    const message = page.locator(".demo-reload-message");
+    await expect(message).toContainText("insertion of first.png");
+    await page.clock.fastForward(15001);
+    await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    await expect.poll(() => acknowledgements.length).toBeGreaterThan(0);
+    acknowledgements[0]!();
+    await expect(message).toContainText("insertion of second.png");
+    await expect.poll(() => acknowledgements.length).toBe(2);
+    acknowledgements[1]!();
+    await expect(message).toHaveText("The image was added. Try again.");
   },
 );

@@ -22,6 +22,7 @@ export function offlineReload(
   editing: () => boolean,
   reload: () => void,
   pendingInsertion: () => string | undefined = () => undefined,
+  insertionFailure?: () => string | undefined,
 ): {
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
@@ -52,13 +53,15 @@ export function offlineReload(
     publish({ status: status(), busy: !!attempt, message });
   }
   function release(): void {
+    trackInsertions = false;
     clearTimeout(timer);
     attempt?.abort();
     attempt = undefined;
     requested = null;
   }
-  function fail(reason: string): void {
+  function fail(reason: string, followInsertions = false): void {
     release();
+    trackInsertions = followInsertions;
     message = reason;
     update();
   }
@@ -70,7 +73,12 @@ export function offlineReload(
   return {
     insertionsChanged() {
       if (!trackInsertions) return;
-      const next = pendingInsertion() ?? null;
+      const refusal = attempt ? undefined : insertionFailure?.();
+      let next = refusal ?? pendingInsertion() ?? null;
+      if (!attempt && (refusal || next === null)) {
+        trackInsertions = false;
+        next = refusal ?? "The image was added. Try again.";
+      }
       if (next !== message) {
         message = next;
         update();
@@ -108,8 +116,7 @@ export function offlineReload(
       message = pendingInsertion() ?? null;
       timer = setTimeout(() => {
         const pending = pendingInsertion();
-        trackInsertions = !!pending;
-        fail(pending ?? timeoutError);
+        fail(pending ?? timeoutError, !!pending);
       }, 15000);
       update();
       try {
@@ -121,12 +128,10 @@ export function offlineReload(
           waiting.postMessage({ type: "SKIP_WAITING" });
         } else if (replaced) finish();
         else {
-          trackInsertions = false;
           fail(timeoutError);
         }
       } catch (error) {
         if (!current.signal.aborted) {
-          trackInsertions = false;
           fail(error instanceof ReloadRefusal ? error.message : saveError);
         }
       }
