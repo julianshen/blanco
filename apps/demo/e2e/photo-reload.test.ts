@@ -108,7 +108,7 @@ for (const [kind, example, target, input] of [
       await update(page);
       await expect(
         page
-          .locator(".demo-reload-message")
+          .locator("[data-blanco-assertive-notice]")
           .filter({ hasText: /incomplete|retry|could not be added/i })
           .first(),
       ).toBeVisible();
@@ -122,9 +122,9 @@ for (const [kind, example, target, input] of [
       if (width === 390) {
         const feedback = page.locator(".blanco-photo-feedback").getByRole("alert");
         const row = await feedback.boundingBox();
-        const notice = await page.locator(".demo-reload-message").boundingBox();
+        const notice = await page.locator("[data-blanco-assertive-notice]").boundingBox();
         if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
-        expect(row.y >= notice.y + notice.height || notice.y >= row.y + row.height).toBe(true);
+        expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
         for (const action of [retry, dismiss]) {
           const box = await action.boundingBox();
           expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -260,7 +260,7 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
       await expect(page.locator(".blanco-root")).toHaveAttribute("inert", "");
       if (upload === "refused PUT") {
         await releasePhoto(page);
-        await expect(page.locator(".demo-reload-message")).toContainText("upload failed");
+        await expect(page.locator("[data-blanco-assertive-notice]")).toContainText("upload failed");
         await page.getByRole("button", { name: "Retry photo" }).click();
         await expect.poll(() => wire.received.some((frame) => frame.t === "ack")).toBe(true);
         await Promise.all([page.waitForEvent("load"), update(page)]);
@@ -306,7 +306,7 @@ test("R7-D: a rack slot drop must not mark unapplied mount fields saved for Upda
   await expect(start).toHaveValue("31");
   await expect.soft(form).toHaveAttribute("data-blanco-pending-text", "true");
   await update(page);
-  await expect(page.locator(".demo-reload-message")).toHaveText(
+  await expect(page.locator("[data-blanco-assertive-notice]")).toHaveText(
     "Finish editing your text or apply pending choices, then try again.",
   );
   await expect(start).toHaveValue("31");
@@ -342,7 +342,7 @@ test("R8-A: Update refuses an unapplied Fab placement after an inspector drag", 
   await expect(confirm).toHaveCount(0);
   await expect(x).toHaveValue(draft);
   await update(page);
-  await expect(page.locator(".demo-reload-message")).toHaveText(
+  await expect(page.locator("[data-blanco-assertive-notice]")).toHaveText(
     "Finish editing your text or apply pending choices, then try again.",
   );
   await expect(x).toHaveValue(draft);

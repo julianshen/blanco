@@ -1,13 +1,5 @@
 import { color, size, type as typography } from "@blanco/theme";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   offlineReload,
   ReloadRefusal,
@@ -74,112 +66,12 @@ function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   });
 }
 
-const upperBoardSurfaces = [
-  ".blanco-header",
-  ".blanco-access-notice",
-  "[data-blanco-drafts] > [role=alert]",
-  ".demo-header-notice",
-  ".demo-header-notices > *",
-  ".demo-shared-overflow",
-  ".blanco-notification",
-].join(",");
+function reloadMessage(state: ReloadState | null): string | null {
+  return state?.message ?? (state?.busy ? "Saving before reload…" : null);
+}
 
-const otherBoardSurfaces = [
-  ".blanco-empty-choices",
-  ".demo-image-feedback",
-  ".blanco-photo-feedback",
-  ".blanco-phone-bar",
-  ".blanco-phone-selection",
-  ".blanco-selection-bar",
-  ".blanco-phone-fit",
-  ".blanco-dock",
-  ".blanco-zoom-tools",
-  ".blanco-phone-sheet",
-  '[role="dialog"]',
-].join(",");
-const boardSurfaces = upperBoardSurfaces + "," + otherBoardSurfaces;
-
-function ReloadMessage({
-  board,
-  text,
-}: {
-  readonly board: boolean;
-  readonly text: string;
-}): ReactNode {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const alert = ref.current;
-    if (!alert || !board) return;
-    const root = alert.parentElement;
-    if (!root) return;
-    const measure = (): void => {
-      const bottom = Math.max(
-        0,
-        ...Array.from(
-          root.querySelectorAll(upperBoardSurfaces),
-          (surface) => surface.getBoundingClientRect().bottom,
-        ),
-      );
-      const gap = size.space["2"];
-      const preferred = bottom + gap;
-      const box = alert.getBoundingClientRect();
-      let top = preferred;
-      const obstacles = Array.from(root.querySelectorAll(otherBoardSurfaces), (surface) =>
-        surface.getBoundingClientRect(),
-      )
-        .filter((wall) => wall.height && wall.left < box.right && box.left < wall.right)
-        .sort((a, b) => a.top - b.top);
-      for (const wall of obstacles) {
-        if (top + box.height + gap <= wall.top) break;
-        if (top < wall.bottom + gap) top = wall.bottom + gap;
-      }
-      alert.style.top = String(top + box.height <= window.innerHeight ? top : preferred) + "px";
-    };
-    const sizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-    const observe = (): void => {
-      sizes?.disconnect();
-      sizes?.observe(alert);
-      root.querySelectorAll(boardSurfaces).forEach((surface) => sizes?.observe(surface));
-      measure();
-    };
-    const changes = new MutationObserver((records) => {
-      if (
-        records.some((record) =>
-          [...record.addedNodes, ...record.removedNodes].some(
-            (node) =>
-              node instanceof Element &&
-              (node.matches(boardSurfaces) || node.querySelector(boardSurfaces)),
-          ),
-        )
-      )
-        observe();
-    });
-    changes.observe(root, { subtree: true, childList: true });
-    window.addEventListener("resize", measure);
-    observe();
-    return () => {
-      changes.disconnect();
-      sizes?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [board]);
-  return (
-    <div
-      ref={ref}
-      className={board ? "demo-reload-message" : "demo-reload-message demo-start-reload-strip"}
-      role="alert"
-      style={{
-        zIndex: size["palette.layer"],
-        insetInline: board ? size.space["4"] : undefined,
-        padding: size.space["3"],
-        background: color["surface.panel"],
-        color: color["text.primary"],
-        borderColor: color["border.strong"],
-      }}
-    >
-      {text}
-    </div>
-  );
+export function useBoardReloadMessage(): string | null {
+  return reloadMessage(useContext(OfflineContext));
 }
 
 export function OfflineProvider({
@@ -199,7 +91,8 @@ export function OfflineProvider({
   const applyUpdate = (): void => {
     void action.current?.();
   };
-  const { status, busy, message } = state;
+  const { status, busy } = state;
+  const message = reloadMessage(state);
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
@@ -391,10 +284,28 @@ export function OfflineProvider({
   }, []);
   return (
     <OfflineContext.Provider value={{ ...state, applyUpdate }}>
-      {(busy || message) && (
-        <ReloadMessage board={board} text={message ?? "Saving before reload…"} />
-      )}
       <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
+      {!board && message && (
+        <div
+          className="demo-reload-message demo-start-reload-strip"
+          role="alert"
+          style={{
+            zIndex: size["palette.layer"],
+            padding: size.space["3"],
+            background: color["surface.panel"],
+            color: color["text.primary"],
+            borderColor: color["border.strong"],
+          }}
+        >
+          {message}
+        </div>
+      )}
+      {board && busy && (
+        // The session fence makes the entire board (including its visible lane) inert during save.
+        <div role="alert" className="demo-offline-announcement">
+          {message}
+        </div>
+      )}
       {board && import.meta.env.PROD && (
         <output
           className="demo-offline-announcement"

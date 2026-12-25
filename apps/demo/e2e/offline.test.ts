@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { size } from "@blanco/theme";
 import type { ClientFrame, ServerFrame } from "@blanco/model";
+import { identity, request } from "./shared-server-wire.test";
 import { launchSharedServer, type SharedServerFixture } from "./shared-server-process.test";
 import type {} from "../src/index";
 
@@ -677,7 +678,7 @@ test("R7-B: start page Update preserves every This tab only board", async ({ pag
   await expect(page.getByLabel("Save state")).toHaveText("This tab only");
   await page.getByRole("button", { name: "Board actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
-  await expect(page.locator(".demo-reload-message")).toHaveText(
+  await expect(page.locator("[data-blanco-assertive-notice]")).toHaveText(
     "Export your This tab only boards, then remove them from Your boards before updating.",
   );
 });
@@ -687,6 +688,9 @@ async function imageBoardWithUpdate(page: Page, service: SharedServerFixture): P
   await page.getByLabel("Board title").fill("Image feedback");
   await page.getByRole("button", { name: "Create shared board" }).click();
   await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+  await offerImageBoardUpdate(page);
+}
+async function offerImageBoardUpdate(page: Page): Promise<void> {
   const live = page.getByRole("status", { name: "Offline availability" });
   await expect(live).toHaveText("Ready offline");
   await page.evaluate(async () => {
@@ -732,7 +736,26 @@ sharedTest(
         } else server.send(data);
       });
     });
-    await imageBoardWithUpdate(page, service);
+    const { token } = await identity(service.server, "ian");
+    const { boardId } = await request<{ boardId: string }>(service.server, "/boards", {
+      token,
+      key: "lane-geometry",
+      body: { title: "Image feedback" },
+    });
+    await service.stop();
+    await service.provisionMembers(boardId);
+    await service.start();
+    const room =
+      "/?shared=1&server=" +
+      encodeURIComponent(service.server) +
+      "&room=" +
+      encodeURIComponent(boardId);
+    await page.goto(room);
+    await offerImageBoardUpdate(page);
+    const peer = await page.context().newPage();
+    await peer.goto(room + "&identity=yuki");
+    await peer.getByRole("region", { name: "Whiteboard" }).hover({ position: { x: 180, y: 270 } });
+
     const feedback = page.getByRole("region", { name: "Image insertion feedback" });
     const checkLayout = async (name: string, width: number) => {
       const button = feedback.getByRole("button", { name, exact: true });
@@ -816,29 +839,57 @@ sharedTest(
       page.getByText("The image could not be added. Retry or dismiss the insertion."),
     ).toBeVisible();
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    const dock = page.getByRole("toolbar", { name: "Phone tools" });
+    await dock.getByRole("button", { name: "Sticky", exact: true }).click();
+    await page.locator("[data-blanco-stage]").click({ position: { x: 170, y: 320 } });
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("button", { name: "More selection actions" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Duplicate", exact: true }).click();
+    const lane = page.locator(".blanco-notification-lane");
+    const toast = lane.getByText(/Duplicated/);
+    await expect(toast).toBeVisible();
+    await toast.hover(); // Keep the ordinary toast visible across both measurements.
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      const notice = page.getByRole("alert").filter({ hasText: "Your access changed" });
-      await expect(notice).toBeVisible();
-      const header = page.getByRole("button", { name: "Board actions", exact: true });
+      const avatar = page.locator('.blanco-phone-presence [data-blanco-avatar="yuki"]');
+      await expect(avatar).toBeVisible();
+      const access = page.getByRole("alert").filter({ hasText: "Your access changed" });
+      await expect(access).toBeVisible();
+      await expect(lane.getByRole("alert")).toHaveText(
+        "The image could not be added. Retry or dismiss the insertion.",
+      );
+      const reservedBox = await lane.getByRole("alert").boundingBox();
+      expect(reservedBox!.x).toBeGreaterThanOrEqual(0);
+      expect(reservedBox!.x + reservedBox!.width).toBeLessThanOrEqual(width);
+      const walls = [
+        access,
+        avatar,
+        dock,
+        ...(await page.locator("header.blanco-header :is(button,a):visible").all()),
+      ];
       await expect
         .poll(async () => {
-          const [message, actions, access] = await Promise.all([
-            page.locator(".demo-reload-message").boundingBox(),
-            header.boundingBox(),
-            notice.boundingBox(),
-          ]);
+          const bar = await lane.boundingBox();
+          const rects = await Promise.all(walls.map((wall) => wall.boundingBox()));
           return (
-            message &&
-            actions &&
-            access &&
-            message.y >= Math.max(actions.y + actions.height, access.y + access.height) &&
-            message.y + message.height <= 844
+            bar &&
+            bar.y >= 0 &&
+            bar.y + bar.height <= 844 &&
+            rects.every(
+              (r) =>
+                r &&
+                (bar.x + bar.width <= r.x ||
+                  r.x + r.width <= bar.x ||
+                  bar.y + bar.height <= r.y ||
+                  r.y + r.height <= bar.y),
+            )
           );
         })
         .toBe(true);
+      await expect(toast).toBeVisible();
       expect((await page.locator(".blanco-root").boundingBox())!.height).toBe(844);
     }
+    await peer.close();
     const captureMessage = async (state: string) => {
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -856,7 +907,7 @@ sharedTest(
     await captureMessage("before");
     await dismiss.click();
     await expect(feedback).toHaveCount(0);
-    await expect(page.locator(".demo-reload-message")).toHaveCount(0);
+    await expect(page.locator("[data-blanco-assertive-notice]")).toHaveCount(0);
     await captureMessage("after");
     await page.getByRole("button", { name: "Board actions", exact: true }).click();
     await Promise.all([
@@ -918,7 +969,7 @@ sharedTest(
     await page.clock.fastForward(15001);
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
     await expect
-      .soft(page.locator(".demo-reload-message"))
+      .soft(page.locator("[data-blanco-assertive-notice]"))
       .toContainText("Waiting for the board to confirm insertion of pixel.png.");
     if (!release) throw new Error("No acknowledgement to release");
     release();
@@ -959,7 +1010,7 @@ sharedTest(
     await page.clock.install();
     await page.getByRole("button", { name: "Board actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
-    const message = page.locator(".demo-reload-message");
+    const message = page.locator("[data-blanco-assertive-notice]");
     await expect(message).toContainText("insertion of first.png");
     await page.clock.fastForward(15001);
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
@@ -1010,7 +1061,7 @@ sharedTest(
     await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
     await page.clock.fastForward(15001);
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
-    const message = page.locator(".demo-reload-message");
+    const message = page.locator("[data-blanco-assertive-notice]");
     await expect(message).toContainText("confirm insertion of pixel.png");
     submit = undefined;
     await drop();

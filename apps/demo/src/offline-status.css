@@ -26,9 +26,6 @@
 }
 
 .demo-reload-message {
-  position: fixed;
-  margin-inline: auto;
-  width: fit-content;
   border: thin solid;
   pointer-events: none;
 }
@@ -39,6 +36,7 @@
 }
 
 .demo-start-reload-strip {
+  order: -1;
   position: sticky;
   inset-block-start: 0;
   flex: none;
@@ -47,7 +45,7 @@
   overflow-wrap: anywhere;
 }
 
-.demo-start-reload-strip ~ .gallery {
+#root:has(> .demo-start-reload-strip) > .gallery {
   min-height: 0;
   flex: 1;
 }

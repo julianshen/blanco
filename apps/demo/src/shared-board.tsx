@@ -2,7 +2,7 @@ import { galleryVars } from "./gallery-theme";
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import { newId, type HttpBodies, type Problem } from "@blanco/model";
-import { useOfflineSession, useOfflineMenuEntries } from "./offline-status";
+import { useBoardReloadMessage, useOfflineSession, useOfflineMenuEntries } from "./offline-status";
 import { BoardCamera } from "./board-camera";
 import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
@@ -520,6 +520,7 @@ function ActiveRoom({
   readonly session: SharedClientSession;
   readonly example: ExampleView;
 }): ReactNode {
+  const message = useBoardReloadMessage();
   const gridPreferences = useMemo(
     () => createSharedGrid(route.origin, room, route.identity),
     [route.origin, room, route.identity],
@@ -567,6 +568,7 @@ function ActiveRoom({
   return (
     <>
       <BoardProvider
+        assertiveNotice={message}
         session={session}
         plugins={plugins}
         selectTool="core.select"

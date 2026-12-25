@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Scene } from "@blanco/model";
 import type { Session, SessionStatus } from "@blanco/session";
 import { BoardProvider, useEditor } from "@blanco/react";
+import { BoardViews } from "./board-views";
+import { createBoardGrid } from "./grid-preferences";
+import * as offline from "./offline-status";
+import * as examples from "./example-view";
 import { BoardCamera } from "./board-camera";
 
 afterEach(() => {
@@ -229,3 +233,36 @@ it.each(["pagehide", "hidden", "unmount"])(
     }
   },
 );
+
+it("TASK-189: only the first visible pane owns the Update notice", () => {
+  const message = vi
+    .spyOn(offline, "useBoardReloadMessage")
+    .mockReturnValue("Waiting for the board");
+  const contents = vi.spyOn(examples, "ExampleContents").mockReturnValue(null);
+  try {
+    const session = createStubSession();
+    render(
+      <BoardViews
+        boardId={session.boardId}
+        session={session}
+        plugins={[]}
+        example={examples.exampleView(session.snapshot().scene)}
+        gridPreferences={createBoardGrid(null)}
+        primary={(control) => <button onClick={control.onSelect}>{control.label}</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Split view" }));
+    const left = screen.getByRole("region", { name: "Left view" });
+    expect(within(left).getByRole("alert").textContent).toBe("Waiting for the board");
+    expect(
+      within(screen.getByRole("region", { name: "Right view" })).queryByRole("alert"),
+    ).toBeNull();
+    fireEvent.click(within(left).getByRole("button", { name: "Close left view" }));
+    expect(
+      within(screen.getByRole("region", { name: "Right view" })).getByRole("alert").textContent,
+    ).toBe("Waiting for the board");
+  } finally {
+    message.mockRestore();
+    contents.mockRestore();
+  }
+});

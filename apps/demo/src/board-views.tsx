@@ -27,7 +27,7 @@ import {
   exampleSelectTool,
   type ExampleView,
 } from "./example-view";
-import { useOfflineMenuEntries } from "./offline-status";
+import { useBoardReloadMessage, useOfflineMenuEntries } from "./offline-status";
 import { splitNotePlugin, splitNoteTool } from "./split-note-tool";
 import "./board-views.css";
 import { BoardCamera } from "./board-camera";
@@ -208,6 +208,7 @@ export function BoardViews({
   example,
   gridPreferences,
 }: BoardViewsProps): ReactNode {
+  const message = useBoardReloadMessage();
   const [layout, setLayout] = useState<Layout>("left");
   const tool = exampleSelectTool(example.kind);
   const leftTool = tool ?? "demo.drag";
@@ -258,6 +259,7 @@ export function BoardViews({
               session={session}
               plugins={plugins}
               gridPreferences={gridPreferences}
+              assertiveNotice={message}
               selectTool={leftTool}
             >
               <BoardCamera storageKey={JSON.stringify(["local", boardId, "left"])} />
@@ -274,6 +276,7 @@ export function BoardViews({
               plugins={rightPlugins}
               gridPreferences={gridPreferences}
               shortcuts={hostedShortcuts}
+              assertiveNotice={layout === "right" ? message : null}
               selectTool={rightTool}
             >
               <BoardCamera storageKey={JSON.stringify(["local", boardId, "right"])} />
