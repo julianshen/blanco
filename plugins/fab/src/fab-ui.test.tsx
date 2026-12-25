@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { collectRuleSet, createEditor } from "@blanco/editor";
 import type { Op, Scene, SceneNode } from "@blanco/model";
 import { runTransaction } from "@blanco/rules";
 import type { PresentationPlugin } from "@blanco/react";
+import { usePlacement } from "./use-placement";
 import { FabInspector, createFabPlugin } from "./index";
 
 afterEach(cleanup);
@@ -319,3 +328,47 @@ it("R7-D: a confirmed rotation leaves the unapplied X field available to apply",
   if (confirm) fireEvent.click(confirm);
   expect(pose()).toMatchObject({ x: next, r: Math.PI / 2 });
 });
+
+it.each(["rotate", "canvas"] as const)(
+  "R7-D: applying a pending X after %s uses the committed pose",
+  (action) => {
+    const { session, editor } = openFabFixture();
+    const equipment = () => session.snapshot().scene.nodes.find((node) => node.id === "eq-l07-b")!;
+    const { result } = renderHook(() =>
+      usePlacement(editor, equipment(), true, { defaultClearanceMm: 0 }, () => undefined),
+    );
+    function confirmIfNeeded() {
+      if (result.current.pending)
+        act(() => {
+          result.current.confirm();
+        });
+    }
+    act(() => {
+      result.current.edit("rotation", "46");
+    });
+    act(() => {
+      result.current.apply();
+    });
+    confirmIfNeeded();
+    expect(equipment().pose.r).toBeCloseTo((46 * Math.PI) / 180, 12);
+    act(() => {
+      result.current.edit("x", "410");
+    });
+    act(() => {
+      if (action === "rotate") result.current.rotate();
+      else result.current.request({ ...equipment().pose, y: 80 });
+    });
+    confirmIfNeeded();
+    const placed = equipment().pose;
+    expect(placed.r).toBeCloseTo(((action === "rotate" ? 136 : 46) * Math.PI) / 180, 12);
+    expect(placed).toMatchObject({ x: 400, y: action === "rotate" ? 120 : 80 });
+    expect(result.current.values.x).toBe("410");
+    act(() => {
+      result.current.apply();
+    });
+    confirmIfNeeded();
+    expect(equipment().pose).toMatchObject({ x: 410, y: placed.y });
+    expect(equipment().pose.r).toBeCloseTo(placed.r, 12);
+    editor.dispose();
+  },
+);

@@ -80,9 +80,10 @@ export function usePlacement(
     }
     if (appliesForm) setDraft(null);
     else {
+      const committed = live()?.node.pose;
       setDraft((previous) =>
-        previous?.epoch === snapshot.epoch && samePose(previous.pose, node.pose)
-          ? { ...previous, pose }
+        committed && previous?.epoch === snapshot.epoch && samePose(previous.pose, node.pose)
+          ? { ...previous, pose: committed }
           : previous,
       );
     }
