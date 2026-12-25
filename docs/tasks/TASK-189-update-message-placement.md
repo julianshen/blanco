@@ -53,3 +53,12 @@ Codex stopped at Part A step 4: on the start page with the example gallery scrol
 - **On the start page**, the message is a strip that stays at the top of the viewport and takes space in the page flow while it shows, so the content moves down. Moving start page content for this strip is permitted; moving board elements is not.
 
 Part B stays report-only. The Dismiss is TASK-190.
+
+## Later owner decisions (added after the merge, #89)
+
+The board half of the decision above was superseded. Both reviewers rejected the first approach, which measured the board's floating controls from the demo with a hand-kept list.
+
+- **2026-12-25:** on a board the message uses the board's notification lane in `@blanco/react`. The start page strip stays as decided above.
+- **2026-12-25:** the lane takes the message through a new optional `[draft]` prop on `BoardProvider`, `assertiveNotice?: string | null`.
+- **2026-12-26:** review rounds 3 and 4 approved. Round 3 fixed a regression that rebuilt the Update logic on navigation. Round 4 stopped the brief "Waiting for image insertion" row from panning the desktop camera; the message may overlap that row on a narrow phone.
+- **2026-12-26:** navigating from a board to the start page during an Update (not aborted, new page not blocked) is a follow-up. `main` behaved the same way before this task.
