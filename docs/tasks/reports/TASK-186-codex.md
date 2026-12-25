@@ -43,3 +43,15 @@
 ## Final gate
 
 **Observed.** All four logs start with the tested commit `af51cdca07650db08bbd91028d034c7b5829afe1`. `npm run check` passed with the 6144 MB CI heap, including 1,910 tests in 203 files. The default browser suite passed 662/662, shared passed 40/40, and offline passed 36/36. They ran serially with zero retries after checking port 4173. Both new browser cases passed in the offline suite. See `check.log`, `e2e.log`, `e2e:shared.log` and `e2e:offline.log`. Only this report was committed after the gate.
+
+## Fix round 1
+
+After a named insertion timeout, going offline hides the pending row and unmounting the image control removes it. Neither action confirms receipt. On `8fe121c`, both cases announced “The image was added. Try again.” A third case displayed the same message while a second, unnamed upload was still pending. All three failed before the fix (`fix1/red.log`).
+
+The image control now marks the exact pending row when its insertion succeeds. Once all pending upload markers are gone, the reload notice reports success only if that row carried the confirmation. An unconfirmed disappearance clears the notice. While an unnamed upload remains, the notice reports that it is still waiting. The existing offline outbox fence and Update activation behaviour are unchanged.
+
+The repeated-refusal test types 25 and then 46, gets a refusal for each, and verifies that focusing and blurring preserves the second message. Removing the reset in `refuse()` lost that message (`fix1/mut-typed-reset.log`). The validation test checks the exact text of both status elements in the field label. Removing the refusal’s status role left only “Invalid value” (`fix1/mut-status-role.log`). The three focused files passed all 73 tests. Focused lint initially flagged three shorthand test callbacks returning void expressions. Those callbacks were corrected before the gate.
+
+Part A also changed boolean parsing beyond the brief. It now trims surrounding whitespace, so entering `true` submits the boolean value `true`.
+
+**Committed gate.** At `0a36abcc4b398f4eb013eb6d0a3d54c1232d293e`, `npm run check` passed (1,914 tests in 203 files). The default, shared and offline browser suites passed 662/662, 40/40 and 36/36 respectively, serially with zero retries. The offline suite confirmed the successful two-receipt journey in Chromium. All four logs in `/tmp/blanco-task186-evidence/fix1/` begin with the tested SHA.
