@@ -81,7 +81,7 @@ export function usePlacement(
     if (appliesForm) setDraft(null);
     else {
       setDraft((previous) =>
-        previous && previous.epoch === snapshot.epoch && samePose(previous.pose, node.pose)
+        previous?.epoch === snapshot.epoch && samePose(previous.pose, node.pose)
           ? { ...previous, pose }
           : previous,
       );

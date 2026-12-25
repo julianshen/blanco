@@ -28,7 +28,9 @@ function usePhotoQueue(assets: Editor["session"]["assets"]) {
   const [panes, setPanes] = useState<readonly Editor[]>([]);
   const register = useCallback((editor: Editor) => {
     setPanes((current) => [...current, editor]);
-    return () => setPanes((current) => current.filter((pane) => pane !== editor));
+    return () => {
+      setPanes((current) => current.filter((pane) => pane !== editor));
+    };
   }, []);
   const sequence = useRef(0);
   const remove = (key: number) => {
