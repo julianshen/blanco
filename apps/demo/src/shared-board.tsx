@@ -552,6 +552,7 @@ function ActiveRoom({
     return (
       <main className="demo-shared-launch">
         <p role="alert">Your access changed. Ask the board owner if you still need access.</p>
+        {message && <p role="alert">{message}</p>}
         <a href={url.pathname}>Your boards</a>
       </main>
     );

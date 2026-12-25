@@ -510,7 +510,12 @@ for (const route of ["start", "local", "shared", "shared-write-error"] as const)
         await page.getByRole("menuitem", { name: "Command palette…" }).click();
         await page.getByRole("combobox", { name: "Command palette" }).fill("reload");
         await page.getByRole("option", { name: "Reload", exact: true }).click();
-        await expect(page.getByRole("alert")).toHaveText("Saving before reload…");
+        await expect(page.locator("[inert] [data-blanco-assertive-notice]")).toHaveText(
+          "Saving before reload…",
+        );
+        await expect(page.getByRole("alert").and(page.locator(":not([inert] *)"))).toHaveText(
+          "Saving before reload…",
+        );
         expect(await page.evaluate(() => sessionStorage.getItem("loads"))).toBe(loads);
         if (route === "shared-write-error") {
           await page.evaluate(() => {
