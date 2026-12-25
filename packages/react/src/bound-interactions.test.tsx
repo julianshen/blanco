@@ -53,6 +53,7 @@ it("TASK-36: a dirty scalar conflicts against the live baseline and a different 
   const { rerender } = render(<Field editor={f.editor} id="a" />);
   const input = screen.getByRole<HTMLInputElement>("textbox");
   fireEvent.change(input, { target: { value: "mine" } });
+  expect(input.getAttribute("data-blanco-pending-text")).toBe("true");
   act(() => {
     f.emitScene(f.scene("remote"));
   });

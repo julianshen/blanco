@@ -82,6 +82,7 @@ for (const width of [1100, 1440]) {
     await title.click();
     const input = header(page).getByRole("textbox", { name: "Board title" });
     await input.fill("Discarded title");
+    await expect(input).toHaveAttribute("data-blanco-pending-text", "true");
     await input.press("Escape");
     await expect(title).toBeFocused();
     await title.click();

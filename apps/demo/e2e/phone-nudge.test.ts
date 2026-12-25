@@ -102,6 +102,10 @@ test("§5 phone single-selection Move by nudges one canvas unit in every directi
   await button(page, "Move by").tap();
   await page.screenshot({ path: info.outputPath("single-selection-nudge.png") });
   await expectNudgeCopy(page, false);
+  const amount = move(page).getByRole("spinbutton").first();
+  await amount.fill("7");
+  await expect(move(page).locator("form")).toHaveAttribute("data-blanco-pending-text", "true");
+  await amount.fill("0");
   expect(info.errors).toHaveLength(0);
   await expect.poll(async () => (await state(page)).ids.length).toBe(1);
   await checkNudge(page, "left", -1, 0);

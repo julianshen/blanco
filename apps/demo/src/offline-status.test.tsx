@@ -276,3 +276,32 @@ it("R7-B: a staged choice alone blocks Update until its container clears", async
     expect(vi.spyOn(next, "postMessage")).toHaveBeenCalledOnce();
   });
 });
+
+it("R7-D: Update names the pending insertion and reports a photo refusal before activating", async () => {
+  vi.stubEnv("PROD", true);
+  const next = worker("next");
+  const post = vi.spyOn(next, "postMessage");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (pending: boolean) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      {pending ? (
+        <div data-blanco-upload="pending" data-blanco-insertion-name="panel.png" />
+      ) : (
+        <div data-blanco-upload="photo-failed" />
+      )}
+    </OfflineProvider>
+  );
+  const host = render(view(true));
+  fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+  expect(screen.getByRole("alert").textContent).toContain("confirm insertion of panel.png");
+  host.rerender(view(false));
+  await screen.findByText("The photo could not be attached. Retry or dismiss the photo.");
+  expect(screen.getByRole("alert").textContent).toBe(
+    "The photo could not be attached. Retry or dismiss the photo.",
+  );
+  expect(post).not.toHaveBeenCalled();
+});

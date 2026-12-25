@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type * as ReactBoard from "@blanco/react";
-import type { Editor } from "@blanco/editor";
+import { collectRuleSet, createEditor, type Editor } from "@blanco/editor";
+import { createLocalAdapter, createMemoryBackend } from "@blanco/local";
 import type { SharedClientSession } from "@blanco/shared-client";
 import { InsertImage } from "./insert-image";
 import { OfflineProvider, OfflineStatus, useOfflineSession } from "./offline-status";
@@ -267,7 +268,7 @@ it("R7-C: a retryable re-pick inserts once when the ready notification comes bef
   await waitFor(() => {
     expect(screen.getByLabelText<HTMLInputElement>("Insert image file").disabled).toBe(false);
   });
-  expect(f.execute).toHaveBeenCalledOnce();
+  expect(f.execute.mock.calls).toEqual([["core.asset.insert", { assetId: "photo" }, "toolbar"]]);
   expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
 });
 
@@ -284,4 +285,51 @@ it("R7-C: dismissing two refused local insertions releases both stages of the sa
     fireEvent.click(button);
   }
   expect(f.discardStaged.mock.calls).toEqual([["photo"], ["photo"]]);
+});
+
+it("R7-D: Dismiss insertion releases staged bytes on a real local board", async () => {
+  const rules = collectRuleSet([]);
+  if (!rules.ok) throw new Error(rules.problem.message);
+  const opened = await createLocalAdapter({
+    rules: rules.value,
+    backend: createMemoryBackend(),
+    actorId: "actor",
+    tabId: "tab",
+    clock: { now: () => 0, every: () => () => undefined },
+  }).open({ boardId: "dismiss-local" });
+  if (!opened.ok) throw new Error(opened.problem.message);
+  const session = opened.value;
+  const editor = createEditor(session, { plugins: [], newId: () => "image" });
+  getEditor.mockReturnValue(editor);
+  // A fenced session can stage the file, but refuses the subsequent node insertion.
+  const fence = new AbortController();
+  const check = new AbortController();
+  try {
+    expect((await session.prepareReload!(fence.signal)).ok).toBe(true);
+    vi.stubGlobal("createImageBitmap", () => Promise.resolve({ close: () => undefined }));
+    const bytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFUlEQVR42mMUP6rJgA0wMeAApEsAAGXMAQ0bvhEpAAAAAElFTkSuQmCC",
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    const file = new File([bytes], "asset.png", { type: "image/png" });
+    Object.defineProperty(file, "arrayBuffer", { value: () => Promise.resolve(bytes.buffer) });
+    render(<InsertImage>{() => null}</InsertImage>);
+    fireEvent.change(screen.getByLabelText("Insert image file"), { target: { files: [file] } });
+    const dismiss = await screen.findByRole("button", { name: "Dismiss insertion" });
+    fence.abort();
+    const blocked = await session.prepareReload!(check.signal);
+    if (blocked.ok) throw new Error("Unattached image allowed reload");
+    expect(blocked.problem.message).toContain("Image insertion");
+    check.abort();
+    fireEvent.click(dismiss);
+    expect(session.snapshot().scene.nodes).toHaveLength(0);
+    expect(await session.prepareReload!(new AbortController().signal)).toMatchObject({ ok: true });
+  } finally {
+    fence.abort();
+    check.abort();
+    editor.dispose();
+    await session.close();
+  }
 });
