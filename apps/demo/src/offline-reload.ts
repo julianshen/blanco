@@ -26,6 +26,7 @@ export function offlineReload(
   sync(registration: ServiceWorkerRegistration): void;
   changed(worker: ServiceWorker | null): void;
   apply(): Promise<void>;
+  insertionsChanged(): void;
   editsChanged(): void;
   dispose(): void;
 } {
@@ -36,6 +37,7 @@ export function offlineReload(
   let attempt: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let message: string | null = null;
+  let trackInsertions = false;
   function status(): OfflineStatusText | null {
     if (replaced) return "Updated in another tab";
     if (registration?.waiting && registration.active) return "Update available";
@@ -66,6 +68,14 @@ export function offlineReload(
   }
 
   return {
+    insertionsChanged() {
+      if (!trackInsertions) return;
+      const next = pendingInsertion() ?? null;
+      if (next !== message) {
+        message = next;
+        update();
+      }
+    },
     editsChanged() {
       if (message === editWarning && !editing()) {
         message = null;
@@ -86,6 +96,7 @@ export function offlineReload(
     },
     async apply() {
       if (attempt || (!registration?.waiting && !replaced)) return;
+      trackInsertions = false;
       if (editing()) {
         message = editWarning;
         update();
@@ -93,9 +104,12 @@ export function offlineReload(
       }
       const current = new AbortController();
       attempt = current;
+      trackInsertions = true;
       message = pendingInsertion() ?? null;
       timer = setTimeout(() => {
-        fail(pendingInsertion() ?? timeoutError);
+        const pending = pendingInsertion();
+        trackInsertions = !!pending;
+        fail(pending ?? timeoutError);
       }, 15000);
       update();
       try {
@@ -106,10 +120,15 @@ export function offlineReload(
           requested = waiting;
           waiting.postMessage({ type: "SKIP_WAITING" });
         } else if (replaced) finish();
-        else fail(timeoutError);
+        else {
+          trackInsertions = false;
+          fail(timeoutError);
+        }
       } catch (error) {
-        if (!current.signal.aborted)
+        if (!current.signal.aborted) {
+          trackInsertions = false;
           fail(error instanceof ReloadRefusal ? error.message : saveError);
+        }
       }
     },
     dispose: release,

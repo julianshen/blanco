@@ -1,12 +1,6 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  editWarning,
-  offlineReload,
-  ReloadRefusal,
-  saveError,
-  type ReloadState,
-} from "./offline-reload";
+import { offlineReload, ReloadRefusal, saveError, type ReloadState } from "./offline-reload";
 import type { Session } from "@blanco/session";
 import "./offline-status.css";
 
@@ -150,16 +144,21 @@ export function OfflineProvider({
     };
     const edits = new MutationObserver(() => {
       flow.editsChanged();
+      flow.insertionsChanged();
     });
     const flow = offlineReload(
       workers.controller,
       (next) => {
-        if (next.message === editWarning)
+        if (next.message || next.busy)
           edits.observe(document.body, {
             subtree: true,
             childList: true,
             attributes: true,
-            attributeFilter: ["data-blanco-pending-text"],
+            attributeFilter: [
+              "data-blanco-pending-text",
+              "data-blanco-insertion-name",
+              "data-blanco-upload",
+            ],
           });
         else edits.disconnect();
         setState(next);
@@ -201,7 +200,7 @@ export function OfflineProvider({
       },
       () => {
         const name = document
-          .querySelector("[data-blanco-insertion-name]")
+          .querySelector('[data-blanco-upload="pending"][data-blanco-insertion-name]')
           ?.getAttribute("data-blanco-insertion-name");
         return name
           ? `Waiting for the board to confirm insertion of ${name}. Keep this tab open and try again.`

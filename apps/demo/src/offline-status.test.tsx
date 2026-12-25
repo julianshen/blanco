@@ -305,3 +305,30 @@ it("R7-D: Update names the pending insertion and reports a photo refusal before 
   );
   expect(post).not.toHaveBeenCalled();
 });
+
+it("R7-D: Update names an insertion that is still awaiting confirmation", async () => {
+  vi.stubEnv("PROD", true);
+  const next = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (names: string[]) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      {names.map((name) => (
+        <div key={name} data-blanco-upload="pending" data-blanco-insertion-name={name}>
+          {name}
+        </div>
+      ))}
+    </OfflineProvider>
+  );
+  const host = render(view(["first.png", "second.png"]));
+  fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+  expect(screen.getByRole("alert").textContent).toContain("insertion of first.png");
+  await act(async () => host.rerender(view(["second.png"])));
+  expect(next.postMessage).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("insertion of second.png");
+  await act(async () => host.rerender(view([])));
+  expect(screen.getByRole("alert").textContent).toBe("Saving before reload…");
+});
