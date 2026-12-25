@@ -819,13 +819,7 @@ function ScalarPropField({
         <span>{label}</span>
         <Input
           ref={input}
-          data-blanco-pending-text={
-            rawDraft !== null && (rawDraft !== source || composing)
-              ? "true"
-              : refusal
-                ? undefined
-                : "false"
-          }
+          data-blanco-pending-text={rawDraft !== null && (rawDraft !== source || composing)}
           data-blanco-inspector-field={`prop:${propKey}`}
           readOnly={deleted}
           aria-describedby={deletedLabel}
@@ -875,12 +869,12 @@ function ScalarPropField({
               { target: "node", id: node.id, path: [propKey], value: next },
               "host",
             );
+            setRawDraft(null);
             if (!result.ok) {
               setRefusal(`${label} was not changed to ${raw}. ${problemMessage(result.problem)}`);
               setError(null);
               return;
             }
-            setRawDraft(null);
             const receipt = result.value.receipt;
             if (receipt) {
               void receipt.settled.then((settled) => {
