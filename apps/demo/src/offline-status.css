@@ -32,3 +32,22 @@
   border: thin solid;
   pointer-events: none;
 }
+
+#root:has(> .demo-start-reload-strip) {
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-start-reload-strip {
+  position: sticky;
+  inset-block-start: 0;
+  flex: none;
+  width: auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.demo-start-reload-strip ~ .gallery {
+  min-height: 0;
+  flex: 1;
+}

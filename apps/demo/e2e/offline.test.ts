@@ -658,6 +658,21 @@ test("R7-B: start page Update preserves every This tab only board", async ({ pag
   await expect(page.getByRole("alert").filter({ hasText: "Export" })).toContainText(
     "This tab only",
   );
+  const gallery = page.locator(".gallery");
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await gallery.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    expect(await gallery.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const strip = await page.locator(".demo-reload-message").boundingBox();
+    expect(strip!.y).toBeGreaterThanOrEqual(0);
+    expect.soft((await gallery.boundingBox())!.y).toBeGreaterThanOrEqual(strip!.y + strip!.height);
+  }
+  await gallery.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("link", { name: "Untitled board" }).click();
   await expect(page.getByLabel("Save state")).toHaveText("This tab only");
   await page.getByRole("button", { name: "Board actions", exact: true }).click();
@@ -801,6 +816,29 @@ sharedTest(
       page.getByText("The image could not be added. Retry or dismiss the insertion."),
     ).toBeVisible();
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const notice = page.getByRole("alert").filter({ hasText: "Your access changed" });
+      await expect(notice).toBeVisible();
+      const header = page.getByRole("button", { name: "Board actions", exact: true });
+      await expect
+        .poll(async () => {
+          const [message, actions, access] = await Promise.all([
+            page.locator(".demo-reload-message").boundingBox(),
+            header.boundingBox(),
+            notice.boundingBox(),
+          ]);
+          return (
+            message &&
+            actions &&
+            access &&
+            message.y >= Math.max(actions.y + actions.height, access.y + access.height) &&
+            message.y + message.height <= 844
+          );
+        })
+        .toBe(true);
+      expect((await page.locator(".blanco-root").boundingBox())!.height).toBe(844);
+    }
     const captureMessage = async (state: string) => {
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
