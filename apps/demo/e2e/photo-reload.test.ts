@@ -311,3 +311,42 @@ test("R7-D: a rack slot drop must not mark unapplied mount fields saved for Upda
   );
   await expect(start).toHaveValue("31");
 });
+
+test("R8-A: Update refuses an unapplied Fab placement after an inspector drag", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await openExample(page, "Fab layout");
+  await offerUpdate(page);
+  await page.evaluate(() => window.__blancoTest?.execute("core.select.set", { ids: ["eq-l07-b"] }));
+  const x = page.getByLabel("X (mm)", { exact: true });
+  const original = Number(await x.inputValue());
+  const draft = String(original + 10);
+  await x.fill(draft);
+  const handle = page.getByRole("button", { name: "Drag to shift X" });
+  await handle.scrollIntoViewIfNeeded();
+  const box = await handle.boundingBox();
+  if (!box) throw new Error("Missing placement handle");
+  const start = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(start, y);
+  await page.mouse.down();
+  await page.mouse.move(start + 20, y);
+  await page.mouse.up();
+  const confirm = page.getByRole("button", { name: "Confirm placement" });
+  if (await confirm.isVisible()) await confirm.click();
+  const appliedX = () =>
+    page.evaluate(
+      () => window.__blancoTest?.snapshot().nodes.find((n) => n.id === "eq-l07-b")?.pose.x,
+    );
+  await expect.poll(appliedX).toBe(original + 20);
+  await expect(x).toHaveValue(draft);
+  await update(page);
+  await expect(page.locator(".demo-reload-message")).toHaveText(
+    "Finish editing your text or apply pending choices, then try again.",
+  );
+  await expect(x).toHaveValue(draft);
+  await page.getByRole("button", { name: "Apply placement" }).click();
+  if (await confirm.isVisible()) await confirm.click();
+  await expect.poll(appliedX).toBe(Number(draft));
+});
