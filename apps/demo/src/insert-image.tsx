@@ -158,6 +158,10 @@ export function InsertImage({
       });
   }
   const uploadFeedback = allowed && (uploads.length > 0 || !!error || !!unreserved);
+  const hasFeedbackActions =
+    !!unreserved ||
+    uploads.some((row) => row.problem !== undefined) ||
+    insertions.some((row) => row.problem !== undefined);
   return (
     <>
       {children(allowed ? () => inputRef.current?.click() : undefined)}
@@ -192,6 +196,7 @@ export function InsertImage({
           }
           aria-label="Image insertion feedback"
           className="demo-image-feedback"
+          data-blanco-occupied={hasFeedbackActions ? "" : undefined}
         >
           {insertions.map((row) =>
             row.problem === undefined ? (

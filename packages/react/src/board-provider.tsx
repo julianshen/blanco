@@ -562,6 +562,7 @@ export function BoardProvider(
   return (
     <BoardContext.Provider value={value}>
       <BoardRoot
+        assertiveNotice={props.assertiveNotice}
         editor={value.editor}
         attribution={value.attribution}
         phone={value.phone}

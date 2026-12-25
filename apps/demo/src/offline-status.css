@@ -26,9 +26,26 @@
 }
 
 .demo-reload-message {
-  position: fixed;
-  margin-inline: auto;
-  width: fit-content;
   border: thin solid;
   pointer-events: none;
+}
+
+#root:has(> .demo-start-reload-strip) {
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-start-reload-strip {
+  order: -1;
+  position: sticky;
+  inset-block-start: 0;
+  flex: none;
+  width: auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#root:has(> .demo-start-reload-strip) > .gallery {
+  min-height: 0;
+  flex: 1;
 }

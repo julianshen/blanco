@@ -37,6 +37,8 @@ const NotificationContext = createContext<Notify | null>(null);
 const ignore: Notify = () => undefined;
 const notificationCss = `
 .blanco-notification-lane { position:absolute; z-index:5; display:grid; gap:${String(size.space["1"])}px; justify-items:center; width:max-content; max-width:calc(100% - ${String(2 * size.space["3"])}px); }
+.blanco-notification-lane:has([data-blanco-assertive-notice]) { grid-template-columns:minmax(0,1fr); pointer-events:none; }
+.blanco-notification-lane:has([data-blanco-assertive-notice]) > .blanco-notification:not(:has([data-blanco-assertive-notice])) { pointer-events:auto; }
 .blanco-notification { box-sizing:border-box; display:flex; align-items:center; gap:${String(size.space["2"])}px; min-height:${String(size["target.desktop"])}px; width:max-content; max-width:100%; padding:0 ${String(size.space["3"])}px; border-radius:${String(size.radius.lg)}px; background:${color["surface.inverse"]}; color:${color["text.onInverse"]}; box-shadow:${shadow.float}; font-size:${String(typography.body.size)}px; }
 .blanco-notification span { min-width:0; overflow-wrap:anywhere; }
 [data-blanco-board] .blanco-notification .blanco-ui-button {min-height:${String(size["target.desktop"])}px; color:${color["text.linkOnInverse"]};}
@@ -47,8 +49,10 @@ const notificationCss = `
 export function Notifications({
   children,
   onNotifyReady,
+  assertiveNotice,
 }: {
   readonly children: ReactNode;
+  readonly assertiveNotice?: string | null | undefined;
   readonly onNotifyReady?: ((notify: Notify) => void) | undefined;
 }): ReactNode {
   const [notices, setNotices] = useState<readonly StoredNotice[]>([]);
@@ -83,6 +87,7 @@ export function Notifications({
       window.removeEventListener("keydown", close);
     };
   }, [notices.length]);
+  const hasReservedNotice = Boolean(assertiveNotice);
   useLayoutEffect(() => {
     const element = lane.current,
       board = element?.closest<HTMLElement>("[data-blanco-board]");
@@ -115,13 +120,20 @@ export function Notifications({
       stop();
       board.style.removeProperty("--phone-notice-clearance");
     };
-  }, [notices.length]);
+  }, [notices.length, hasReservedNotice]);
   return (
     <NotificationContext.Provider value={notify}>
       {children}
-      {notices.length > 0 && (
+      {(hasReservedNotice || notices.length > 0) && (
         <div ref={lane} className="blanco-notification-lane">
           <style>{notificationCss}</style>
+          {hasReservedNotice && (
+            <div className="blanco-notification" data-blanco-notification="">
+              <span data-blanco-assertive-notice="" role="alert" aria-atomic="true">
+                {assertiveNotice}
+              </span>
+            </div>
+          )}
           {notices.map((notice) => (
             <NotificationView key={notice.id} notice={notice} dismiss={dismiss} />
           ))}

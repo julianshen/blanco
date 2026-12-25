@@ -1,5 +1,6 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   offlineReload,
   ReloadRefusal,
@@ -66,6 +67,15 @@ function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   });
 }
 
+function reloadMessage(state: ReloadState | null): string | null {
+  return state?.message ?? (state?.busy ? "Saving before reload…" : null);
+}
+
+export function useBoardReloadMessage(boardMounted = true): string | null {
+  const state = useContext(OfflineContext);
+  return !boardMounted && state?.busy ? null : reloadMessage(state);
+}
+
 export function OfflineProvider({
   board,
   children,
@@ -77,13 +87,17 @@ export function OfflineProvider({
 }): ReactNode {
   const [state, setState] = useState<ReloadState>({ status: null, busy: false, message: null });
   const session = useRef<Session | undefined>(undefined);
+  const boardRef = useRef(board);
+  boardRef.current = board;
   const saveRef = useRef(save);
   saveRef.current = save;
   const action = useRef<(() => Promise<void>) | null>(null);
   const applyUpdate = (): void => {
     void action.current?.();
   };
-  const { status, busy, message } = state;
+  const savingAlert = useRef<HTMLDivElement>(null);
+  const { status, busy } = state;
+  const message = reloadMessage(state);
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
@@ -140,7 +154,11 @@ export function OfflineProvider({
       { capture: true, signal },
     );
     let frozen: HTMLElement[] = [];
+    let holding = false;
     const thaw = (): void => {
+      // Hand the same committed text back to the lane before removing the outside alert.
+      savingAlert.current?.setAttribute("inert", "");
+      holding = false;
       for (const el of frozen) el.inert = false;
       frozen = [];
     };
@@ -164,13 +182,21 @@ export function OfflineProvider({
             ],
           });
         else edits.disconnect();
-        setState(next);
+        if (next.busy && !holding) {
+          holding = true;
+          frozen = Array.from(
+            document.querySelectorAll<HTMLElement>(".blanco-root,.gallery"),
+          ).filter((el) => !el.inert);
+          for (const el of frozen) el.inert = true;
+        }
+        if (boardRef.current && next.busy) {
+          // Commit the live text before abort can thaw the visual copy.
+          flushSync(() => {
+            setState(next);
+          });
+        } else setState(next);
       },
       async (attempt) => {
-        frozen = Array.from(document.querySelectorAll<HTMLElement>(".blanco-root,.gallery")).filter(
-          (el) => !el.inert,
-        );
-        for (const el of frozen) el.inert = true;
         attempt.addEventListener("abort", thaw, { once: true });
         const insertion = waitForImageInsertion(attempt);
         if (insertion) await insertion;
@@ -276,21 +302,25 @@ export function OfflineProvider({
   return (
     <OfflineContext.Provider value={{ ...state, applyUpdate }}>
       <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
-      {(busy || message) && (
+      {!board && message && (
         <div
-          className="demo-reload-message"
+          className="demo-reload-message demo-start-reload-strip"
           role="alert"
           style={{
             zIndex: size["palette.layer"],
-            insetInline: size.space["4"],
-            insetBlockStart: size.space["4"],
             padding: size.space["3"],
             background: color["surface.panel"],
             color: color["text.primary"],
             borderColor: color["border.strong"],
           }}
         >
-          {message ?? "Saving before reload…"}
+          {message}
+        </div>
+      )}
+      {board && busy && (
+        // The session fence makes the entire board (including its visible lane) inert during save.
+        <div ref={savingAlert} role="alert" className="demo-offline-announcement">
+          {message}
         </div>
       )}
       {board && import.meta.env.PROD && (

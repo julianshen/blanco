@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   editWarning,
@@ -8,7 +9,7 @@ import {
   saveError,
   type ReloadState,
 } from "./offline-reload";
-import { OfflineProvider, OfflineStatus } from "./offline-status";
+import { OfflineProvider, OfflineStatus, useBoardReloadMessage } from "./offline-status";
 
 afterEach(() => {
   cleanup();
@@ -59,6 +60,62 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
     await Promise.resolve();
   });
   expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
+});
+
+function navigationView(board: boolean) {
+  return (
+    <OfflineProvider board={board} save={() => Promise.reject(new ReloadRefusal("Save refused."))}>
+      <OfflineStatus />
+      {board && <BoardLaneProbe />}
+    </OfflineProvider>
+  );
+}
+
+function navigationWorkers() {
+  vi.stubEnv("PROD", true);
+  const active = worker("old");
+  const reg = Object.assign(new EventTarget(), registration(active));
+  const workers = Object.assign(new EventTarget(), {
+    controller: active,
+    register: vi.fn(() => Promise.resolve(reg)),
+  });
+  vi.stubGlobal("navigator", { serviceWorker: workers });
+  return workers;
+}
+
+it("D-03: navigation to a board keeps the controller change and Reload offer", async () => {
+  const workers = navigationWorkers();
+  const host = render(navigationView(false));
+  await screen.findByText("Ready offline");
+  act(() => {
+    workers.controller = worker("next");
+    workers.dispatchEvent(new Event("controllerchange"));
+  });
+  expect(screen.getByRole("button", { name: "Reload" })).toBeDefined();
+  host.rerender(navigationView(true));
+  expect(screen.getAllByLabelText("Offline availability").map((el) => el.textContent)).toEqual([
+    "Updated in another tab",
+    "Updated in another tab",
+  ]);
+  expect(screen.getByRole("button", { name: "Reload" })).toBeDefined();
+  expect(workers.register).toHaveBeenCalledTimes(1);
+});
+
+it("D-03: navigation from a board and back keeps a showing refusal", async () => {
+  const workers = navigationWorkers();
+  const host = render(navigationView(true));
+  await screen.findAllByText("Ready offline");
+  act(() => {
+    workers.controller = worker("next");
+    workers.dispatchEvent(new Event("controllerchange"));
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+  await screen.findByText("Save refused.");
+  host.rerender(navigationView(false));
+  expect(screen.getByRole("alert").textContent).toBe("Save refused.");
+  host.rerender(navigationView(true));
+  expect(screen.getByRole("alert").textContent).toBe("Save refused.");
+  expect(workers.register).toHaveBeenCalledTimes(1);
 });
 
 it("D-03: a first claim is quiet; replacing another tab's worker offers Reload until navigation", async () => {
@@ -476,3 +533,99 @@ it.each(["completion", "release"] as const)("R8-C: named image tracking after %s
     vi.useRealTimers();
   }
 });
+
+function BoardLaneProbe() {
+  const message = useBoardReloadMessage();
+  return message && <span role="alert">{message}</span>;
+}
+
+it.each(["save refusal", "timeout", "draft", "named insertion"] as const)(
+  "R8-F: one exposed announcement at each reload transition (%s)",
+  async (mode) => {
+    vi.stubEnv("PROD", true);
+    const reg = Object.assign(new EventTarget(), registration(worker("old"), worker("next")));
+    vi.stubGlobal("navigator", {
+      serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+    });
+    let reject!: (error: Error) => void;
+    const pending = new Promise<void>((_, no) => {
+      reject = no;
+    });
+    const snapshots: string[][] = [];
+    const sample = () => {
+      const current = Array.from(
+        document.querySelectorAll('[role="alert"]:not([inert], [inert] *)'),
+      ).map((el) => (el.closest(".blanco-root") ? "lane: " : "outside: ") + el.textContent);
+      if (JSON.stringify(current) !== JSON.stringify(snapshots.at(-1))) snapshots.push(current);
+    };
+    const view = (draft: boolean, file?: string) => (
+      <Profiler id="reload" onRender={sample}>
+        <OfflineProvider board save={() => pending}>
+          <div className="blanco-root">
+            <OfflineStatus />
+            <BoardLaneProbe />
+            {draft && <input data-blanco-pending-text="true" />}
+            {file && <div data-blanco-upload="pending" data-blanco-insertion-name={file} />}
+          </div>
+        </OfflineProvider>
+      </Profiler>
+    );
+    const named = mode === "named insertion";
+    const host = render(view(mode === "draft", named ? "one.png" : undefined));
+    const button = await screen.findByRole("button", { name: "Update" });
+    const root = host.container.querySelector(".blanco-root")!;
+    // Record the exact DOM exposed when inert changes, even between React commits.
+    Object.defineProperty(root, "inert", {
+      get: () => root.hasAttribute("inert"),
+      set: (on: boolean) => {
+        root.toggleAttribute("inert", on);
+        sample();
+      },
+    });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      if (mode === "draft") {
+        host.rerender(view(false));
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(snapshots).toEqual([[], ["lane: " + editWarning], []]);
+      } else {
+        const waiting = (name: string) =>
+          "Waiting for the board to confirm insertion of " +
+          name +
+          ". Keep this tab open and try again.";
+        const first = named ? waiting("one.png") : "Saving before reload…";
+        const reason =
+          mode === "save refusal"
+            ? "Refused."
+            : named
+              ? first
+              : "Still waiting for a save or image upload. Keep this tab open and try again.";
+        await act(async () => {
+          if (mode === "save refusal") reject(new ReloadRefusal(reason));
+          else vi.advanceTimersByTime(15000);
+          await Promise.resolve();
+        });
+        const expected = [[], ["outside: " + first]];
+        if (reason !== first) expected.push(["outside: " + reason]);
+        expected.push(["lane: " + reason]);
+        if (named) {
+          host.rerender(view(false, "two.png"));
+          await act(async () => {
+            await Promise.resolve();
+          });
+          host.rerender(view(false));
+          await act(async () => {
+            await Promise.resolve();
+          });
+          expected.push(["lane: " + waiting("two.png")], []);
+        }
+        expect(snapshots).toEqual(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

@@ -2,7 +2,7 @@ import { galleryVars } from "./gallery-theme";
 import { Share2 } from "lucide-react";
 import type { collectRuleSet, Plugin } from "@blanco/editor";
 import { newId, type HttpBodies, type Problem } from "@blanco/model";
-import { useOfflineSession, useOfflineMenuEntries } from "./offline-status";
+import { useBoardReloadMessage, useOfflineSession, useOfflineMenuEntries } from "./offline-status";
 import { BoardCamera } from "./board-camera";
 import { Input, Board, BoardProvider } from "@blanco/react";
 import type { SharedClientSession, SharedHistoryPort } from "@blanco/shared-client";
@@ -529,6 +529,7 @@ function ActiveRoom({
     [session],
   );
   const status = useSyncExternalStore(subscribeStatus, () => session.status());
+  const message = useBoardReloadMessage(status.kind !== "closed");
   const outbox = useSyncExternalStore(subscribeStatus, () => session.outboxStatus());
   const role = useSyncExternalStore(subscribeStatus, () => session.role);
   const [showShare, setShowShare] = useState(false);
@@ -551,6 +552,7 @@ function ActiveRoom({
     return (
       <main className="demo-shared-launch">
         <p role="alert">Your access changed. Ask the board owner if you still need access.</p>
+        {message && <p role="alert">{message}</p>}
         <a href={url.pathname}>Your boards</a>
       </main>
     );
@@ -567,6 +569,7 @@ function ActiveRoom({
   return (
     <>
       <BoardProvider
+        assertiveNotice={message}
         session={session}
         plugins={plugins}
         selectTool="core.select"

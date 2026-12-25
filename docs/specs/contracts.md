@@ -73,6 +73,8 @@ images via PaintPort". A plugin can register a dedicated React view instead, whi
 
 ## React integration (`@blanco/react`)
 
+[draft] A host may pass `assertiveNotice?: string | null` to `BoardProvider`. A non-empty string occupies a reserved, control-free alert in that board’s notification lane alongside its two newest toasts. Text changes update the same alert. It stays until the host clears it with an empty string, null or omission, including across toast expiry and Escape.
+
 ### Photo attachment recovery [draft]
 
 `PhotoAttachmentScope` shares a pending photo queue across panes using the same asset port.

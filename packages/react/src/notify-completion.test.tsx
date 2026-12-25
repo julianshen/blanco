@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { motion } from "@blanco/theme";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { Draft, DraftPort, Receipt, Session } from "@blanco/session";
 import type { Op, Result, Scene } from "@blanco/model";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { BoardProvider, useBoardContext } from "./board-provider";
 import { useNotify } from "./notify";
 import { SelectionBar } from "./selection-bar";
@@ -208,4 +209,60 @@ it("R-28, G-12, Q-04: a notice never steals focus and Escape dismisses it", asyn
   expect(await screen.findByText("Moved to Feedback")).toBeTruthy();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByText("Moved to Feedback")).toBeNull();
+});
+
+it("TASK-189: the host can change one assertive alert in place and clear it", () => {
+  const session = createFakeSession({ scene: makeScene([]) }).session;
+  const plugins = [] as const;
+  const board = (notice?: string | null) => (
+    <BoardProvider
+      session={session}
+      plugins={plugins}
+      {...(notice === undefined ? {} : { assertiveNotice: notice })}
+    >
+      <FocusHarness />
+    </BoardProvider>
+  );
+  const view = render(board());
+  expect(document.querySelector(".blanco-notification-lane")).toBeNull();
+  for (const clear of ["", null, undefined]) {
+    view.rerender(board("Saving"));
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Saving");
+    view.rerender(board("Finish editing"));
+    expect(screen.getByRole("alert")).toBe(alert);
+    expect(alert.textContent).toBe("Finish editing");
+    view.rerender(board(clear));
+    expect(screen.queryByRole("alert")).toBeNull();
+  }
+});
+
+it("TASK-189: two newer toasts, Escape and the expiry timer leave the reserved alert", () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <BoardProvider
+        session={createFakeSession({ scene: makeScene([]) }).session}
+        plugins={[]}
+        assertiveNotice="Saving"
+      >
+        <FocusHarness />
+      </BoardProvider>,
+    );
+    const alert = screen.getByRole("alert");
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole("button", { name: "notify" }));
+    expect(screen.getAllByText("Moved to Feedback")).toHaveLength(2);
+    expect(screen.getByRole("alert")).toBe(alert);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getAllByText("Moved to Feedback")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toBe(alert);
+    act(() => {
+      vi.advanceTimersByTime(motion.toastHold);
+    });
+    expect(screen.queryByText("Moved to Feedback")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("alert")).toBe(alert);
+  } finally {
+    vi.useRealTimers();
+  }
 });

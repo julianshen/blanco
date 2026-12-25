@@ -63,9 +63,11 @@ export function offlineReload(
     requested = null;
   }
   function fail(reason: string, followInsertions: Tracking = false): void {
+    message = reason;
+    // Publish the refusal to the live region while the board is still fenced.
+    update();
     release();
     trackInsertions = followInsertions;
-    message = reason;
     update();
   }
   function finish(): void {
