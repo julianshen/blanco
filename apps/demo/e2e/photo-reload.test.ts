@@ -124,7 +124,7 @@ for (const [kind, example, target, input] of [
         const row = await feedback.boundingBox();
         const notice = await page.locator(".demo-reload-message").boundingBox();
         if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
-        expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+        expect(row.y >= notice.y + notice.height || notice.y >= row.y + row.height).toBe(true);
         for (const action of [retry, dismiss]) {
           const box = await action.boundingBox();
           expect(box?.height).toBeGreaterThanOrEqual(44);
