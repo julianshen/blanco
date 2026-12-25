@@ -536,3 +536,142 @@ it("R7-D: changed scalar input blocks reload until submitted", () => {
   expect(submitSpy).toHaveBeenCalledOnce();
   expect(field.getAttribute("data-blanco-pending-text")).toBe("false");
 });
+
+function renderScalarInspector() {
+  const node = makeNode("ink", {
+    type: "core.freehand",
+    props: { points: [0, 0, 20, 10], width: 2, highlighter: false },
+  });
+  const { fake, submitSpy } = renderInspector([node]);
+  const field = screen.getByRole<HTMLInputElement>("textbox", { name: "highlighter" });
+  return { fake, submitSpy, field, node };
+}
+
+it.each(["untouched", "new typing", "composition"] as const)(
+  "R8-B: a refused scalar save resets only its own value (%s)",
+  async (mode) => {
+    const { fake, submitSpy, field, node } = renderScalarInspector();
+    const problem = {
+      code: "QUOTA",
+      message: "Storage quota exceeded",
+      requestId: "field",
+      retryable: true,
+    } as const;
+    let refuse!: () => void;
+    submitSpy.mockReturnValueOnce({
+      ok: true,
+      value: {
+        txnId: "accepted",
+        local: "volatile",
+        affected: [node.id],
+        settled: new Promise((resolve) => {
+          refuse = () => {
+            resolve({ ok: false, problem });
+          };
+        }),
+      },
+    });
+    fireEvent.change(field, { target: { value: "true" } });
+    fireEvent.blur(field);
+    act(() => {
+      fake.emitScene(makeScene([{ ...node, props: { ...node.props, highlighter: true } }]));
+    });
+    field.focus();
+    if (mode === "new typing") fireEvent.change(field, { target: { value: "new" } });
+    if (mode === "composition") fireEvent.compositionStart(field);
+    await act(() => {
+      fake.emitScene(makeScene([node]));
+      refuse();
+      return Promise.resolve();
+    });
+    expect(field.value).toBe(
+      mode === "untouched" ? "false" : mode === "composition" ? "true" : "new",
+    );
+    expect(field.getAttribute("data-blanco-pending-text")).toBe(
+      mode === "untouched" ? "false" : "true",
+    );
+    expect(document.activeElement).toBe(field);
+    const message = "Highlighter was not changed to true. Storage quota exceeded";
+    expect(screen.getByText(message)).toBeTruthy();
+    if (mode === "untouched") {
+      act(() => {
+        fake.emitScene(makeScene([{ ...node, props: { ...node.props, highlighter: true } }]));
+      });
+      expect(field.value).toBe("true");
+      fireEvent.change(field, { target: { value: "false" } });
+      expect(screen.getByText(message)).toBeTruthy();
+      fireEvent.blur(field);
+      await act(() => Promise.resolve());
+      expect(screen.queryByText(message)).toBeNull();
+    }
+  },
+);
+
+it("R8-B: a synchronous scalar refusal restores the board value and marks the field clean", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  submitSpy.mockReturnValueOnce({
+    ok: false,
+    problem: { code: "QUOTA", message: "Quota exceeded", requestId: "immediate", retryable: true },
+  });
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  expect(screen.getByText("Highlighter was not changed to true. Quota exceeded")).toBeTruthy();
+  expect(field.value).toBe("false");
+  expect(field.dataset["blancoPendingText"]).toBe("false");
+});
+
+it("R8-B: a late first refusal stays hidden while the second scalar edit is pending", async () => {
+  const { field, submitSpy, node, fake } = renderScalarInspector();
+  function deferRefusal(message: string) {
+    let refuse!: () => void;
+    submitSpy.mockReturnValueOnce({
+      ok: true,
+      value: {
+        txnId: message,
+        local: "volatile",
+        affected: [node.id],
+        settled: new Promise((resolve) => {
+          refuse = () => {
+            resolve({
+              ok: false,
+              problem: { code: "QUOTA", message, requestId: message, retryable: true },
+            });
+          };
+        }),
+      },
+    });
+    return refuse;
+  }
+  const first = deferRefusal("First refusal");
+  const second = deferRefusal("Second refusal");
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  act(() => {
+    fake.emitScene(makeScene([{ ...node, props: { ...node.props, highlighter: true } }]));
+  });
+  fireEvent.change(field, { target: { value: "false" } });
+  fireEvent.blur(field);
+  expect(submitSpy).toHaveBeenCalledTimes(2);
+  await act(() => {
+    first();
+    return Promise.resolve();
+  });
+  expect(screen.queryByText(/First refusal/)).toBeNull();
+  await act(() => {
+    second();
+    return Promise.resolve();
+  });
+  expect(screen.getByText("Highlighter was not changed to false. Second refusal")).toBeTruthy();
+  expect(screen.queryByText(/First refusal/)).toBeNull();
+});
+
+it("R8-B: blur during scalar composition keeps the draft without submitting it", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  fireEvent.compositionStart(field);
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  expect(submitSpy).not.toHaveBeenCalled();
+  expect(field.value).toBe("true");
+  expect(field.dataset["blancoPendingText"]).toBe("true");
+  fireEvent.compositionEnd(field);
+});
