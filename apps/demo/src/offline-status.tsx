@@ -87,6 +87,8 @@ export function OfflineProvider({
 }): ReactNode {
   const [state, setState] = useState<ReloadState>({ status: null, busy: false, message: null });
   const session = useRef<Session | undefined>(undefined);
+  const boardRef = useRef(board);
+  boardRef.current = board;
   const saveRef = useRef(save);
   saveRef.current = save;
   const action = useRef<(() => Promise<void>) | null>(null);
@@ -187,7 +189,7 @@ export function OfflineProvider({
           ).filter((el) => !el.inert);
           for (const el of frozen) el.inert = true;
         }
-        if (board && next.busy) {
+        if (boardRef.current && next.busy) {
           // Commit the live text before abort can thaw the visual copy.
           flushSync(() => {
             setState(next);
@@ -296,7 +298,7 @@ export function OfflineProvider({
       lifetime.abort();
       flow.dispose();
     };
-  }, [board]);
+  }, []);
   return (
     <OfflineContext.Provider value={{ ...state, applyUpdate }}>
       <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>

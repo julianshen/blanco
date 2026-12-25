@@ -62,6 +62,62 @@ it("D-03: a redundant requested worker releases Update for the next waiting work
   expect(next.postMessage).toHaveBeenCalledWith({ type: "SKIP_WAITING" });
 });
 
+function navigationView(board: boolean) {
+  return (
+    <OfflineProvider board={board} save={() => Promise.reject(new ReloadRefusal("Save refused."))}>
+      <OfflineStatus />
+      {board && <BoardLaneProbe />}
+    </OfflineProvider>
+  );
+}
+
+function navigationWorkers() {
+  vi.stubEnv("PROD", true);
+  const active = worker("old");
+  const reg = Object.assign(new EventTarget(), registration(active));
+  const workers = Object.assign(new EventTarget(), {
+    controller: active,
+    register: vi.fn(() => Promise.resolve(reg)),
+  });
+  vi.stubGlobal("navigator", { serviceWorker: workers });
+  return workers;
+}
+
+it("D-03: navigation to a board keeps the controller change and Reload offer", async () => {
+  const workers = navigationWorkers();
+  const host = render(navigationView(false));
+  await screen.findByText("Ready offline");
+  act(() => {
+    workers.controller = worker("next");
+    workers.dispatchEvent(new Event("controllerchange"));
+  });
+  expect(screen.getByRole("button", { name: "Reload" })).toBeDefined();
+  host.rerender(navigationView(true));
+  expect(screen.getAllByLabelText("Offline availability").map((el) => el.textContent)).toEqual([
+    "Updated in another tab",
+    "Updated in another tab",
+  ]);
+  expect(screen.getByRole("button", { name: "Reload" })).toBeDefined();
+  expect(workers.register).toHaveBeenCalledTimes(1);
+});
+
+it("D-03: navigation from a board and back keeps a showing refusal", async () => {
+  const workers = navigationWorkers();
+  const host = render(navigationView(true));
+  await screen.findAllByText("Ready offline");
+  act(() => {
+    workers.controller = worker("next");
+    workers.dispatchEvent(new Event("controllerchange"));
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+  await screen.findByText("Save refused.");
+  host.rerender(navigationView(false));
+  expect(screen.getByRole("alert").textContent).toBe("Save refused.");
+  host.rerender(navigationView(true));
+  expect(screen.getByRole("alert").textContent).toBe("Save refused.");
+  expect(workers.register).toHaveBeenCalledTimes(1);
+});
+
 it("D-03: a first claim is quiet; replacing another tab's worker offers Reload until navigation", async () => {
   const statuses: ReloadState[] = [];
   const old = worker("old"),
