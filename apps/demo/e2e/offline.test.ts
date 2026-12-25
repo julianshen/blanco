@@ -936,7 +936,7 @@ sharedTest(
 
 sharedTest(
   "R8-D: an insertion stays unconfirmed across a socket disconnect and reconnect",
-  async ({ page, service }) => {
+  async ({ page, service }, info) => {
     let reconnect!: () => void;
     const reconnectAllowed = new Promise<void>((resolve) => {
       reconnect = resolve;
@@ -977,7 +977,7 @@ sharedTest(
     submit = undefined;
     await drop();
     await expect(row).toBeHidden();
-    await expect(message).not.toHaveText("pixel.png was added. Try again.");
+    await expect(message).toContainText("confirm insertion of pixel.png");
     reconnect();
     await expect(row).toBeVisible();
     await expect(message).toContainText("confirm insertion of pixel.png");
@@ -986,5 +986,21 @@ sharedTest(
     if (!release) throw new Error("No reconnected submission");
     release();
     await expect(message).toHaveText("pixel.png was added. Try again.");
+    for (const [width, height] of [
+      [390, 844],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect
+        .poll(() =>
+          page
+            .locator("[data-blanco-board]")
+            .first()
+            .evaluate((el) => el.hasAttribute("data-blanco-phone")),
+        )
+        .toBe(width === 390);
+      await expect(message).toBeVisible();
+      await page.screenshot({ path: info.outputPath("added-" + String(width) + ".png") });
+    }
   },
 );

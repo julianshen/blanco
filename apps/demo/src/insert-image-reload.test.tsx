@@ -471,7 +471,9 @@ it.each(["permanently refused", "unmounted"] as const)(
       await confirm();
       expect(screen.getByRole("alert").textContent).toContain("Still waiting");
       f.unmountInsert();
-      await waitFor(() => expect(screen.queryByText(/Still waiting/)).toBeNull());
+      await waitFor(() => {
+        expect(screen.queryByText(/Still waiting/)).toBeNull();
+      });
     }
     expect(screen.getByText("photo.png was added. Try again.")).toBeTruthy();
     expect(f.post).not.toHaveBeenCalled();
@@ -503,4 +505,58 @@ it("R8-E: a stalled offline save does not wait on the board to confirm the outbo
   } finally {
     vi.useRealTimers();
   }
+});
+
+async function refuseSecondInsertion(f: ReturnType<typeof fixture>) {
+  f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "second" } });
+  f.pick("second.png");
+  await screen.findByText("second.png · Upload pending");
+  f.execute.mockReturnValueOnce({ ok: false, problem: { message: "Role changed" } });
+  f.setStatus("ready", true, "second");
+  return screen.findByRole("button", { name: "Dismiss insertion" });
+}
+
+it("R8-E: Dismiss after another insertion's refusal does not resurrect the first success", async () => {
+  const { f, confirm } = await timedOutInsertion();
+  const dismiss = await refuseSecondInsertion(f);
+  const refusal = "The image could not be added. Retry or dismiss the insertion.";
+  await screen.findByText(refusal);
+  await confirm();
+  expect(screen.getByText(refusal)).toBeTruthy();
+  fireEvent.click(dismiss);
+  await waitFor(() => {
+    expect(screen.queryByText(refusal)).toBeNull();
+  });
+  expect(document.querySelector(".demo-reload-message")).toBeNull();
+  expect(f.post).not.toHaveBeenCalled();
+});
+
+it.each(["never requested", "timed out"] as const)(
+  "R8-E: dismissing a refusal with an upload pending and Update %s",
+  async (mode) => {
+    const prior = mode === "timed out" ? await timedOutInsertion() : undefined;
+    const f = prior?.f ?? fixture();
+    const dismiss = await refuseSecondInsertion(f);
+    if (prior) await prior.confirm();
+    f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "third" } });
+    f.pick("third.png");
+    await screen.findByText("third.png · Upload pending");
+    fireEvent.click(dismiss);
+    if (prior)
+      await screen.findByText(
+        "Still waiting for a save or image upload. Keep this tab open and try again.",
+      );
+    else expect(document.querySelector(".demo-reload-message")).toBeNull();
+    expect(screen.getByText("third.png · Upload pending")).toBeTruthy();
+    expect(f.post).not.toHaveBeenCalled();
+  },
+);
+
+it("R8-E: a receipt arriving while the insertion is hidden names the file immediately", async () => {
+  const { f, confirm } = await timedOutInsertion();
+  f.disconnect();
+  expect(screen.queryByRole("region", { name: "Image insertion feedback" })).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+  await confirm();
+  expect(screen.getByRole("alert").textContent).toBe("photo.png was added. Try again.");
 });
