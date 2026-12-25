@@ -973,6 +973,108 @@ describe("TASK-76 B-03 shared uploads", () => {
     }
   });
 
+  it("R8-G: offline dismissal releases the failed upload without a server request", async () => {
+    const { session, finish, h, put, reserve } = await setupUpload();
+    try {
+      const { assetId } = must(await session.assets.stage(image(), "same.png"));
+      const failed = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(denied);
+      await failed;
+      h.disconnect("a");
+      await h.flush();
+      expect(session.status().kind).toBe("offline");
+      session.assets.discardStaged?.(assetId);
+      expect(session.assets.problem(assetId)).toBeUndefined();
+      expect((await session.prepareReload!(new AbortController().signal)).ok).toBe(true);
+      expect(put).toHaveBeenCalledOnce();
+      expect(reserve).toHaveBeenCalledOnce();
+      expect(h.sent).toHaveLength(0);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("R8-G: a dismissed in-flight upload cannot deliver a late success", async () => {
+    const { session, finish } = await setupUpload();
+    try {
+      const { assetId } = must(await session.assets.stage(image(), "same.png"));
+      const wire = session.assets.retry(assetId);
+      session.assets.discardStaged?.(assetId);
+      expect(session.assets.status(assetId)).toBe("unavailable");
+      const changed = vi.fn();
+      const off = session.resources.subscribe(changed);
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      expect((await wire).ok).toBe(false);
+      expect(changed).not.toHaveBeenCalled();
+      expect(session.assets.status(assetId)).toBe("unavailable");
+      off();
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("R8-G: dismissal preserves a concurrent consumer until its own dismissal", async () => {
+    const { session, finish, put } = await setupUpload();
+    try {
+      const picks = await Promise.all([
+        session.assets.stage(image(), "same.png"),
+        session.assets.stage(image(), "same.png"),
+      ]);
+      const { assetId } = must(picks[0]);
+      expect(must(picks[1]).assetId).toBe(assetId);
+      const first = session.assets.retry(assetId);
+      await Promise.resolve();
+      finish(denied);
+      await first;
+      session.assets.discardStaged?.(assetId);
+      expect(session.assets.problem(assetId)).toEqual(denied.problem);
+      const second = session.assets.retry(assetId);
+      await vi.waitFor(() => {
+        expect(put).toHaveBeenCalledTimes(2);
+      });
+      await Promise.resolve();
+      finish({ ok: true, value: undefined });
+      must(await second);
+      session.assets.discardStaged?.(assetId);
+      expect(session.assets.status(assetId)).toBe("unavailable");
+    } finally {
+      await session.close();
+    }
+  });
+
+  it.each(["outbox", "attached"] as const)(
+    "R8-G: dismissal preserves the %s asset",
+    async (where) => {
+      const { session, finish, reserve, h } = await setupUpload();
+      try {
+        const { assetId } = must(await session.assets.stage(image(), "same.png"));
+        const wire = session.assets.retry(assetId);
+        await Promise.resolve();
+        finish({ ok: true, value: undefined });
+        must(await wire);
+        const receipt = must(
+          session.submit([
+            { op: "asset.attach", assetId },
+            { op: "node.assets", id: "card", assetIds: [assetId] },
+          ]),
+        );
+        if (where === "attached") {
+          await h.flush();
+          expect(await outcome(receipt)).toBe("applied");
+        } else expect(session.outboxStatus().pending).toBe(1);
+        expect("discardStaged" in session.assets).toBe(true);
+        session.assets.discardStaged?.(assetId);
+        expect(session.assets.status(assetId)).toBe("ready");
+        must(await session.assets.stage(image(), "same.png"));
+        expect(reserve).toHaveBeenCalledOnce();
+      } finally {
+        await session.close();
+      }
+    },
+  );
+
   it.each(["saved", "failed", "aborted"] as const)(
     "R7-B: reload during an image upload: %s",
     async (outcome) => {

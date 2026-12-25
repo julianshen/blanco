@@ -20,6 +20,7 @@ const PREVIEW_PROBLEM = "Could not prepare a preview of the image.";
 export class SharedAssets implements SharedAssetPort {
   readonly #abort = new AbortController();
   readonly #uploads = new Map<Id, Upload>();
+  readonly #owners = new Map<Id, number>();
   readonly #reservations = new Map<Id, Promise<AssetResult>>();
   readonly #readProblems = { preview: new Map<Id, Problem>(), original: new Map<Id, Problem>() };
   #staging = 0;
@@ -31,6 +32,7 @@ export class SharedAssets implements SharedAssetPort {
     private readonly enabled: () => boolean,
     private readonly canWrite: () => boolean,
     private readonly attached: (assetId: Id) => boolean,
+    private readonly inOutbox: (assetId: Id) => boolean,
     private readonly changed: (assetId?: Id) => void,
   ) {}
 
@@ -121,17 +123,14 @@ export class SharedAssets implements SharedAssetPort {
       if (!this.available()) return this.unavailable();
       if (!this.canWrite()) return this.forbidden();
       const assetId = `asset-${sha256Utf8(JSON.stringify([sha256, file.type, name]))}`;
-      const prior = this.#uploads.get(assetId);
-      if (prior?.state === "failed" && prior.problem?.retryable) return await this.retry(assetId);
-      if (prior && prior.state !== "failed") return ok({ assetId });
-      const existing = this.#reservations.get(assetId);
-      if (existing) return await existing;
-      const reserve = this.reserve(assetId, sha256, file, name);
-      this.#reservations.set(assetId, reserve);
+      this.#owners.set(assetId, (this.#owners.get(assetId) ?? 0) + 1);
+      let acquired = false;
       try {
-        return await reserve;
+        const staged = await this.stageKnown(assetId, sha256, file, name);
+        acquired = staged.ok;
+        return staged;
       } finally {
-        this.#reservations.delete(assetId);
+        if (!acquired) this.discardStaged(assetId);
       }
     } catch {
       return err(failure("UNAVAILABLE", this.boardId, "Could not stage the image"));
@@ -139,6 +138,38 @@ export class SharedAssets implements SharedAssetPort {
       this.#staging -= 1;
       this.notify();
     }
+  }
+
+  private async stageKnown(
+    assetId: Id,
+    sha256: string,
+    file: Blob,
+    name: string,
+  ): Promise<AssetResult> {
+    const prior = this.#uploads.get(assetId);
+    if (prior?.state === "failed" && prior.problem?.retryable) return await this.retry(assetId);
+    if (prior && prior.state !== "failed") return ok({ assetId });
+    const existing = this.#reservations.get(assetId);
+    if (existing) return await existing;
+    const reserve = this.reserve(assetId, sha256, file, name);
+    this.#reservations.set(assetId, reserve);
+    try {
+      return await reserve;
+    } finally {
+      this.#reservations.delete(assetId);
+    }
+  }
+
+  discardStaged(assetId: Id): void {
+    const owners = this.#owners.get(assetId);
+    if (!owners) return;
+    if (owners > 1) {
+      this.#owners.set(assetId, owners - 1);
+      return;
+    }
+    this.#owners.delete(assetId);
+    if (this.attached(assetId) || this.inOutbox(assetId)) return;
+    if (this.#uploads.delete(assetId)) this.notify(assetId);
   }
 
   private async reserve(
@@ -224,6 +255,7 @@ export class SharedAssets implements SharedAssetPort {
       try {
         if (!entry.originalStored) {
           result = await put(this.boardId, assetId, file, this.#abort.signal);
+          if (this.#uploads.get(assetId) !== entry) return this.unavailable();
           if (result.ok) entry.originalStored = true;
         }
         if (result.ok && preview && !entry.previewStored) {
@@ -234,7 +266,8 @@ export class SharedAssets implements SharedAssetPort {
         result = err(failure("UNAVAILABLE", assetId, "Could not upload the image"));
       }
       delete entry.running;
-      if (this.#abort.signal.aborted) return this.unavailable();
+      if (this.#abort.signal.aborted || this.#uploads.get(assetId) !== entry)
+        return this.unavailable();
       if (result.ok) {
         entry.state = "ready";
         delete entry.file;
@@ -279,6 +312,7 @@ export class SharedAssets implements SharedAssetPort {
     this.#abort.abort();
     this.#progress.emit();
     this.#uploads.clear();
+    this.#owners.clear();
     this.#reservations.clear();
     this.#readProblems.preview.clear();
     this.#readProblems.original.clear();

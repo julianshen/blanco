@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ClientFrame, HttpBodies } from "@blanco/model";
+import type { ClientFrame, HttpBodies, SceneNode } from "@blanco/model";
 import { openExample } from "./demo-example.config";
 import { launchSharedServer } from "./shared-server-process.test";
 import { identity, rawSubmit, request, watchRoom } from "./shared-server-wire.test";
@@ -437,3 +437,118 @@ test("R8-C: a refused scalar can be retyped and saved before Update", async ({ p
     await srv.close();
   }
 });
+
+for (const kind of ["Rack", "Fab"] as const) {
+  for (const width of [390, 1440]) {
+    test(`R8-G: shared ${kind} dismisses two refused photo uploads at ${String(width)}px`, async ({
+      page,
+      baseURL,
+    }, info) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const server = await launchSharedServer({ previewOrigin: new URL(baseURL!).origin });
+      try {
+        const { token } = await identity(server.server, "ian");
+        const { boardId } = await request<HttpBodies["board"]>(server.server, "/boards", {
+          token,
+          key: "photo",
+          body: { title: "Photo recovery" },
+        });
+        const common = {
+          v: 1,
+          parentId: null,
+          order: "a1",
+          pose: { x: 100, y: 100, w: 120, h: 80, r: 0 },
+          assetIds: [],
+        };
+        const nodes: SceneNode[] =
+          kind === "Rack"
+            ? [
+                {
+                  ...common,
+                  id: "rack",
+                  type: "blanco.rack.rack",
+                  props: { capacityU: 42, photos: {}, annotations: {} },
+                  texts: { title: "Rack target" },
+                },
+              ]
+            : [
+                {
+                  ...common,
+                  id: "plan",
+                  type: "blanco.fab.plan",
+                  pose: { x: 0, y: 0, w: 900, h: 600, r: 0 },
+                  props: { unit: "mm", scale: 1, planVersion: "1", sourcePlanId: null },
+                  texts: { name: "Plan" },
+                },
+                {
+                  ...common,
+                  id: "fab",
+                  type: "blanco.fab.equipment",
+                  order: "a2",
+                  props: { planId: "plan", unit: "mm", clearance: 0, sourceId: null },
+                  texts: { name: "Fab target" },
+                },
+              ];
+        const frames = await rawSubmit(
+          server.server,
+          token,
+          boardId,
+          "seed",
+          nodes.map((node) => ({ op: "node.add", node })),
+        );
+        expect(frames.some((frame) => frame.t === "ack")).toBe(true);
+        await page.goto(
+          "/?shared=1&server=" +
+            encodeURIComponent(server.server) +
+            "&room=" +
+            encodeURIComponent(boardId),
+        );
+        await offerUpdate(page);
+        let rejected = 0;
+        await page.route("**/content", async (route) => {
+          if (route.request().method() !== "PUT") return route.continue();
+          rejected++;
+          await route.fulfill({
+            status: 503,
+            json: {
+              code: "UNAVAILABLE",
+              requestId: "put",
+              message: "Photo storage unavailable",
+              retryable: true,
+            },
+          });
+        });
+        await page.getByRole("button", { name: "Board outline", exact: true }).click();
+        await page
+          .getByRole("dialog", { name: "Board outline" })
+          .getByRole("button", { name: /target/i })
+          .first()
+          .press("Enter");
+        const chooser = page.getByLabel(kind === "Rack" ? "Photo file" : "Site photo file").last();
+        await chooser.setInputFiles(photo);
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const row = page.locator(".blanco-photo-feedback");
+        const retry = row.getByRole("button", { name: "Retry photo" });
+        const dismiss = row.getByRole("button", { name: "Dismiss photo" });
+        await retry.click();
+        await expect.poll(() => rejected).toBe(2);
+        await expect(retry).toBeVisible();
+        await expect(dismiss).toBeVisible();
+        if (width === 390) {
+          const box = await dismiss.boundingBox();
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+        }
+        await page.screenshot({ path: info.outputPath("failed.png") });
+        await dismiss.click();
+        await expect(row).toHaveCount(0);
+        await page.screenshot({ path: info.outputPath("dismissed.png") });
+        await Promise.all([page.waitForEvent("load"), update(page)]);
+        await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+        expect(rejected).toBe(2);
+      } finally {
+        await server.close();
+      }
+    });
+  }
+}
