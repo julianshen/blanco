@@ -43,3 +43,9 @@ All 17 targeted unit mutations and all eight browser mutations failed their corr
 The first gate at `585ca9d` exhausted the default Node heap during ESLint (`check.log`). All three browser suites passed on that commit. A check-only rerun with the CI lint heap exposed two lint errors (`check-ci.log`). The cleanup callback needed a block body, and the placement check needed optional chaining. Commit `7dcc327` corrects both.
 
 The final gate ran once on committed tree `7dcc327ece41ce2b48c5e0d2eacce603373ccb10`. Formatting, lint, typecheck and all 1,881 unit tests in 203 files passed. The browser suites ran serially without retries after checking port 4173. All 662 default, 40 shared and 33 offline cases passed. Each log under `/tmp/blanco-task183-evidence/final/` starts with the tested SHA. The subsequent commit updates this report only.
+
+## Fix round 1
+
+At `1ab2bb6`, rotating equipment from 46° to 136° left the draft baseline one floating-point step away from the committed angle. Applying the pending X value of 410 then left X at 400 (`fix1/red-final.log`). After a successful non-form placement, Fab now reads the committed pose from the live node for its baseline. The rotation and canvas `placement.request` tests both verify that Apply commits X = 410 while preserving the other placement changes.
+
+At `72fec95`, `npm run check` passed once with the CI lint heap, including 1,883 tests in 203 files. All 26 focused Fab browser cases and both offline Fab photo cases passed without retries. Logs are in `/tmp/blanco-task183-evidence/fix1/`.
