@@ -675,3 +675,52 @@ it("R8-B: blur during scalar composition keeps the draft without submitting it",
   expect(field.dataset["blancoPendingText"]).toBe("true");
   fireEvent.compositionEnd(field);
 });
+
+const scalarRefused = {
+  ok: false,
+  problem: { code: "QUOTA", message: "Quota exceeded", requestId: "field", retryable: true },
+} as const;
+
+it.each([
+  [12, " 1e2 ", "Value was not changed to 100."],
+  [false, " true ", "Value was not changed to true."],
+  ["old", "paper", "Value was not changed to “paper”."],
+  ["old", "", "Value was not cleared."],
+] as const)("R8-C: readable refusal for %j entered as %j", (value, raw, message) => {
+  const { submitSpy } = renderInspector([
+    makeNode("ink", { type: "core.freehand", props: { value } }),
+  ]);
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  const field = screen.getByRole("textbox", { name: "value" });
+  fireEvent.change(field, { target: { value: raw } });
+  fireEvent.blur(field);
+  expect(screen.getByText(message + " Quota exceeded")).toBeTruthy();
+});
+
+it("R8-C: a validation error has its own line alongside a refusal", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  fireEvent.change(field, { target: { value: "invalid" } });
+  fireEvent.blur(field);
+  expect(screen.getByText("Invalid value").parentElement).toBe(
+    screen.getByText("Highlighter was not changed to true. Quota exceeded").parentElement,
+  );
+});
+
+it("R8-C: only a typed revert dismisses the refusal on blur", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  fireEvent.focus(field);
+  fireEvent.blur(field);
+  const message = "Highlighter was not changed to true. Quota exceeded";
+  expect(screen.getByText(message)).toBeTruthy();
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.change(field, { target: { value: "false" } });
+  fireEvent.blur(field);
+  expect(screen.queryByText(message)).toBeNull();
+  expect(submitSpy).toHaveBeenCalledTimes(1);
+});

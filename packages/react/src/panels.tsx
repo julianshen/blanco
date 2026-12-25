@@ -803,6 +803,7 @@ function ScalarPropField({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const typedSinceRefusal = useRef(false);
   const latestSubmission = useRef(0);
   const label = propKey.charAt(0).toUpperCase() + propKey.slice(1);
   const source = value === null ? "" : String(value);
@@ -834,13 +835,14 @@ function ScalarPropField({
             setComposing(false);
           }}
           onChange={(e) => {
+            if (refusal) typedSinceRefusal.current = true;
             setRawDraft(e.currentTarget.value);
             if (error) setError(null);
           }}
           onBlur={(e) => {
             if (deleted || composing || !nodeExists(editor, node.id)) return;
             const raw = e.currentTarget.value;
-            let next: JsonValue;
+            let next: string | number | boolean | null;
             if (typeof value === "number") {
               if (raw.trim() === "" || !Number.isFinite(Number(raw))) {
                 setError("Invalid number");
@@ -848,21 +850,31 @@ function ScalarPropField({
               }
               next = Number(raw);
             } else if (typeof value === "boolean") {
-              if (raw !== "true" && raw !== "false") {
+              const trimmed = raw.trim();
+              if (trimmed !== "true" && trimmed !== "false") {
                 setError("Invalid value");
                 return;
               }
-              next = raw === "true";
+              next = trimmed === "true";
             } else if (value === null) {
               next = raw === "" ? null : raw;
             } else {
               next = raw;
             }
             if (Object.is(next, value)) {
+              if (typedSinceRefusal.current) setRefusal(null);
               setRawDraft(null);
               setError(null);
               return;
             }
+            const refuse = (message: string) => {
+              typedSinceRefusal.current = false;
+              const description =
+                next === null || next === ""
+                  ? "cleared"
+                  : "changed to " + (typeof next === "string" ? `“${next}”` : String(next));
+              setRefusal(`${label} was not ${description}. ${message}`);
+            };
             const submission = ++latestSubmission.current;
             const result = editor.execute(
               "core.field.set",
@@ -871,7 +883,7 @@ function ScalarPropField({
             );
             setRawDraft(null);
             if (!result.ok) {
-              setRefusal(`${label} was not changed to ${raw}. ${problemMessage(result.problem)}`);
+              refuse(problemMessage(result.problem));
               setError(null);
               return;
             }
@@ -880,21 +892,22 @@ function ScalarPropField({
               void receipt.settled.then((settled) => {
                 if (submission !== latestSubmission.current) return;
                 if (settled.ok) setRefusal(null);
-                else {
-                  setRefusal(
-                    `${label} was not changed to ${raw}. ${problemMessage(settled.problem)}`,
-                  );
-                }
+                else refuse(problemMessage(settled.problem));
               });
             } else setRefusal(null);
             setError(null);
           }}
         />
-        {error || refusal ? (
+        {refusal && (
           <span role="status" style={{ color: color["text.danger"] }}>
-            {[refusal, error].filter(Boolean).join(" ")}
+            {refusal}
           </span>
-        ) : null}
+        )}
+        {error && (
+          <span role="status" style={{ color: color["text.danger"] }}>
+            {error}
+          </span>
+        )}
       </label>
       {deleted && (
         <CopyDraftText
