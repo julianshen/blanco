@@ -152,6 +152,9 @@ it("R7-B: retryable upload blocks Update and a permanent refusal releases it", a
   fireEvent.click(retry);
   f.setStatus("pending");
   f.setStatus("failed", false);
+  await waitFor(() => {
+    expect(screen.queryByText(/keep this tab open and retry the upload/i)).toBeNull();
+  });
   expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
   await f.update();
   await waitFor(() => {
@@ -179,6 +182,9 @@ it.each([true, false])(
     expect(f.fence).not.toHaveBeenCalled();
     await screen.findByText(/retry or dismiss/i);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss insertion" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/retry or dismiss/i)).toBeNull();
+    });
     await f.update();
     await waitFor(() => {
       expect(f.post).toHaveBeenCalledOnce();

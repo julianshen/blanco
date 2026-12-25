@@ -8,6 +8,7 @@ export interface ReloadState {
 }
 
 export class ReloadRefusal extends Error {}
+export class UploadRefusal extends ReloadRefusal {}
 
 export const saveError =
   "Could not confirm your changes were saved. Keep this tab open. Copy or export work before closing.";
@@ -39,7 +40,8 @@ export function offlineReload(
   let attempt: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let message: string | null = null;
-  let trackInsertions = false;
+  type Tracking = "waiting" | "failed" | false;
+  let trackInsertions: Tracking = false;
   function status(): OfflineStatusText | null {
     if (replaced) return "Updated in another tab";
     if (registration?.waiting && registration.active) return "Update available";
@@ -60,7 +62,7 @@ export function offlineReload(
     attempt = undefined;
     requested = null;
   }
-  function fail(reason: string, followInsertions = false): void {
+  function fail(reason: string, followInsertions: Tracking = false): void {
     release();
     trackInsertions = followInsertions;
     message = reason;
@@ -76,11 +78,16 @@ export function offlineReload(
       if (!trackInsertions) return;
       const refusal = attempt ? undefined : insertionFailure?.();
       let next = refusal ?? pendingInsertion(!attempt) ?? null;
-      if (!attempt && (refusal || next === null)) {
-        const outcome = refusal ? undefined : insertionOutcome?.();
-        trackInsertions = outcome === "pending";
+      if (refusal) trackInsertions = "failed";
+      else if (next !== null) trackInsertions = "waiting";
+      else if (!attempt) {
+        const outcome = insertionOutcome?.();
         if (outcome === "pending") next = timeoutError;
-        if (outcome === "added") next = "The image was added. Try again.";
+        else {
+          if (trackInsertions === "waiting" && outcome === "added")
+            next = "The image was added. Try again.";
+          trackInsertions = false;
+        }
       }
       if (next !== message) {
         message = next;
@@ -115,11 +122,11 @@ export function offlineReload(
       }
       const current = new AbortController();
       attempt = current;
-      trackInsertions = true;
+      trackInsertions = "waiting";
       message = pendingInsertion(false) ?? null;
       timer = setTimeout(() => {
         const pending = pendingInsertion(true);
-        fail(pending ?? timeoutError, !!pending);
+        fail(pending ?? timeoutError, pending ? "waiting" : false);
       }, 15000);
       update();
       try {
@@ -135,7 +142,10 @@ export function offlineReload(
         }
       } catch (error) {
         if (!current.signal.aborted) {
-          fail(error instanceof ReloadRefusal ? error.message : saveError);
+          fail(
+            error instanceof ReloadRefusal ? error.message : saveError,
+            error instanceof UploadRefusal ? "failed" : false,
+          );
         }
       }
     },

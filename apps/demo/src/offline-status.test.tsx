@@ -321,6 +321,14 @@ it.each(["before timeout", "after timeout"] as const)(
     expect(screen.getByRole("alert").textContent).toBe(
       "The photo could not be attached. Retry or dismiss the photo.",
     );
+    host.rerender(
+      <OfflineProvider board={false}>
+        <OfflineStatus />
+      </OfflineProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
     expect(post).not.toHaveBeenCalled();
   },
 );
