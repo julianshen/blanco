@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { offlineReload, type ReloadState } from "./offline-reload";
 import { OfflineProvider, OfflineStatus } from "./offline-status";
@@ -304,4 +304,36 @@ it("R7-D: Update names the pending insertion and reports a photo refusal before 
     "The photo could not be attached. Retry or dismiss the photo.",
   );
   expect(post).not.toHaveBeenCalled();
+});
+
+it("R7-D: Update names an insertion that is still awaiting confirmation", async () => {
+  vi.stubEnv("PROD", true);
+  const next = worker("next");
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), next));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  const view = (names: string[]) => (
+    <OfflineProvider board={false}>
+      <OfflineStatus />
+      {names.map((name) => (
+        <div key={name} data-blanco-upload="pending" data-blanco-insertion-name={name}>
+          {name}
+        </div>
+      ))}
+    </OfflineProvider>
+  );
+  const activate = vi.spyOn(next, "postMessage");
+  const host = render(view(["first.png", "second.png"]));
+  fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+  expect(screen.getByRole("alert").textContent).toContain("insertion of first.png");
+  host.rerender(view(["second.png"]));
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toContain("insertion of second.png");
+  });
+  expect(activate).not.toHaveBeenCalled();
+  host.rerender(view([]));
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toBe("Saving before reload…");
+  });
 });

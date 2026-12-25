@@ -71,6 +71,13 @@ edge form is draft: arch p11 names only the node form, and edge labels (product 
 `PaintPort` (arch p10) is not drafted. The prose says only that a plugin can "paint paths, text and
 images via PaintPort". A plugin can register a dedicated React view instead, which is drafted.
 
+## React integration (`@blanco/react`)
+
+### Photo attachment recovery [draft]
+
+`PhotoAttachmentScope` shares a pending photo queue across panes using the same asset port.
+`usePhotoAttachment` stages the chosen file for the original object and command. The originating pane presents recovery once. If that pane closes, a remaining pane on the same board presents recovery. Separate boards own separate queues.
+
 ## Commands and the operations they produce
 
 Built-in command ids use `core.*` (arch p9). The ids below are draft. Each row is one transaction
@@ -204,8 +211,3 @@ A change of document or shape version follows arch p10: "Trial each one-version 
 object. Validate the entire staged document before switching." What a tab does when an older tab
 still holds the database open is not specified, apart from keeping that tab's static cache
 (arch p12).
-
-### Photo attachment recovery [draft]
-
-`PhotoAttachmentScope` shares a pending photo queue across panes using the same asset port.
-`usePhotoAttachment` stages the chosen file for the original object and command. The originating pane presents recovery once. If that pane closes, a remaining pane on the same board presents recovery. Separate boards own separate queues.

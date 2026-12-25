@@ -171,7 +171,17 @@ function openFabFixture() {
   };
 
   const editor = createEditor(session, { plugins: [plugin], newId: () => "new-fab" });
-  return { plugin, session, editor };
+  return {
+    plugin,
+    session,
+    editor,
+    correct: (next: Scene, affected: readonly string[]) => {
+      scene = next;
+      currentSnapshot = { ...currentSnapshot, scene };
+      for (const listener of listeners)
+        listener({ source: "correction", affected, snapshot: currentSnapshot });
+    },
+  };
 }
 
 describe("TASK-34 U-08 Semiconductor fab layout UI", () => {
@@ -356,12 +366,12 @@ it.each(["rotate", "canvas"] as const)(
     });
     act(() => {
       if (action === "rotate") result.current.rotate();
-      else result.current.request({ ...equipment().pose, y: 80 });
+      else result.current.request({ ...equipment().pose, r: equipment().pose.r + Math.PI / 2 });
     });
     confirmIfNeeded();
     const placed = equipment().pose;
-    expect(placed.r).toBeCloseTo(((action === "rotate" ? 136 : 46) * Math.PI) / 180, 12);
-    expect(placed).toMatchObject({ x: 400, y: action === "rotate" ? 120 : 80 });
+    expect(placed.r).toBeCloseTo((136 * Math.PI) / 180, 12);
+    expect(placed).toMatchObject({ x: 400, y: 120 });
     expect(result.current.values.x).toBe("410");
     act(() => {
       result.current.apply();
@@ -372,3 +382,58 @@ it.each(["rotate", "canvas"] as const)(
     editor.dispose();
   },
 );
+
+it("R8-A: a refused optimistic rotation reports the refusal and warns before discarding the kept X", async () => {
+  const { editor, session, correct } = openFabFixture();
+  const original = session.snapshot().scene;
+  const submit = session.submit.bind(session);
+  const refused = {
+    ok: false,
+    problem: {
+      code: "QUOTA",
+      message: "Placement save refused",
+      retryable: true,
+      requestId: "placement",
+    },
+  } as const;
+  let refuse!: () => void;
+  vi.spyOn(session, "submit").mockImplementationOnce((ops, options) => {
+    const result = submit(ops, options);
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      value: {
+        ...result.value,
+        settled: new Promise((resolve) => {
+          refuse = () => {
+            correct(original, result.value.affected);
+            resolve(refused);
+          };
+        }),
+      },
+    };
+  });
+  render(<FabInspector editor={editor} selection={["eq-l07-b"]} surface="sidebar" />);
+  const x = screen.getByLabelText<HTMLInputElement>("X (mm)");
+  const pose = () => session.snapshot().scene.nodes.find((n) => n.id === "eq-l07-b")?.pose;
+  fireEvent.change(x, { target: { value: "410" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rotate 90°" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm placement" }));
+  expect(pose()).toMatchObject({ x: 400, r: Math.PI / 2 });
+  await act(() => {
+    refuse();
+    return Promise.resolve();
+  });
+  expect(screen.getByText("Placement save refused")).toBeTruthy();
+  expect(x.value).toBe("410");
+  expect(pose()).toMatchObject({ x: 400, r: 0 });
+  fireEvent.click(screen.getByRole("button", { name: "Apply placement" }));
+  expect(
+    screen.getByText(
+      "Equipment placement changed while you were editing. Review the current pose.",
+    ),
+  ).toBeTruthy();
+  expect(x.value).toBe("400");
+  expect(pose()).toMatchObject({ x: 400, r: 0 });
+  editor.dispose();
+});
