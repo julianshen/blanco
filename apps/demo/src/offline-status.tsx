@@ -195,9 +195,11 @@ export function OfflineProvider({
       () => {
         window.location.reload();
       },
-      () => {
+      (includeOffline) => {
         const row = document.querySelector<HTMLElement>(
-          '[data-blanco-upload="pending"][data-blanco-insertion-name]',
+          includeOffline
+            ? "[data-blanco-insertion-name]"
+            : '[data-blanco-upload="pending"][data-blanco-insertion-name]',
         );
         if (row) namedInsertion = row;
         const name = row?.dataset["blancoInsertionName"];

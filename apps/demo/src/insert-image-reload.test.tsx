@@ -92,6 +92,9 @@ function fixture(shared = true, offline = false) {
     disconnect: () => {
       act(() => connection?.({ kind: "offline" }));
     },
+    reconnect: () => {
+      act(() => connection?.({ kind: "online" }));
+    },
     unmountInsert: () => {
       host.rerender(view(false));
     },
@@ -383,9 +386,22 @@ it.each(["disconnect", "unmount", "another upload"] as const)(
       expect(screen.getByRole("alert").textContent).toContain("Still waiting");
       f.setStatus("ready", true, "other");
       await screen.findByText("The image was added. Try again.");
+    } else if (mode === "disconnect") {
+      f.disconnect();
+      await waitFor(() => {
+        expect(screen.queryByRole("region", { name: "Image insertion feedback" })).toBeNull();
+        expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+      });
+      f.reconnect();
+      await screen.findByText("photo.png · Waiting for image insertion");
+      expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+      await act(async () => {
+        confirm();
+        await settled;
+      });
+      await screen.findByText("The image was added. Try again.");
     } else {
-      if (mode === "disconnect") f.disconnect();
-      else f.unmountInsert();
+      f.unmountInsert();
       await waitFor(() => {
         expect(screen.queryByRole("alert")).toBeNull();
       });

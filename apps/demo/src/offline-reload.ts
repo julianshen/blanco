@@ -21,7 +21,7 @@ export function offlineReload(
   save: (signal: AbortSignal) => Promise<void>,
   editing: () => boolean,
   reload: () => void,
-  pendingInsertion: () => string | undefined = () => undefined,
+  pendingInsertion: (includeOffline: boolean) => string | undefined = () => undefined,
   insertionFailure?: () => string | undefined,
   insertionOutcome?: () => "pending" | "added" | undefined,
 ): {
@@ -75,7 +75,7 @@ export function offlineReload(
     insertionsChanged() {
       if (!trackInsertions) return;
       const refusal = attempt ? undefined : insertionFailure?.();
-      let next = refusal ?? pendingInsertion() ?? null;
+      let next = refusal ?? pendingInsertion(!attempt) ?? null;
       if (!attempt && (refusal || next === null)) {
         const outcome = refusal ? undefined : insertionOutcome?.();
         trackInsertions = outcome === "pending";
@@ -116,9 +116,9 @@ export function offlineReload(
       const current = new AbortController();
       attempt = current;
       trackInsertions = true;
-      message = pendingInsertion() ?? null;
+      message = pendingInsertion(false) ?? null;
       timer = setTimeout(() => {
-        const pending = pendingInsertion();
+        const pending = pendingInsertion(true);
         fail(pending ?? timeoutError, !!pending);
       }, 15000);
       update();
