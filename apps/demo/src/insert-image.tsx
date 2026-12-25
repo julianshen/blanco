@@ -93,6 +93,7 @@ export function InsertImage({
       const failure = status === "failed" ? shared.assets.problem(id) : undefined;
       if (failure && !failure.retryable) {
         waiting.current.delete(id);
+        shared.assets.discardStaged?.(id);
         setError({ assetId: id, message: failure.message });
         setUploads((rows) => rows.filter((row) => row.assetId !== id));
         return;
@@ -138,7 +139,11 @@ export function InsertImage({
         if (shared) {
           // A re-pick can finish the original upload and notify its listener before stage resolves.
           const prior = priorWaiting.get(assetId);
-          if (prior?.inserted) return;
+          // Re-picks reuse a single image row, so release the additional stage claim.
+          if (prior?.inserted || waiting.current.has(assetId)) {
+            shared.assets.discardStaged?.(assetId);
+            return;
+          }
           if (prior) {
             setError((current) =>
               typeof current !== "string" && current.assetId === assetId ? "" : current,

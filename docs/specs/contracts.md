@@ -80,6 +80,8 @@ images via PaintPort". A plugin can register a dedicated React view instead, whi
 `PhotoAttachmentScope` shares a pending photo queue across panes using the same asset port.
 `usePhotoAttachment` stages the chosen file for the original object and command. The originating pane presents recovery once. If that pane closes, a remaining pane on the same board presents recovery. Separate boards own separate queues.
 
+On a shared board, “Dismiss photo” releases one staging claim locally, including offline. Other consumers, attached assets and pending transactions retain their assets. The server reservation and any stored bytes remain for server cleanup.
+
 ## Commands and the operations they produce
 
 Built-in command ids use `core.*` (arch p9). The ids below are draft. Each row is one transaction

@@ -184,3 +184,35 @@ it("R8-B: sibling boards with different asset ports recover only their own faile
     right.dispose();
   }
 });
+
+it("R8-G: dismissing a refused upload releases its stage and clears the photo marker", async () => {
+  const { session } = createFakeSession();
+  const editor = createEditor(session, { plugins: [], newId: () => "unused" });
+  const discard = vi.fn();
+  Object.assign(session.assets, { discardStaged: discard });
+  vi.spyOn(session.assets, "stage").mockResolvedValue({
+    ok: true,
+    value: { assetId: "shared-photo" },
+  });
+  vi.spyOn(session.assets, "status").mockReturnValue("failed");
+  vi.spyOn(session.assets, "retry").mockResolvedValue(refused);
+  const execute = vi.spyOn(editor, "execute");
+  try {
+    const host = render(
+      <PhotoAttachmentScope assets={session.assets}>
+        <Picker editor={editor} target="rack" command="rack.photo" />
+        <PhotoAttachmentFeedback editor={editor} />
+      </PhotoAttachmentScope>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pick" }));
+    const dismiss = await screen.findByRole("button", { name: "Dismiss photo" });
+    expect(dismiss.closest('[data-blanco-upload="failed"]')).toBeTruthy();
+    fireEvent.click(dismiss);
+    expect(discard).toHaveBeenCalledExactlyOnceWith("shared-photo");
+    expect(host.container.querySelector("[data-blanco-upload]")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(execute).not.toHaveBeenCalled();
+  } finally {
+    editor.dispose();
+  }
+});

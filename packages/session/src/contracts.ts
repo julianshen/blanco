@@ -110,7 +110,7 @@ export interface TextBinding {
 /** [arch p8 "The asset port stages, confirms and reads assets"] */
 export interface AssetPort {
   stage(file: Blob, name: string): Promise<Result<{ readonly assetId: Id }>>;
-  /** Releases unattached staged bytes when the user dismisses an insertion. [draft] */
+  /** Releases one consumer’s claim to unattached staged bytes. Shared reservations and stored bytes remain for server cleanup. [draft] */
   discardStaged?(assetId: Id): void;
   status(assetId: Id): "pending" | "ready" | "failed" | "unavailable";
   retry(assetId: Id): Promise<Result<{ readonly assetId: Id }>>;

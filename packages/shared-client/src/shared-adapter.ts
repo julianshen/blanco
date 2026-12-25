@@ -266,6 +266,15 @@ class SharedSession implements SharedClientSession {
       () => this.capabilities.includes("assets"),
       () => editable(this.role) && !this.barrier,
       (id) => this.confirmed.assets.some((asset) => asset.id === id),
+      (id) =>
+        [...this.pending.values(), ...this.finalizing].some(({ txn }) =>
+          txn.ops.some(
+            (op) =>
+              (op.op === "asset.attach" && op.assetId === id) ||
+              (op.op === "node.assets" && op.assetIds.includes(id)) ||
+              (op.op === "node.add" && op.node.assetIds.includes(id)),
+          ),
+        ),
       (id) => {
         if (id !== undefined) this.resourceChanges.emit({ kind: "asset", id });
         this.refreshStatus();

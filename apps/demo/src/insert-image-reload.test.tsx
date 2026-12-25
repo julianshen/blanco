@@ -564,3 +564,20 @@ it("R8-E: a receipt arriving while the insertion is hidden names the file immedi
   await confirm();
   expect(screen.getByRole("alert").textContent).toBe("photo.png was added. Try again.");
 });
+
+it("R8-G: re-picking into the same upload row releases only the extra stage claim", async () => {
+  const f = fixture();
+  f.pick();
+  await screen.findByText(/Upload pending/);
+  f.pick();
+  await waitFor(() => {
+    expect(f.discardStaged).toHaveBeenCalledExactlyOnceWith("photo");
+  });
+  f.execute.mockReturnValue({ ok: false, problem: { message: "Refused" } });
+  f.setStatus("ready");
+  fireEvent.click(await screen.findByRole("button", { name: "Dismiss insertion" }));
+  expect(f.discardStaged.mock.calls).toEqual([["photo"], ["photo"]]);
+  f.setStatus("ready");
+  expect(f.execute).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/Waiting for image insertion/)).toBeNull();
+});
