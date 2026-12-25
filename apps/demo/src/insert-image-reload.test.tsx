@@ -207,10 +207,14 @@ it("R7-B: Update waits for insertion settlement and stays open on refusal", asyn
     await Promise.resolve();
   });
   expect(f.fence).not.toHaveBeenCalled();
+  const waiting = await screen.findByText(/Waiting for image insertion/);
+  expect(waiting.closest("[data-blanco-occupied]")).toBeNull();
   await act(async () => {
     settle({ ok: false, problem: { message: "Stale epoch" } });
     await settled;
   });
+  const failed = await screen.findByRole("button", { name: "Dismiss insertion" });
+  expect(failed.closest("[data-blanco-occupied]")).not.toBeNull();
   await screen.findByText(/Stale epoch/);
   await screen.findByText(/retry or dismiss/i);
   expect(f.post).not.toHaveBeenCalled();

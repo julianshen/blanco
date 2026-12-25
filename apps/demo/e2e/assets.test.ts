@@ -97,3 +97,64 @@ test("RV30-04, RV30-05: Insert image is keyboard focusable and surfaces file rea
   await expect(page.getByRole("alert")).toContainText("Could not read");
   expect(errors).toEqual([]);
 });
+
+test("R8-F: waiting for an online image insertion leaves the desktop camera in place", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("Saved locally");
+  const camera = { zoom: 1, offsetX: 200, offsetY: 180 };
+  const selected = await page.evaluate((camera) => {
+    const board = window.__blancoTest!;
+    // The image's default pose is already visible. The selected rectangle is under the waiting row.
+    board.execute("core.view.set", { camera, selection: [] });
+    board.execute("core.node.create", {
+      type: "core.rect",
+      pose: { x: 1110, y: 610, w: 80, h: 60, r: 0 },
+    });
+    const id = board.snapshot().nodes[0]!.id;
+    board.execute("core.select.set", { ids: [id] });
+    return id;
+  }, camera);
+  await expect.poll(() => page.evaluate(() => window.__blancoTest!.cameraSettled())).toBe(true);
+  const [row] = await Promise.all([
+    page.evaluate(
+      () =>
+        new Promise<{ x: number; y: number; right: number; bottom: number }>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const waiting = document.querySelector("[data-blanco-insertion-name]");
+            if (!waiting) return;
+            observer.disconnect();
+            const { x, y, right, bottom } = waiting.getBoundingClientRect();
+            resolve({ x, y, right, bottom });
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        }),
+    ),
+    page
+      .getByLabel("Insert image file")
+      .setInputFiles({ name: "rack-photo.png", mimeType: "image/png", buffer: OPAQUE_PNG }),
+  ]);
+  expect(row.x).toBeLessThan(1390);
+  expect(row.right).toBeGreaterThan(1310);
+  expect(row.y).toBeLessThan(850);
+  expect(row.bottom).toBeGreaterThan(790);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__blancoTest!.snapshot().nodes.some((n) => n.type === "core.image"),
+      ),
+    )
+    .toBe(true);
+  await expect(page.locator("[data-blanco-insertion-name]")).toHaveCount(0);
+  // Read after the placement observer has had a frame to run.
+  const after = await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const board = window.__blancoTest!;
+    return { camera: board.camera(), selection: board.selection() };
+  });
+  expect(after).toEqual({ camera, selection: [selected] });
+});
