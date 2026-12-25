@@ -44,3 +44,12 @@ Not in this task: the wording follow-ups from #85, the "Waiting for image insert
 - **Gate:** `npm run check` with the CI lint heap setting from `.github/workflows/ci.yml`, then the three browser suites one at a time, with no retries and only when port 4173 is free. Put the tested SHA on the first line of each log, and run them on the committed tree. If a fix follows the gate, rerun the full gate, or say in the report exactly which suites were not rerun. Report every failure you saw, including ones that passed on a rerun.
 
 Reply `DONE task/189 <sha>` or `PARTIAL task/189 <sha>` with the reason.
+
+## Owner decision, 2026-12-25 (added after the Part A stop)
+
+Codex stopped at Part A step 4: on the start page with the example gallery scrolled at 320 px, no free space fits the message. The owner chose:
+
+- **On a board**, the message floats below the header and below any notice or banner that is showing, over the canvas. The canvas and board root keep their full height, and nothing else moves.
+- **On the start page**, the message is a strip that stays at the top of the viewport and takes space in the page flow while it shows, so the content moves down. Moving start page content for this strip is permitted; moving board elements is not.
+
+Part B stays report-only. The Dismiss is TASK-190.
