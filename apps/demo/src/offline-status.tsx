@@ -1,6 +1,12 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { offlineReload, ReloadRefusal, saveError, type ReloadState } from "./offline-reload";
+import {
+  offlineReload,
+  ReloadRefusal,
+  UploadRefusal,
+  saveError,
+  type ReloadState,
+} from "./offline-reload";
 import type { Session } from "@blanco/session";
 import "./offline-status.css";
 
@@ -37,7 +43,7 @@ function imageFailure(): string | undefined {
 function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   const pending = '[data-blanco-upload="pending"]';
   const failure = imageFailure();
-  if (failure) throw new ReloadRefusal(failure);
+  if (failure) throw new UploadRefusal(failure);
   if (!document.querySelector(pending)) return;
   return new Promise((resolve, reject) => {
     const observer = new MutationObserver(check);
@@ -46,7 +52,7 @@ function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
       if (!signal.aborted && document.querySelector(pending) && !reason) return;
       observer.disconnect();
       signal.removeEventListener("abort", check);
-      if (reason) reject(new ReloadRefusal(reason));
+      if (reason) reject(new UploadRefusal(reason));
       else resolve();
     }
     observer.observe(document.body, {
@@ -195,9 +201,11 @@ export function OfflineProvider({
       () => {
         window.location.reload();
       },
-      () => {
+      (includeOffline) => {
         const row = document.querySelector<HTMLElement>(
-          '[data-blanco-upload="pending"][data-blanco-insertion-name]',
+          includeOffline
+            ? "[data-blanco-insertion-name]"
+            : '[data-blanco-upload="pending"][data-blanco-insertion-name]',
         );
         if (row) namedInsertion = row;
         const name = row?.dataset["blancoInsertionName"];

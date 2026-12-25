@@ -157,7 +157,7 @@ export function InsertImage({
         setBusy(false);
       });
   }
-  const visibleInsertions = insertions.filter((row) => !offline || row.problem !== undefined);
+  const uploadFeedback = allowed && (uploads.length > 0 || !!error || !!unreserved);
   return (
     <>
       {children(allowed ? () => inputRef.current?.click() : undefined)}
@@ -185,16 +185,22 @@ export function InsertImage({
           }}
         />
       )}
-      {(visibleInsertions.length > 0 ||
-        (allowed && (uploads.length > 0 || error || unreserved))) && (
-        <section aria-label="Image insertion feedback" className="demo-image-feedback">
-          {visibleInsertions.map((row) =>
+      {(insertions.length > 0 || uploadFeedback) && (
+        <section
+          hidden={
+            offline && !uploadFeedback && !insertions.some((row) => row.problem !== undefined)
+          }
+          aria-label="Image insertion feedback"
+          className="demo-image-feedback"
+        >
+          {insertions.map((row) =>
             row.problem === undefined ? (
               <div
                 key={row.key}
                 ref={row.marker}
                 role="status"
-                data-blanco-upload="pending"
+                hidden={offline}
+                data-blanco-upload={offline ? "outbox" : "pending"}
                 data-blanco-insertion-name={row.name}
               >
                 {row.name} · Waiting for image insertion

@@ -92,6 +92,9 @@ function fixture(shared = true, offline = false) {
     disconnect: () => {
       act(() => connection?.({ kind: "offline" }));
     },
+    reconnect: () => {
+      act(() => connection?.({ kind: "online" }));
+    },
     unmountInsert: () => {
       host.rerender(view(false));
     },
@@ -149,6 +152,9 @@ it("R7-B: retryable upload blocks Update and a permanent refusal releases it", a
   fireEvent.click(retry);
   f.setStatus("pending");
   f.setStatus("failed", false);
+  await waitFor(() => {
+    expect(screen.queryByText(/keep this tab open and retry the upload/i)).toBeNull();
+  });
   expect(screen.queryByRole("button", { name: "Retry upload" })).toBeNull();
   await f.update();
   await waitFor(() => {
@@ -176,6 +182,9 @@ it.each([true, false])(
     expect(f.fence).not.toHaveBeenCalled();
     await screen.findByText(/retry or dismiss/i);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss insertion" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/retry or dismiss/i)).toBeNull();
+    });
     await f.update();
     await waitFor(() => {
       expect(f.post).toHaveBeenCalledOnce();
@@ -347,45 +356,82 @@ it("R7-D: Dismiss insertion releases staged bytes on a real local board", async 
   }
 });
 
-it.each(["disconnect", "unmount", "another upload"] as const)(
-  "R8-C: a named insertion timeout followed by %s requires a confirmed receipt for success",
-  async (mode) => {
-    const f = fixture();
-    let confirm!: () => void;
-    const settled = new Promise((resolve) => {
-      confirm = () => {
-        resolve({ ok: true });
-      };
+async function timedOutInsertion() {
+  const f = fixture();
+  let refuse!: () => void;
+  let confirm!: () => void;
+  const settled = new Promise((resolve) => {
+    refuse = () => {
+      resolve({ ok: false, problem: { message: "Stale epoch" } });
+    };
+    confirm = () => {
+      resolve({ ok: true });
+    };
+  });
+  f.execute.mockReturnValueOnce({ ok: true, value: { affected: [], receipt: { settled } } });
+  f.pick();
+  await screen.findByText(/Upload pending/);
+  f.setStatus("ready");
+  const button = await screen.findByRole("button", { name: "Update" });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    act(() => {
+      vi.advanceTimersByTime(15000);
     });
-    f.execute.mockReturnValueOnce({ ok: true, value: { affected: [], receipt: { settled } } });
-    f.pick();
-    await screen.findByText(/Upload pending/);
-    f.setStatus("ready");
-    const button = await screen.findByRole("button", { name: "Update" });
-    vi.useFakeTimers();
-    try {
-      fireEvent.click(button);
-      act(() => {
-        vi.advanceTimersByTime(15000);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+  return {
+    f,
+    refuse: async () => {
+      await act(async () => {
+        refuse();
+        await settled;
       });
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
-    if (mode === "another upload") {
-      f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "other" } });
-      f.pick("other.png");
-      await screen.findByText("other.png · Upload pending");
+    },
+    confirm: async () => {
       await act(async () => {
         confirm();
         await settled;
       });
+    },
+  };
+}
+
+it("R8-D: a single timed-out insertion announces success when its receipt confirms", async () => {
+  const { f, confirm } = await timedOutInsertion();
+  await confirm();
+  expect(screen.getByRole("alert").textContent).toBe("The image was added. Try again.");
+  expect(f.post).not.toHaveBeenCalled();
+});
+
+it.each(["disconnect", "unmount", "another upload"] as const)(
+  "R8-C: a named insertion timeout followed by %s requires a confirmed receipt for success",
+  async (mode) => {
+    const { f, confirm } = await timedOutInsertion();
+    if (mode === "another upload") {
+      f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "other" } });
+      f.pick("other.png");
+      await screen.findByText("other.png · Upload pending");
+      await confirm();
       expect(screen.getByRole("alert").textContent).toContain("Still waiting");
       f.setStatus("ready", true, "other");
       await screen.findByText("The image was added. Try again.");
+    } else if (mode === "disconnect") {
+      f.disconnect();
+      await waitFor(() => {
+        expect(screen.queryByRole("region", { name: "Image insertion feedback" })).toBeNull();
+        expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+      });
+      f.reconnect();
+      await screen.findByText("photo.png · Waiting for image insertion");
+      expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+      await confirm();
+      await screen.findByText("The image was added. Try again.");
     } else {
-      if (mode === "disconnect") f.disconnect();
-      else f.unmountInsert();
+      f.unmountInsert();
       await waitFor(() => {
         expect(screen.queryByRole("alert")).toBeNull();
       });
@@ -393,3 +439,19 @@ it.each(["disconnect", "unmount", "another upload"] as const)(
     expect(f.post).not.toHaveBeenCalled();
   },
 );
+
+it("R8-D: reconnect, refusal and retry follow the current insertion", async () => {
+  const { f, refuse } = await timedOutInsertion();
+  f.disconnect();
+  f.reconnect();
+  await refuse();
+  await screen.findByText("The image could not be added. Retry or dismiss the insertion.");
+  f.execute.mockReturnValueOnce({
+    ok: true,
+    value: { affected: [], receipt: { settled: new Promise(() => undefined) } },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Retry insertion" }));
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+  });
+});
