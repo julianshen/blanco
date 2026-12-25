@@ -4,12 +4,12 @@
 
 **Observed on a704e9d.** Chromium rendered the board with an access-change notice and image insertion feedback, and the start page with a refused Update. The probe retained the original alert, then measured the same element displaying existing one- and two-line messages. At desktop width the two-line case used a long filename. All captures precede any product change.
 
-| Viewport | Board, one line | Board, two lines | Start page |
-| --- | --- | --- | --- |
-| 320 × 844 | Board actions and access notice | Board outline, Board actions, Share and notice | One line crosses Update. Two cross Update and the heading. |
-| 360 × 844 | Board actions and access notice | Same as 320 | Same as 320 |
-| 390 × 844 | Board actions and access notice | Same as 320 | Same as 320 |
-| 1440 × 900 | Header and notice clear | Header actions including Search and Share, and access notice | One line clear. Two cross Update and the heading. |
+| Viewport   | Board, one line                 | Board, two lines                                             | Start page                                                 |
+| ---------- | ------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| 320 × 844  | Board actions and access notice | Board outline, Board actions, Share and notice               | One line crosses Update. Two cross Update and the heading. |
+| 360 × 844  | Board actions and access notice | Same as 320                                                  | Same as 320                                                |
+| 390 × 844  | Board actions and access notice | Same as 320                                                  | Same as 320                                                |
+| 1440 × 900 | Header and notice clear         | Header actions including Search and Share, and access notice | One line clear. Two cross Update and the heading.          |
 
 **Observed.** None of these board captures showed the alert intersecting image feedback, the dock or Fit. The defect is visible even though the alert lets pointer events through. Screenshots and element rectangles are in `/tmp/blanco-task189-evidence/before/`. The `crowded/` directory adds the open More sheet and scrolled start page.
 
@@ -31,3 +31,13 @@
 ## Verification boundary
 
 Observed: the focused offline placement probes and shared Rack probe passed on the base product. The first placement run captured images but did not persist the rectangle JSON, so I repeated it with disk output. Probe sources are saved outside the checkout. The Part A stop precedes implementation, after screenshots and the release gate. No product or test files changed. Physical phones, safe-area insets, real IME and screen readers: not verified.
+
+## Owner decision
+
+On 2026-12-25 the owner approved reserving space on the start page and floating the board alert below the header and notices. The board root and canvas must keep their full height. Moving board elements remains outside the decision.
+
+**Observed after implementation.** The strip occupies its own row above the independently scrolling gallery only while the alert exists. At 320, 360, 390 and 1440 px the one-line and two-line start-page captures cleared the header. At 320 px the strip also stayed above the gallery scrollport with the examples scrolled. On the board with a draft rejection showing, both lengths cleared the header, access notice, image feedback, dock and Fit at all four widths. The 320 and 390 px tests verify the board still occupies all 844 px. Desktop empty-board choices also clear the alert. The original strings and alert role are retained. All post-change measurements and PNGs are in `/tmp/blanco-task189-evidence/after-final/`.
+
+**Remaining board conflict (observed).** At all three phone widths the open More sheet occupied the full width at y = 64–764. The dock occupied y = 772–836, and the visible access-change notice extended to y = 197. A 46 or 66 px alert below the notice cannot fit outside both sheet and dock. The 8 px gaps above and below the dock are too short. In the captured command palette the dialog started at y = 169, also above the bottom of the notice. The current fallback stays below the notice and intersects the sheet. These cases are incomplete. The selection bar is included as an obstacle; clearance with an active selection was not independently verified. No board element was moved. The owner could allow the open sheet to reserve a message row, or allow deferring the visual alert until the sheet closes. Part B remains report-only.
+
+**Verification history.** In `decision-red.log` the start-page assertion failed on base product code, while the board probe used the wrong notice selector. After correcting the selector, both geometry assertions failed in `decision-red2.log` and both passed in `decision-green.log`. The first post-change desktop capture showed overlap with empty-board choices. The final capture clears those choices. Initial gate formatting failed on the existing task report; the default suite was interrupted to restart the gate with the formatted report. See `first-gate/`.
