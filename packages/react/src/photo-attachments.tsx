@@ -175,6 +175,7 @@ function Feedback({
       {failed.length > 0 && (
         <div
           className="blanco-photo-feedback"
+          data-blanco-occupied=""
           style={{
             position: "absolute",
             insetInlineStart: size.space["3"],

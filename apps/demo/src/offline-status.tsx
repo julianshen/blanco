@@ -1,5 +1,6 @@
 import { color, size, type as typography } from "@blanco/theme";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import {
   offlineReload,
   ReloadRefusal,
@@ -70,8 +71,9 @@ function reloadMessage(state: ReloadState | null): string | null {
   return state?.message ?? (state?.busy ? "Saving before reload…" : null);
 }
 
-export function useBoardReloadMessage(): string | null {
-  return reloadMessage(useContext(OfflineContext));
+export function useBoardReloadMessage(boardMounted = true): string | null {
+  const state = useContext(OfflineContext);
+  return !boardMounted && state?.busy ? null : reloadMessage(state);
 }
 
 export function OfflineProvider({
@@ -91,6 +93,7 @@ export function OfflineProvider({
   const applyUpdate = (): void => {
     void action.current?.();
   };
+  const savingAlert = useRef<HTMLDivElement>(null);
   const { status, busy } = state;
   const message = reloadMessage(state);
 
@@ -149,7 +152,11 @@ export function OfflineProvider({
       { capture: true, signal },
     );
     let frozen: HTMLElement[] = [];
+    let holding = false;
     const thaw = (): void => {
+      // Hand the same committed text back to the lane before removing the outside alert.
+      savingAlert.current?.setAttribute("inert", "");
+      holding = false;
       for (const el of frozen) el.inert = false;
       frozen = [];
     };
@@ -173,13 +180,21 @@ export function OfflineProvider({
             ],
           });
         else edits.disconnect();
-        setState(next);
+        if (next.busy && !holding) {
+          holding = true;
+          frozen = Array.from(
+            document.querySelectorAll<HTMLElement>(".blanco-root,.gallery"),
+          ).filter((el) => !el.inert);
+          for (const el of frozen) el.inert = true;
+        }
+        if (board && next.busy) {
+          // Commit the live text before abort can thaw the visual copy.
+          flushSync(() => {
+            setState(next);
+          });
+        } else setState(next);
       },
       async (attempt) => {
-        frozen = Array.from(document.querySelectorAll<HTMLElement>(".blanco-root,.gallery")).filter(
-          (el) => !el.inert,
-        );
-        for (const el of frozen) el.inert = true;
         attempt.addEventListener("abort", thaw, { once: true });
         const insertion = waitForImageInsertion(attempt);
         if (insertion) await insertion;
@@ -281,7 +296,7 @@ export function OfflineProvider({
       lifetime.abort();
       flow.dispose();
     };
-  }, []);
+  }, [board]);
   return (
     <OfflineContext.Provider value={{ ...state, applyUpdate }}>
       <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
@@ -302,7 +317,7 @@ export function OfflineProvider({
       )}
       {board && busy && (
         // The session fence makes the entire board (including its visible lane) inert during save.
-        <div role="alert" className="demo-offline-announcement">
+        <div ref={savingAlert} role="alert" className="demo-offline-announcement">
           {message}
         </div>
       )}

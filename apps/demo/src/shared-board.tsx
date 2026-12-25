@@ -520,7 +520,6 @@ function ActiveRoom({
   readonly session: SharedClientSession;
   readonly example: ExampleView;
 }): ReactNode {
-  const message = useBoardReloadMessage();
   const gridPreferences = useMemo(
     () => createSharedGrid(route.origin, room, route.identity),
     [route.origin, room, route.identity],
@@ -530,6 +529,7 @@ function ActiveRoom({
     [session],
   );
   const status = useSyncExternalStore(subscribeStatus, () => session.status());
+  const message = useBoardReloadMessage(status.kind !== "closed");
   const outbox = useSyncExternalStore(subscribeStatus, () => session.outboxStatus());
   const role = useSyncExternalStore(subscribeStatus, () => session.role);
   const [showShare, setShowShare] = useState(false);

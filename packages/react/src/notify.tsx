@@ -37,7 +37,8 @@ const NotificationContext = createContext<Notify | null>(null);
 const ignore: Notify = () => undefined;
 const notificationCss = `
 .blanco-notification-lane { position:absolute; z-index:5; display:grid; gap:${String(size.space["1"])}px; justify-items:center; width:max-content; max-width:calc(100% - ${String(2 * size.space["3"])}px); }
-.blanco-notification-lane:has([data-blanco-assertive-notice]) { grid-template-columns:minmax(0,1fr); }
+.blanco-notification-lane:has([data-blanco-assertive-notice]) { grid-template-columns:minmax(0,1fr); pointer-events:none; }
+.blanco-notification-lane:has([data-blanco-assertive-notice]) > .blanco-notification:not(:has([data-blanco-assertive-notice])) { pointer-events:auto; }
 .blanco-notification { box-sizing:border-box; display:flex; align-items:center; gap:${String(size.space["2"])}px; min-height:${String(size["target.desktop"])}px; width:max-content; max-width:100%; padding:0 ${String(size.space["3"])}px; border-radius:${String(size.radius.lg)}px; background:${color["surface.inverse"]}; color:${color["text.onInverse"]}; box-shadow:${shadow.float}; font-size:${String(typography.body.size)}px; }
 .blanco-notification span { min-width:0; overflow-wrap:anywhere; }
 [data-blanco-board] .blanco-notification .blanco-ui-button {min-height:${String(size["target.desktop"])}px; color:${color["text.linkOnInverse"]};}

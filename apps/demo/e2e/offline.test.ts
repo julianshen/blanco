@@ -870,6 +870,9 @@ sharedTest(
         access,
         avatar,
         dock,
+        feedback,
+        feedback.getByRole("button", { name: "Retry insertion" }),
+        dismiss,
         ...(await page.locator("header.blanco-header :is(button,a):visible").all()),
       ];
       await expect
@@ -891,6 +894,10 @@ sharedTest(
           );
         })
         .toBe(true);
+      const pill = lane.locator(".blanco-notification").filter({ has: page.getByRole("alert") });
+      await expect(pill).toHaveCSS("pointer-events", "none");
+      await expect(toast).toHaveCSS("pointer-events", "auto");
+      await page.screenshot({ path: info.outputPath("board-feedback-" + String(width) + ".png") });
       await expect(toast).toBeVisible();
       expect((await page.locator(".blanco-root").boundingBox())!.height).toBe(844);
     }

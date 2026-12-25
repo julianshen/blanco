@@ -25,7 +25,7 @@ export interface GridPreferenceStore {
 
 /** [product p13 "The host supplies locale, theme, role, session and plugins"] */
 export interface BoardProviderProps {
-  /** [draft] Persistent, assertively announced host feedback. An empty value clears the lane slot. */
+  /** [draft] Persistent, assertively announced host feedback. Toasts still show beside it. An empty value clears the lane slot. */
   readonly assertiveNotice?: string | null;
   /**
    * The provider creates one editor for this mount and disposes it on unmount. It never closes

@@ -70,6 +70,7 @@ for (const [kind, example, target, input] of [
   ["Fab", "Fab layout", "eq-l07-b", "Site photo file"],
 ] as const)
   for (const [width, height] of [
+    [320, 844],
     [390, 844],
     [1440, 900],
   ] as const) {
@@ -83,7 +84,7 @@ for (const [kind, example, target, input] of [
         (id) => window.__blancoTest?.execute("core.select.set", { ids: [id] }),
         target,
       );
-      if (width === 390) {
+      if (width < 1440) {
         await page.getByRole("button", { name: "Details", exact: true }).click();
         const expand = page.getByRole("button", { name: "Expand sheet" });
         if (await expand.count()) await expand.click();
@@ -119,12 +120,14 @@ for (const [kind, example, target, input] of [
       const dismiss = page.getByRole("button", { name: "Dismiss photo" });
       await expect(retry).toBeVisible();
       await expect(dismiss).toBeVisible();
-      if (width === 390) {
-        const feedback = page.locator(".blanco-photo-feedback").getByRole("alert");
+      if (width < 1440) {
+        const feedback = page.locator(".blanco-photo-feedback");
         const row = await feedback.boundingBox();
-        const notice = await page.locator("[data-blanco-assertive-notice]").boundingBox();
+        const notice = await page
+          .locator(".blanco-notification:has([data-blanco-assertive-notice])")
+          .boundingBox();
         if (!row || !notice) throw new Error("Photo feedback and Update refusal must be visible");
-        expect(row.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+        expect(notice.y + notice.height <= row.y || row.y + row.height <= notice.y).toBe(true);
         for (const action of [retry, dismiss]) {
           const box = await action.boundingBox();
           expect(box?.height).toBeGreaterThanOrEqual(44);

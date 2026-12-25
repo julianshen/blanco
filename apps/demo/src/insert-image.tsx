@@ -192,6 +192,7 @@ export function InsertImage({
           }
           aria-label="Image insertion feedback"
           className="demo-image-feedback"
+          data-blanco-occupied=""
         >
           {insertions.map((row) =>
             row.problem === undefined ? (
