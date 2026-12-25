@@ -161,10 +161,10 @@ it("R8-B: sibling boards with different asset ports recover only their own faile
     </PhotoAttachmentScope>
   );
   const view = (showRight: boolean) => (
-    <PhotoAttachmentScope assets={left.session.assets}>
+    <>
       {pane(left, "Left")}
       {showRight && pane(right, "Right")}
-    </PhotoAttachmentScope>
+    </>
   );
   try {
     const host = render(view(true));

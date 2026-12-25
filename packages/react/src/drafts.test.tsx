@@ -338,6 +338,13 @@ it.each([
       input.focus();
     });
     fireEvent.input(input, { target: { value } });
+    if (name === "count") {
+      const card = f.session.snapshot().scene.nodes[0]!;
+      act(() => {
+        f.emitScene(makeScene([{ ...card, props: { ...card.props, count: 99 } }]));
+      });
+      expect(input.value).toBe(value);
+    }
     act(() => {
       f.emitScene(makeScene([]));
     });

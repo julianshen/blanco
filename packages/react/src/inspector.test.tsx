@@ -724,3 +724,49 @@ it("R8-C: only a typed revert dismisses the refusal on blur", () => {
   expect(screen.queryByText(message)).toBeNull();
   expect(submitSpy).toHaveBeenCalledTimes(1);
 });
+
+it("R8-C: pending composition is marked before its first change", () => {
+  const { field } = renderScalarInspector();
+  fireEvent.compositionStart(field);
+  expect(field.value).toBe("false");
+  expect(field.dataset["blancoPendingText"]).toBe("true");
+});
+
+it("R8-C: an immediately refused second edit keeps its message when the first is refused late", async () => {
+  const { field, submitSpy, node, fake } = renderScalarInspector();
+  let refuse!: () => void;
+  submitSpy.mockReturnValueOnce({
+    ok: true,
+    value: {
+      txnId: "first",
+      local: "volatile",
+      affected: [node.id],
+      settled: new Promise((resolve) => {
+        refuse = () => {
+          resolve({
+            ...scalarRefused,
+            problem: { ...scalarRefused.problem, message: "First refusal" },
+          });
+        };
+      }),
+    },
+  });
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  act(() => {
+    fake.emitScene(makeScene([{ ...node, props: { ...node.props, highlighter: true } }]));
+  });
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "false" } });
+  fireEvent.blur(field);
+  const message = "Highlighter was not changed to false. Quota exceeded";
+  expect(screen.getByText(message)).toBeTruthy();
+  await act(() => {
+    refuse();
+    fake.emitScene(makeScene([node]));
+    return Promise.resolve();
+  });
+  expect(screen.getByText(message)).toBeTruthy();
+  expect(screen.queryByText(/First refusal/)).toBeNull();
+  expect(field.value).toBe("false");
+});
