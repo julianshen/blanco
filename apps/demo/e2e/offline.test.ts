@@ -801,8 +801,25 @@ sharedTest(
       page.getByText("The image could not be added. Retry or dismiss the insertion."),
     ).toBeVisible();
     await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    const captureMessage = async (state: string) => {
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await expect
+          .poll(() =>
+            page
+              .locator("[data-blanco-board]")
+              .first()
+              .evaluate((el) => el.hasAttribute("data-blanco-phone")),
+          )
+          .toBe(width === 390);
+        await page.screenshot({ path: info.outputPath(`dismiss-${state}-${String(width)}.png`) });
+      }
+    };
+    await captureMessage("before");
     await dismiss.click();
     await expect(feedback).toHaveCount(0);
+    await expect(page.locator(".demo-reload-message")).toHaveCount(0);
+    await captureMessage("after");
     await page.getByRole("button", { name: "Board actions", exact: true }).click();
     await Promise.all([
       page.waitForEvent("load"),
@@ -913,6 +930,61 @@ sharedTest(
     await expect(message).toContainText("insertion of second.png");
     await expect.poll(() => acknowledgements.length).toBe(2);
     acknowledgements[1]!();
+    await expect(message).toHaveText("The image was added. Try again.");
+  },
+);
+
+sharedTest(
+  "R8-D: an insertion stays unconfirmed across a socket disconnect and reconnect",
+  async ({ page, service }) => {
+    let reconnect!: () => void;
+    const reconnectAllowed = new Promise<void>((resolve) => {
+      reconnect = resolve;
+    });
+    let connections = 0;
+    let drop!: () => Promise<void>;
+    let submit: (() => void) | undefined;
+    await page.routeWebSocket("**/ws", (ws) => {
+      const first = ++connections === 1;
+      const server = ws.connectToServer();
+      if (first)
+        drop = async () => {
+          await ws.close({ code: 1012 });
+          await server.close();
+        };
+      ws.onMessage(async (data) => {
+        if (!first) await reconnectAllowed;
+        const frame = JSON.parse(String(data)) as ClientFrame;
+        if (frame.t === "submit" && frame.txn.ops.some((op) => op.op === "asset.attach")) {
+          submit = () => {
+            server.send(data);
+          };
+        } else server.send(data);
+      });
+    });
+    await imageBoardWithUpdate(page, service);
+    await pickPixel(page);
+    const row = page.getByText("pixel.png · Waiting for image insertion", { exact: true });
+    await expect(row).toBeVisible();
+    await expect.poll(() => Boolean(submit)).toBe(true);
+    await page.clock.install();
+    await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+    await page.clock.fastForward(15001);
+    await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+    const message = page.locator(".demo-reload-message");
+    await expect(message).toContainText("confirm insertion of pixel.png");
+    submit = undefined;
+    await drop();
+    await expect(row).toBeHidden();
+    await expect(message).not.toHaveText("The image was added. Try again.");
+    reconnect();
+    await expect(row).toBeVisible();
+    await expect(message).toContainText("confirm insertion of pixel.png");
+    await expect.poll(() => Boolean(submit)).toBe(true);
+    const release = submit as (() => void) | undefined;
+    if (!release) throw new Error("No reconnected submission");
+    release();
     await expect(message).toHaveText("The image was added. Try again.");
   },
 );
