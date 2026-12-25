@@ -799,7 +799,12 @@ function ScalarPropField({
 }) {
   const [error, setError] = useState<string | null>(null);
   const deleted = deletedLabel !== undefined;
+  const [rawDraft, setRawDraft] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const latestSubmission = useRef(0);
+  const label = propKey.charAt(0).toUpperCase() + propKey.slice(1);
   const source = value === null ? "" : String(value);
   if (!writable && !deleted)
     return (
@@ -811,22 +816,35 @@ function ScalarPropField({
   return (
     <>
       <label style={labelStyle}>
-        <span>{propKey.charAt(0).toUpperCase() + propKey.slice(1)}</span>
+        <span>{label}</span>
         <Input
           ref={input}
+          data-blanco-pending-text={
+            rawDraft !== null && (rawDraft !== source || composing)
+              ? "true"
+              : refusal
+                ? undefined
+                : "false"
+          }
           data-blanco-inspector-field={`prop:${propKey}`}
           readOnly={deleted}
           aria-describedby={deletedLabel}
           aria-label={propKey}
           style={fieldStyle}
-          defaultValue={source}
-          onChange={() => {
-            if (input.current)
-              input.current.dataset["blancoPendingText"] = String(input.current.value !== source);
+          value={rawDraft ?? source}
+          onCompositionStart={(e) => {
+            setComposing(true);
+            setRawDraft(e.currentTarget.value);
+          }}
+          onCompositionEnd={() => {
+            setComposing(false);
+          }}
+          onChange={(e) => {
+            setRawDraft(e.currentTarget.value);
             if (error) setError(null);
           }}
           onBlur={(e) => {
-            if (deleted || !nodeExists(editor, node.id)) return;
+            if (deleted || composing || !nodeExists(editor, node.id)) return;
             const raw = e.currentTarget.value;
             let next: JsonValue;
             if (typeof value === "number") {
@@ -847,32 +865,40 @@ function ScalarPropField({
               next = raw;
             }
             if (Object.is(next, value)) {
-              e.currentTarget.dataset["blancoPendingText"] = "false";
+              setRawDraft(null);
               setError(null);
               return;
             }
+            const submission = ++latestSubmission.current;
             const result = editor.execute(
               "core.field.set",
               { target: "node", id: node.id, path: [propKey], value: next },
               "host",
             );
             if (!result.ok) {
-              setError(problemMessage(result.problem));
+              setRefusal(`${label} was not changed to ${raw}. ${problemMessage(result.problem)}`);
+              setError(null);
               return;
             }
-            e.currentTarget.dataset["blancoPendingText"] = "false";
+            setRawDraft(null);
             const receipt = result.value.receipt;
             if (receipt) {
               void receipt.settled.then((settled) => {
-                if (!settled.ok) setError(problemMessage(settled.problem));
+                if (submission !== latestSubmission.current) return;
+                if (settled.ok) setRefusal(null);
+                else {
+                  setRefusal(
+                    `${label} was not changed to ${raw}. ${problemMessage(settled.problem)}`,
+                  );
+                }
               });
-            }
+            } else setRefusal(null);
             setError(null);
           }}
         />
-        {error ? (
+        {error || refusal ? (
           <span role="status" style={{ color: color["text.danger"] }}>
-            {error}
+            {[refusal, error].filter(Boolean).join(" ")}
           </span>
         ) : null}
       </label>
