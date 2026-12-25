@@ -201,6 +201,7 @@ function subscribeTablet(listener: () => void): () => void {
 }
 
 interface BoardRootProps {
+  readonly assertiveNotice: string | null | undefined;
   readonly editor: Editor;
   readonly attribution: ChangeAttributionStore;
   readonly presence: ViewPresence | undefined;
@@ -214,6 +215,7 @@ interface BoardRootProps {
 
 /** Provider-owned keyboard dispatch and transient command feedback. [product p5, D-05] */
 export function BoardRoot({
+  assertiveNotice,
   editor,
   attribution,
   phone,
@@ -1363,6 +1365,7 @@ export function BoardRoot({
                 }}
               >
                 <Notifications
+                  assertiveNotice={assertiveNotice}
                   onNotifyReady={(notify) => {
                     notifyRef.current = notify;
                   }}
