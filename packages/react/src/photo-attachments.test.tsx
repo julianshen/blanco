@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createEditor, type Editor } from "@blanco/editor";
 import {
@@ -136,35 +136,51 @@ it("R8-A: the originating pane shows the failure and hands Retry to one remainin
   }
 });
 
-it("R8-A: a nested scope for a different asset port does not leak recovery to the outer board", async () => {
-  const outer = createEditor(createFakeSession().session, { plugins: [], newId: () => "outer" });
-  const inner = createEditor(createFakeSession().session, { plugins: [], newId: () => "inner" });
-  vi.spyOn(inner.session.assets, "stage").mockResolvedValue({
-    ok: true,
-    value: { assetId: "asset" },
-  });
-  vi.spyOn(inner.session.assets, "status").mockReturnValue("ready");
-  vi.spyOn(inner, "execute").mockReturnValue(refused);
-  const view = (open: boolean) => (
-    <PhotoAttachmentScope assets={outer.session.assets}>
-      <PhotoAttachmentFeedback editor={outer} />
-      {open && (
-        <PhotoAttachmentScope assets={inner.session.assets}>
-          <Picker editor={inner} target="rack-a" command="rack.photo" />
-          <PhotoAttachmentFeedback editor={inner} />
-        </PhotoAttachmentScope>
-      )}
+it("R8-B: sibling boards with different asset ports recover only their own failed photo", async () => {
+  const board = (name: string) => {
+    const editor = createEditor(createFakeSession().session, { plugins: [], newId: () => name });
+    vi.spyOn(editor.session.assets, "stage").mockResolvedValue({
+      ok: true,
+      value: { assetId: name },
+    });
+    vi.spyOn(editor.session.assets, "status").mockReturnValue("ready");
+    vi.spyOn(editor, "execute").mockReturnValue({
+      ...refused,
+      problem: { ...refused.problem, message: name + " attachment refused" },
+    });
+    return editor;
+  };
+  const left = board("Left"),
+    right = board("Right");
+  const pane = (editor: Editor, name: string) => (
+    <PhotoAttachmentScope assets={editor.session.assets}>
+      <section aria-label={name}>
+        <Picker editor={editor} target={name} command="rack.photo" />
+        <PhotoAttachmentFeedback editor={editor} />
+      </section>
+    </PhotoAttachmentScope>
+  );
+  const view = (showRight: boolean) => (
+    <PhotoAttachmentScope assets={left.session.assets}>
+      {pane(left, "Left")}
+      {showRight && pane(right, "Right")}
     </PhotoAttachmentScope>
   );
   try {
     const host = render(view(true));
-    fireEvent.click(screen.getByText("Pick"));
-    await screen.findByRole("alert");
+    for (const name of ["Left", "Right"]) {
+      const region = within(screen.getByRole("region", { name }));
+      fireEvent.click(region.getByText("Pick"));
+      await region.findByText(name + " attachment refused");
+    }
+    for (const name of ["Left", "Right"]) {
+      const region = within(screen.getByRole("region", { name }));
+      expect(region.getByRole("alert").textContent).toContain(name + " attachment refused");
+    }
     host.rerender(view(false));
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Retry photo")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Left attachment refused");
   } finally {
-    outer.dispose();
-    inner.dispose();
+    left.dispose();
+    right.dispose();
   }
 });

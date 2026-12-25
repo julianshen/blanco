@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { offlineReload, type ReloadState } from "./offline-reload";
+import {
+  editWarning,
+  offlineReload,
+  ReloadRefusal,
+  saveError,
+  type ReloadState,
+} from "./offline-reload";
 import { OfflineProvider, OfflineStatus } from "./offline-status";
 
 afterEach(() => {
@@ -337,3 +343,67 @@ it("R7-D: Update names an insertion that is still awaiting confirmation", async 
     expect(screen.getByRole("alert").textContent).toBe("Saving before reload…");
   });
 });
+
+it.each(["refusal", "save error", "no worker", "timeout", "edit after named timeout"] as const)(
+  "R8-B: later insertion changes preserve the reload message (%s)",
+  async (mode) => {
+    vi.useFakeTimers();
+    try {
+      const old = worker("old"),
+        next = worker("next");
+      const states: ReloadState[] = [];
+      let name: string | undefined = "first.png";
+      let editing = false;
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const flow = offlineReload(
+        old,
+        (s) => states.push(s),
+        () => {
+          if (mode === "refusal") return Promise.reject(new ReloadRefusal("Retry the photo."));
+          if (mode === "save error") return Promise.reject(new Error("Disk error"));
+          return pending;
+        },
+        () => editing,
+        vi.fn(),
+        () => name,
+      );
+      flow.sync(registration(old, next));
+      const applying = flow.apply();
+      const message = () => states.at(-1)?.message;
+      expect(message()).toBe("first.png");
+      let expected: string;
+      if (mode === "refusal" || mode === "save error") {
+        expected = mode === "refusal" ? "Retry the photo." : saveError;
+      } else if (mode === "no worker") {
+        flow.sync(registration(old));
+        finish();
+        expected = "Still waiting for a save or image upload. Keep this tab open and try again.";
+      } else {
+        if (mode === "timeout") name = undefined;
+        vi.advanceTimersByTime(15000);
+        finish();
+        if (mode === "edit after named timeout") {
+          expect(message()).toBe("first.png");
+          name = "second.png";
+          flow.insertionsChanged();
+          expect(message()).toBe("second.png");
+          editing = true;
+          await flow.apply();
+          expected = editWarning;
+        } else
+          expected = "Still waiting for a save or image upload. Keep this tab open and try again.";
+      }
+      await applying;
+      expect(message()).toBe(expected);
+      name = "third.png";
+      flow.insertionsChanged();
+      expect(message()).toBe(expected);
+      flow.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
