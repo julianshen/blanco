@@ -1,6 +1,6 @@
 # TASK-186: Refusal message and Update message follow-ups (R8-C)
 
-Small follow-ups from the reviews of TASK-184 (#74) and TASK-185 (#76). The owner asked for them as one task on 2026-12-27. Part A changes behaviour. Part B adds tests. Product code changes only in Part A.
+Small follow-ups from the reviews of TASK-184 (#74) and TASK-185 (#76). The owner asked for them as one task on 2026-12-25. Part A changes behaviour. Part B adds tests. Product code changes only in Part A.
 
 - **Base:** `origin/main` at `1776fa7` or later. **Branch:** `task/186`. **Report:** `docs/tasks/reports/TASK-186-<agent>.md`. **Evidence:** `/tmp/blanco-task186-evidence/`.
 - The strings below are proposals, marked `[draft]`. Add or update them in the Copy table in `docs/design/design-system.md`.

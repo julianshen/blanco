@@ -1,6 +1,6 @@
 # TASK-185: Reset a value field after a refused save (R8-B)
 
-TASK-184 (#74) showed in a browser that after a refused save a plain value field keeps showing the typed value while the board has the old one, and stops counting as unapplied. On 2026-12-27 the owner decided: **the field resets to the board's value, and the error stays visible and names what was refused.** Part A makes that change. Part B adds tests #74's review asked for. Product code changes only in Part A.
+TASK-184 (#74) showed in a browser that after a refused save a plain value field keeps showing the typed value while the board has the old one, and stops counting as unapplied. On 2026-12-25 the owner decided: **the field resets to the board's value, and the error stays visible and names what was refused.** Part A makes that change. Part B adds tests #74's review asked for. Product code changes only in Part A.
 
 - **Base:** `origin/main` at `4b78eaa` or later. **Branch:** `task/185`. **Report:** `docs/tasks/reports/TASK-185-<agent>.md`. **Evidence:** `/tmp/blanco-task185-evidence/`.
 - The facts from #74 are in `docs/tasks/reports/TASK-184-codex.md` ("Scalar refusal on real boards"). The old failing test is `docs/tasks/reports/TASK-183-deferred/scalar-refused.patch`; it asserts the opposite outcome (the field stays blocked), so do not apply it. Delete that file and its directory in the commit that adds the new test.
