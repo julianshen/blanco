@@ -455,3 +455,25 @@ it("R8-D: reconnect, refusal and retry follow the current insertion", async () =
     expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
   });
 });
+
+it.each(["permanently refused", "unmounted"] as const)(
+  "R8-E: only the confirmed file is named with a second file %s",
+  async (mode) => {
+    const { f, confirm } = await timedOutInsertion();
+    f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "other" } });
+    f.pick("other.png");
+    await screen.findByText("other.png · Upload pending");
+    if (mode === "permanently refused") {
+      f.setStatus("failed", false, "other");
+      await screen.findByText("Store refused file");
+      await confirm();
+    } else {
+      await confirm();
+      expect(screen.getByRole("alert").textContent).toContain("Still waiting");
+      f.unmountInsert();
+      await waitFor(() => expect(screen.queryByText(/Still waiting/)).toBeNull());
+    }
+    expect(screen.getByText("photo.png was added. Try again.")).toBeTruthy();
+    expect(f.post).not.toHaveBeenCalled();
+  },
+);
