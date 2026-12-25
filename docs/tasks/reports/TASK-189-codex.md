@@ -92,3 +92,19 @@ Per the owner's step 1 stop rule, this feasibility round changes only the report
 **Open.** The existing More and inspector placement can overlap the access notice and presence avatars. The command palette can hide the notice. Sheet clearance and these modal placement policies remain open for separate review.
 
 **Observed gate on `a0e901d`.** Check passed with 1,930 tests. Shared passed 40 and offline passed 39. The first default run passed 661 and failed the G-17 locked-object drag at `resize-transform.test.ts:227` (write count 1 before the gesture, 2 afterward). The second complete default run passed all 662 on the same commit. All suites ran serially with retries disabled. **Inferred:** the baseline count can be sampled before the setup lock transaction reaches the backend; the test samples immediately after selection. The failed run did not record transaction IDs, so the cause is unconfirmed. The original and second logs are `review/e2e.log` and `review/default-second.log`. Focused lint also flagged a test callback and the effect dependency and callback style before the committed check passed.
+
+## Round 3
+
+The coordinator now retains its page lifetime across hash navigation and reads the current board flag through a ref. On `329c769`, navigating to a board replaced “Updated in another tab” with “Preparing offline use…”, and returning to the start page removed a visible save refusal. Both tests failed in `red.log`. With the fix, the Reload offer survived navigation, the refusal survived a round trip, and each case registered the service worker once. All 28 offline-status unit tests passed. The first probe used an ambiguous status locator; `probe.log` preserves that setup failure.
+
+**Camera observation.** Chromium, local board, online, 1440 × 900, zoom 1. Values are camera offsets in CSS pixels. The selected rectangle was 80 × 60 and retained its ID throughout each measurement.
+
+| Feedback and initial selection                                               | Before (x, y) | After (x, y)      | Screenshot              |
+| ---------------------------------------------------------------------------- | ------------- | ----------------- | ----------------------- |
+| Normal image insertion, selection at (1310, 790) overlapping the waiting row | (200, 180)    | (200, 101.703125) | `waiting-insertion.png` |
+| Failed Rack photo, selection at (860, 790) below the feedback                | (0, 0)        | (0, 0)            | `rack-790.png`          |
+| Failed Rack photo, selection at (860, 115) overlapping the feedback          | (0, 0)        | (0, 45)           | `rack-115.png`          |
+
+Both kinds of feedback can pan the camera. The new image was already in view before the ordinary insert. The waiting row appeared at y = 779.70 while the camera still read (200, 180). A second run held the local write long enough to capture the transient row and produced the same final offsets. The failed Rack panel spanned y = 96–152. Only the intersecting selection moved. These are observations only. Screenshots, raw coordinates and logs are in `/tmp/blanco-task189-evidence/round3/`.
+
+**Gate on `a1045fc`.** Check passed with 1,932 unit tests. The browser suites ran serially with zero retries: default 662 passed, shared 40 passed, offline 39 passed. G-17 passed on its first run. Each gate log starts with the tested SHA.
