@@ -24,34 +24,30 @@ export function useOfflineSession(session: Session | undefined): void {
 }
 
 // Let the upload owner submit its attachment before fencing the session write queue.
+function imageFailure(): string | undefined {
+  if (document.querySelector('[data-blanco-upload="insert-failed"]'))
+    return "The image could not be added. Retry or dismiss the insertion.";
+  if (document.querySelector('[data-blanco-upload="photo-failed"]'))
+    return "The photo could not be attached. Retry or dismiss the photo.";
+  if (document.querySelector('[data-blanco-upload="failed"]'))
+    return "An image upload failed. Keep this tab open and retry the upload.";
+  return undefined;
+}
+
 function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   const pending = '[data-blanco-upload="pending"]';
-  const insertFailure = '[data-blanco-upload="insert-failed"]';
-  const photoFailure = '[data-blanco-upload="photo-failed"]';
-  const failed = [insertFailure, photoFailure, '[data-blanco-upload="failed"]'].join(", ");
-  const checkFailure = (): void => {
-    if (document.querySelector(insertFailure))
-      throw new ReloadRefusal("The image could not be added. Retry or dismiss the insertion.");
-    if (document.querySelector(photoFailure))
-      throw new ReloadRefusal("The photo could not be attached. Retry or dismiss the photo.");
-    if (document.querySelector(failed))
-      throw new ReloadRefusal("An image upload failed. Keep this tab open and retry the upload.");
-  };
-  checkFailure();
+  const failure = imageFailure();
+  if (failure) throw new ReloadRefusal(failure);
   if (!document.querySelector(pending)) return;
   return new Promise((resolve, reject) => {
     const observer = new MutationObserver(check);
     function check(): void {
-      if (!signal.aborted && document.querySelector(pending) && !document.querySelector(failed))
-        return;
+      const reason = imageFailure();
+      if (!signal.aborted && document.querySelector(pending) && !reason) return;
       observer.disconnect();
       signal.removeEventListener("abort", check);
-      try {
-        checkFailure();
-        resolve();
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error("Image upload failed"));
-      }
+      if (reason) reject(new ReloadRefusal(reason));
+      else resolve();
     }
     observer.observe(document.body, {
       subtree: true,
@@ -146,6 +142,7 @@ export function OfflineProvider({
       flow.editsChanged();
       flow.insertionsChanged();
     });
+    let namedInsertion: HTMLElement | null = null;
     const flow = offlineReload(
       workers.controller,
       (next) => {
@@ -199,12 +196,21 @@ export function OfflineProvider({
         window.location.reload();
       },
       () => {
-        const name = document
-          .querySelector('[data-blanco-upload="pending"][data-blanco-insertion-name]')
-          ?.getAttribute("data-blanco-insertion-name");
+        const row = document.querySelector<HTMLElement>(
+          '[data-blanco-upload="pending"][data-blanco-insertion-name]',
+        );
+        if (row) namedInsertion = row;
+        const name = row?.dataset["blancoInsertionName"];
         return name
           ? `Waiting for the board to confirm insertion of ${name}. Keep this tab open and try again.`
           : undefined;
+      },
+      imageFailure,
+      () => {
+        if (document.querySelector('[data-blanco-upload="pending"]')) return "pending";
+        const confirmed = namedInsertion?.dataset["blancoInsertionConfirmed"] === "true";
+        namedInsertion = null;
+        return confirmed ? "added" : undefined;
       },
     );
     const checkEdits = (): void => {

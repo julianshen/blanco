@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { HttpBodies } from "@blanco/model";
+import type { ClientFrame, HttpBodies } from "@blanco/model";
 import { openExample } from "./demo-example.config";
 import { launchSharedServer } from "./shared-server-process.test";
 import { identity, rawSubmit, request, watchRoom } from "./shared-server-wire.test";
@@ -334,12 +334,12 @@ test("R8-A: Update refuses an unapplied Fab placement after an inspector drag", 
   await page.mouse.move(start + 20, y);
   await page.mouse.up();
   const confirm = page.getByRole("button", { name: "Confirm placement" });
-  if (await confirm.isVisible()) await confirm.click();
   const appliedX = () =>
     page.evaluate(
       () => window.__blancoTest?.snapshot().nodes.find((n) => n.id === "eq-l07-b")?.pose.x,
     );
   await expect.poll(appliedX).toBe(original + 20);
+  await expect(confirm).toHaveCount(0);
   await expect(x).toHaveValue(draft);
   await update(page);
   await expect(page.locator(".demo-reload-message")).toHaveText(
@@ -347,6 +347,90 @@ test("R8-A: Update refuses an unapplied Fab placement after an inspector drag", 
   );
   await expect(x).toHaveValue(draft);
   await page.getByRole("button", { name: "Apply placement" }).click();
-  if (await confirm.isVisible()) await confirm.click();
   await expect.poll(appliedX).toBe(Number(draft));
+  await expect(confirm).toHaveCount(0);
+});
+
+test("R8-C: a refused scalar can be retyped and saved before Update", async ({ page, baseURL }) => {
+  const srv = await launchSharedServer({ previewOrigin: new URL(baseURL!).origin });
+  try {
+    const { token } = await identity(srv.server, "ian");
+    const { boardId } = await request<HttpBodies["board"]>(srv.server, "/boards", {
+      token,
+      key: "test",
+      body: { title: "Scalar retry" },
+    });
+    await rawSubmit(srv.server, token, boardId, "seed", [
+      {
+        op: "node.add",
+        node: {
+          id: "probe",
+          type: "core.freehand",
+          v: 1,
+          parentId: null,
+          order: "a1",
+          pose: { x: 100, y: 100, w: 50, h: 10, r: 0 },
+          props: { points: [0, 0, 50, 10], width: 2, highlighter: false },
+          texts: {},
+          assetIds: [],
+        },
+      },
+    ]);
+    let refused = false;
+    await page.routeWebSocket("**/ws", (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((data) => {
+        const frame = JSON.parse(String(data)) as ClientFrame;
+        if (!refused && frame.t === "submit" && frame.txn.ops.some((op) => op.op === "field.set")) {
+          refused = true;
+          ws.send(
+            JSON.stringify({
+              t: "reject",
+              txnId: frame.txn.id,
+              problem: {
+                code: "PERMISSION_DENIED",
+                message: "First edit refused",
+                requestId: "refuse",
+                retryable: false,
+              },
+            }),
+          );
+        } else server.send(data);
+      });
+    });
+    await page.goto("/?shared=1&server=" + encodeURIComponent(srv.server) + "&room=" + boardId);
+    await offerUpdate(page);
+    const stage = page.locator("[data-blanco-stage]").first();
+    const field = page.getByRole("textbox", { name: "highlighter", exact: true });
+    const open = async () => {
+      await stage.focus();
+      await page.keyboard.press("Control+a");
+      await page.getByRole("button", { name: "Details", exact: true }).click();
+    };
+    await open();
+    await field.fill("true");
+    await field.press("Tab");
+    await expect(
+      page.getByText("Highlighter was not changed to true. First edit refused"),
+    ).toBeVisible();
+    await expect(field).toHaveValue("false");
+    await field.fill("true");
+    await field.press("Tab");
+    await expect(page.getByText(/was not changed to/)).toHaveCount(0);
+    await expect(field).toHaveValue("true");
+    await Promise.all([
+      page.waitForEvent("load"),
+      (async () => {
+        await update(page);
+        await expect(
+          page.getByText("Finish editing your text or apply pending choices, then try again."),
+        ).toHaveCount(0);
+      })(),
+    ]);
+    await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+    await open();
+    await expect(field).toHaveValue("true");
+  } finally {
+    await srv.close();
+  }
 });

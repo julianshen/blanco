@@ -675,3 +675,117 @@ it("R8-B: blur during scalar composition keeps the draft without submitting it",
   expect(field.dataset["blancoPendingText"]).toBe("true");
   fireEvent.compositionEnd(field);
 });
+
+const scalarRefused = {
+  ok: false,
+  problem: { code: "QUOTA", message: "Quota exceeded", requestId: "field", retryable: true },
+} as const;
+
+it.each([
+  [12, " 1e2 ", "Value was not changed to 100."],
+  [false, " true ", "Value was not changed to true."],
+  ["old", "paper", "Value was not changed to “paper”."],
+  ["old", "", "Value was not cleared."],
+] as const)("R8-C: readable refusal for %j entered as %j", (value, raw, message) => {
+  const { submitSpy } = renderInspector([
+    makeNode("ink", { type: "core.freehand", props: { value } }),
+  ]);
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  const field = screen.getByRole("textbox", { name: "value" });
+  fireEvent.change(field, { target: { value: raw } });
+  fireEvent.blur(field);
+  expect(screen.getByText(message + " Quota exceeded")).toBeTruthy();
+});
+
+it("R8-C: a validation error has its own line alongside a refusal", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  fireEvent.change(field, { target: { value: "invalid" } });
+  fireEvent.blur(field);
+  const statuses = within(field.closest("label")!).getAllByRole("status");
+  expect(statuses.map((status) => status.textContent)).toEqual([
+    "Highlighter was not changed to true. Quota exceeded",
+    "Invalid value",
+  ]);
+});
+
+it("R8-C: only a typed revert dismisses the refusal on blur", () => {
+  const { field, submitSpy } = renderScalarInspector();
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  fireEvent.focus(field);
+  fireEvent.blur(field);
+  const message = "Highlighter was not changed to true. Quota exceeded";
+  expect(screen.getByText(message)).toBeTruthy();
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.change(field, { target: { value: "false" } });
+  fireEvent.blur(field);
+  expect(screen.queryByText(message)).toBeNull();
+  expect(submitSpy).toHaveBeenCalledTimes(1);
+});
+
+it("R8-C: pending composition is marked before its first change", () => {
+  const { field } = renderScalarInspector();
+  fireEvent.compositionStart(field);
+  expect(field.value).toBe("false");
+  expect(field.dataset["blancoPendingText"]).toBe("true");
+});
+
+it("R8-C: an immediately refused second edit keeps its message when the first is refused late", async () => {
+  const { field, submitSpy, node, fake } = renderScalarInspector();
+  let refuse!: () => void;
+  submitSpy.mockReturnValueOnce({
+    ok: true,
+    value: {
+      txnId: "first",
+      local: "volatile",
+      affected: [node.id],
+      settled: new Promise((resolve) => {
+        refuse = () => {
+          resolve({
+            ...scalarRefused,
+            problem: { ...scalarRefused.problem, message: "First refusal" },
+          });
+        };
+      }),
+    },
+  });
+  fireEvent.change(field, { target: { value: "true" } });
+  fireEvent.blur(field);
+  act(() => {
+    fake.emitScene(makeScene([{ ...node, props: { ...node.props, highlighter: true } }]));
+  });
+  submitSpy.mockReturnValueOnce(scalarRefused);
+  fireEvent.change(field, { target: { value: "false" } });
+  fireEvent.blur(field);
+  const message = "Highlighter was not changed to false. Quota exceeded";
+  expect(screen.getByText(message)).toBeTruthy();
+  await act(() => {
+    refuse();
+    fake.emitScene(makeScene([node]));
+    return Promise.resolve();
+  });
+  expect(screen.getByText(message)).toBeTruthy();
+  expect(screen.queryByText(/First refusal/)).toBeNull();
+  expect(field.value).toBe("false");
+});
+
+it("R8-C: focus and blur keep a second refusal until the user types again", () => {
+  const { submitSpy } = renderInspector([
+    makeNode("ink", { type: "core.freehand", props: { value: 12 } }),
+  ]);
+  submitSpy.mockReturnValue(scalarRefused);
+  const field = screen.getByRole("textbox", { name: "value" });
+  for (const value of ["25", "46"]) {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+    expect(screen.getByText(`Value was not changed to ${value}. Quota exceeded`)).toBeTruthy();
+  }
+  fireEvent.focus(field);
+  fireEvent.blur(field);
+  expect(screen.getByText("Value was not changed to 46. Quota exceeded")).toBeTruthy();
+  expect(submitSpy).toHaveBeenCalledTimes(2);
+});

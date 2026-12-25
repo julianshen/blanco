@@ -34,6 +34,7 @@ function fixture(shared = true, offline = false) {
   type Status = "pending" | "ready" | "failed";
   const assets = new Map<string, { status: Status; retryable: boolean }>();
   let notify: ((id: string) => void) | undefined;
+  let connection: ((status: { kind: string }) => void) | undefined;
   const discardStaged = vi.fn();
   const stage = vi.fn().mockResolvedValue({ ok: true, value: { assetId: "photo" } });
   const fence = vi.fn().mockResolvedValue({ ok: true, value: undefined });
@@ -41,7 +42,12 @@ function fixture(shared = true, offline = false) {
   const session = {
     role: "owner",
     status: () => ({ kind: offline ? "offline" : "online", pending: 0 }),
-    subscribeStatus: () => () => undefined,
+    subscribeStatus: (listener: typeof connection) => {
+      connection = listener;
+      return () => {
+        connection = undefined;
+      };
+    },
     capabilities: ["assets"],
     prepareReload: fence,
     snapshot: () => ({ scene: { nodes: [] } }),
@@ -71,17 +77,24 @@ function fixture(shared = true, offline = false) {
     useOfflineSession(session);
     return <InsertImage {...(shared ? { shared: session } : {})}>{() => null}</InsertImage>;
   }
-  render(
+  const view = (mounted: boolean) => (
     <OfflineProvider board={false}>
-      <Controls />
+      {mounted && <Controls />}
       <OfflineStatus />
-    </OfflineProvider>,
+    </OfflineProvider>
   );
+  const host = render(view(true));
   const pick = (name = "photo.png") =>
     fireEvent.change(screen.getByLabelText("Insert image file"), {
       target: { files: [new File(["data"], name, { type: "image/png" })] },
     });
   return {
+    disconnect: () => {
+      act(() => connection?.({ kind: "offline" }));
+    },
+    unmountInsert: () => {
+      host.rerender(view(false));
+    },
     post,
     stage,
     discardStaged,
@@ -333,3 +346,50 @@ it("R7-D: Dismiss insertion releases staged bytes on a real local board", async 
     await session.close();
   }
 });
+
+it.each(["disconnect", "unmount", "another upload"] as const)(
+  "R8-C: a named insertion timeout followed by %s requires a confirmed receipt for success",
+  async (mode) => {
+    const f = fixture();
+    let confirm!: () => void;
+    const settled = new Promise((resolve) => {
+      confirm = () => {
+        resolve({ ok: true });
+      };
+    });
+    f.execute.mockReturnValueOnce({ ok: true, value: { affected: [], receipt: { settled } } });
+    f.pick();
+    await screen.findByText(/Upload pending/);
+    f.setStatus("ready");
+    const button = await screen.findByRole("button", { name: "Update" });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(button);
+      act(() => {
+        vi.advanceTimersByTime(15000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.getByRole("alert").textContent).toContain("confirm insertion of photo.png");
+    if (mode === "another upload") {
+      f.stage.mockResolvedValueOnce({ ok: true, value: { assetId: "other" } });
+      f.pick("other.png");
+      await screen.findByText("other.png · Upload pending");
+      await act(async () => {
+        confirm();
+        await settled;
+      });
+      expect(screen.getByRole("alert").textContent).toContain("Still waiting");
+      f.setStatus("ready", true, "other");
+      await screen.findByText("The image was added. Try again.");
+    } else {
+      if (mode === "disconnect") f.disconnect();
+      else f.unmountInsert();
+      await waitFor(() => {
+        expect(screen.queryByRole("alert")).toBeNull();
+      });
+    }
+    expect(f.post).not.toHaveBeenCalled();
+  },
+);
