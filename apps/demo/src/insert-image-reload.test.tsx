@@ -477,3 +477,30 @@ it.each(["permanently refused", "unmounted"] as const)(
     expect(f.post).not.toHaveBeenCalled();
   },
 );
+
+it("R8-E: a stalled offline save does not wait on the board to confirm the outbox", async () => {
+  const f = fixture(true, true);
+  f.execute.mockReturnValueOnce({
+    ok: true,
+    value: { affected: [], receipt: { settled: new Promise(() => undefined) } },
+  });
+  f.fence.mockImplementationOnce(() => new Promise(() => undefined));
+  f.pick();
+  await screen.findByText(/Upload pending/);
+  f.setStatus("ready");
+  const button = await screen.findByRole("button", { name: "Update" });
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    expect(f.fence).toHaveBeenCalledOnce();
+    act(() => {
+      vi.advanceTimersByTime(15000);
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Still waiting for a save or image upload. Keep this tab open and try again.",
+    );
+    expect(f.post).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

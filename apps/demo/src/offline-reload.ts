@@ -125,7 +125,7 @@ export function offlineReload(
       trackInsertions = "waiting";
       message = pendingInsertion(false) ?? null;
       timer = setTimeout(() => {
-        const pending = pendingInsertion(true);
+        const pending = pendingInsertion(false);
         fail(pending ?? timeoutError, pending ? "waiting" : false);
       }, 15000);
       update();
