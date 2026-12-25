@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { offlineReload, type ReloadState } from "./offline-reload";
 import { OfflineProvider, OfflineStatus } from "./offline-status";
@@ -323,12 +323,17 @@ it("R7-D: Update names an insertion that is still awaiting confirmation", async 
       ))}
     </OfflineProvider>
   );
+  const activate = vi.spyOn(next, "postMessage");
   const host = render(view(["first.png", "second.png"]));
   fireEvent.click(await screen.findByRole("button", { name: "Update" }));
   expect(screen.getByRole("alert").textContent).toContain("insertion of first.png");
-  await act(async () => host.rerender(view(["second.png"])));
-  expect(next.postMessage).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert").textContent).toContain("insertion of second.png");
-  await act(async () => host.rerender(view([])));
-  expect(screen.getByRole("alert").textContent).toBe("Saving before reload…");
+  host.rerender(view(["second.png"]));
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toContain("insertion of second.png");
+  });
+  expect(activate).not.toHaveBeenCalled();
+  host.rerender(view([]));
+  await waitFor(() => {
+    expect(screen.getByRole("alert").textContent).toBe("Saving before reload…");
+  });
 });
