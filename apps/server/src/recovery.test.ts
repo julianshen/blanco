@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { rm } from "node:fs/promises";
 import {
   applyOps,
   canonicalDigestSync,
@@ -40,6 +39,7 @@ import {
   withCommit,
   withRetainedStorage,
 } from "./test-support.ts";
+import { removeFixtureDirectory } from "./testing/remove-fixture-directory.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
 if (!rect) throw new Error("Missing core rectangle");
@@ -1511,7 +1511,7 @@ it("TASK56-05: restart uses a nonempty restored checkpoint at seq 0", async () =
     await closeSocket(fresh.socket);
   } finally {
     await server?.close();
-    await rm(directory, { recursive: true, force: true });
+    await removeFixtureDirectory(directory);
   }
 });
 
@@ -2421,7 +2421,7 @@ it("R-25 R-19: Workshop Undo skips an intent from an older rules version", async
     await closeSocket(reopened.socket);
   } finally {
     await server?.close();
-    await rm(directory, { recursive: true, force: true });
+    await removeFixtureDirectory(directory);
   }
 });
 

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import { applyOps, canonicalDigestSync, sha256Hex } from "@blanco/model";
 import type { ClientFrame, HttpBodies, Op, Scene, ServerFrame, SubmitOp } from "@blanco/model";
 import { workshopShapes } from "@blanco/plugin-workshop/rules";
 import { expect, test } from "vitest";
+import { removeFixtureDirectory } from "./testing/remove-fixture-directory.ts";
 
 const serverDir = fileURLToPath(new URL("../", import.meta.url));
 const BLUE =
@@ -584,7 +585,7 @@ test("T-04 point 1: SIGKILL before the commit leaves no transaction or receipt, 
   } finally {
     if (first) await first.kill();
     if (restarted) await restarted.stop();
-    await rm(root, { force: true, recursive: true });
+    await removeFixtureDirectory(root);
   }
 }, 60_000);
 
@@ -660,7 +661,7 @@ test("R-25 T-04 point 2: SIGKILL after the commit before ack replays the stored 
   } finally {
     if (first) await first.kill();
     if (restarted) await restarted.stop();
-    await rm(root, { force: true, recursive: true });
+    await removeFixtureDirectory(root);
   }
 }, 60_000);
 
@@ -780,7 +781,7 @@ test.each(["before-commit", "after-commit"] as const)(
       await expectDurable(true);
     } finally {
       if (active) await active.stop();
-      await rm(root, { recursive: true, force: true });
+      await removeFixtureDirectory(root);
     }
   },
   60_000,
@@ -929,7 +930,7 @@ test("T-04 point 3: SIGKILL after ack before the other client gets the broadcast
     if (proxy) await proxy.close();
     if (first) await first.kill();
     if (restarted) await restarted.stop();
-    await rm(root, { force: true, recursive: true });
+    await removeFixtureDirectory(root);
   }
 }, 60_000);
 
@@ -996,6 +997,6 @@ test("T-04 asset PUT: SIGKILL during the write leaves the asset pending and the 
   } finally {
     if (first) await first.kill();
     if (restarted) await restarted.stop();
-    await rm(root, { force: true, recursive: true });
+    await removeFixtureDirectory(root);
   }
 }, 60_000);
