@@ -4,7 +4,9 @@
 
 ## Rack photo and Update
 
-**Observed in source.** The new and ready cases arm the load listener before releasing the file. The test ignores the in-progress “Saving before reload…” text. The only accepted refusal is “Still waiting for a save or image upload. Keep this tab open and try again.” That path logs the deadline, finds the nonempty Rack `node.assets` submission, waits for its transaction ID in an ACK and presses Update once. A second refusal fails the load assertion. After loading, all three cases require a matching server commit and one photo in the reopened Rack inspector.
+**Observed in source.** The new and ready cases arm the load listener before releasing the file. The test ignores the in-progress “Saving before reload…” text. The only accepted refusal is “Still waiting for a save or image upload. Keep this tab open and try again.” That path logs the deadline, finds the nonempty Rack `node.assets` submission, waits for its transaction ID in an ACK and presses Update once. Only a second refusal that arrives before the test timeout reaches and fails the load assertion. After loading, all three cases require a matching server commit and one photo in the reopened Rack inspector.
+
+**Inferred timing.** With setup and two 15 s waits, a second deadline refusal would arrive at about 32 s. Playwright times out the test at 30 s before that refusal reaches the assertion.
 
 **Observed controls.** A harness outside the checkout imported the actual test and released either the original PUT or an IndexedDB outbox writer when Update displayed its refusal at the 15 s deadline. The outbox case completed both PUTs before the deadline. No test limit was extended. Times below are Playwright per-test durations. Each row used a separate run.
 
@@ -16,9 +18,19 @@
 
 **Observed ordering.** Both original tests timed out after a late ACK. Both fixed runs logged the refusal. For the PUT, the wire showed submit at 16.738 s and ACK at 16.784 s, then the worker activation request at 17.147 s. For the outbox, those times were 16.496, 16.508 and 16.893 s. The negative control had no submission or activation request.
 
-**Observed intermediate results.** The first implementation (`9d49a73`) passed the two controlled delays in 19.2 s and 18.6 s and correctly failed the missing-submission control in 22.1 s (`fixed-*.log`). Its 30 ordinary repetitions passed once and failed on every run from 2 through 30. All 29 failures were at an extra assertion I added requiring the header to say Synced within 5 s after reload. Each read “Pending sync · 1 change” (`repeat-9d49a73.log`, `repeat-results/`). The final version checks the server commit and visible photo directly. All three Rack variants passed in the focused run (`focus-rack.log`).
+**Observed intermediate results.** The first implementation (`9d49a73`) passed the two controlled delays in 19.2 s and 18.6 s and correctly failed the missing-submission control in 22.1 s (`fixed-*.log`). Its 30 ordinary repetitions passed once and failed on every run from 2 through 30. All 29 failures were at an extra assertion I added requiring the header to say Synced within 5 s after reload. Each read “Pending sync · 1 change” (`repeat-9d49a73.log`, `repeat-results/`). The focused run (`focus-rack.log`) was on `9d49a73`. All three Rack variants passed on `4a82772` in `offline.log`.
 
-**Inferred limit.** The header state alone does not establish whether the photo was kept. The cause and duration of that pending status remain unverified. The final test does not claim that the header always clears within 5 s. The controlled delays establish two ways to reach the original timeout. They cannot identify which operation delayed the original CI run.
+**Inferred limit.** The controlled delays establish two ways to reach the original timeout. They cannot identify which operation delayed the original CI run.
+
+## Pending sync after a reload
+
+**Observed.** On `360a95f`, all five R7-C shared Rack (new) runs without injected delay still showed “Pending sync · 1 change” at 25 s. Plain reload immediately after a sticky submission reproduced it in 5/5 runs and 4/4 native WebSocket controls. Four native Rack controls reached Synced in 32–41 ms without replay. One more timed out before reload (`pending-sync/summary.tsv`).
+
+**Observed.** The server committed and ACKed each original Rack photo at sequence 2. After reload the client received the commit, then resubmitted the same transaction ID without `description`. The server rejected it with `ID_REUSE`. The 15 s `watchReceipts` timer triggered a reconnect and the same rejection. No replay received an ACK. Fresh connections recovered every committed photo and sticky. A separate Rack control still had the transaction in its outbox after three sends at 24 s (`pending-sync/rack-routed-6.jsonl`).
+
+**Inferred.** This is a shared replay product bug outside TASK-192’s tests-only scope. IndexedDB restores the description on the record (`packages/local/src/pending-store.ts:152–164`), but ordinary replay reads it from the nested transaction (`packages/shared-client/src/shared-adapter.ts:451–457`). The changed payload fails the server’s receipt comparison (`apps/server/src/submit.ts:533–554`). The adapter ignores the rejection after seeing the commit and still requires an ACK to clear the entry (`shared-adapter.ts:821–842, 1315`). It may therefore remain pending indefinitely. Observation ended at 25 s.
+
+**Observed test scope.** Because the header can stay pending despite a saved photo, final R7-C no longer checks the header. It verifies the matching server commit and the photo in the reopened Rack inspector.
 
 ## Other Update waits
 
@@ -37,13 +49,13 @@
 
 **Observed.** All six recursive removals under `apps/demo/e2e/` now call `removeFixtureDirectory` in `shared-server-process.test.ts`. Node retries removal at most three times with a 50 ms retry delay setting. The single-file marker removal is unchanged.
 
-**Observed controls.** An initial watcher on the live database wrote a file but did not reproduce the race (`delete-early.log`). I used a dedicated subdirectory with 256 files and a watcher that created one `.DS_Store` in the fixture parent during deletion. On the base, real fixture close failed with ENOTEMPTY and only that file remaining (`delete-red.log`). The changed helper removed the directory (`delete-green.log`, `delete-committed.log`). An unwritable fixture propagated EACCES on unlink (`delete-readonly.log`). The helper was unchanged between `9d49a73` and the final gate.
+**Observed controls.** An initial watcher on the live database wrote a file but did not reproduce the race (`delete-early.log`). I used a dedicated subdirectory with 256 files and a watcher that created one `.DS_Store` in the fixture parent during deletion. On the base, real fixture close failed with ENOTEMPTY and only that file remaining (`delete-red.log`). The changed helper removed the directory before commit, so `delete-green.log` is headed by the base SHA `c49a277`. The committed helper passed the same control on `9d49a73` (`delete-committed.log`). An unwritable fixture propagated EACCES on unlink (`delete-readonly.log`). The helper was unchanged between `9d49a73` and the final gate.
 
 **Observed final repeat.** On `4a82772`, the exact R7-C shared Rack `(new)` case passed **30/30** with `--repeat-each=30 --retries=0 --workers=1` in 2.2 minutes. No deadline messages or cleanup failures appeared (`repeat.log`).
 
 ## Verification
 
-**Observed pre-gate review.** I reviewed the diff against the base. The load listener precedes each action, only the exact deadline enters recovery, and a second refusal fails. Matching transaction IDs excludes the ready case's earlier image ACK. The final checks retain the Rack submission requirement and verify the committed photo after reload. The helper preserves recursive and force semantics, propagates errors and leaves server shutdown ahead of directory removal. No product changes, new sleeps, longer timeouts, Playwright retries or lint overrides.
+**Observed pre-gate review.** I reviewed the diff against the base. The load listener precedes each action and only the exact deadline enters recovery. The test allows one more Update attempt. Matching transaction IDs excludes the ready case's earlier image ACK. The final checks retain the Rack submission requirement and verify the committed photo after reload. The helper preserves recursive and force semantics, propagates errors and leaves server shutdown ahead of directory removal. No product changes, new sleeps, longer timeouts, Playwright retries or lint overrides.
 
 **Observed setup.** An initial helper in a config file failed focused lint because the browser import rule disallowed Node filesystem access (`initial-lint.log`). I moved the helper into the existing server fixture module. Focused ESLint, Prettier and demo typechecking then passed on the final edits. No new test files remain. npm ci reported seven dependency vulnerabilities. No dependency changes were made.
 
