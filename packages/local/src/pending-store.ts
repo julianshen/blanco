@@ -19,6 +19,17 @@ interface Scope {
   readonly actorId: Id;
 }
 
+// Older shared journals used "" for both an omitted and an empty description.
+// Keep the old omission default for those rows and record presence for new writes.
+interface PendingJournal extends JournalRecord {
+  readonly hasWireDescription?: boolean;
+}
+
+function wireDescription(row: PendingJournal): string | undefined {
+  const present = row.hasWireDescription ?? row.description !== "";
+  return present ? row.description : undefined;
+}
+
 interface PendingRecord {
   readonly txn: Txn;
   readonly normalized: readonly Op[];
@@ -95,11 +106,11 @@ async function keyedRecords(
   key: IDBValidKey,
 ): Promise<{
   readonly outbox: OutboxRecord | undefined;
-  readonly journal: JournalRecord | undefined;
+  readonly journal: PendingJournal | undefined;
 }> {
   const outbox = (await idbRequest(tx.objectStore("outbox").get(key))) as OutboxRecord | undefined;
   const journal = (await idbRequest(tx.objectStore("journal").get(key))) as
-    JournalRecord | undefined;
+    PendingJournal | undefined;
   return { outbox, journal };
 }
 
@@ -141,13 +152,14 @@ export function createIndexedDbPendingStore(
         for (const row of rows) {
           const details = (await idbRequest(
             journal.get(transactionKey(row.boardId, row.epoch, row.txnId)),
-          )) as JournalRecord | undefined;
+          )) as PendingJournal | undefined;
           if (details?.actorId !== scope.actorId)
             return problem(
               "UNAVAILABLE",
               row.txnId,
               "Pending journal record is missing or inconsistent",
             );
+          const description = wireDescription(details);
           pending.push({
             txn: {
               boardId: row.boardId,
@@ -155,6 +167,7 @@ export function createIndexedDbPendingStore(
               baseSeq: row.baseSeq,
               id: row.txnId,
               ops: details.submitted,
+              ...(description === undefined ? {} : { description }),
               ...(details.dependsOn.length ? { dependsOn: details.dependsOn } : {}),
             },
             normalized: details.ops,
@@ -193,6 +206,7 @@ export function createIndexedDbPendingStore(
           return outbox?.actorId === scope.actorId &&
             journal?.actorId === scope.actorId &&
             journal.digest === digest &&
+            wireDescription(journal) === txn.description &&
             outbox.baseSeq === txn.baseSeq &&
             canonicalOps(journal.dependsOn) === canonicalOps(txn.dependsOn ?? [])
             ? ok(undefined)
@@ -212,7 +226,7 @@ export function createIndexedDbPendingStore(
           state: sent ? "sent" : "queued",
           attempts: 0,
         };
-        const journalRow: JournalRecord = {
+        const journalRow: PendingJournal = {
           ...shared,
           ops: normalized,
           submitted: txn.ops,
@@ -220,7 +234,8 @@ export function createIndexedDbPendingStore(
           dependsOn: txn.dependsOn ?? [],
           undo: inverse,
           at: submittedAt,
-          description: description ?? "",
+          description: txn.description ?? description ?? "",
+          hasWireDescription: txn.description !== undefined,
         };
         await idbRequest(db.objectStore("journal").add(journalRow));
         db.objectStore("outbox").add(queueRow);
