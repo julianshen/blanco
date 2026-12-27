@@ -359,6 +359,24 @@ async function mount(): Promise<void> {
       start();
       return;
     }
+    // Shared URLs normally replace the document. The browser fixture mounts a real
+    // room under the start page's existing coordinator to exercise a late board mount.
+    const fixtureServer = e2e && entryUrl.searchParams.get("e2eSharedServer");
+    if (fixtureServer) {
+      const { SharedBoard } = await import("./shared-board");
+      if (isClosed() || version !== routeVersion) return;
+      const url = new URL(entryUrl);
+      url.searchParams.set("server", fixtureServer);
+      url.searchParams.set("room", id);
+      root.render(
+        <StrictMode>
+          <OfflineProvider board>
+            <SharedBoard url={url} joining={false} rules={rules.value} plugins={plugins} />
+          </OfflineProvider>
+        </StrictMode>,
+      );
+      return;
+    }
     const entry = await entryAt(id);
     if (!entry.ok || !entry.value) {
       start(entry.ok ? "This board is not in this browser" : entry.problem.message);

@@ -1,5 +1,13 @@
 import { color, size, type as typography } from "@blanco/theme";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   offlineReload,
@@ -41,19 +49,34 @@ function imageFailure(): string | undefined {
   return undefined;
 }
 
+const pageRoots = ".blanco-root,.gallery";
+
+function freezePages(frozen: Set<HTMLElement>): void {
+  for (const page of document.querySelectorAll<HTMLElement>(pageRoots)) {
+    if (page.inert || page.hasAttribute("inert")) continue;
+    frozen.add(page);
+    page.inert = true;
+  }
+}
+
 function waitForImageInsertion(signal: AbortSignal): Promise<void> | undefined {
   const pending = '[data-blanco-upload="pending"]';
   const failure = imageFailure();
   if (failure) throw new UploadRefusal(failure);
-  if (!document.querySelector(pending)) return;
+  const uploads = Array.from(document.querySelectorAll(pending));
+  if (!uploads.length) return;
+  const owners = uploads.map((upload) => upload.closest(pageRoots));
   return new Promise((resolve, reject) => {
     const observer = new MutationObserver(check);
     function check(): void {
+      // An unmounted upload owner cannot confirm that it submitted the attachment.
+      const left = owners.some((owner) => owner && !owner.isConnected);
       const reason = imageFailure();
-      if (!signal.aborted && document.querySelector(pending) && !reason) return;
+      if (!signal.aborted && !left && document.querySelector(pending) && !reason) return;
       observer.disconnect();
       signal.removeEventListener("abort", check);
-      if (reason) reject(new UploadRefusal(reason));
+      if (left) reject(new ReloadRefusal(saveError));
+      else if (reason) reject(new UploadRefusal(reason));
       else resolve();
     }
     observer.observe(document.body, {
@@ -98,6 +121,11 @@ export function OfflineProvider({
   const savingAlert = useRef<HTMLDivElement>(null);
   const { status, busy } = state;
   const message = reloadMessage(state);
+  const frozen = useRef<Set<HTMLElement> | null>(null);
+  useLayoutEffect(() => {
+    // Freeze route replacements in the same commit, before the next paint.
+    if (frozen.current) freezePages(frozen.current);
+  });
 
   useEffect(() => {
     if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
@@ -153,16 +181,20 @@ export function OfflineProvider({
       },
       { capture: true, signal },
     );
-    let frozen: HTMLElement[] = [];
-    let holding = false;
     const thaw = (): void => {
       // Hand the same committed text back to the lane before removing the outside alert.
-      savingAlert.current?.setAttribute("inert", "");
-      holding = false;
-      for (const el of frozen) el.inert = false;
-      frozen = [];
+      if (boardRef.current) savingAlert.current?.setAttribute("inert", "");
+      const pages = frozen.current;
+      frozen.current = null;
+      if (pages) for (const page of pages) page.inert = false;
     };
-    const edits = new MutationObserver(() => {
+    const edits = new MutationObserver((records) => {
+      // A room can finish opening without re-rendering this provider.
+      if (
+        frozen.current &&
+        records.some((record) => record.addedNodes.length || record.attributeName === "inert")
+      )
+        freezePages(frozen.current);
       flow.editsChanged();
       flow.insertionsChanged();
     });
@@ -176,18 +208,16 @@ export function OfflineProvider({
             childList: true,
             attributes: true,
             attributeFilter: [
+              "inert",
               "data-blanco-pending-text",
               "data-blanco-insertion-name",
               "data-blanco-upload",
             ],
           });
         else edits.disconnect();
-        if (next.busy && !holding) {
-          holding = true;
-          frozen = Array.from(
-            document.querySelectorAll<HTMLElement>(".blanco-root,.gallery"),
-          ).filter((el) => !el.inert);
-          for (const el of frozen) el.inert = true;
+        if (next.busy && !frozen.current) {
+          frozen.current = new Set();
+          freezePages(frozen.current);
         }
         if (boardRef.current && next.busy) {
           // Commit the live text before abort can thaw the visual copy.
@@ -198,12 +228,14 @@ export function OfflineProvider({
       },
       async (attempt) => {
         attempt.addEventListener("abort", thaw, { once: true });
+        const savePage = saveRef.current;
+        const source = session.current;
         const insertion = waitForImageInsertion(attempt);
         if (insertion) await insertion;
         if (attempt.aborted) return;
-        if (saveRef.current) await saveRef.current(attempt);
-        else if (session.current) {
-          const result = await session.current.prepareReload?.(attempt);
+        if (savePage) await savePage(attempt);
+        else if (source) {
+          const result = await source.prepareReload?.(attempt);
           if (result && !result.ok)
             throw new ReloadRefusal(saveError + " " + result.problem.message);
           if (!result) throw new Error("Shared outbox unavailable");
@@ -302,24 +334,26 @@ export function OfflineProvider({
   return (
     <OfflineContext.Provider value={{ ...state, applyUpdate }}>
       <ReloadSession.Provider value={session}>{children}</ReloadSession.Provider>
-      {!board && message && (
+      {message && (!board || busy) && (
+        // Keep one live node across routes. The board's visual copy is inside its inert root.
         <div
-          className="demo-reload-message demo-start-reload-strip"
+          ref={savingAlert}
+          className={
+            board ? "demo-offline-announcement" : "demo-reload-message demo-start-reload-strip"
+          }
           role="alert"
-          style={{
-            zIndex: size["palette.layer"],
-            padding: size.space["3"],
-            background: color["surface.panel"],
-            color: color["text.primary"],
-            borderColor: color["border.strong"],
-          }}
+          style={
+            board
+              ? undefined
+              : {
+                  zIndex: size["palette.layer"],
+                  padding: size.space["3"],
+                  background: color["surface.panel"],
+                  color: color["text.primary"],
+                  borderColor: color["border.strong"],
+                }
+          }
         >
-          {message}
-        </div>
-      )}
-      {board && busy && (
-        // The session fence makes the entire board (including its visible lane) inert during save.
-        <div ref={savingAlert} role="alert" className="demo-offline-announcement">
           {message}
         </div>
       )}

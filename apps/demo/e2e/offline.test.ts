@@ -706,6 +706,108 @@ async function offerImageBoardUpdate(page: Page): Promise<void> {
   });
   await expect(live).toHaveText("Update available");
 }
+
+// Hold the image wait in the real save path independently of either page's lifetime.
+async function holdUpdate(page: Page, board: boolean) {
+  await offerImageBoardUpdate(page);
+  await page.evaluate(() => {
+    const marker = document.createElement("span");
+    marker.dataset["blancoUpload"] = "pending";
+    marker.id = "held-upload";
+    document.body.append(marker);
+  });
+  if (board) {
+    await page.getByRole("button", { name: "Board actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+  } else await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(page.locator(board ? ".blanco-root" : ".gallery")).toHaveAttribute("inert", "");
+  return page.evaluateHandle(() => document.querySelector('[role="alert"]:not([inert] *)'));
+}
+
+async function checkBlocked(page: Page, target: Locator) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Missing edit control");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await target.evaluate((el) => {
+    el.focus();
+  });
+  await page.keyboard.press("Enter");
+  expect(
+    await page.evaluate(
+      () => document.activeElement?.isConnected && !document.activeElement.closest("[inert]"),
+    ),
+  ).toBe(true);
+  await expect(page.getByRole("alert").and(page.locator(":not([inert] *)"))).toHaveText(
+    "Saving before reload…",
+  );
+}
+
+async function finishUpdate(page: Page) {
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.evaluate(() => document.querySelector("#held-upload")?.remove()),
+  ]);
+  expect(
+    await page.evaluate(() => {
+      const [entry] = performance.getEntriesByType("navigation");
+      return entry instanceof PerformanceNavigationTiming && entry.type === "reload";
+    }),
+  ).toBe(true);
+}
+
+test("R8-K: Back to the start page cannot create a board while Update waits", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("Saved locally");
+  const announcement = await holdUpdate(page, true);
+  await page.goBack();
+  const gallery = page.locator(".gallery");
+  await expect(gallery).toHaveAttribute("inert", "");
+  await checkBlocked(
+    page,
+    gallery.getByRole("button", { name: "Blank board", includeHidden: true }),
+  );
+  await expect(gallery.locator(".gallery-boards a")).toHaveCount(1);
+  expect(await announcement.evaluate((el) => el?.isConnected)).toBe(true);
+  await finishUpdate(page);
+  await expect(gallery.locator(".gallery-boards a")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Blank board" })).toBeEnabled();
+});
+
+sharedTest(
+  "R8-K: opening a shared board during start page Update blocks edits until reload",
+  async ({ page, service }) => {
+    const { token } = await identity(service.server, "ian");
+    const { boardId } = await request<{ boardId: string }>(service.server, "/boards", {
+      token,
+      key: "update-navigation",
+      body: { title: "Held board" },
+    });
+    await page.goto("/?e2eSharedServer=" + encodeURIComponent(service.server));
+    const announcement = await holdUpdate(page, false);
+    await page.evaluate((id) => {
+      location.hash = "#board/" + id;
+    }, boardId);
+    const root = page.locator(".blanco-root");
+    await expect(root).toHaveAttribute("inert", "");
+    await expect(root.locator('[aria-label="Save state"]')).toHaveText("Synced");
+    await checkBlocked(
+      page,
+      root.getByRole("button", { name: "Sticky note", exact: true, includeHidden: true }),
+    );
+    await expect(root.locator("[data-blanco-assertive-notice]")).toHaveText(
+      "Saving before reload…",
+    );
+    expect(await announcement.evaluate((el) => el?.isConnected)).toBe(true);
+    await finishUpdate(page);
+    await expect(page.getByLabel("Save state")).toHaveText("Synced");
+    await expect(page.getByRole("button", { name: "Sticky note", exact: true })).toBeEnabled();
+    expect(await request(service.server, `/boards/${boardId}`, { token })).toMatchObject({
+      head: 0,
+    });
+  },
+);
+
 function pickPixel(page: Page, name = "pixel.png"): Promise<void> {
   const file = page.getByLabel("Insert image file");
   return file.setInputFiles({

@@ -118,6 +118,94 @@ it("D-03: navigation from a board and back keeps a showing refusal", async () =>
   expect(workers.register).toHaveBeenCalledTimes(1);
 });
 
+it("R8-K: a busy Update blocks replacement pages and releases only its own roots on refusal", async () => {
+  const workers = navigationWorkers();
+  let refuse!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => {
+    refuse = reject;
+  });
+  const save = vi.fn(() => pending);
+  const replacement = vi.fn(() => Promise.resolve());
+  const view = (id: string) => (
+    <OfflineProvider board={id !== "start"} save={id === "first" ? save : replacement}>
+      <div key={id} className={id === "start" ? "gallery" : "blanco-root"}>
+        <OfflineStatus />
+        {id !== "start" && <BoardLaneProbe />}
+      </div>
+    </OfflineProvider>
+  );
+  const host = render(view("first"));
+  await screen.findAllByText("Ready offline");
+  act(() => {
+    workers.controller = worker("next");
+    workers.dispatchEvent(new Event("controllerchange"));
+  });
+  const root = () => host.container.querySelector<HTMLElement>(".gallery,.blanco-root")!;
+  const first = root();
+  fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+  const announcement = host.container.querySelector(".demo-offline-announcement[role=alert]");
+  expect(first.inert).toBe(true);
+  host.rerender(view("start"));
+  const start = root();
+  expect(start.inert).toBe(true);
+  expect(host.container.querySelector(".demo-start-reload-strip")).toBe(announcement);
+  host.rerender(view("second"));
+  const second = root();
+  const late = document.createElement("div");
+  const other = document.createElement("div");
+  late.className = other.className = "blanco-root";
+  other.inert = true;
+  host.container.append(late, other);
+  await waitFor(() => {
+    expect(late.inert).toBe(true);
+  });
+  expect(second.inert).toBe(true);
+  expect(announcement?.isConnected).toBe(true);
+  expect(announcement?.textContent).toBe("Saving before reload…");
+  expect(save).toHaveBeenCalledOnce();
+  expect(replacement).not.toHaveBeenCalled();
+  await act(async () => {
+    refuse(new ReloadRefusal("Save refused."));
+    await pending.catch(() => undefined);
+  });
+  expect(screen.getByRole("alert").textContent).toBe("Save refused.");
+  for (const page of [first, start, second, late]) expect(page.inert).toBe(false);
+  expect(other.inert).toBe(true);
+  host.rerender(view("third"));
+  expect(root().inert).toBeFalsy();
+});
+
+it.each([true, false])(
+  "R8-K: navigation during insertion keeps the original save target (upload owner unmounted: %s)",
+  async (unmount) => {
+    const workers = navigationWorkers();
+    const original = vi.fn(() => Promise.reject(new ReloadRefusal(saveError)));
+    const replacement = vi.fn(() => Promise.resolve());
+    const view = (start: boolean) => (
+      <OfflineProvider board={!start} save={start ? replacement : original}>
+        <div key={String(start)} className={start ? "gallery" : "blanco-root"}>
+          <OfflineStatus />
+          {unmount && !start && <span data-blanco-upload="pending" />}
+        </div>
+        {!unmount && !start && <span data-blanco-upload="pending" />}
+      </OfflineProvider>
+    );
+    const host = render(view(false));
+    await screen.findAllByText("Ready offline");
+    act(() => {
+      workers.controller = worker("next");
+      workers.dispatchEvent(new Event("controllerchange"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(original).not.toHaveBeenCalled();
+    host.rerender(view(true));
+    await screen.findByText(saveError);
+    expect(original).toHaveBeenCalledTimes(unmount ? 0 : 1);
+    expect(replacement).not.toHaveBeenCalled();
+    expect(host.container.querySelector<HTMLElement>(".gallery")?.inert).toBeFalsy();
+  },
+);
+
 it("D-03: a first claim is quiet; replacing another tab's worker offers Reload until navigation", async () => {
   const statuses: ReloadState[] = [];
   const old = worker("old"),
