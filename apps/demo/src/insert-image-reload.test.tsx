@@ -114,6 +114,16 @@ function fixture(shared = true, offline = false) {
   };
 }
 
+it("R8-H: a plain image error reserves space after a pending upload", async () => {
+  const f = fixture();
+  f.pick();
+  const pending = await screen.findByText(/Upload pending/);
+  expect(pending.closest("[data-blanco-occupied]")).toBeNull();
+  f.setStatus("failed", false);
+  const error = await screen.findByText("Store refused file");
+  expect(error.closest("[data-blanco-occupied]")).not.toBeNull();
+});
+
 it("R7-B: outright file rejection leaves Update available", async () => {
   const f = fixture();
   f.stage.mockResolvedValue({ ok: false, problem: { message: "Invalid PNG", retryable: false } });
