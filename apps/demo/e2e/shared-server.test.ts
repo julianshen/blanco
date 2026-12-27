@@ -738,6 +738,43 @@ for (const surface of ["desktop", "phone"] as const) {
   });
 }
 
+test("R8-J: reload a shared sticky before its ACK and sync the original transaction", async ({
+  page,
+  service,
+}) => {
+  const { token } = await identity(service.server, "ian");
+  const { boardId } = await request<HttpBodies["board"]>(service.server, "/boards", {
+    token,
+    key: "sticky-reload",
+    body: { title: "Shared planning" },
+  });
+  const wire = await join(page, service, boardId, "ian");
+  const state = page.getByLabel("Save state", { exact: true });
+  await expect(state).toHaveText("Synced");
+  wire.holdAcks();
+  await page.getByRole("button", { name: "Sticky note", exact: true }).click();
+  await page.keyboard.press("Enter");
+  const acks = () => wire.received.filter((frame) => frame.t === "ack");
+  await expect.poll(acks).toHaveLength(1);
+  await expect(state).toHaveText("Pending sync · 1 change");
+  const original = wire.sent.find((frame) => frame.t === "submit");
+  expect(original?.txn).toMatchObject({
+    description: "Create object",
+    ops: [{ op: "node.add", node: { type: "core.sticky" } }],
+  });
+
+  // The first ACK was dropped. Only a fresh receipt can clear the restored outbox.
+  wire.forwardAcks();
+  await page.reload();
+  await expect(state).toHaveText("Synced");
+  expect(wire.sent.filter((frame) => frame.t === "submit")).toEqual([original, original]);
+  expect(acks()).toEqual([acks()[0], acks()[0]]);
+  expect(acks()[0]).toMatchObject({ txnId: original?.txn.id, seq: 1, outcome: "applied" });
+  expect(
+    await request<HttpBodies["board"]>(service.server, `/boards/${boardId}`, { token }),
+  ).toMatchObject({ head: 1 });
+});
+
 test("T-03, hard rules 8 and 9: offline editing and lost ack survive a real restart with one commit", async ({
   browser,
   service,

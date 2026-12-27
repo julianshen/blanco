@@ -107,6 +107,24 @@ async function inspect(factory: IDBFactory, store: string, key: IDBValidKey): Pr
   });
 }
 
+it("R8-J: distinguish wire descriptions from display metadata and reject changed retries", async () => {
+  const store = createIndexedDbPendingStore({ factory: new IDBFactory() });
+  const displayOnly = { ...entry, description: "Local caption" };
+  expect(await store.queue(scope, displayOnly)).toEqual({ ok: true, value: undefined });
+  expect(await store.load(scope)).toStrictEqual({
+    ok: true,
+    value: { pending: [displayOnly], drafts: [] },
+  });
+  for (const description of ["", "Local caption"]) {
+    expect(
+      await store.queue(scope, { ...displayOnly, txn: { ...txn, description } }),
+    ).toMatchObject({
+      ok: false,
+      problem: { code: "ID_REUSE" },
+    });
+  }
+});
+
 it("arch p22: another actor cannot overwrite or mutate a colliding outbox row", async () => {
   const factory = new IDBFactory();
   const store = createIndexedDbPendingStore({ factory, name: "test" });
