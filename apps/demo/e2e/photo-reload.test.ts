@@ -312,6 +312,7 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
       }
       // Reload may precede the ACK. Check the actual Rack transaction and the reopened photo.
       await waitForRackPhoto("commit");
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
       await selectRack();
       await expect(page.getByText("Photos (1)", { exact: true })).toBeVisible();
     } finally {
