@@ -47,7 +47,7 @@ function setup() {
   return { factory, store, authority, open };
 }
 
-// Keep only the fields written by the pre-fix v2 journal, including its nonempty description.
+// The pre-fix v2 writer stored "" for omitted descriptions and had no presence flag.
 async function useOldJournal(factory: IDBFactory, id: string) {
   await new Promise<void>((resolve, reject) => {
     const request = factory.open("pending", 2);
@@ -76,12 +76,13 @@ async function useOldJournal(factory: IDBFactory, id: string) {
   });
 }
 
-it.each(["described", "old journal", "empty", "omitted", "text", "asset"])(
+it.each(["described", "old journal", "old journal text", "empty", "omitted", "text", "asset"])(
   "R8-J: replay the exact IndexedDB transaction once after losing its ACK (%s)",
   async (kind) => {
     const { factory, authority, store, open } = setup();
     const first = await open();
-    if (kind === "text") {
+    const textEdit = kind === "text" || kind === "old journal text";
+    if (textEdit) {
       const binding = first.text({ nodeId: "a", field: "label" });
       const start = binding.anchorAt(0);
       must(binding.replace(start, start, "hello"));
@@ -104,14 +105,15 @@ it.each(["described", "old journal", "empty", "omitted", "text", "asset"])(
     const original = authority.sent[0]!.txn;
     expect(original).not.toHaveProperty("dependsOn");
     if (kind === "empty") expect(original.description).toBe("");
-    if (kind === "omitted") expect(original).not.toHaveProperty("description");
-    if (kind === "text") expect(original.ops[0]?.op).toBe("text.edit");
+    if (kind === "omitted" || textEdit) expect(original).not.toHaveProperty("description");
+    if (textEdit) expect(original.ops[0]?.op).toBe("text.edit");
     const lost = authority.take((frame) => frame.t === "ack").frame;
     expect(lost).toMatchObject({ txnId: original.id, seq: 1, outcome: "applied" });
     expect(first.snapshot().seq).toBe(1);
     expect(first.outboxStatus().pending).toBe(1);
     await first.close();
-    if (kind === "old journal") await useOldJournal(factory, original.id);
+    if (kind === "old journal" || kind === "old journal text")
+      await useOldJournal(factory, original.id);
 
     const reopened = await open();
     try {
