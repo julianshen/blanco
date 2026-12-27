@@ -23,6 +23,7 @@ import {
   copyEmptyDatabase,
   createFixtureDirectory,
   launchSharedServer,
+  removeFixtureDirectory,
   startFixtureProcess,
 } from "./shared-server-process.test";
 import { identity, rawSubmit, request, seedKanban, watchRoom } from "./shared-server-wire.test";
@@ -198,7 +199,7 @@ test("B-05: an unlisted demo port shows the shared server connection error", asy
       await demo.close();
     }
   } finally {
-    await rm(cacheDir, { force: true, recursive: true });
+    await removeFixtureDirectory(cacheDir);
   }
 });
 
@@ -1702,7 +1703,7 @@ test("R-09 TASK76-C02 hard rule 10: upload retry, preview readability and origin
   } finally {
     await Promise.all([page.close(), guest.close(), phone.close()]);
     await backend?.stop();
-    await rm(dir, { force: true, recursive: true });
+    await removeFixtureDirectory(dir);
   }
 });
 

@@ -95,6 +95,11 @@ export function createFixtureDirectory(): Promise<string> {
   return mkdtemp(join(suiteDirectory(), "fixture-"));
 }
 
+// A late file such as .DS_Store can appear between directory enumeration and removal.
+export function removeFixtureDirectory(dir: string): Promise<void> {
+  return rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+}
+
 export async function copyEmptyDatabase(destination: string): Promise<void> {
   await cp(join(suiteDirectory(), "empty"), destination, {
     recursive: true,
@@ -124,7 +129,7 @@ export async function launchSharedServer({
   try {
     await copyEmptyDatabase(database);
   } catch (error) {
-    await rm(dir, { force: true, recursive: true });
+    await removeFixtureDirectory(dir);
     throw error;
   }
   const inviteSecretKey = randomBytes(32).toString("hex");
@@ -184,7 +189,7 @@ export async function launchSharedServer({
       );
   const close = async (): Promise<void> => {
     await Promise.all([frontend?.stop(), backend.stop()]);
-    await rm(dir, { force: true, recursive: true });
+    await removeFixtureDirectory(dir);
   };
   try {
     await Promise.all([frontend?.started, backend.started]);
