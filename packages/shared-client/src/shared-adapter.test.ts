@@ -1044,7 +1044,27 @@ describe("TASK-76 B-03 shared uploads", () => {
     }
   });
 
-  it.each(["outbox", "attached"] as const)(
+  it("R8-H: a failed re-pick releases its claim before the original dismissal", async () => {
+    const { session, put, finish } = await setupUpload();
+    try {
+      const file = image();
+      const { assetId } = must(await session.assets.stage(file, "same.png"));
+      const first = session.assets.retry(assetId);
+      finish(denied);
+      expect(await first).toEqual(denied);
+      put.mockResolvedValueOnce(denied);
+      expect(await session.assets.stage(file, "same.png")).toEqual(denied);
+      expect(put).toHaveBeenCalledTimes(2);
+      expect(session.assets.problem(assetId)).toEqual(denied.problem);
+      session.assets.discardStaged?.(assetId);
+      expect(session.assets.problem(assetId)).toBeUndefined();
+      expect((await session.prepareReload!(new AbortController().signal)).ok).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it.each(["outbox", "attached", "node.add"] as const)(
     "R8-G: dismissal preserves the %s asset",
     async (where) => {
       const { session, finish, reserve, h } = await setupUpload();
@@ -1055,10 +1075,14 @@ describe("TASK-76 B-03 shared uploads", () => {
         finish({ ok: true, value: undefined });
         must(await wire);
         const receipt = must(
-          session.submit([
-            { op: "asset.attach", assetId },
-            { op: "node.assets", id: "card", assetIds: [assetId] },
-          ]),
+          session.submit(
+            where === "node.add"
+              ? [{ op: "node.add", node: { ...node("new", "s"), assetIds: [assetId] } }]
+              : [
+                  { op: "asset.attach", assetId },
+                  { op: "node.assets", id: "card", assetIds: [assetId] },
+                ],
+          ),
         );
         if (where === "attached") {
           await h.flush();
