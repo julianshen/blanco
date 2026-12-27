@@ -222,6 +222,18 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
       ]);
       expect(frames.some((f) => f.t === "ack")).toBe(true);
       const wire = await watchRoom(page);
+      const rackSubmissionId = () => {
+        for (const frame of wire.sent) {
+          if (
+            frame.t === "submit" &&
+            frame.txn.ops.some(
+              (op) => op.op === "node.assets" && op.id === "rack" && op.assetIds.length > 0,
+            )
+          )
+            return frame.txn.id;
+        }
+        return undefined;
+      };
       await page.goto(
         "/?shared=1&server=" +
           encodeURIComponent(server.server) +
@@ -250,9 +262,12 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
         );
       }
       const stage = page.locator("[data-blanco-stage]").first();
-      await page.getByRole("button", { name: "Board outline", exact: true }).click();
-      const outline = page.getByRole("dialog", { name: "Board outline" });
-      await outline.getByRole("button", { name: /Rack/ }).first().press("Enter");
+      const selectRack = async () => {
+        await page.getByRole("button", { name: "Board outline", exact: true }).click();
+        const outline = page.getByRole("dialog", { name: "Board outline" });
+        await outline.getByRole("button", { name: /Rack/ }).first().press("Enter");
+      };
+      await selectRack();
       const chooser = page.getByLabel("Photo file").first();
       await holdPhoto(page);
       await chooser.setInputFiles(photo);
@@ -267,16 +282,37 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
         await page.getByRole("button", { name: "Retry photo" }).click();
         await expect.poll(() => wire.received.some((frame) => frame.t === "ack")).toBe(true);
         await Promise.all([page.waitForEvent("load"), update(page)]);
-      } else await Promise.all([page.waitForEvent("load"), releasePhoto(page)]);
-      await expect
-        .poll(() =>
-          wire.sent.some(
-            (f) =>
-              f.t === "submit" &&
-              f.txn.ops.some((op) => op.op === "node.assets" && op.id === "rack"),
-          ),
-        )
-        .toBe(true);
+      } else {
+        // A deadline aborts this Update only. The photo may still be uploading or saving.
+        const refusal = page
+          .locator("[data-blanco-assertive-notice]")
+          .filter({ hasNotText: /^Saving before reload…$/ });
+        const outcome = async (action: (page: Page) => Promise<void>) => {
+          const loaded = page.waitForEvent("load").then(() => undefined);
+          await action(page);
+          return Promise.race([loaded, refusal.textContent()]);
+        };
+        const message = await outcome(releasePhoto);
+        if (message !== undefined) {
+          expect(message).toBe(
+            "Still waiting for a save or image upload. Keep this tab open and try again.",
+          );
+          process.stdout.write(
+            `R7-C Rack (${upload}): Update deadline reached, waiting for photo ACK\n`,
+          );
+          await expect
+            .poll(() => {
+              const id = rackSubmissionId();
+              return id !== undefined && wire.received.some((f) => f.t === "ack" && f.txnId === id);
+            })
+            .toBe(true);
+          expect(await outcome(update)).toBeUndefined();
+        }
+      }
+      await expect.poll(rackSubmissionId).toBeDefined();
+      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      await selectRack();
+      await expect(page.getByText("Photos (1)", { exact: true })).toBeVisible();
     } finally {
       await server.close();
     }

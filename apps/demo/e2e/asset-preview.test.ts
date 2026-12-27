@@ -1,13 +1,13 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 import type { HttpBodies } from "@blanco/model";
 import { PNG } from "pngjs";
-import { launchSharedServer } from "./shared-server-process.test";
+import { launchSharedServer, removeFixtureDirectory } from "./shared-server-process.test";
 import { identity, request } from "./shared-server-wire.test";
 
 const serverDir = fileURLToPath(new URL("../../server/", import.meta.url));
@@ -293,6 +293,6 @@ test("R-09: the editor uploads a 1024px preview and a viewer with native none se
   } finally {
     await Promise.all([editor.close(), viewer.close(), phone.close()]);
     await backend.stop();
-    await rm(directory, { recursive: true, force: true });
+    await removeFixtureDirectory(directory);
   }
 });
