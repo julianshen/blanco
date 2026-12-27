@@ -216,6 +216,8 @@ test("G-17: a locked object shows no handles and a corner drag does nothing", as
     window.__blancoTest!.execute("core.lock.set", { ids: [id], locked: true });
   });
   await selectByClick(page, pose);
+  // Selection can precede the queued lock write. Count both creation and lock before dragging.
+  await expect.poll(async () => (await state(page)).writes).toBe(2);
   const before = await state(page);
   const camera = before.camera;
   const corner = toScreen(camera, { x: pose.x + pose.w, y: pose.y + pose.h });
