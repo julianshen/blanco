@@ -222,17 +222,23 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
       ]);
       expect(frames.some((f) => f.t === "ack")).toBe(true);
       const wire = await watchRoom(page);
-      const rackSubmissionId = () => {
-        for (const frame of wire.sent) {
-          if (
-            frame.t === "submit" &&
-            frame.txn.ops.some(
-              (op) => op.op === "node.assets" && op.id === "rack" && op.assetIds.length > 0,
-            )
+      const waitForRackPhoto = async (kind: "ack" | "commit") => {
+        await expect
+          .poll(
+            () => {
+              const submission = wire.sent.find(
+                (f) =>
+                  f.t === "submit" &&
+                  f.txn.ops.some(
+                    (op) => op.op === "node.assets" && op.id === "rack" && op.assetIds.length > 0,
+                  ),
+              );
+              if (submission?.t !== "submit") return false;
+              return wire.received.some((f) => f.t === kind && f.txnId === submission.txn.id);
+            },
+            { message: `Expected a matching ${kind} for the Rack photo submission` },
           )
-            return frame.txn.id;
-        }
-        return undefined;
+          .toBe(true);
       };
       await page.goto(
         "/?shared=1&server=" +
@@ -300,17 +306,12 @@ for (const upload of ["new", "ready", "refused PUT"] as const) {
           process.stdout.write(
             `R7-C Rack (${upload}): Update deadline reached, waiting for photo ACK\n`,
           );
-          await expect
-            .poll(() => {
-              const id = rackSubmissionId();
-              return id !== undefined && wire.received.some((f) => f.t === "ack" && f.txnId === id);
-            })
-            .toBe(true);
+          await waitForRackPhoto("ack");
           expect(await outcome(update)).toBeUndefined();
         }
       }
-      await expect.poll(rackSubmissionId).toBeDefined();
-      await expect(page.getByLabel("Save state", { exact: true })).toHaveText("Synced");
+      // Reload may precede the ACK. Check the actual Rack transaction and the reopened photo.
+      await waitForRackPhoto("commit");
       await selectRack();
       await expect(page.getByText("Photos (1)", { exact: true })).toBeVisible();
     } finally {
