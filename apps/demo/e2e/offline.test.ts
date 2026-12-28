@@ -708,14 +708,18 @@ async function offerImageBoardUpdate(page: Page): Promise<void> {
 }
 
 // Hold the image wait in the real save path independently of either page's lifetime.
-async function holdUpdate(page: Page, board: boolean) {
-  await offerImageBoardUpdate(page);
+async function holdUpload(page: Page) {
   await page.evaluate(() => {
     const marker = document.createElement("span");
     marker.dataset["blancoUpload"] = "pending";
     marker.id = "held-upload";
     document.body.append(marker);
   });
+}
+
+async function holdUpdate(page: Page, board: boolean) {
+  await offerImageBoardUpdate(page);
+  await holdUpload(page);
   if (board) {
     await page.getByRole("button", { name: "Board actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
@@ -724,10 +728,14 @@ async function holdUpdate(page: Page, board: boolean) {
   return page.evaluateHandle(() => document.querySelector('[role="alert"]:not([inert] *)'));
 }
 
-async function checkBlocked(page: Page, target: Locator) {
+async function clickAt(page: Page, target: Locator) {
   const box = await target.boundingBox();
   if (!box) throw new Error("Missing edit control");
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+async function checkBlocked(page: Page, target: Locator) {
+  await clickAt(page, target);
   await target.evaluate((el) => {
     el.focus();
   });
@@ -753,6 +761,67 @@ async function finishUpdate(page: Page) {
       return entry instanceof PerformanceNavigationTiming && entry.type === "reload";
     }),
   ).toBe(true);
+}
+
+for (const width of [1280, 390]) {
+  sharedTest(
+    `R8-K: Share and Update cannot open over each other on a shared board at ${width}px`,
+    async ({ page, service }) => {
+      await page.setViewportSize({ width, height: 850 });
+      await imageBoardWithUpdate(page, service);
+      await holdUpload(page);
+      const actions = page.locator("[data-blanco-board-actions]");
+      const share = page.getByRole("button", { name: "Share", exact: true, includeHidden: true });
+      const dialog = page.locator(".blanco-root dialog.demo-share-dialog");
+      const palette = page.getByRole("combobox", { name: "Command palette", includeHidden: true });
+      const saving = page.locator('.demo-offline-announcement[role="alert"]');
+
+      await share.click();
+      await expect(dialog).toBeVisible();
+      await clickAt(page, actions);
+      await expect(
+        page.getByRole("menuitem", { name: "Update available", includeHidden: true }),
+      ).toHaveCount(0);
+      await page.keyboard.press("Tab");
+      await actions.evaluate((el) => {
+        el.focus();
+      });
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press(width === 390 ? "Meta+k" : "Control+k");
+      await expect(palette).toHaveCount(1);
+      if (width === 390) {
+        // The phone palette mounts behind the native modal and cannot take input.
+        await page.keyboard.type("update");
+        await expect(palette).toHaveValue("");
+        await expect(
+          dialog.getByRole("button", { name: "Close", exact: true, includeHidden: true }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
+      // On desktop opening the palette itself dismisses Share.
+      await expect(dialog).toHaveCount(0);
+      await expect(saving).toHaveCount(0);
+      await palette.fill("update");
+      await expect(
+        page.getByRole("option", { name: "Update available", exact: true }),
+      ).toBeEnabled();
+      await page.keyboard.press("Enter");
+      await expect(saving).toHaveText("Saving before reload…");
+
+      await clickAt(page, share);
+      await expect(dialog).toHaveCount(0);
+      await share.evaluate((el) => {
+        el.focus();
+      });
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(saving).toHaveText("Saving before reload…");
+      await finishUpdate(page);
+      await expect(page.getByLabel("Save state")).toHaveText("Synced");
+      await share.click();
+      await expect(dialog).toBeVisible();
+    },
+  );
 }
 
 test("R8-K: Back to the start page cannot create a board while Update waits", async ({ page }) => {
