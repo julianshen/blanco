@@ -765,7 +765,7 @@ async function finishUpdate(page: Page) {
 
 for (const width of [1280, 390]) {
   sharedTest(
-    `R8-K: Share and Update cannot open over each other on a shared board at ${width}px`,
+    `R8-K: Share and Update cannot open over each other on a shared board at ${String(width)}px`,
     async ({ page, service }) => {
       await page.setViewportSize({ width, height: 850 });
       await imageBoardWithUpdate(page, service);
@@ -841,6 +841,34 @@ test("R8-K: Back to the start page cannot create a board while Update waits", as
   await finishUpdate(page);
   await expect(gallery.locator(".gallery-boards a")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Blank board" })).toBeEnabled();
+});
+
+test("R8-K: Forward to a local board blocks edits until the start page Update reloads", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await expect(page.getByLabel("Save state")).toHaveText("Saved locally");
+  const boardUrl = page.url();
+  await page.goBack();
+  await expect(page.locator(".gallery")).toBeVisible();
+  const announcement = await holdUpdate(page, false);
+  await page.goForward();
+  await expect(page).toHaveURL(boardUrl);
+  const root = page.locator(".blanco-root");
+  await expect(root).toHaveAttribute("inert", "");
+  await checkBlocked(
+    page,
+    root.getByRole("button", { name: "Sticky note", exact: true, includeHidden: true }),
+  );
+  await expect(root.locator("[data-blanco-assertive-notice]")).toHaveText("Saving before reload…");
+  expect(await announcement.evaluate((el) => el?.isConnected)).toBe(true);
+  expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes)).toEqual([]);
+  await finishUpdate(page);
+  await expect(page).toHaveURL(boardUrl);
+  await expect(page.getByLabel("Save state")).toHaveText("Saved locally");
+  await expect(root).not.toHaveAttribute("inert", "");
+  expect(await page.evaluate(() => window.__blancoTest?.snapshot().nodes)).toEqual([]);
 });
 
 sharedTest(
