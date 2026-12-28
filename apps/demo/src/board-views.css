@@ -8,6 +8,8 @@
 
 .demo-view {
   position: relative;
+  /* Give the board a definite grid track height when WebKit lays out a new absolute child. */
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }

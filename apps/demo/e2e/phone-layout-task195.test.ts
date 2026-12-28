@@ -95,3 +95,39 @@ for (const height of [852, 667]) {
     await expect(field).toHaveValue("240");
   });
 }
+
+test("R8-L: Delete from More selection actions keeps the full stage and Undo above the dock", async ({
+  page,
+}) => {
+  const actions = await selectSticky(page);
+  const pane = page.locator(".demo-view");
+  const root = pane.locator(".blanco-root");
+  const stage = root.locator("[data-blanco-stage]");
+  const original = await bounds(pane);
+  expect(original.height).toBe(852);
+  const fullBoard = async () => {
+    expect(await bounds(pane)).toEqual(original);
+    expect(await bounds(root)).toEqual(original);
+    expect(await bounds(stage)).toEqual(original);
+  };
+  await fullBoard();
+  await actions.getByRole("button", { name: "More selection actions" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).tap();
+  const notice = root.locator(".blanco-notification").filter({ hasText: "Deleted 1 object" });
+  await expect(notice).toBeVisible();
+  await fullBoard();
+  const dock = await bounds(root.getByRole("toolbar", { name: "Phone tools" }));
+  const undo = notice.getByRole("button", { name: "Undo", exact: true });
+  for (const control of [notice, undo]) {
+    const rect = await bounds(control);
+    expect(rect.y).toBeGreaterThanOrEqual(original.y);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(dock.y);
+    expect(rect.x).toBeGreaterThanOrEqual(original.x);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(original.x + original.width);
+  }
+  await undo.tap();
+  await expect
+    .poll(() => page.evaluate(() => window.__blancoTest?.snapshot().nodes.length))
+    .toBe(1);
+  await fullBoard();
+});
