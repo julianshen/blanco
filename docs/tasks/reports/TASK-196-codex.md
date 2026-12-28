@@ -50,3 +50,51 @@
 **Observed diagnostics.** Vitest printed “Checkpoint verification failed” and “Checkpoint write failed”. Vite logged three “ResizeObserver loop completed with undelivered notifications” errors among the selection dock results in `default.log`, as in TASK-195. None appeared among the R8-M results. The log does not identify the observer. All four commands exited zero. I retained the tested commit in `tested.bundle` and amended only this report into item 2 afterward.
 
 **Coverage limits.** Physical phones, real IME and screen readers were not verified.
+
+## Round 2 · Result scrolling and initial Link focus
+
+**Observed.** I measured both failures on clean `a4cfdbf` before editing. Chromium and WebKit agreed to within 1 CSS px at 393 × 852. All logs below are in `/tmp/blanco-task196-evidence/round2/`. The measurements in `before.log` and `after.log` use the same simulated viewport.
+
+### Results lists
+
+**Observed.** Each palette run started with the keyboard edge at 516, offset 0 and list scrollTop 600. Moving the edge to 526 or 506, or keeping it at 516 and panning the top to 8, reset scrollTop to 0 in all three cases. After the fix it stayed at 600. ArrowDown then exposed the next command. In Link search, the focused button at 42–86 was inside the dialog but outside the list at 122–420. Moving the edge to 506 reset the list from 80 to 0 before the fix and left it at 80 afterward.
+
+**Inferred cause.** The palette used the search field's visibility to decide whether to scroll to the active command. Link checked the result against the outer dialog. Neither check could tell that the user had scrolled past a result in its own list.
+
+**Observed in review.** Both checks now sample vertical overlap with the result's own list before writing the new height. Arrow navigation and filtering are unchanged.
+
+### Link opened from the palette
+
+**Observed.** I selected a sticky in the lower pane, typed `link` in the palette and tapped Link with the keyboard already open. The URL input received focus after the dialog had its compact height. The table shows window y coordinates.
+
+| Keyboard edge | Dialog    | URL before | URL after | URL after a further 1 px increase in the edge |
+| ------------- | --------- | ---------- | --------- | --------------------------------------------- |
+| 516           | 426.5–516 | 492–540    | 467–515   | 467–515                                       |
+| 470           | 426.5–470 | 492–540    | 424–472   | 425–473                                       |
+
+**Observed.** Before the fix the 1 px change at 470 left the input entirely outside. Afterward the 48 px input fills the available 43.5 px, then 44.5 px. The dialog scrolls without changing focus or reducing the input's height.
+
+**Inferred cause.** The first layout ran too early to reveal the input. Once it was completely hidden, the existing resize guard treated it like a field scrolled away intentionally. **Observed in review.** Link now listens once for initial focus when it mounts with the keyboard up. Cleanup removes the listener. No timer, focus call or public API change was added.
+
+**Observed controls with the keyboard already up.** At edge 516, reopening an existing object link through the palette focused Search objects at 467–515. Switching from URL to search also worked. The lower-pane palette opened with its input at 426.5–470.5. Start page Rename focused Board name at 239–283. Shared Versions focused its heading with the name input at 371–415. Size was absent from palette results, and its toolbar button disappeared with the keyboard up. I opened More selection actions first, raised the keyboard and pressed Enter on Position and size. Size focused its heading, with the first unfocused input below the visible band at 526–570. These results held in both engines before and after (`others-before.log`, `check-others.log`, `seed.log`, `controls-after.log`).
+
+**Observed setup failures.** Directly seeding the link did not open search. Waiting for search, tapping the missing Size button and tapping the menu entry timed out in both engines. Creating the link through the UI and using Enter for the menu entry resolved the probe failures. I stopped the preview before the gate (SIGTERM, exit 143).
+
+### Round 2 verification
+
+**Observed.** Six tests failed before the fix in each browser, covering three palette movements, one Link list movement and two URL openings. The control for opening the keyboard with a visible active command already passed (`red-chromium.log`, `red-webkit.log`). All seven then passed. Each browser passed 31/31 focused tests, including the entire 23-case TASK-196 spec and the unchanged TASK-167 and TASK-195 tests (`focused-chromium.log`, `focused-webkit.log`). Focused lint, formatting and typechecking passed (`lint.log`).
+
+**Observed gate.** I checked load before the timed runs. The gate ran strictly in order on clean commit `adca11d2617f942b8b68214c7db51154228fad05`. All four logs start with that SHA and end with exit 0. Each browser suite used one worker and zero retries. Port 4173 was free before each suite, as was 4174 before offline.
+
+| Log           | Start (Taipei) | CPU idle | Observed result                                                                                                                  |
+| ------------- | -------------- | -------: | -------------------------------------------------------------------------------------------------------------------------------- |
+| `check.log`   | 16:21:25       |   60.33% | `npm run check` passed formatting, lint, types and 1,958 tests in 204 files with the same CI heap and worker settings as round 1 |
+| `default.log` | 16:23:30       |   76.14% | 692/692 passed, including all 23 R8-M cases                                                                                      |
+| `shared.log`  | 16:32:20       |   76.90% | 41/41 passed                                                                                                                     |
+| `offline.log` | 16:34:36       |   71.44% | 48/48 passed                                                                                                                     |
+
+**Observed diagnostics.** Vitest printed “Checkpoint verification failed” and “Checkpoint write failed”. Vite again logged three “ResizeObserver loop completed with undelivered notifications” errors among the selection dock results and none among the R8-M results. I saved the tested commit in `tested.bundle` and added only this report after verification. Physical phones, real IME and screen readers were not verified.
+
+### Follow-ups left unchanged
+
+**Reported by review.** An invalid URL error can appear outside a short visible area. Lower-pane Link search can retain some scroll after the keyboard closes. At 393 × 667 with the keyboard edge at 331, none of the lower pane is visible and its dialogs collapse. I left all three cases unchanged.

@@ -243,3 +243,101 @@ test("R8-M: Link preserves a deliberate scroll to Cancel", async ({ page }) => {
   await field.fill("https://example.org/");
   await scrollPastField(page, field, 516);
 });
+
+async function openPalette(page: Page, pane: Locator) {
+  await pane.getByRole("button", { name: "Board actions", exact: true }).tap();
+  await page.getByRole("menuitem", { name: "Command palette…" }).tap();
+  const field = page.getByRole("combobox", { name: "Command palette" });
+  await expect(field).toBeFocused();
+  return field;
+}
+
+for (const [edge, offset] of [
+  [526, 0],
+  [506, 0],
+  [516, 8],
+] as const) {
+  test(`R8-M: palette keeps list scroll at edge ${String(edge)}, offset ${String(offset)}`, async ({
+    page,
+  }) => {
+    const pane = await boardPane(page, "full board");
+    const field = await openPalette(page, pane);
+    const list = page.getByRole("listbox");
+    const active = list.getByRole("option", { selected: true });
+    await keyboard(page, 516);
+    await list.evaluate((el) => {
+      el.scrollTop = 600;
+    });
+    expect((await bounds(active)).bottom).toBeLessThan((await bounds(list)).top);
+    await keyboard(page, edge, offset);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(600);
+    await expect(field).toBeFocused();
+    await field.press("ArrowDown");
+    await inside(active, await bounds(list));
+  });
+}
+
+test("R8-M: palette keeps a visible active option in view as the keyboard opens", async ({
+  page,
+}) => {
+  const pane = await boardPane(page, "full board");
+  const field = await openPalette(page, pane);
+  const list = page.getByRole("listbox");
+  const active = list.getByRole("option", { selected: true });
+  await field.press("ArrowUp");
+  await inside(active, await bounds(list));
+  await keyboard(page, 516);
+  await inside(active, await bounds(list));
+});
+
+test("R8-M: Link keeps list scroll when the focused result is outside the list", async ({
+  page,
+}) => {
+  const pane = await boardPane(page, "full board");
+  await select(pane);
+  await pane.getByRole("button", { name: "More selection actions" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Link…", exact: true }).tap();
+  const dialog = page.getByRole("dialog", { name: "Link…" });
+  await dialog.getByRole("button", { name: "Link to object…" }).tap();
+  await keyboard(page, 516);
+  const list = dialog.locator(".blanco-link-targets");
+  const first = list.getByRole("button").first();
+  await first.focus();
+  await list.evaluate((el) => {
+    el.scrollTop = 80;
+  });
+  await inside(first, await bounds(dialog));
+  expect((await bounds(first)).bottom).toBeLessThan((await bounds(list)).top);
+  await keyboard(page, 506);
+  await expect(first).toBeFocused();
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(80);
+});
+
+for (const edge of [516, 470]) {
+  test(`R8-M: Link from palette reveals URL in the lower pane at ${String(edge)}`, async ({
+    page,
+  }) => {
+    const pane = await boardPane(page, "lower pane");
+    await select(pane);
+    const field = await openPalette(page, pane);
+    await field.fill("link");
+    await keyboard(page, edge);
+    await page.getByRole("option", { name: /^Link…/ }).tap();
+    const dialog = page.getByRole("dialog", { name: "Link…" });
+    const url = dialog.getByRole("textbox", { name: "URL" });
+    await expect(url).toBeFocused();
+    for (const bottom of [edge, edge + 1]) {
+      if (bottom !== edge) await keyboard(page, bottom);
+      const frame = await bounds(dialog);
+      const input = await bounds(url);
+      await inside(dialog, { top: 426.5, bottom });
+      // At 470 the 43.5 px pane cannot hold the full 48 px input.
+      const visible = Math.max(
+        0,
+        Math.min(input.bottom, frame.bottom) - Math.max(input.top, frame.top),
+      );
+      expect(visible).toBeGreaterThanOrEqual(Math.min(48, bottom - 426.5) - 0.5);
+      await expect(url).toBeFocused();
+    }
+  });
+}
