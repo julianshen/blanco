@@ -40,6 +40,8 @@
 }
 
 .demo-versions-panel {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   position: fixed;
   z-index: 6;
   display: grid;
@@ -133,4 +135,10 @@
   max-block-size: min(80dvh, calc(100dvh - var(--phone-bar-height) - var(--shared-gap)));
   border-end-start-radius: 0;
   border-end-end-radius: 0;
+}
+[data-blanco-phone] .demo-versions-panel[data-keyboard-dialog] {
+  inset-inline: var(--board-left) auto;
+  inline-size: var(--board-width);
+  inset-block-end: var(--visible-bottom);
+  max-block-size: var(--visible-height);
 }

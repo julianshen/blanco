@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { breakpoint } from "@blanco/theme";
+import { breakpoint, size } from "@blanco/theme";
 
 const query = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
 const matches = (): boolean =>
@@ -55,19 +55,83 @@ export function useVisualArea(): VisualArea {
   return area;
 }
 
-// Size overlays the whole board, including the header and dock excluded by phoneWorkspace.
-export function usePoseDialogLayout(dialog: HTMLElement | null, area: VisualArea): void {
+export function useKeyboardDialog(): (element: HTMLElement | null) => void {
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  const area = useVisualArea();
+  const phone = usePhoneLayout();
+  usePhoneDialogLayout(dialog, phone && phoneKeyboardVisible(area) ? area : null);
+  useLayoutEffect(() => {
+    // With the keyboard already up, Radix can autofocus after the first layout.
+    if (
+      !dialog?.matches(".blanco-object-link[data-keyboard-dialog]") ||
+      dialog.contains(dialog.ownerDocument.activeElement)
+    )
+      return;
+    const revealInitial = (event: FocusEvent): void => {
+      if (event.target instanceof HTMLInputElement) revealFocus(dialog, event.target);
+    };
+    dialog.addEventListener("focusin", revealInitial, { once: true });
+    return () => {
+      dialog.removeEventListener("focusin", revealInitial);
+    };
+  }, [dialog]);
+  return setDialog;
+}
+
+function visibleIn(element: Element, container: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const frame = container.getBoundingClientRect();
+  return box.bottom > frame.top && box.top < frame.bottom;
+}
+
+// Focus can remain on an input after the user scrolls to a button. Read the
+// old clip before changing the height, which can itself clamp scrollTop.
+function visibleFocus(dialog: HTMLElement): Element | null {
+  const field = dialog.ownerDocument.activeElement;
+  if (!field || !dialog.contains(field)) return null;
+  const list = field.closest(".blanco-link-targets");
+  return visibleIn(field, list ?? dialog) ? field : null;
+}
+
+function revealFocus(dialog: HTMLElement, field: Element | null): void {
+  if (field?.matches(".blanco-link-targets button")) {
+    field.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  if (!field?.matches("input")) return;
+  const frame = dialog.getBoundingClientRect();
+  const input = field.getBoundingClientRect();
+  if (input.height > frame.height && dialog.matches(".blanco-object-link")) {
+    // Center the input if the visible part of the pane is shorter than the input.
+    dialog.scrollTop += Math.round((input.top + input.bottom - frame.top - frame.bottom) / 2);
+  } else if (input.bottom > frame.bottom)
+    dialog.scrollTop += Math.ceil(input.bottom - frame.bottom);
+  else if (input.top < frame.top) dialog.scrollTop -= Math.ceil(frame.top - input.top);
+}
+
+// These overlays include the header and dock excluded by phoneWorkspace.
+// Size also uses this placement with the keyboard closed.
+export function usePhoneDialogLayout(dialog: HTMLElement | null, area: VisualArea | null): void {
   useLayoutEffect(() => {
     const host = dialog?.parentElement;
     if (!dialog || !host) return;
+    if (!area) {
+      if (!dialog.hasAttribute("data-keyboard-dialog")) return;
+      const field = visibleFocus(dialog);
+      dialog.style.removeProperty("--dialog-top");
+      dialog.style.removeProperty("--dialog-height");
+      dialog.removeAttribute("data-keyboard-dialog");
+      revealFocus(dialog, field);
+      return;
+    }
     const measure = (): void => {
       const bounds = host.getBoundingClientRect();
       const viewportBottom = area.top + area.height;
       // Keep symmetric clearance on a full screen. A cropped pane may already
       // exclude one safe edge entirely, leaving more room for the focused field.
       const style = getComputedStyle(dialog);
-      const safeTop = Number.parseFloat(style.getPropertyValue("--pose-safe-top")) || 0;
-      const safeBottom = Number.parseFloat(style.getPropertyValue("--pose-safe-bottom")) || 0;
+      const safeTop = Number.parseFloat(style.getPropertyValue("--dialog-safe-top")) || 0;
+      const safeBottom = Number.parseFloat(style.getPropertyValue("--dialog-safe-bottom")) || 0;
       const safe = Math.max(safeTop, safeBottom);
       const cropped =
         phoneKeyboardVisible(area) && (bounds.top > area.top || bounds.bottom < viewportBottom);
@@ -77,19 +141,19 @@ export function usePoseDialogLayout(dialog: HTMLElement | null, area: VisualArea
       const bottom = cropped
         ? Math.min(bounds.bottom, viewportBottom - safeBottom)
         : Math.min(bounds.bottom, viewportBottom) - safe;
-      dialog.style.setProperty("--pose-top", `${String(top - bounds.top)}px`);
-      const height = `${String(Math.max(0, bottom - top))}px`;
-      // Repeated measurements must not undo a scroll to Apply or Close.
-      if (dialog.style.getPropertyValue("--pose-height") === height) return;
-      dialog.style.setProperty("--pose-height", height);
-
-      // A keyboard resize does not focus the input again. Scroll only this dialog.
-      const field = dialog.ownerDocument.activeElement;
-      if (!field?.matches("input") || !dialog.contains(field)) return;
-      const frame = dialog.getBoundingClientRect();
-      const input = field.getBoundingClientRect();
-      if (input.bottom > frame.bottom) dialog.scrollTop += Math.ceil(input.bottom - frame.bottom);
-      else if (input.top < frame.top) dialog.scrollTop -= Math.ceil(frame.top - input.top);
+      const available = Math.max(0, bottom - top);
+      const height = `${String(available)}px`;
+      const changed = dialog.style.getPropertyValue("--dialog-height") !== height;
+      const field = changed ? visibleFocus(dialog) : null;
+      const list = field ? dialog.querySelector('[role="listbox"]') : null;
+      const selected = list?.querySelector('[role="option"][aria-selected="true"]');
+      const revealOption = list && selected && visibleIn(selected, list);
+      dialog.style.setProperty("--dialog-top", `${String(top - bounds.top)}px`);
+      if (!changed) return;
+      dialog.style.setProperty("--dialog-height", height);
+      dialog.dataset["keyboardDialog"] = available < 5 * size["target.min"] ? "compact" : "normal";
+      if (revealOption) selected.scrollIntoView({ block: "nearest" });
+      revealFocus(dialog, field);
     };
     const onScroll = (event: Event): void => {
       if (event.target instanceof Node && event.target.contains(host)) measure();

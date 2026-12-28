@@ -72,7 +72,7 @@ import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
 import {
   phoneKeyboardVisible,
   usePhoneLayout,
-  usePoseDialogLayout,
+  usePhoneDialogLayout,
   useVisualArea,
 } from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
@@ -981,7 +981,7 @@ function PhoneTools({
   const penStylePanelId = useId();
   const latestRun = useRef(0);
   const area = useVisualArea();
-  usePoseDialogLayout(poseDialog, area);
+  usePhoneDialogLayout(poseDialog, area);
   const keyboard = phoneKeyboardVisible(area);
   const style = {
     "--phone-visual-height": `${String(area.height)}px`,

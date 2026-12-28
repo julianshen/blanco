@@ -22,6 +22,7 @@ import { invalidLinkURL, linkTargetName, nodeLink } from "./object-links";
 import { objectTypeLabel } from "./object-type-label";
 import { useNotify } from "./notify";
 import { Button } from "./ui/button";
+import { useKeyboardDialog } from "./phone-layout";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/fields";
 
@@ -31,6 +32,11 @@ const styles = `
 .blanco-object-link h2 {font-weight:${String(typography.bodyStrong.weight)};}
 .blanco-object-link form,.blanco-object-link label,.blanco-link-targets {display:grid; gap:${String(size.space["1"])}px;}
 .blanco-link-targets {overflow:auto; max-height:35vh;}
+.blanco-object-link[data-keyboard-dialog] {
+  top:calc(var(--dialog-top) + var(--dialog-height) / 2);
+  max-height:var(--dialog-height);
+}
+.blanco-object-link[data-keyboard-dialog] .blanco-link-targets:not(:empty) {min-height:var(--phone-target);}
 .blanco-object-link [role="alert"] {color:${color["text.danger"]};}
 [data-blanco-phone] .blanco-object-link :is(button,input) {min-height:${String(size["target.min"])}px;}
 `;
@@ -99,6 +105,7 @@ function LinkEditor({
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const search = useRef<HTMLInputElement>(null);
+  const dialog = useKeyboardDialog();
   const notify = useNotify();
   useEffect(() => {
     if (!writable) close();
@@ -141,6 +148,7 @@ function LinkEditor({
       }}
     >
       <div
+        ref={dialog}
         className="blanco-object-link"
         data-blanco-pending-text={url !== (existing?.kind === "url" ? existing.href : "")}
       >

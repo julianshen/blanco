@@ -30,6 +30,7 @@ import {
   type Ref,
 } from "react";
 import { demoIdentities, isDemoIdentity } from "./shared-server-api";
+import { useKeyboardDialog } from "./sheet-viewport";
 import "./shared-versions.css";
 
 type PreviewResponse = HttpBodies["previewRestoreResponse"];
@@ -210,6 +211,8 @@ export function VersionsPanel({
   };
   const createRetry = useRef<{ readonly name: string; readonly key: string }>(undefined);
   const busy = useRef(false);
+  const dialog = useRef<HTMLElement>(null);
+  useKeyboardDialog(dialog);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const canCreate = role === "editor" || role === "owner";
@@ -357,6 +360,7 @@ export function VersionsPanel({
   return (
     <section
       data-blanco-occupied="panel"
+      ref={dialog}
       className="demo-versions-panel"
       role="dialog"
       aria-labelledby={titleId}

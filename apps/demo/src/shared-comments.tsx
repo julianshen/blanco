@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import { demoIdentities, isDemoIdentity } from "./shared-server-api";
+import { useSheetViewport } from "./sheet-viewport";
 import "./shared-comments.css";
 
 type Panel =
@@ -483,25 +484,8 @@ function CommentItem({
   );
 }
 
-function useSheetViewport() {
-  const [bounds, setBounds] = useState<{ height: number; bottom: number }>();
-  useLayoutEffect(() => {
-    const viewport = window.visualViewport;
-    const measure = (): void => {
-      const height = viewport?.height ?? window.innerHeight;
-      const bottom = viewport ? Math.max(0, window.innerHeight - height - viewport.offsetTop) : 0;
-      setBounds({ height, bottom });
-    };
-    measure();
-    viewport?.addEventListener("resize", measure);
-    viewport?.addEventListener("scroll", measure);
-    window.addEventListener("resize", measure);
-    return () => {
-      viewport?.removeEventListener("resize", measure);
-      viewport?.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
+function useCommentStyle() {
+  const bounds = useSheetViewport();
   if (!bounds) return undefined;
   return {
     "--comment-visible-height": `${String(bounds.height)}px`,
@@ -529,7 +513,7 @@ function CommentPanel({
   const action = useSideWrite(discussion.write);
   const reply = useSideWrite(discussion.write);
   const heading = useRef<HTMLHeadingElement>(null);
-  const style = useSheetViewport();
+  const style = useCommentStyle();
   const title =
     panel.kind === "list" ? "Comments" : panel.kind === "new" ? "New comment" : "Thread";
   const id = useId();

@@ -2,6 +2,8 @@ import { breakpoint, color, motion, shadow, size, type } from "@blanco/theme";
 
 export const phoneCss = `
 [data-blanco-phone] {
+  --dialog-safe-top: env(safe-area-inset-top, 0px);
+  --dialog-safe-bottom: env(safe-area-inset-bottom, 0px);
   --phone-target: ${String(size["target.min"])}px;
   --phone-space: ${String(size.space["2"])}px;
   --phone-pad: ${String(size.space["3"])}px;
@@ -145,20 +147,36 @@ export const phoneCss = `
 .blanco-phone[data-selection-bar="true"] .blanco-phone-message {
   bottom: calc(var(--phone-bar-height) + ${String(size["dock.heightTouch"])}px + var(--phone-space));
 }
+.blanco-command-palette[data-keyboard-dialog] {
+  overflow: auto;
+}
+.blanco-command-palette[data-keyboard-dialog] [role="listbox"] {
+  min-height: var(--phone-target);
+}
+/* Leave room for the input and a result in a very short pane. */
+.blanco-command-palette[data-keyboard-dialog="compact"] {
+  --palette-padding: 0px;
+  --palette-gap: 0px;
+}
+.blanco-command-palette[data-keyboard-dialog="compact"] :is(h2, [role="status"]) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .blanco-phone .blanco-pose-dialog {
   --blanco-inspector-field-height: ${String(size["target.min"])}px;
-  --pose-top: 0px;
-  --pose-height: 100%;
-  --pose-safe-top: env(safe-area-inset-top, 0px);
-  --pose-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --dialog-top: 0px;
+  --dialog-height: 100%;
   --pose-padding: ${String(size.space["4"])}px;
   position: absolute;
-  top: calc(var(--pose-top) + var(--pose-height) / 2);
+  top: calc(var(--dialog-top) + var(--dialog-height) / 2);
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(calc(100% - ${String(size.space["5"])}px), ${String(size["inspector.width"])}px);
   padding: var(--pose-padding);
-  max-height: calc(var(--pose-height) - 2 * var(--pose-padding));
+  max-height: calc(var(--dialog-height) - 2 * var(--pose-padding));
   overflow: auto;
   background: ${color["surface.panel"]};
   border-radius: ${String(size.radius.xl)}px;
