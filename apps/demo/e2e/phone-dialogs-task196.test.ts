@@ -198,3 +198,48 @@ for (const height of [852, 667]) {
     }
   });
 }
+
+async function scrollPastField(page: Page, field: Locator, bottom: number) {
+  const dialog = page.getByRole("dialog");
+  await keyboard(page, bottom);
+  await inside(field, await bounds(dialog));
+  const last = dialog.getByRole("button").last();
+  await dialog.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await inside(last, await bounds(dialog));
+  expect((await bounds(field)).bottom).toBeLessThan((await bounds(dialog)).top);
+  await keyboard(page, bottom + 10);
+  await inside(last, await bounds(dialog));
+  await expect(field).toBeFocused();
+}
+
+test("R8-M: Size preserves a deliberate scroll to Close on a height change", async ({ page }) => {
+  const pane = await boardPane(page, "lower pane");
+  await select(pane);
+  await pane.getByRole("button", { name: "Size", exact: true }).tap();
+  const field = page.getByRole("spinbutton", { name: "W", exact: true });
+  await field.fill("240");
+  await scrollPastField(page, field, 516);
+  await expect(field).toHaveValue("240");
+});
+
+test("R8-M: Rename preserves a deliberate scroll to Save name", async ({ page }) => {
+  await blank(page);
+  await page.goBack();
+  await page.getByRole("button", { name: "Rename", exact: true }).first().tap();
+  const field = page.getByRole("textbox", { name: "Board name" });
+  await field.fill("Changed");
+  await scrollPastField(page, field, 70);
+  await expect(field).toHaveValue("Changed");
+});
+
+test("R8-M: Link preserves a deliberate scroll to Cancel", async ({ page }) => {
+  const pane = await boardPane(page, "lower pane");
+  await select(pane);
+  await pane.getByRole("button", { name: "More selection actions" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Link…", exact: true }).tap();
+  const field = page.getByRole("dialog").getByRole("textbox");
+  await field.fill("https://example.org/");
+  await scrollPastField(page, field, 516);
+});

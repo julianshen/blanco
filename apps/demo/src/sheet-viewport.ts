@@ -31,6 +31,14 @@ export function useSheetViewport(): SheetViewport | undefined {
 
 const phone = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
 
+function visibleInput(dialog: HTMLElement): Element | null {
+  const field = dialog.ownerDocument.activeElement;
+  if (!field?.matches("input") || !dialog.contains(field)) return null;
+  const frame = dialog.getBoundingClientRect();
+  const input = field.getBoundingClientRect();
+  return input.bottom > frame.top && input.top < frame.bottom ? field : null;
+}
+
 // Rename and Versions use fixed positioning in window coordinates.
 export function useKeyboardDialog(ref: RefObject<HTMLElement | null> | null): void {
   const view = useSheetViewport();
@@ -38,7 +46,10 @@ export function useKeyboardDialog(ref: RefObject<HTMLElement | null> | null): vo
     const dialog = ref?.current;
     if (!dialog || !view) return;
     if (!view.bottom || !window.matchMedia(phone).matches) {
+      if (!dialog.hasAttribute("data-keyboard-dialog")) return;
+      const field = visibleInput(dialog);
       dialog.removeAttribute("data-keyboard-dialog");
+      field?.scrollIntoView({ block: "nearest" });
       return;
     }
     const board = dialog.closest("[data-blanco-board]");
@@ -53,22 +64,21 @@ export function useKeyboardDialog(ref: RefObject<HTMLElement | null> | null): vo
         view.top + view.height - safeBottom,
       );
       const height = `${String(Math.max(0, bottom - top))}px`;
+      // Sample before setting either inset. The native dialog can resize immediately.
+      const changed =
+        !dialog.hasAttribute("data-keyboard-dialog") ||
+        dialog.style.getPropertyValue("--visible-height") !== height;
+      const field = changed ? visibleInput(dialog) : null;
       dialog.style.setProperty("--visible-top", `${String(top)}px`);
       dialog.style.setProperty("--visible-bottom", `${String(window.innerHeight - bottom)}px`);
       if (rect) {
         dialog.style.setProperty("--board-left", `${String(rect.left)}px`);
         dialog.style.setProperty("--board-width", `${String(rect.width)}px`);
       }
-      if (
-        dialog.hasAttribute("data-keyboard-dialog") &&
-        dialog.style.getPropertyValue("--visible-height") === height
-      )
-        return;
+      if (!changed) return;
       dialog.style.setProperty("--visible-height", height);
       dialog.setAttribute("data-keyboard-dialog", "");
-      const field = document.activeElement;
-      if (field?.matches("input") && dialog.contains(field))
-        field.scrollIntoView({ block: "nearest" });
+      field?.scrollIntoView({ block: "nearest" });
     };
     measure();
     if (!board) return;
