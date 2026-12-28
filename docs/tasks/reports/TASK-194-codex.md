@@ -41,7 +41,7 @@
 
 **Observed race.** Two watcher probes missed the write (`delete-red.log`, `delete-old-confirmed.log`). Another produced `ENOTEMPTY` before the child count visibly fell (`delete-old.log`). For the direct comparison, `delete.mjs` waited for the contents of a 4,096-file child folder to decrease during removal and planted one late `.DS_Store` in its parent. The old options rejected with `ENOTEMPTY` and only that file remained (`delete-old-during.log`). The helper resolved with the parent gone (`delete-green.log`). A non-writable child folder still caused `EACCES` and remained on disk until probe cleanup (`delete-denied.log`).
 
-## Verification
+## Initial verification
 
 **Observed.** The following logs each start with `85fab9582e43004364be8ab91fdba374f6d92f4b`. The gate ran on the clean committed tree in order, with no overlap. Each browser suite used one worker, zero retries and a free port 4173. Offline also checked 4174. The earlier focused Playwright commands explicitly set retries to zero. The gate used the default of zero.
 
@@ -52,6 +52,43 @@
 | `shared.log`  | 41/41 passed                                                                                                                                                    |
 | `offline.log` | 45/45 passed, including both R8-K cases, D-03 and all three shared Rack R7-C cases                                                                              |
 
-**Observed diagnostics.** `npm ci` succeeded and reported seven dependency vulnerabilities (`install.log`). Vitest printed “Checkpoint verification failed” and “Checkpoint write failed” during the passing server tests. No gate command failed. Only this report follows the gate.
+**Observed diagnostics.** `npm ci` succeeded and reported seven dependency vulnerabilities (`install.log`). Vitest printed “Checkpoint verification failed” and “Checkpoint write failed” during the passing server tests. No gate command failed. The next commit, `893cf7b`, contained only the initial report.
 
 **Observed coverage limits.** Physical phones, real IME and screen readers were not verified.
+
+## Review round 2
+
+**Observed scope.** I started from `893cf7b`. Evidence for this round is in `/tmp/blanco-task194-evidence/round2/`. The only application change is in the existing layout effect in `apps/demo/src/offline-status.tsx`. No copy, package or service worker changed.
+
+### Share and Update
+
+**Observed.** I expected the Share tests to pass without an application change. Both did (`share-green2.log`, tests committed in `27e1f00`). On a real shared board, the native Share dialog was a descendant of `.blanco-root` and matched `:modal`. Clicking Board actions through it did not open the menu. Tab and an attempt to focus Board actions left focus in Share. With the save held by the pending upload marker, a pointer click and a focus attempt followed by Enter could not open Share. After release and reload the board reached Synced and Share opened.
+
+**Observed shortcut behavior.** I tried both Ctrl+K and Cmd+K at both widths (`share-probe.log`). At 1280 px, opening the command palette dismissed Share. Typing “update” and pressing Enter then started Update with Share already gone. At 390 px, the palette mounted behind the modal. Its input stayed empty, focus stayed on Close and Enter closed Share without starting Update. In both browser tests, the enabled Update option worked after Share closed. I observed no overlap between an open Share dialog and a busy Update.
+
+**Observed test development.** The first test incorrectly expected no palette to mount (`share-baseline.log`). The next desktop case passed, but the phone-width role query missed the focused Close button while the palette was mounted (`share-green.log`). I included hidden elements in the focus check and verified where the keystrokes went. Temporarily deleting `page.inert = true` made both cases fail on an actual open Share dialog after a pointer click during saving (`share-mutant.log`, expected zero dialogs, received one). I restored the file before the remaining work.
+
+**Inferred.** A shortcut reaching the board does not by itself allow Update to run with Share still open. The board's panel handling dismisses Share on desktop, and native modality keeps the phone-width palette from accepting input while Share is open. The keyboard registry provides a palette shortcut and the offline entry has no direct Update shortcut.
+
+### Reused alert and late roots
+
+**Observed.** Before the fix, batching a rejected save with the board-to-start render reused the same alert but exposed zero refusal alerts (`unit-red.log`, 1 failed and 31 passed). The board handoff had put `inert` on the node. Commit `37b0606` removes that attribute on the start alert in the layout effect. The regression checks for exactly one exposed refusal and exactly one exposed “Saving before reload…” on the following Update. Clearing a late root's inert attribute while busy also triggered re-freezing. Temporarily ignoring inert attribute mutations made that assertion fail (`observer-mutant.log`).
+
+### Local and shared navigation
+
+**Observed.** The local test in `8c7e30d` creates a blank board on the normal route, goes Back, starts Update and goes Forward with the save held. With the provider from `e82c55b`, the local root lacked `inert` (`local-red.log`). With the fix, the board rejected pointer and keyboard edits, retained one exposed saving message and stayed empty. Releasing the hold reloaded the same local board and removed the block. The separate start-to-shared test uses an **e2e-only route** to keep the same coordinator. The Share dialog cases use the ordinary shared URL.
+
+**Observed focused checks.** All five R8-K browser cases passed (`browser-green.log`). Focused lint first flagged a numeric interpolation and an async test callback without an await (`lint.log`). After correcting both, focused lint and all 32 offline-status unit tests passed (`lint-final.log`, `unit-final.log`).
+
+### Round 2 gate
+
+**Observed.** All four logs in `round2/` begin with `8c7e30d37e6bcf05f612a2428b67c968fd1f512c` and end with exit code zero. The tree was clean. The commands ran in the order below without overlap. The browser suites used one worker and zero retries. Port 4173 was free before each suite and 4174 was also free before offline.
+
+| Log           | Observed result                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `check.log`   | `npm run check` passed formatting, lint, typechecking and 1,958 tests in 204 files with the CI heap setting and two Vitest workers |
+| `default.log` | 663/663 passed                                                                                                                     |
+| `shared.log`  | 41/41 passed                                                                                                                       |
+| `offline.log` | 48/48 passed, including both Share widths and all three R8-K navigation cases                                                      |
+
+**Observed limits.** The same two checkpoint diagnostics appeared during the passing unit suite. Only this report changed after the gate. Physical phones, real IME and screen readers were not verified.
