@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { rm } from "node:fs/promises";
 import { WebSocket } from "ws";
 import type { ClientFrame, Problem, ServerFrame, SubmitFrame } from "@blanco/model";
 import type { RunningServer } from "./server.ts";
@@ -26,6 +25,7 @@ import {
   waitClosed,
   waitOpen,
 } from "./test-support.ts";
+import { removeFixtureDirectory } from "./testing/remove-fixture-directory.ts";
 
 const SUBMIT: SubmitFrame = {
   t: "submit",
@@ -474,7 +474,7 @@ describe("TASK-49 demo server skeleton", () => {
       expect((read.body as { role: string }).role).toBe("owner");
     } finally {
       await second.close();
-      await rm(directory, { recursive: true, force: true });
+      await removeFixtureDirectory(directory);
     }
   });
 });

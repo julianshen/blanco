@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { applyOps, canonicalJson, sha256Utf8 } from "@blanco/model";
@@ -26,6 +26,7 @@ import {
   withGetBoard,
   withoutActivityNotices,
 } from "./test-support.ts";
+import { removeFixtureDirectory } from "./testing/remove-fixture-directory.ts";
 
 const rect = coreShapes.find(({ type }) => type === "core.rect");
 if (!rect) throw new Error("Missing core rectangle");
@@ -477,7 +478,7 @@ describe("S2 submit pipeline", () => {
       await closeSocket(socket);
     } finally {
       await second.close();
-      await rm(directory, { recursive: true, force: true });
+      await removeFixtureDirectory(directory);
     }
   });
 
@@ -1101,7 +1102,7 @@ it("TASK51-07: historical unknown object survives fresh commit, restart and norm
     expect(replayed.value.scene.nodes).toHaveLength(1);
   } finally {
     await server?.close();
-    await rm(directory, { recursive: true, force: true });
+    await removeFixtureDirectory(directory);
   }
 }, 12000);
 
@@ -1156,7 +1157,7 @@ it("TASK-61: a described commit broadcasts, persists, and replays its descriptio
     expect(await second.storage.loadCommits(boardId, 1)).toHaveLength(2);
   } finally {
     await current?.close();
-    await rm(directory, { recursive: true, force: true });
+    await removeFixtureDirectory(directory);
   }
 });
 

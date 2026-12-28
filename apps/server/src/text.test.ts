@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { rm } from "node:fs/promises";
 import * as Y from "yjs";
 import { coreShapes } from "@blanco/rules";
 import type {
@@ -29,6 +28,7 @@ import {
   type FrameRecorder,
   request,
 } from "./test-support.ts";
+import { removeFixtureDirectory } from "./testing/remove-fixture-directory.ts";
 import {
   decodeBase64,
   encodeBase64,
@@ -675,7 +675,7 @@ describe("S4 text engine", () => {
     } finally {
       if (server) await server.close();
       await base.close();
-      await rm(directory, { force: true, recursive: true });
+      await removeFixtureDirectory(directory);
     }
   });
 });
