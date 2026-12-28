@@ -249,12 +249,19 @@
   font-weight: var(--gallery-emphasis);
 }
 .gallery dialog {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   width: min(calc(100% - var(--gallery-s6)), calc(var(--gallery-s6) * 15));
   border: 1px solid var(--gallery-border);
   border-radius: var(--gallery-radius);
   color: var(--gallery-text);
   background: var(--gallery-panel);
   padding: var(--gallery-s5);
+}
+.gallery dialog[data-keyboard-dialog] {
+  inset-block: var(--visible-top) var(--visible-bottom);
+  max-block-size: var(--visible-height);
+  overflow: auto;
 }
 .gallery dialog::backdrop {
   background: color-mix(in srgb, var(--gallery-text) 35%, transparent);

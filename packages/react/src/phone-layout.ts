@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { breakpoint } from "@blanco/theme";
+import { breakpoint, size } from "@blanco/theme";
 
 const query = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
 const matches = (): boolean =>
@@ -55,19 +55,34 @@ export function useVisualArea(): VisualArea {
   return area;
 }
 
-// Size overlays the whole board, including the header and dock excluded by phoneWorkspace.
-export function usePoseDialogLayout(dialog: HTMLElement | null, area: VisualArea): void {
+export function useKeyboardDialog(): (element: HTMLElement | null) => void {
+  const [dialog, setDialog] = useState<HTMLElement | null>(null);
+  const area = useVisualArea();
+  const phone = usePhoneLayout();
+  usePhoneDialogLayout(dialog, phone && phoneKeyboardVisible(area) ? area : null);
+  return setDialog;
+}
+
+// These overlays include the header and dock excluded by phoneWorkspace.
+// Size also uses this placement with the keyboard closed.
+export function usePhoneDialogLayout(dialog: HTMLElement | null, area: VisualArea | null): void {
   useLayoutEffect(() => {
     const host = dialog?.parentElement;
     if (!dialog || !host) return;
+    if (!area) {
+      dialog.style.removeProperty("--dialog-top");
+      dialog.style.removeProperty("--dialog-height");
+      dialog.removeAttribute("data-keyboard-dialog");
+      return;
+    }
     const measure = (): void => {
       const bounds = host.getBoundingClientRect();
       const viewportBottom = area.top + area.height;
       // Keep symmetric clearance on a full screen. A cropped pane may already
       // exclude one safe edge entirely, leaving more room for the focused field.
       const style = getComputedStyle(dialog);
-      const safeTop = Number.parseFloat(style.getPropertyValue("--pose-safe-top")) || 0;
-      const safeBottom = Number.parseFloat(style.getPropertyValue("--pose-safe-bottom")) || 0;
+      const safeTop = Number.parseFloat(style.getPropertyValue("--dialog-safe-top")) || 0;
+      const safeBottom = Number.parseFloat(style.getPropertyValue("--dialog-safe-bottom")) || 0;
       const safe = Math.max(safeTop, safeBottom);
       const cropped =
         phoneKeyboardVisible(area) && (bounds.top > area.top || bounds.bottom < viewportBottom);
@@ -77,15 +92,24 @@ export function usePoseDialogLayout(dialog: HTMLElement | null, area: VisualArea
       const bottom = cropped
         ? Math.min(bounds.bottom, viewportBottom - safeBottom)
         : Math.min(bounds.bottom, viewportBottom) - safe;
-      dialog.style.setProperty("--pose-top", `${String(top - bounds.top)}px`);
-      const height = `${String(Math.max(0, bottom - top))}px`;
+      dialog.style.setProperty("--dialog-top", `${String(top - bounds.top)}px`);
+      const available = Math.max(0, bottom - top);
+      const height = `${String(available)}px`;
       // Repeated measurements must not undo a scroll to Apply or Close.
-      if (dialog.style.getPropertyValue("--pose-height") === height) return;
-      dialog.style.setProperty("--pose-height", height);
+      if (dialog.style.getPropertyValue("--dialog-height") === height) return;
+      dialog.style.setProperty("--dialog-height", height);
+      dialog.dataset["keyboardDialog"] = available < 5 * size["target.min"] ? "compact" : "normal";
+      const selected = dialog.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+      selected?.scrollIntoView({ block: "nearest" });
 
       // A keyboard resize does not focus the input again. Scroll only this dialog.
       const field = dialog.ownerDocument.activeElement;
-      if (!field?.matches("input") || !dialog.contains(field)) return;
+      if (!field || !dialog.contains(field)) return;
+      if (field.matches(".blanco-link-targets button")) {
+        field.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (!field.matches("input")) return;
       const frame = dialog.getBoundingClientRect();
       const input = field.getBoundingClientRect();
       if (input.bottom > frame.bottom) dialog.scrollTop += Math.ceil(input.bottom - frame.bottom);

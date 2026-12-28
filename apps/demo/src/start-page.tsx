@@ -1,5 +1,6 @@
 import { Input } from "@blanco/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useKeyboardDialog } from "./sheet-viewport";
 import { galleryVars } from "./gallery-theme";
 import type { BoardRecord } from "@blanco/local";
 import type { Id, Result } from "@blanco/model";
@@ -62,6 +63,7 @@ function BoardDialog({
   readonly exportBoard: () => Promise<Result<void>>;
 }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
+  useKeyboardDialog(selection.kind === "rename" ? dialog : null);
   const [name, setName] = useState(selection.board.title);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");

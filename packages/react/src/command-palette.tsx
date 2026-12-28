@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { color, size, shadow } from "@blanco/theme";
+import { useKeyboardDialog } from "./phone-layout";
 import { Dialog, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/fields";
 import { paletteResults, type PaletteEntry } from "./palette-ranking";
@@ -52,11 +53,18 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const id = useId();
+  const dialog = useKeyboardDialog();
   const input = useRef<HTMLInputElement>(null);
   const next = useRef<(() => void) | null>(null);
   useSyncExternalStore(menuChanges.subscribe, menuChanges.read);
   const rows = paletteResults(entries(), query);
   const active = Math.min(index, rows.length - 1);
+  useLayoutEffect(() => {
+    // Filtering resets the active index, but the list may still be scrolled to the end.
+    if (input.current?.closest("[data-keyboard-dialog]")) {
+      document.getElementById(id)?.scrollTo({ top: 0 });
+    }
+  }, [id, query]);
   const choose = (row: PaletteEntry): void => {
     next.current =
       row.run ??
@@ -88,21 +96,27 @@ export function CommandPalette({
       }}
     >
       <section
+        ref={dialog}
+        className="blanco-command-palette"
         style={{
           position: "absolute",
           zIndex: size["palette.layer"],
           left: "50%",
           top: phone ? undefined : size["palette.desktopTop"],
-          bottom: phone ? 0 : undefined,
+          bottom: phone
+            ? "calc(100% - var(--dialog-top, 0px) - var(--dialog-height, 100%))"
+            : undefined,
           translate: "-50% 0",
           width: phone ? "100%" : size["shortcut.width"],
           maxWidth: "100%",
-          maxHeight: size["palette.maxHeight"],
+          maxHeight: phone
+            ? `var(--dialog-height, ${size["palette.maxHeight"]})`
+            : size["palette.maxHeight"],
           display: "flex",
           flexDirection: "column",
           boxSizing: "border-box",
-          padding: size.space["4"],
-          gap: size.space["2"],
+          padding: phone ? `var(--palette-padding, ${String(size.space["4"])}px)` : size.space["4"],
+          gap: phone ? `var(--palette-gap, ${String(size.space["2"])}px)` : size.space["2"],
           borderRadius: size.radius.xl,
           background: color["surface.panel"],
           color: color["text.primary"],

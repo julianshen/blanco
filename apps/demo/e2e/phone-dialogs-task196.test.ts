@@ -1,0 +1,200 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { phoneViewport, saveState } from "./demo-example.config";
+import { launchSharedServer } from "./shared-server-process.test";
+import type {} from "../src/index";
+
+test.use({ ...phoneViewport, viewport: { width: 393, height: 852 } });
+
+async function keyboard(page: Page, bottom?: number, top = 0) {
+  await page.evaluate(
+    async ({ bottom, top }) => {
+      const view = window.visualViewport;
+      if (!view) throw new Error("Missing visual viewport");
+      if (bottom === undefined) {
+        Reflect.deleteProperty(view, "height");
+        Reflect.deleteProperty(view, "offsetTop");
+      } else {
+        Object.defineProperties(view, {
+          height: { configurable: true, value: bottom - top },
+          offsetTop: { configurable: true, value: top },
+        });
+      }
+      view.dispatchEvent(new Event("resize"));
+      view.dispatchEvent(new Event("scroll"));
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            resolve();
+          }),
+        ),
+      );
+    },
+    { bottom, top },
+  );
+}
+
+async function bounds(control: Locator) {
+  const rect = await control.boundingBox();
+  if (!rect) throw new Error("Missing layout box");
+  return { top: rect.y, bottom: rect.y + rect.height };
+}
+
+async function inside(control: Locator, area: { top: number; bottom: number }) {
+  const box = await bounds(control);
+  // The split boundary falls between device pixels.
+  expect(box.top).toBeGreaterThanOrEqual(area.top - 0.5);
+  expect(box.bottom).toBeLessThanOrEqual(area.bottom + 0.5);
+}
+
+async function checkKeyboard(page: Page, field: Locator, value: string, height = 852) {
+  const dialog = page.getByRole("dialog");
+  const board = page.locator("[data-blanco-board]").filter({ has: dialog });
+  const host = (await board.count()) ? await bounds(board) : { top: 0, bottom: height };
+  await field.fill(value);
+  const closed = await bounds(dialog);
+  for (const top of [0, 90]) {
+    const bottom = height - 336;
+    await keyboard(page, bottom, top);
+    await inside(dialog, { top: Math.max(top, host.top), bottom: Math.min(bottom, host.bottom) });
+    await inside(field, await bounds(dialog));
+    expect((await field.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(value);
+    if (await dialog.getByRole("listbox").count()) {
+      const list = dialog.getByRole("listbox");
+      const active = list.getByRole("option", { selected: true });
+      await inside(active, await bounds(list));
+      await field.press(top ? "ArrowDown" : "ArrowUp");
+      await inside(active, await bounds(list));
+      await inside(active, await bounds(dialog));
+      if (!top) {
+        await field.fill("o");
+        await inside(list.getByRole("option", { selected: true }), await bounds(list));
+        await field.fill(value);
+        await field.press("ArrowUp");
+      }
+    }
+  }
+  for (const button of await dialog.getByRole("button").all()) {
+    await button.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+    });
+    await inside(button, await bounds(dialog));
+    const box = await button.boundingBox();
+    expect(Math.min(box?.height ?? 0, box?.width ?? 0)).toBeGreaterThanOrEqual(44);
+  }
+  await keyboard(page);
+  await expect.poll(() => bounds(dialog)).toEqual(closed);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(value);
+}
+
+async function blank(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).tap();
+  await expect(saveState(page)).toHaveText("Saved locally");
+}
+
+type Layout = "full board" | "lower pane" | "short host";
+
+async function boardPane(page: Page, layout: Layout) {
+  await blank(page);
+  await page.evaluate(() => {
+    for (let i = 0; i < 14; i++)
+      window.__blancoTest!.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 115 + i * 200, y: 115, w: 160, h: 160, r: 0 },
+      });
+  });
+  const split = layout === "lower pane";
+  if (split) {
+    await page.getByRole("button", { name: "Board actions", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Split view", exact: true }).tap();
+  }
+  if (layout === "short host") {
+    await page.locator(".demo-views").evaluate((host) => {
+      host.style.width = "351px";
+      host.style.height = "621px";
+    });
+  }
+  return page.getByRole("region", { name: split ? "Right view" : "Left view", exact: true });
+}
+
+async function select(pane: Locator) {
+  await pane.locator("[data-blanco-stage]").tap({ position: { x: 195, y: 195 } });
+}
+
+for (const layout of ["full board", "lower pane", "short host"] as const) {
+  for (const picker of [false, true]) {
+    test(`R8-M: Link to ${picker ? "object" : "URL"} on the ${layout}`, async ({ page }) => {
+      const pane = await boardPane(page, layout);
+      await select(pane);
+      await pane.getByRole("button", { name: "More selection actions" }).tap();
+      await page.getByRole("dialog").getByRole("button", { name: "Link…", exact: true }).tap();
+      const dialog = page.getByRole("dialog", { name: "Link…" });
+      if (picker) await dialog.getByRole("button", { name: "Link to object…" }).tap();
+      const field = dialog.getByRole("textbox");
+      await expect(field).toBeFocused();
+      await checkKeyboard(page, field, picker ? "sticky" : "https://example.org/");
+      if (picker) {
+        await keyboard(page, 516, 60);
+        const targets = dialog.locator(".blanco-link-targets");
+        expect(await targets.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+        const last = targets.getByRole("button").last();
+        await last.focus();
+        await inside(last, await bounds(targets));
+        await inside(last, await bounds(dialog));
+        await keyboard(page, 490, 90);
+        await inside(last, await bounds(targets));
+        await inside(last, await bounds(dialog));
+      }
+    });
+  }
+  for (const height of layout === "full board" ? [852, 667] : [852]) {
+    test(`R8-M: command palette on the ${layout} at ${String(height)}`, async ({ page }) => {
+      await page.setViewportSize({ width: 393, height });
+      const pane = await boardPane(page, layout);
+      await pane.getByRole("button", { name: "Board actions", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "Command palette…" }).tap();
+      const field = page.getByRole("combobox", { name: "Command palette" });
+      await expect(field).toBeFocused();
+      await checkKeyboard(page, field, "e", height);
+    });
+  }
+}
+
+test("R8-M: start page Rename", async ({ page }) => {
+  await blank(page);
+  await page.goBack();
+  await page.getByRole("button", { name: "Rename", exact: true }).first().tap();
+  const field = page.getByRole("textbox", { name: "Board name" });
+  await expect(field).toBeFocused();
+  await checkKeyboard(page, field, "A new name");
+});
+
+for (const height of [852, 667]) {
+  test(`R8-M: shared Versions at ${String(height)}`, async ({ page, baseURL }) => {
+    if (!baseURL) throw new Error("Missing preview URL");
+    const service = await launchSharedServer({ previewOrigin: baseURL });
+    try {
+      await page.setViewportSize({ width: 393, height });
+      await page.goto("/?server=" + encodeURIComponent(service.server));
+      await page.getByLabel("Board title").fill("Keyboard");
+      await page.getByRole("button", { name: "Create shared board" }).tap();
+      await expect(saveState(page)).toHaveText("Synced");
+      await page.getByRole("button", { name: "Board actions", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "Versions", exact: true }).tap();
+      const dialog = page.getByRole("dialog", { name: "Versions" });
+      await expect(dialog.getByRole("heading", { name: "Versions", exact: true })).toBeFocused();
+      await expect(dialog.getByText("Loading versions…")).toHaveCount(0);
+      await checkKeyboard(
+        page,
+        dialog.getByRole("textbox", { name: "Version name" }),
+        "First draft",
+        height,
+      );
+    } finally {
+      await service.close();
+    }
+  });
+}
