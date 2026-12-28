@@ -96,6 +96,85 @@ for (const height of [852, 667]) {
   });
 }
 
+for (const layout of ["lower pane", "short host", "landscape"]) {
+  test(`R8-L: Size stays in the visible part of the ${layout} board`, async ({ page }) => {
+    const landscape = layout === "landscape";
+    if (landscape) await page.setViewportSize({ width: 852, height: 393 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Blank board" }).tap();
+    await expect(saveState(page)).toHaveText("Saved locally");
+    await page.evaluate(() => {
+      window.__blancoTest!.execute("core.node.create", {
+        type: "core.sticky",
+        pose: { x: 115, y: 115, w: 160, h: 160, r: 0 },
+      });
+    });
+    const split = layout === "lower pane";
+    if (split) {
+      await page.getByRole("button", { name: "Board actions", exact: true }).tap();
+      await page.getByRole("menuitem", { name: "Split view", exact: true }).tap();
+    } else if (!landscape) {
+      await page.locator(".demo-views").evaluate((host) => {
+        host.style.width = "351px";
+        host.style.height = "621px";
+      });
+    }
+    const pane = page.getByRole("region", {
+      name: split ? "Right view" : "Left view",
+      exact: true,
+    });
+    const board = await bounds(pane.locator(".blanco-root"));
+    expect(board.height).toBe(split ? 425.5 : landscape ? 393 : 621);
+    await pane.locator("[data-blanco-stage]").tap({ position: { x: 195, y: 195 } });
+    await pane.getByRole("button", { name: "Size", exact: true }).tap();
+    const dialog = pane.getByRole("dialog", { name: "Position and size" });
+    const original = await bounds(dialog);
+    const field = dialog.getByRole("spinbutton", { name: "W", exact: true });
+    await field.tap();
+    await field.fill("240");
+    const bottom = landscape ? 190 : 516;
+    for (const offset of split ? [0, 150, 250] : [landscape ? 40 : 90]) {
+      const top = Math.max(board.y, offset);
+      await keyboard(page, bottom - offset, offset);
+      await expect(pane.locator(".blanco-phone")).toHaveCSS(
+        "--phone-visual-height",
+        `${String(bottom - offset)}px`,
+      );
+      await expect
+        .poll(async () => {
+          const box = await bounds(dialog);
+          const input = await bounds(field);
+          // WebKit rounds the transform at the half-pixel split boundary.
+          return Math.max(
+            Math.abs(box.y + box.height / 2 - (top + bottom) / 2),
+            top - box.y,
+            box.y + box.height - bottom,
+            box.y - input.y,
+            input.y + input.height - box.y - box.height,
+          );
+        })
+        .toBeLessThan(0.5);
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue("240");
+    }
+    for (const name of ["Apply", "Close"]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await button.evaluate((el) => {
+        el.scrollIntoView({ block: "center" });
+      });
+      await button.tap({ trial: true });
+      const rect = await bounds(button);
+      expect(rect.y).toBeGreaterThanOrEqual(Math.max(board.y, landscape ? 40 : 0));
+      expect(rect.y + rect.height).toBeLessThanOrEqual(bottom);
+    }
+    await keyboard(page);
+    await expect(pane.locator(".blanco-phone")).toHaveAttribute("data-keyboard", "false");
+    await expect.poll(() => bounds(dialog)).toEqual(original);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("240");
+  });
+}
+
 test("R8-L: Delete from More selection actions keeps the full stage and Undo above the dock", async ({
   page,
 }) => {

@@ -147,10 +147,10 @@ export const phoneCss = `
 }
 .blanco-phone .blanco-pose-dialog {
   --blanco-inspector-field-height: ${String(size["target.min"])}px;
-  /* The gap below the visual viewport excludes its scroll offset. */
-  --pose-top: max(0px, 100% - var(--phone-keyboard) - var(--phone-visual-height));
-  --pose-height: min(100%, var(--phone-visual-height));
-  --pose-safe: max(env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+  --pose-top: 0px;
+  --pose-height: 100%;
+  --pose-safe-top: env(safe-area-inset-top, 0px);
+  --pose-safe-bottom: env(safe-area-inset-bottom, 0px);
   --pose-padding: ${String(size.space["4"])}px;
   position: absolute;
   top: calc(var(--pose-top) + var(--pose-height) / 2);
@@ -158,7 +158,7 @@ export const phoneCss = `
   transform: translate(-50%, -50%);
   width: min(calc(100% - ${String(size.space["5"])}px), ${String(size["inspector.width"])}px);
   padding: var(--pose-padding);
-  max-height: calc(var(--pose-height) - 2 * (var(--pose-padding) + var(--pose-safe)));
+  max-height: calc(var(--pose-height) - 2 * var(--pose-padding));
   overflow: auto;
   background: ${color["surface.panel"]};
   border-radius: ${String(size.radius.xl)}px;

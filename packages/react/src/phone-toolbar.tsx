@@ -69,7 +69,12 @@ import { MarkerOptions, PenPresets, PenWidthControl } from "./pen-panel";
 import { BOARD_SHORTCUT_IDS, historyFeedback, zoomInFactor } from "./chrome-actions";
 import type { PhoneInteraction, PhoneMenu } from "./phone-interaction";
 import { ConnectTargetList, SelectedConnectorFocus } from "./connector-targets";
-import { phoneKeyboardVisible, usePhoneLayout, useVisualArea } from "./phone-layout";
+import {
+  phoneKeyboardVisible,
+  usePhoneLayout,
+  usePoseDialogLayout,
+  useVisualArea,
+} from "./phone-layout";
 import { PhoneSheet } from "./phone-sheet";
 import { useSections } from "./board-sections";
 import { PhoneGridView } from "./board-grid";
@@ -935,6 +940,7 @@ function PhoneTools({
   const { state: search } = useSearchState();
   const sections = useSections();
   const [poseOpen, setPoseOpen] = useState(false);
+  const [poseDialog, setPoseDialog] = useState<HTMLElement | null>(null);
   const poseHeading = useRef<HTMLHeadingElement>(null);
   const state = useSyncExternalStore(phone.subscribe, phone.read, phone.read);
   useEffect(() => {
@@ -975,6 +981,7 @@ function PhoneTools({
   const penStylePanelId = useId();
   const latestRun = useRef(0);
   const area = useVisualArea();
+  usePoseDialogLayout(poseDialog, area);
   const keyboard = phoneKeyboardVisible(area);
   const style = {
     "--phone-visual-height": `${String(area.height)}px`,
@@ -1434,7 +1441,7 @@ function PhoneTools({
             focusBoard();
           }}
         >
-          <section className="blanco-pose-dialog">
+          <section ref={setPoseDialog} className="blanco-pose-dialog">
             <DialogTitle>
               <h2 ref={poseHeading} tabIndex={-1}>
                 Position and size
