@@ -154,8 +154,19 @@ it("R8-K: a busy Update blocks replacement pages and releases only its own roots
   const late = document.createElement("div");
   const other = document.createElement("div");
   late.className = other.className = "blanco-root";
+  // Reflect inert as an attribute in jsdom so removing it delivers a mutation.
+  Object.defineProperty(late, "inert", {
+    get: () => late.hasAttribute("inert"),
+    set: (on: boolean) => {
+      late.toggleAttribute("inert", on);
+    },
+  });
   other.inert = true;
   host.container.append(late, other);
+  await waitFor(() => {
+    expect(late.inert).toBe(true);
+  });
+  late.removeAttribute("inert");
   await waitFor(() => {
     expect(late.inert).toBe(true);
   });
@@ -173,6 +184,44 @@ it("R8-K: a busy Update blocks replacement pages and releases only its own roots
   expect(other.inert).toBe(true);
   host.rerender(view("third"));
   expect(root().inert).toBeFalsy();
+});
+
+it("R8-K: a refusal batched with Back exposes the start alert and the next Update once", async () => {
+  vi.stubEnv("PROD", true);
+  const reg = Object.assign(new EventTarget(), registration(worker("old"), worker("next")));
+  vi.stubGlobal("navigator", {
+    serviceWorker: Object.assign(new EventTarget(), { register: () => Promise.resolve(reg) }),
+  });
+  let refuse!: (error: Error) => void;
+  const pending = new Promise<void>((_, reject) => {
+    refuse = reject;
+  });
+  const view = (board: boolean) => (
+    <OfflineProvider board={board} save={() => (board ? pending : Promise.resolve())}>
+      <div className={board ? "blanco-root" : "gallery"} key={String(board)}>
+        <OfflineStatus />
+        {board && <BoardLaneProbe />}
+      </div>
+    </OfflineProvider>
+  );
+  const host = render(view(true));
+  fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+  const announcement = host.container.querySelector('.demo-offline-announcement[role="alert"]');
+  await act(async () => {
+    refuse(new ReloadRefusal(saveError));
+    await pending.catch(() => undefined);
+    // Batch the route change with the state update that ends the attempt.
+    host.rerender(view(false));
+  });
+  const exposed = () =>
+    Array.from(
+      host.container.querySelectorAll('[role="alert"]:not([inert], [inert] *)'),
+      (el) => el.textContent,
+    );
+  expect(host.container.querySelector(".demo-start-reload-strip")).toBe(announcement);
+  expect(exposed()).toEqual([saveError]);
+  fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  expect(exposed()).toEqual(["Saving before reload…"]);
 });
 
 it.each([true, false])(

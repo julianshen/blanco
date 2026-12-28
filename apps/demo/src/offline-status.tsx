@@ -123,6 +123,8 @@ export function OfflineProvider({
   const message = reloadMessage(state);
   const frozen = useRef<Set<HTMLElement> | null>(null);
   useLayoutEffect(() => {
+    // A batched refusal and Back can reuse the alert hidden during the board handoff.
+    if (!board) savingAlert.current?.removeAttribute("inert");
     // Freeze route replacements in the same commit, before the next paint.
     if (frozen.current) freezePages(frozen.current);
   });
