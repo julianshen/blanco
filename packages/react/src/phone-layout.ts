@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { breakpoint } from "@blanco/theme";
 
 const query = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
@@ -18,6 +18,7 @@ export function usePhoneLayout(): boolean {
 }
 
 interface VisualArea {
+  readonly top: number;
   readonly height: number;
   readonly bottom: number;
 }
@@ -25,6 +26,7 @@ interface VisualArea {
 function measureViewport(): VisualArea {
   const view = window.visualViewport;
   return {
+    top: view?.offsetTop ?? 0,
     height: view?.height ?? window.innerHeight,
     bottom: view ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0,
   };
@@ -51,4 +53,55 @@ export function useVisualArea(): VisualArea {
     };
   }, []);
   return area;
+}
+
+// Size overlays the whole board, including the header and dock excluded by phoneWorkspace.
+export function usePoseDialogLayout(dialog: HTMLElement | null, area: VisualArea): void {
+  useLayoutEffect(() => {
+    const host = dialog?.parentElement;
+    if (!dialog || !host) return;
+    const measure = (): void => {
+      const bounds = host.getBoundingClientRect();
+      const viewportBottom = area.top + area.height;
+      // Keep symmetric clearance on a full screen. A cropped pane may already
+      // exclude one safe edge entirely, leaving more room for the focused field.
+      const style = getComputedStyle(dialog);
+      const safeTop = Number.parseFloat(style.getPropertyValue("--pose-safe-top")) || 0;
+      const safeBottom = Number.parseFloat(style.getPropertyValue("--pose-safe-bottom")) || 0;
+      const safe = Math.max(safeTop, safeBottom);
+      const cropped =
+        phoneKeyboardVisible(area) && (bounds.top > area.top || bounds.bottom < viewportBottom);
+      const top = cropped
+        ? Math.max(bounds.top, area.top + safeTop)
+        : Math.max(bounds.top, area.top) + safe;
+      const bottom = cropped
+        ? Math.min(bounds.bottom, viewportBottom - safeBottom)
+        : Math.min(bounds.bottom, viewportBottom) - safe;
+      dialog.style.setProperty("--pose-top", `${String(top - bounds.top)}px`);
+      const height = `${String(Math.max(0, bottom - top))}px`;
+      // Repeated measurements must not undo a scroll to Apply or Close.
+      if (dialog.style.getPropertyValue("--pose-height") === height) return;
+      dialog.style.setProperty("--pose-height", height);
+
+      // A keyboard resize does not focus the input again. Scroll only this dialog.
+      const field = dialog.ownerDocument.activeElement;
+      if (!field?.matches("input") || !dialog.contains(field)) return;
+      const frame = dialog.getBoundingClientRect();
+      const input = field.getBoundingClientRect();
+      if (input.bottom > frame.bottom) dialog.scrollTop += Math.ceil(input.bottom - frame.bottom);
+      else if (input.top < frame.top) dialog.scrollTop -= Math.ceil(frame.top - input.top);
+    };
+    const onScroll = (event: Event): void => {
+      if (event.target instanceof Node && event.target.contains(host)) measure();
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(host);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [dialog, area]);
 }
