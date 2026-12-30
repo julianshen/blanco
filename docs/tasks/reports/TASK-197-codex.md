@@ -51,3 +51,36 @@ Physical phones, real IME and screen readers were **not verified**.
 **Observed follow-up.** After the gate, `compare.log` and `tracero.log` compared the two UI files loaded directly from Git at the base and tested commits in Chromium at 393 × 852. Only the changed-title tap on Board actions on the new build reproduced the diagnostic in that comparison. No edit, unchanged, and Enter before opening the menu did not. The trace recorded one error between observer callbacks for the menu and header and the next callback for the root. The menu retained focus and measured 200 × 294 at (31, 62) across six subsequent frames. The browser test verified one write and persistence.
 
 **Inferred.** Closing the editor when the write completes while the menu is being positioned appears to trigger another layout observation. The specific observer responsible is unconfirmed. The diagnostic remains open. I left shared placement code unchanged.
+
+## Round 2
+
+**Observed.** I started from `5097960` on `task/197`. Evidence below is under `/tmp/blanco-task197-evidence/round2/`. The code commit changes only the private header title editor and adds two test files. Existing tests, public types and exports, offline handling and menu placement are unchanged.
+
+### Reproduction and fixes
+
+**Observed.** In the phone probe, `input.blur()` left focus on the body, `Trip` pending and zero board writes. On the original build, tapping the canvas, Board actions, Board outline, Export or Sticky left that draft open with zero writes in Chromium and WebKit. Canvas and Board actions produced pointer-down without mouse-down. On the fixed build each destination received the interaction, the title closed and exactly one write recorded `Trip` (`before.log`, `after.log`).
+
+**Inferred.** Once focus has left the input, another target cannot cause a second blur of that input. The previous outside mouse-down flag could miss the tap or outlive a cancelled gesture.
+
+**Observed.** The editor now waits after a bare blur while the document is focused. A trusted outside pointer press, click or focus move in the focused document goes through the existing save guards. Refocusing the field or detaching it clears that wait. The editor no longer keeps a mouse-down flag. It remembers the opening title to avoid overwriting a newer prop with an untouched draft and resets composition when the input detaches. I reviewed the diff for focus restoration, duplicate writes, stale listeners, disabled and inert fields, and pending edits before the gate.
+
+**Observed.** The first implementation closed on pointer-down even for Board actions. In both engines the empty and unchanged cases lost that button's click on both layouts (four failures per engine in `first-{chromium,webkit}.log`). In a held mouse press at phone size the trigger's left edge moved from 237 px in Chromium or 276 px in WebKit to 173.56 px before release. With a changed name it moved to 109 px. None of the six held presses opened the menu (`press-first.log`). Waiting for that trigger's click kept it in place through the press and all six opened the menu (`after.log`). The subsequent menu jump and ResizeObserver diagnostic remain a follow-up.
+
+### Tests and limits
+
+- **Observed red.** All 14 initial browser cases failed in each engine on `5097960` because the input remained mounted (`red-chromium.log`, `red-webkit.log`). The additional non-focusing control test failed in Chromium because there was no write to abort (`red-press.log`). All five new unit cases failed on the original code (`unit-red.log`). Leaving wrote the stale original title, restoring write access mid-composition blocked both leaving and Escape, and a bare blur saved after either pointer cancellation or drag end.
+- **Observed green.** Both engines passed the 15 new and 11 existing browser cases (`second-chromium.log`, `second-webkit.log`). At 393 × 852 and 1280 × 800 the canvas and Board actions kept destination focus. Changed names wrote once and survived reload. Empty and unchanged names closed with zero writes and the original name after reload. The failed write left the draft, pending marker and error without taking focus. Enter retried successfully. Both title unit files passed all 11 cases. Focused ESLint and both workspace type checks passed (`lint-final.log`).
+- **Observed limits.** The tests use bare blur for keyboard dismissal and dispatched window blur and focus events. The draft stayed open until an actual outside focus move. After completing the tap and held-press probes, `after.log` ended with a Playwright setup error from trying to open a second page in a single-page context. With an explicit browser context, switching headless tabs kept the document visible and focused in both engines (`tab-context.log`). Real app switching, physical phones, real IME and screen readers were **not verified**.
+
+### Committed gate
+
+**Observed.** The tested tree was clean at `1c6286f513fa70b356df5d06f01e05e67e339f79`. Only this report followed. Each log starts with the tested SHA and records load. The gate ran serially, checked port 4173 before each browser suite, and used one worker and no retries.
+
+| Log           | Result                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `check.log`   | Passed formatting, lint, type checks and 1,969 tests in 206 files with `NODE_OPTIONS=--max-old-space-size=6144` and `VITEST_MAX_WORKERS=2` |
+| `default.log` | 718 passed                                                                                                                                 |
+| `shared.log`  | 41 passed                                                                                                                                  |
+| `offline.log` | 49 passed, including Update refusal after a failed title write                                                                             |
+
+**Observed diagnostics.** The focused Vite server logged ten ResizeObserver loop errors about undelivered notifications. The default suite logged six more, three around Board actions and three around selection-dock tests. Vitest printed “Checkpoint verification failed” and “Checkpoint write failed” again. The offline build warned about chunk size and module-level directives. Every gate command exited successfully.
