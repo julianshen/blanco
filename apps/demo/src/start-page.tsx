@@ -63,12 +63,15 @@ function BoardDialog({
   readonly exportBoard: () => Promise<Result<void>>;
 }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   useKeyboardDialog(selection.kind === "rename" ? dialog : null);
   const [name, setName] = useState(selection.board.title);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   useEffect(() => {
-    dialog.current?.showModal();
+    if (!dialog.current || dialog.current.open) return;
+    dialog.current.showModal();
+    nameField.current?.select();
   }, []);
   const title = boardTitle(selection.board);
   const run = (action: () => Promise<Result<void>>, close: boolean): void => {
@@ -109,6 +112,7 @@ function BoardDialog({
           <label>
             Board name
             <Input
+              ref={nameField}
               name="name"
               value={name}
               maxLength={120}

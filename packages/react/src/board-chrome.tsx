@@ -1510,6 +1510,11 @@ export interface HeaderProps {
   readonly pendingTransactions?: number;
 }
 
+function selectBoardTitle(input: HTMLInputElement | null): void {
+  if (input && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length))
+    input.select();
+}
+
 function HeaderTitle({
   title,
   rename,
@@ -1555,6 +1560,7 @@ function HeaderTitle({
         }}
       >
         <Input
+          ref={selectBoardTitle}
           autoFocus
           aria-label="Board title"
           data-blanco-pending-text={draft !== title}
