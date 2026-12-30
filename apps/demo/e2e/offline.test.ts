@@ -1304,3 +1304,37 @@ sharedTest(
     }
   },
 );
+
+test("R8-N: Update refuses a changed board title after the blur write fails", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Blank board" }).click();
+  await offerImageBoardUpdate(page);
+  await page.getByRole("button", { name: "Untitled board", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Board title" });
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Trip");
+  await page.evaluate(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "put");
+    if (!descriptor) throw new Error("Missing board write method");
+    const put = descriptor.value as typeof IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args);
+      if (this.name === "boards") {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  });
+  await page.getByRole("button", { name: "Board actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Update available", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Finish editing your text" }),
+  ).toBeVisible();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAttribute("data-blanco-pending-text", "true");
+  await expect(field).toHaveValue("Trip");
+  await expect(page.locator(".blanco-root")).not.toHaveAttribute("inert", "");
+  await field.press("Enter");
+  await expect(page.getByRole("button", { name: "Trip", exact: true })).toBeFocused();
+});

@@ -1510,6 +1510,11 @@ export interface HeaderProps {
   readonly pendingTransactions?: number;
 }
 
+function selectBoardTitle(input: HTMLInputElement | null): void {
+  if (input && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length))
+    input.select();
+}
+
 function HeaderTitle({
   title,
   rename,
@@ -1522,56 +1527,164 @@ function HeaderTitle({
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
-  const finish = (): void => {
-    returnFocus.current = true;
+  const field = useRef<HTMLInputElement>(null);
+  const openedTitle = useRef(title);
+  const awaitingLeave = useRef(false);
+  const composition = useRef<"idle" | "typing" | "leaving">("idle");
+  const submitting = useRef(false);
+  const attach = useCallback((input: HTMLInputElement | null) => {
+    field.current = input;
+    if (!input) return;
+    selectBoardTitle(input);
+    return () => {
+      field.current = null;
+      composition.current = "idle";
+      awaitingLeave.current = false;
+    };
+  }, []);
+  const finish = useCallback((restore: boolean): void => {
+    submitting.current = true;
+    returnFocus.current = restore;
+    setIssue("");
     setDraft(null);
-  };
+  }, []);
+  const save = useCallback(
+    async (enter: boolean): Promise<void> => {
+      const input = field.current;
+      if (
+        !rename ||
+        submitting.current ||
+        !input?.isConnected ||
+        input.matches(":disabled") ||
+        input.closest("[inert]")
+      )
+        return;
+      awaitingLeave.current = false;
+      if (composition.current !== "idle") {
+        if (!enter) composition.current = "leaving";
+        return;
+      }
+      const name = input.value.trim();
+      if (!name || input.value === openedTitle.current || input.value === title || name === title) {
+        finish(enter);
+        return;
+      }
+      // Submit and blur can both arrive before readOnly renders.
+      submitting.current = true;
+      setBusy(true);
+      setIssue("");
+      try {
+        const result = await rename(name);
+        if (result.ok) {
+          finish(enter && input.ownerDocument.activeElement === input);
+          return;
+        }
+        setIssue(result.problem.message);
+      } catch (error) {
+        setIssue(error instanceof Error ? error.message : "Could not rename the board");
+      } finally {
+        setBusy(false);
+      }
+      submitting.current = false;
+    },
+    [finish, rename, title],
+  );
+  const editing = !!rename && draft !== null;
+  useEffect(() => {
+    const input = field.current;
+    if (!editing || !input) return;
+    const doc = input.ownerDocument;
+    // Dismissing the keyboard can leave focus on the document. There will
+    // be no second blur, and touch controls can suppress mouse events.
+    const leave = (event: Event): void => {
+      if (!awaitingLeave.current || !event.isTrusted || event.target === input || !doc.hasFocus())
+        return;
+      // Closing the editor moves the adjacent Board actions trigger. Let
+      // that button receive its click at the original pointer position.
+      if (
+        event.type === "pointerdown" &&
+        event.target instanceof Element &&
+        event.target.closest("[data-blanco-board-actions]")
+      )
+        return;
+      void save(false);
+    };
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    doc.addEventListener("pointerdown", leave, options);
+    doc.addEventListener("focusin", leave, options);
+    // WebKit can blur to a null destination between pointerdown and click.
+    doc.addEventListener("click", leave, options);
+    return () => {
+      controller.abort();
+    };
+  }, [editing, save]);
   useEffect(() => {
     if (draft !== null || !returnFocus.current) return;
     returnFocus.current = false;
     trigger.current?.focus({ preventScroll: true });
   }, [draft]);
-  if (rename && draft !== null)
+  if (editing)
     return (
       <form
         className="blanco-header-title"
         onSubmit={(event) => {
           event.preventDefault();
-          const name = draft.trim();
-          if (!name || busy) return;
-          setBusy(true);
-          setIssue("");
-          void rename(name)
-            .then((result) => {
-              if (result.ok) finish();
-              else setIssue(result.problem.message);
-            })
-            .catch((error: unknown) => {
-              setIssue(error instanceof Error ? error.message : "Could not rename the board");
-            })
-            .finally(() => {
-              setBusy(false);
-            });
+          void save(true);
         }}
       >
         <Input
+          ref={attach}
           autoFocus
           aria-label="Board title"
-          data-blanco-pending-text={draft !== title}
+          data-blanco-pending-text={busy || !!issue || draft !== title}
           aria-invalid={issue ? true : undefined}
           title={issue || undefined}
           maxLength={200}
           readOnly={busy}
           value={draft}
           onChange={(event) => {
+            setIssue("");
             setDraft(event.currentTarget.value);
           }}
+          onFocus={() => {
+            awaitingLeave.current = false;
+          }}
+          onBlur={(event) => {
+            if (event.relatedTarget) void save(false);
+            else {
+              const input = event.currentTarget;
+              awaitingLeave.current =
+                !submitting.current &&
+                input.ownerDocument.hasFocus() &&
+                !input.matches(":disabled") &&
+                !input.closest("[inert]");
+            }
+          }}
+          onCompositionStart={() => {
+            composition.current = "typing";
+          }}
+          onCompositionEnd={(event) => {
+            const leaving = composition.current === "leaving";
+            composition.current = "idle";
+            if (!leaving) return;
+            // The final input can follow compositionend in the same turn.
+            const input = event.currentTarget;
+            queueMicrotask(() => {
+              if (field.current === input) void save(false);
+            });
+          }}
           onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing || busy) return;
+            if (
+              event.key !== "Escape" ||
+              event.nativeEvent.isComposing ||
+              composition.current !== "idle" ||
+              submitting.current
+            )
+              return;
             event.preventDefault();
             event.stopPropagation();
-            setIssue("");
-            finish();
+            finish(true);
           }}
         />
         {issue && (
@@ -1589,6 +1702,9 @@ function HeaderTitle({
           ref={trigger}
           title={title}
           onClick={() => {
+            submitting.current = false;
+            composition.current = "idle";
+            openedTitle.current = title;
             setDraft(title);
           }}
         >
