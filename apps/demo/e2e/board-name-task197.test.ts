@@ -72,3 +72,61 @@ for (const layout of ["phone", "desktop"]) {
     }
   });
 }
+
+test.describe("R8-N leaving the phone header", () => {
+  test.use(phone);
+
+  for (const action of [
+    "canvas",
+    "Board actions",
+    "Board outline",
+    "empty",
+    "unchanged",
+    "Escape",
+    "Enter",
+  ]) {
+    test(`${action} keeps focus at the destination and persists only an accepted edit`, async ({
+      page,
+    }) => {
+      await blank(page);
+      const writes = await page.evaluateHandle(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "put");
+        if (!descriptor) throw new Error("Missing board write method");
+        const put = descriptor.value as typeof IDBObjectStore.prototype.put;
+        const names: string[] = [];
+        IDBObjectStore.prototype.put = function (...args) {
+          const board = args[0] as { title?: string };
+          if (this.name === "boards" && board.title !== undefined) names.push(board.title);
+          return put.apply(this, args);
+        };
+        return names;
+      });
+      await titleButton(page, "Untitled board").tap();
+      const field = titleField(page);
+      await expect(field).toBeFocused();
+      if (action === "empty") await page.keyboard.press("Backspace");
+      else if (action !== "unchanged") await page.keyboard.type("Trip");
+
+      const key = action === "Enter" || action === "Escape";
+      if (key) await page.keyboard.press(action);
+      else if (action.startsWith("Board"))
+        await page.getByRole("button", { name: action, exact: true }).tap();
+      else await page.touchscreen.tap(190, 315);
+
+      const saved = !["empty", "unchanged", "Escape"].includes(action);
+      const name = saved ? "Trip" : "Untitled board";
+      // Board outline hides the header from the accessibility tree.
+      await expect(page.locator(".blanco-header-title input")).toHaveCount(0);
+      await expect(page.locator(".blanco-header-title button")).toHaveText(name);
+      if (key) await expect(titleButton(page, name)).toBeFocused();
+      else if (action === "Board actions") await expect(page.getByRole("menu")).toBeFocused();
+      else if (action === "Board outline")
+        await expect(page.getByRole("dialog").locator("h2")).toBeFocused();
+      else await expect(page.locator('[aria-label="Whiteboard"]')).toBeFocused();
+
+      expect(await writes.jsonValue()).toEqual(saved ? ["Trip"] : []);
+      await page.reload();
+      await expect(titleButton(page, name)).toBeVisible();
+    });
+  }
+});

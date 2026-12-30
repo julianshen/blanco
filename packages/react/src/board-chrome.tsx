@@ -1527,9 +1527,76 @@ function HeaderTitle({
   const [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
-  const finish = (): void => {
-    returnFocus.current = true;
+  const field = useRef<HTMLInputElement>(null);
+  const outsidePress = useRef(false);
+  const composition = useRef<"idle" | "typing" | "leaving">("idle");
+  const submitting = useRef(false);
+  const attach = useCallback((input: HTMLInputElement | null) => {
+    field.current = input;
+    if (!input) return;
+    selectBoardTitle(input);
+    // WebKit can blur to a null relatedTarget during the mouse event from
+    // a tap on a button. A window blur alone must leave the draft alone.
+    const doc = input.ownerDocument;
+    const down = (event: MouseEvent): void => {
+      outsidePress.current = doc.activeElement === input && event.target !== input;
+    };
+    const clear = (): void => {
+      outsidePress.current = false;
+    };
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    doc.addEventListener("mousedown", down, options);
+    doc.addEventListener("mouseup", clear, options);
+    doc.defaultView?.addEventListener("blur", clear, { signal: controller.signal });
+    return () => {
+      clear();
+      field.current = null;
+      controller.abort();
+    };
+  }, []);
+  const finish = (restore: boolean): void => {
+    submitting.current = true;
+    returnFocus.current = restore;
+    setIssue("");
     setDraft(null);
+  };
+  const save = async (enter: boolean): Promise<void> => {
+    const input = field.current;
+    if (
+      !rename ||
+      submitting.current ||
+      !input?.isConnected ||
+      input.matches(":disabled") ||
+      input.closest("[inert]")
+    )
+      return;
+    if (composition.current !== "idle") {
+      if (!enter) composition.current = "leaving";
+      return;
+    }
+    const name = input.value.trim();
+    if (!name || input.value === title || name === title) {
+      finish(enter);
+      return;
+    }
+    // Submit and blur can both arrive before readOnly renders.
+    submitting.current = true;
+    setBusy(true);
+    setIssue("");
+    try {
+      const result = await rename(name);
+      if (result.ok) {
+        finish(enter && input.ownerDocument.activeElement === input);
+        return;
+      }
+      setIssue(result.problem.message);
+    } catch (error) {
+      setIssue(error instanceof Error ? error.message : "Could not rename the board");
+    } finally {
+      setBusy(false);
+    }
+    submitting.current = false;
   };
   useEffect(() => {
     if (draft !== null || !returnFocus.current) return;
@@ -1542,42 +1609,54 @@ function HeaderTitle({
         className="blanco-header-title"
         onSubmit={(event) => {
           event.preventDefault();
-          const name = draft.trim();
-          if (!name || busy) return;
-          setBusy(true);
-          setIssue("");
-          void rename(name)
-            .then((result) => {
-              if (result.ok) finish();
-              else setIssue(result.problem.message);
-            })
-            .catch((error: unknown) => {
-              setIssue(error instanceof Error ? error.message : "Could not rename the board");
-            })
-            .finally(() => {
-              setBusy(false);
-            });
+          void save(true);
         }}
       >
         <Input
-          ref={selectBoardTitle}
+          ref={attach}
           autoFocus
           aria-label="Board title"
-          data-blanco-pending-text={draft !== title}
+          data-blanco-pending-text={busy || !!issue || draft !== title}
           aria-invalid={issue ? true : undefined}
           title={issue || undefined}
           maxLength={200}
           readOnly={busy}
           value={draft}
           onChange={(event) => {
+            setIssue("");
             setDraft(event.currentTarget.value);
           }}
+          onBlur={(event) => {
+            if (
+              event.relatedTarget ||
+              (outsidePress.current && event.currentTarget.ownerDocument.hasFocus())
+            )
+              void save(false);
+          }}
+          onCompositionStart={() => {
+            composition.current = "typing";
+          }}
+          onCompositionEnd={(event) => {
+            const leaving = composition.current === "leaving";
+            composition.current = "idle";
+            if (!leaving) return;
+            // The final input can follow compositionend in the same turn.
+            const input = event.currentTarget;
+            queueMicrotask(() => {
+              if (field.current === input) void save(false);
+            });
+          }}
           onKeyDown={(event) => {
-            if (event.key !== "Escape" || event.nativeEvent.isComposing || busy) return;
+            if (
+              event.key !== "Escape" ||
+              event.nativeEvent.isComposing ||
+              composition.current !== "idle" ||
+              submitting.current
+            )
+              return;
             event.preventDefault();
             event.stopPropagation();
-            setIssue("");
-            finish();
+            finish(true);
           }}
         />
         {issue && (
@@ -1595,6 +1674,8 @@ function HeaderTitle({
           ref={trigger}
           title={title}
           onClick={() => {
+            submitting.current = false;
+            composition.current = "idle";
             setDraft(title);
           }}
         >
