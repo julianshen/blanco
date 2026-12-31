@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useLayoutEffect, useRef, useState, type RefObject, type CSSProperties } from "react";
 import type { Editor } from "@blanco/editor";
 import { createSceneIndex } from "@blanco/konva";
@@ -412,6 +413,35 @@ export function useSelectionPlacement(
   return placement;
 }
 
+function observeMenuPlacement(
+  board: HTMLElement,
+  element: HTMLElement,
+  measure: () => void,
+  anchor: HTMLElement,
+): () => void {
+  const stop = observePlacement(board, element, measure, [anchor]);
+  const identity =
+    anchor.hasAttribute("data-blanco-board-actions") && anchor.closest(".blanco-header-identity");
+  if (!identity) return stop;
+
+  // Closing the title editor (or changing the save label) can move Board actions
+  // without resizing either the button or its group. Place the open menu before
+  // paint, including when the save finishes well after the menu took focus.
+  const changes = new MutationObserver(() => {
+    flushSync(measure);
+  });
+  changes.observe(identity, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: ["readonly", "aria-invalid"],
+  });
+  return () => {
+    changes.disconnect();
+    stop();
+  };
+}
+
 export function useMenuPlacement(
   anchor: HTMLElement | null,
   element: HTMLElement | null,
@@ -422,7 +452,7 @@ export function useMenuPlacement(
   useLayoutEffect(() => {
     const board = anchor?.closest<HTMLElement>("[data-blanco-board]");
     if (!element || !board || !anchor || !board.clientWidth) return;
-    return observePlacement(
+    return observeMenuPlacement(
       board,
       element,
       () => {
@@ -490,7 +520,7 @@ export function useMenuPlacement(
             : { style, sheet: !result },
         );
       },
-      [anchor],
+      anchor,
     );
   }, [anchor, element, placement, selection]);
   return element ? layout : undefined;
