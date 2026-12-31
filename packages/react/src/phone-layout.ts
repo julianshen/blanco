@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { breakpoint, size } from "@blanco/theme";
 
 const query = `(width < ${String(breakpoint.tablet.min)}px), (width < ${String(breakpoint.desktop.min)}px) and (height < 500px) and (orientation: landscape)`;
@@ -55,7 +55,9 @@ export function useVisualArea(): VisualArea {
   return area;
 }
 
-export function useKeyboardDialog(): (element: HTMLElement | null) => void {
+export function useKeyboardDialog(
+  linkError?: { message: string } | null,
+): (element: HTMLElement | null) => void {
   const [dialog, setDialog] = useState<HTMLElement | null>(null);
   const area = useVisualArea();
   const phone = usePhoneLayout();
@@ -75,7 +77,27 @@ export function useKeyboardDialog(): (element: HTMLElement | null) => void {
       dialog.removeEventListener("focusin", revealInitial);
     };
   }, [dialog]);
+  const hadError = useRef(false);
+  useLayoutEffect(() => {
+    if (!dialog) return;
+    if (linkError || hadError.current)
+      revealLinkFeedback(dialog, dialog.querySelector('[role="alert"]'));
+    hadError.current = !!linkError;
+  }, [dialog, linkError]);
   return setDialog;
+}
+
+// Scroll only this dialog. Keep the field and reason together when possible.
+// In a shorter pane the reason's bottom takes priority over the field's top.
+function revealLinkFeedback(dialog: HTMLElement, alert: Element | null): void {
+  const input = dialog.querySelector("input");
+  if (!input) return;
+  const field = input.getBoundingClientRect();
+  const frame = dialog.getBoundingClientRect();
+  const bottom = alert?.getBoundingClientRect().bottom ?? field.bottom;
+  const minimum = Math.ceil(bottom - frame.bottom + dialog.clientTop);
+  const maximum = Math.floor(field.top - frame.top - dialog.clientTop);
+  dialog.scrollTop += Math.max(minimum, Math.min(0, maximum));
 }
 
 function visibleIn(element: Element, container: Element): boolean {
@@ -87,6 +109,13 @@ function visibleIn(element: Element, container: Element): boolean {
 // Focus can remain on an input after the user scrolls to a button. Read the
 // old clip before changing the height, which can itself clamp scrollTop.
 function visibleFocus(dialog: HTMLElement): Element | null {
+  const alert = dialog.querySelector('.blanco-object-link [role="alert"]');
+  if (alert) {
+    // A user may have scrolled away from the alert to reach Cancel.
+    const message = alert.getBoundingClientRect();
+    const frame = dialog.getBoundingClientRect();
+    return message.top >= frame.top && message.bottom <= frame.bottom ? alert : null;
+  }
   const field = dialog.ownerDocument.activeElement;
   if (!field || !dialog.contains(field)) return null;
   const list = field.closest(".blanco-link-targets");
@@ -94,6 +123,10 @@ function visibleFocus(dialog: HTMLElement): Element | null {
 }
 
 function revealFocus(dialog: HTMLElement, field: Element | null): void {
+  if (field?.matches('[role="alert"]')) {
+    revealLinkFeedback(dialog, field);
+    return;
+  }
   if (field?.matches(".blanco-link-targets button")) {
     field.scrollIntoView({ block: "nearest" });
     return;
