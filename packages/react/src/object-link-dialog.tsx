@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -103,9 +104,16 @@ function LinkEditor({
   const [url, setUrl] = useState(existing?.kind === "url" ? existing.href : "");
   const [picker, setPicker] = useState(existing?.kind === "node");
   const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
+  const errorId = useId();
+  // A repeated submission can need another reveal even with the same reason.
+  const [error, setError] = useState<{ message: string } | null>(null);
+  const alert = error && (
+    <p id={errorId} role="alert">
+      {error.message}
+    </p>
+  );
   const search = useRef<HTMLInputElement>(null);
-  const dialog = useKeyboardDialog();
+  const dialog = useKeyboardDialog(error);
   const notify = useNotify();
   useEffect(() => {
     if (!writable) close();
@@ -120,7 +128,7 @@ function LinkEditor({
       ? editor.execute("core.field.set", { ...address, value: { ...value } }, "menu")
       : editor.execute("core.field.unset", address, "menu");
     if (!result.ok) {
-      setError(result.problem.message);
+      setError({ message: result.problem.message });
       return;
     }
     void result.value.receipt?.settled.then((s) => {
@@ -163,8 +171,10 @@ function LinkEditor({
               <Input
                 ref={search}
                 value={query}
+                aria-describedby={error ? errorId : undefined}
                 onChange={(e) => {
                   setQuery(e.target.value);
+                  setError(null);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && targets.length === 1 && targets[0]) {
@@ -174,6 +184,7 @@ function LinkEditor({
                 }}
               />
             </label>
+            {alert}
             <div className="blanco-link-targets">
               {targets.map(({ node, label }) => (
                 <Button
@@ -194,7 +205,7 @@ function LinkEditor({
               variant="ghost"
               onClick={() => {
                 setPicker(false);
-                setError("");
+                setError(null);
               }}
             >
               Link to URL…
@@ -206,7 +217,7 @@ function LinkEditor({
             onSubmit={(e) => {
               e.preventDefault();
               const value = parseObjectLink({ kind: "url", href: url.trim() });
-              if (!value) setError(invalidLinkURL);
+              if (!value) setError({ message: invalidLinkURL });
               else save(value);
             }}
           >
@@ -216,25 +227,26 @@ function LinkEditor({
                 value={url}
                 onChange={(e) => {
                   setUrl(e.target.value);
-                  setError("");
+                  setError(null);
                 }}
                 aria-invalid={!!error}
+                aria-describedby={error ? errorId : undefined}
               />
             </label>
+            {alert}
             <Button type="submit">Save</Button>
             <Button
               type="button"
               variant="ghost"
               onClick={() => {
                 setPicker(true);
-                setError("");
+                setError(null);
               }}
             >
               Link to object…
             </Button>
           </form>
         )}
-        {error && <p role="alert">{error}</p>}
         {existing && (
           <Button
             variant="ghost"
